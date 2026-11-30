@@ -335,13 +335,6 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 
 ---
 
-## 🤝 致谢
-
-本项目参考了以下开源项目：
-
-- [BusFleetTracker-GuiYang-Public-Transit](https://github.com/mage802/BusFleetTracker-GuiYang-Public-Transit)：贵阳公交数据分析与追踪实现参考。
-
-地图与公交算路由 [高德开放平台](https://lbs.amap.com/) 提供。
 
 ---
 
