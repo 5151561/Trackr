@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** 路线详情「修改某一程下车站」弹窗状态（issue #63） */
 data class AlightStopPickerState(
@@ -93,6 +95,8 @@ class RouteDetailViewModel(
     companion object {
         /** 路线变化触发实时刷新的防抖 */
         const val ETA_REFRESH_DEBOUNCE_MS = 500L
+        /** 路线详情 ETA 与对齐请求的最大并发数 */
+        const val ETA_REFRESH_CONCURRENCY = 4
     }
 
     val groups: StateFlow<List<TransitGroup>> = groupRepository.groups
@@ -602,21 +606,25 @@ class RouteDetailViewModel(
     }
 
     private suspend fun refreshRealtimeEtaInternal(groupList: List<TransitGroup>): Unit = coroutineScope {
-            val candidateAlignmentMap = mutableMapOf<String, CandidateLine>()
-            for (group in groupList) {
-                if (WatchTogetherRoute.isWatchRoute(group)) continue
-                for (leg in group.legs) {
-                    for (candidate in leg.candidateLines) {
-                        val key = "${group.id}_${leg.legIndex}_${candidate.lineId}"
-                        if (candidate.lineId.startsWith("line_") || candidate.fromStopOrder >= candidate.toStopOrder) {
-                            val matched = alignment.alignSyntheticCandidateCached(leg, candidate)
-                            if (matched != null) {
-                                candidateAlignmentMap[key] = matched
+            val gate = Semaphore(ETA_REFRESH_CONCURRENCY)
+            val alignmentTasks = buildList {
+                for (group in groupList) {
+                    if (WatchTogetherRoute.isWatchRoute(group)) continue
+                    for (leg in group.legs) {
+                        for (candidate in leg.candidateLines) {
+                            if (candidate.lineId.startsWith("line_") || candidate.fromStopOrder >= candidate.toStopOrder) {
+                                val key = "${group.id}_${leg.legIndex}_${candidate.lineId}"
+                                add(async {
+                                    key to gate.withPermit { alignment.alignSyntheticCandidateCached(leg, candidate) }
+                                })
                             }
                         }
                     }
                 }
             }
+            val candidateAlignmentMap = alignmentTasks.awaitAll()
+                .mapNotNull { (key, matched) -> matched?.let { key to it } }
+                .toMap()
 
             val allCandidates = groupList
                 .flatMap { g ->
@@ -655,23 +663,26 @@ class RouteDetailViewModel(
             val detailResults = uniqueQueries.map { query ->
                 async {
                     val city = TransitCity(cityId = query.cityId, cityName = query.cityName)
-                    // 只走 realtime 一条路径，失败不再对同一上游重复请求
-                    val detail: BusLineDetail? = runCatching {
-                        realtime.getLineDetail(
-                            city = city,
-                            lineId = query.lineId,
-                            targetOrder = query.targetOrder,
-                            source = query.source,
-                            lineNameHint = query.lineName,
-                            directionHint = query.direction
-                        ).getOrNull()
-                    }.getOrNull()
+                    // 只走 realtime 一条路径，限流并发避免请求风暴
+                    val detail: BusLineDetail? = gate.withPermit {
+                        runCatching {
+                            realtime.getLineDetail(
+                                city = city,
+                                lineId = query.lineId,
+                                targetOrder = query.targetOrder,
+                                source = query.source,
+                                lineNameHint = query.lineName,
+                                directionHint = query.direction
+                            ).getOrNull()
+                        }.getOrNull()
+                    }
                     "${query.lineId}_${query.targetOrder}" to detail
                 }
             }.awaitAll().toMap()
 
-            val updatedCandidateMap = _candidateRealtimeMap.value.toMutableMap()
-            val updatedSummaryMap = _legRealtimeSummary.value.toMutableMap()
+            val fullRefresh = groupList.size >= groups.value.size
+            val updatedCandidateMap = if (fullRefresh) mutableMapOf() else _candidateRealtimeMap.value.toMutableMap()
+            val updatedSummaryMap = if (fullRefresh) mutableMapOf() else _legRealtimeSummary.value.toMutableMap()
 
             for (group in groupList) {
                 for (leg in group.legs) {

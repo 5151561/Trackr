@@ -270,7 +270,7 @@ internal object RuleCodec {
     private val base64Lenient = Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
 
     fun decodeBase64(text: String, where: String): ByteArray {
-        val clean = text.filterNot { it.isWhitespace() }
+        val clean = if (text.any { it.isWhitespace() }) text.filterNot { it.isWhitespace() } else text
         return try {
             base64Lenient.decode(clean)
         } catch (e: IllegalArgumentException) {
@@ -281,7 +281,7 @@ internal object RuleCodec {
     fun encodeBase64(bytes: ByteArray): String = Base64.Default.encode(bytes)
 
     fun decodeHex(text: String, where: String): ByteArray {
-        val clean = text.filterNot { it.isWhitespace() }
+        val clean = if (text.any { it.isWhitespace() }) text.filterNot { it.isWhitespace() } else text
         if (clean.length % 2 != 0) throw IOException("$where：十六进制长度必须是偶数")
         return ByteArray(clean.length / 2) { i ->
             val hi = clean[i * 2].digitToIntOrNull(16)

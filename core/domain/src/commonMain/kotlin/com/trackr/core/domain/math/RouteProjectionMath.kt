@@ -47,11 +47,13 @@ object RouteProjectionMath {
         return min(1.0, max(0.0, t)).toFloat()
     }
 
+    private val BRACKET_ANNOTATION_REGEX = Regex("[（(][^）)]*[）)]")
+
     /**
      * 剥离站名中的中英文括号附注，获取核心站名（例如 "金城商厦（市中医院）" -> "金城商厦"）
      */
     fun coreStopName(rawName: String): String {
-        return rawName.replace(Regex("[（(][^）)]*[）)]"), "").trim()
+        return rawName.replace(BRACKET_ANNOTATION_REGEX, "").trim()
     }
 
     /**

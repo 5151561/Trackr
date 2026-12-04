@@ -52,6 +52,9 @@ interface ITransitProvider {
     suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): String?
     /** 逆地理区县名（未清洗，如 "北流市"、"玉州区"）；不支持的数据源返回 null */
     suspend fun resolveDistrictByLocation(wgsLat: Double, wgsLng: Double): String? = null
+    /** 一次逆地理同时返回 `(地级市, 区县)`，避免重复发两次相同的 geocode 请求 */
+    suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> =
+        resolveCityByLocation(wgsLat, wgsLng) to resolveDistrictByLocation(wgsLat, wgsLng)
     suspend fun search(
         city: TransitCity,
         keyword: String,

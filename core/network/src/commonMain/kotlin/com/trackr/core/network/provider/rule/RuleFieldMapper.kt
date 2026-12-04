@@ -43,11 +43,15 @@ internal object RuleFieldMapper {
     private fun renderTemplate(element: JsonElement, rule: FieldRule, ctx: Map<String, String?>): String? {
         val template = rule.template
         if (template.isNullOrEmpty()) return null
-        val vars = collectObjectVars(element)
-        if (ctx.isNotEmpty()) vars.putAll(ctx)
-        val complete = RuleTemplate.extractVariables(template).all { !vars[it].isNullOrEmpty() }
-        if (!complete) return null
-        val rendered = RuleTemplate.render(template, vars).takeIf { it.isNotEmpty() } ?: return null
+        val obj = element as? JsonObject
+        val rendered = RuleTemplate.renderIfComplete(template) { name ->
+            if (ctx.containsKey(name)) {
+                ctx[name]
+            } else {
+                val v = obj?.get(name)
+                if (v is JsonPrimitive && v !is JsonNull) v.content else null
+            }
+        }?.takeIf { it.isNotEmpty() } ?: return null
         return pickNumber(rendered, rule)
     }
 
@@ -182,17 +186,6 @@ internal object RuleFieldMapper {
 
     private fun applyValueMap(value: String, rule: FieldRule): String =
         if (rule.valueMap.isEmpty()) value else rule.valueMap[value] ?: value
-
-    private fun collectObjectVars(element: JsonElement): MutableMap<String, String?> {
-        val obj = element as? JsonObject ?: return HashMap()
-        val out = HashMap<String, String?>(obj.size)
-        for ((k, v) in obj) {
-            if (v is JsonPrimitive && v !is JsonNull) {
-                out[k] = v.content
-            }
-        }
-        return out
-    }
 }
 
 /**

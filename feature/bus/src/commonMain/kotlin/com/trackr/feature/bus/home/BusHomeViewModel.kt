@@ -27,6 +27,8 @@ import com.trackr.ui.components.elder.TTS_UNAVAILABLE_MESSAGE
 import com.trackr.ui.util.FixedDelayPollingStrategy
 import com.trackr.ui.util.PollingCoordinator
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +92,8 @@ class BusHomeViewModel(
 
     /** 「本城全部线路」加载的代际号：切城市 / 切数据源会并发触发多次加载，只让最新一次的结果落地 */
     private var cityLinesGeneration = 0
+    /** 防止轮询与恢复前台补拉并发重入 */
+    private var isRealtimePollInFlight = false
 
     internal val pollingCoordinator = PollingCoordinator(
         scope = viewModelScope,
@@ -99,17 +103,24 @@ class BusHomeViewModel(
         pollRealtimeOnce()
     }
 
-    /** 轮询一次附近站点与收藏线路的实时到站（定位 / 下拉刷新进行中时跳过，避免并发重复请求） */
+    /** 轮询一次附近站点与收藏线路的实时到站（并发拉取，且与定位 / 下拉刷新 / 补拉互斥） */
     private suspend fun pollRealtimeOnce() {
         val state = _uiState.value
-        if (!state.isRefreshing && !state.isLoadingNearby && !state.isLocating) {
-            val nearbyResult = realtime.getNearbyStops(
-                state.currentCity,
-                state.currentLat,
-                state.currentLng,
-                limit = NEARBY_STOPS_LIMIT
-            )
-            val favResult = realtime.refreshFavoritesRealtime()
+        if (isRealtimePollInFlight || state.isRefreshing || state.isLoadingNearby || state.isLocating) return
+        isRealtimePollInFlight = true
+        try {
+            val (nearbyResult, favResult) = coroutineScope {
+                val nearbyTask = async {
+                    realtime.getNearbyStops(
+                        state.currentCity,
+                        state.currentLat,
+                        state.currentLng,
+                        limit = NEARBY_STOPS_LIMIT
+                    )
+                }
+                val favTask = async { realtime.refreshFavoritesRealtime() }
+                nearbyTask.await() to favTask.await()
+            }
             edit {
                 it.copy(
                     nearbyStops = nearbyResult.getOrNull() ?: it.nearbyStops,
@@ -117,6 +128,8 @@ class BusHomeViewModel(
                 )
             }
             lastRealtimeRefreshAtMs = elapsedRealtimeMillis()
+        } finally {
+            isRealtimePollInFlight = false
         }
     }
 
@@ -584,7 +597,7 @@ class BusHomeViewModel(
 
     /** 线路名开头的「1路」「10路」取出数字用于排序；没编号的排到最后 */
     private fun routeNumberOrderOf(lineName: String): Int {
-        val match = Regex("^(\\d+)路").find(lineName.trim()) ?: return Int.MAX_VALUE
+        val match = ROUTE_NUMBER_PREFIX_REGEX.find(lineName.trim()) ?: return Int.MAX_VALUE
         return match.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE
     }
 
@@ -705,6 +718,8 @@ class BusHomeViewModel(
     }
 
     companion object {
+        private val ROUTE_NUMBER_PREFIX_REGEX = Regex("^(\\d+)路")
+
         /** 附近站固定 6 个（v3：删掉「附近站数」设置） */
         const val NEARBY_STOPS_LIMIT = 6
         const val POLLING_INTERVAL_MS = 3_000L

@@ -62,12 +62,15 @@ class RouteAlignmentService(
 
         /** 方案与实时源对齐的最大并发 */
         private const val ALIGN_CONCURRENCY = 4
+
+        /** 合成候选对齐缓存上限 */
+        private const val ALIGN_CACHE_MAX_ENTRIES = 256
     }
 
     private data class AlignmentCacheEntry(val match: CandidateLine?, val savedAtMs: Long)
 
-    /** 合成候选线路的对齐结果（内存缓存，避免每次 groups 变化都重新 search + getLineDetail） */
-    private val syntheticAlignmentCache = HashMap<String, AlignmentCacheEntry>()
+    /** 合成候选线路的对齐结果（有界 LRU 内存缓存，避免每次 groups 变化都重新 search + getLineDetail） */
+    private val syntheticAlignmentCache = LinkedHashMap<String, AlignmentCacheEntry>(64)
 
     // 原来是 ConcurrentHashMap；commonMain 里换成加锁的 HashMap，读写语义相同
     private val cacheLock = SynchronizedObject()
@@ -427,11 +430,14 @@ class RouteAlignmentService(
     /** 合成候选线路的对齐（带内存缓存：命中 24 小时，未命中 10 分钟内不重查） */
     suspend fun alignSyntheticCandidateCached(leg: TransitLeg, candidate: CandidateLine): CandidateLine? {
         val city = resolveCandidateCity(candidate, settings.selectedCity.value)
+        val sourceSig = settings.customSource.value.let { "${it.mode.name}:${it.ruleDigest.ifBlank { it.baseUrl }}" }
         val cacheKey = listOf(
-            city.cityId, city.cityName, candidate.lineName, leg.fromStopName, leg.toStopName, candidate.direction
+            sourceSig, city.cityId, city.cityName, candidate.lineName, leg.fromStopName, leg.toStopName, candidate.direction
         ).joinToString("|")
         val now = wallClockMillis()
-        synchronized(cacheLock) { syntheticAlignmentCache[cacheKey] }?.let { entry ->
+        synchronized(cacheLock) {
+            syntheticAlignmentCache.remove(cacheKey)?.also { syntheticAlignmentCache[cacheKey] = it }
+        }?.let { entry ->
             val ttl = if (entry.match != null) ALIGN_HIT_TTL_MS else ALIGN_MISS_TTL_MS
             if (now - entry.savedAtMs in 0 until ttl) return entry.match
         }
@@ -443,7 +449,13 @@ class RouteAlignmentService(
             preferredDirection = candidate.direction
         )
         currentCoroutineContext().ensureActive()
-        synchronized(cacheLock) { syntheticAlignmentCache[cacheKey] = AlignmentCacheEntry(matched, now) }
+        synchronized(cacheLock) {
+            syntheticAlignmentCache.remove(cacheKey)
+            if (syntheticAlignmentCache.size >= ALIGN_CACHE_MAX_ENTRIES) {
+                syntheticAlignmentCache.keys.firstOrNull()?.let(syntheticAlignmentCache::remove)
+            }
+            syntheticAlignmentCache[cacheKey] = AlignmentCacheEntry(matched, now)
+        }
         return matched
     }
 }

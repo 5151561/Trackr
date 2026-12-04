@@ -1,5 +1,7 @@
 package com.trackr.core.network.provider.rule
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -21,6 +23,7 @@ internal object RuleJsonPath {
 
     const val MAX_DEPTH = 16
     const val DEFAULT_MAX_RESULTS = 2_000
+    private const val PARSE_CACHE_MAX_ENTRIES = 512
 
     sealed interface Segment {
         data class Field(val name: String) : Segment
@@ -28,10 +31,42 @@ internal object RuleJsonPath {
         data object Wildcard : Segment
     }
 
-    /** 校验语法；合法返回 null，非法返回中文错误原因 */
-    fun validate(expr: String): String? = runCatching { parse(expr) }.exceptionOrNull()?.message
+    private class CompiledPath(
+        val segments: List<Segment>,
+        val hasWildcard: Boolean
+    )
 
-    fun parse(raw: String): List<Segment> {
+    private val cacheLock = SynchronizedObject()
+    private val parseCache = LinkedHashMap<String, CompiledPath>(64)
+
+    /** 校验语法；合法返回 null，非法返回中文错误原因 */
+    fun validate(expr: String): String? = runCatching { compile(expr) }.exceptionOrNull()?.message
+
+    fun parse(raw: String): List<Segment> = compile(raw).segments
+
+    private fun compile(raw: String): CompiledPath {
+        synchronized(cacheLock) {
+            parseCache.remove(raw)?.let { hit ->
+                parseCache[raw] = hit
+                return hit
+            }
+        }
+        val segments = parseUncached(raw)
+        val compiled = CompiledPath(
+            segments = segments,
+            hasWildcard = segments.any { it === Segment.Wildcard }
+        )
+        synchronized(cacheLock) {
+            if (parseCache.size >= PARSE_CACHE_MAX_ENTRIES) {
+                val eldest = parseCache.keys.firstOrNull()
+                if (eldest != null) parseCache.remove(eldest)
+            }
+            parseCache[raw] = compiled
+        }
+        return compiled
+    }
+
+    private fun parseUncached(raw: String): List<Segment> {
         val expr = raw.trim()
         if (expr.isEmpty()) throw IllegalArgumentException("JSONPath 不能为空")
         if (!expr.startsWith("$")) throw IllegalArgumentException("JSONPath 必须以 $ 开头：$raw")
@@ -115,8 +150,18 @@ internal object RuleJsonPath {
         root: JsonElement,
         expr: String,
         maxResults: Int = DEFAULT_MAX_RESULTS
+    ): List<JsonElement> = selectAllCompiled(root, compile(expr), maxResults)
+
+    private fun selectAllCompiled(
+        root: JsonElement,
+        compiled: CompiledPath,
+        maxResults: Int
     ): List<JsonElement> {
-        val segments = parse(expr)
+        val segments = compiled.segments
+        if (segments.isEmpty()) return listOf(root)
+        if (!compiled.hasWildcard) {
+            return selectSingleChain(root, segments)?.let(::listOf) ?: emptyList()
+        }
         var current = listOf(root)
         for (segment in segments) {
             if (current.isEmpty()) break
@@ -161,6 +206,37 @@ internal object RuleJsonPath {
         return current
     }
 
-    fun selectFirst(root: JsonElement, expr: String): JsonElement? =
-        selectAll(root, expr, maxResults = 1).firstOrNull()
+    /** 无通配符路径零集合分配直取单值 */
+    private fun selectSingleChain(root: JsonElement, segments: List<Segment>): JsonElement? {
+        var node: JsonElement = root
+        for (i in segments.indices) {
+            when (val segment = segments[i]) {
+                is Segment.Field -> {
+                    val obj = node as? JsonObject ?: return null
+                    val next = obj[segment.name] ?: return null
+                    if (next is JsonNull) return null
+                    node = next
+                }
+                is Segment.Index -> {
+                    val arr = node as? JsonArray ?: return null
+                    if (arr.isEmpty()) return null
+                    val resolved = if (segment.index < 0) arr.size + segment.index else segment.index
+                    if (resolved !in arr.indices) return null
+                    val next = arr[resolved]
+                    if (next is JsonNull) return null
+                    node = next
+                }
+                Segment.Wildcard -> return null
+            }
+        }
+        return node
+    }
+
+    fun selectFirst(root: JsonElement, expr: String): JsonElement? {
+        val compiled = compile(expr)
+        if (!compiled.hasWildcard) {
+            return if (compiled.segments.isEmpty()) root else selectSingleChain(root, compiled.segments)
+        }
+        return selectAllCompiled(root, compiled, maxResults = 1).firstOrNull()
+    }
 }

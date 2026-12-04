@@ -48,6 +48,8 @@ class RoomLineStopsCache(
     private val nowMillis: () -> Long
 ) : LineStopsCache {
 
+    private var writesSincePrune = 0
+
     override suspend fun read(key: String): CachedLineStops? = guard {
         val entity = dao.get(key) ?: return@guard null
         val detail = localJson.decodeFromString(BusLineDetail.serializer(), entity.stopsJson)
@@ -61,12 +63,22 @@ class RoomLineStopsCache(
     override suspend fun write(key: String, line: BusLineDirection, reverseDirection: BusLineDirection?, stops: List<BusStop>) {
         if (stops.isEmpty()) return
         guard {
+            val now = nowMillis()
             val json = localJson.encodeToString(
                 BusLineDetail.serializer(),
                 BusLineDetail(line = line, reverseDirection = reverseDirection, stops = stops, buses = emptyList(), updatedAtMillis = 0L)
             )
-            dao.upsert(LineStopsCacheEntity(cacheKey = key, stopsJson = json, fetchedAt = nowMillis()))
+            dao.upsert(LineStopsCacheEntity(cacheKey = key, stopsJson = json, fetchedAt = now))
+            if (++writesSincePrune >= PRUNE_EVERY_WRITES) {
+                writesSincePrune = 0
+                dao.deleteOlderThan(now - MAX_CACHE_AGE_MILLIS)
+            }
         }
+    }
+
+    private companion object {
+        const val PRUNE_EVERY_WRITES = 20
+        const val MAX_CACHE_AGE_MILLIS = 30L * 24 * 60 * 60 * 1000L
     }
 
     private inline fun <T> guard(block: () -> T?): T? = try {

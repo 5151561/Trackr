@@ -108,7 +108,7 @@ class RuleBasedTransitProvider(
     private class FilledLines(val at: kotlin.time.ComparableTimeMark, val lines: List<NearbyStopLineStatus>)
 
     private val fillCacheLock = Mutex()
-    private val fillCache = HashMap<String, FilledLines>()
+    private val fillCache = LinkedHashMap<String, FilledLines>()
 
     private fun currentInspectionOrNull(): RuleInspection? {
         val cfg = configProvider()
@@ -196,6 +196,9 @@ class RuleBasedTransitProvider(
 
     override suspend fun resolveDistrictByLocation(wgsLat: Double, wgsLng: Double): String? =
         geocode(wgsLat, wgsLng)?.second
+
+    override suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> =
+        geocode(wgsLat, wgsLng) ?: (null to null)
 
     private suspend fun geocode(wgsLat: Double, wgsLng: Double): Pair<String?, String?>? {
         val (cfg, inspection) = runCatching { requireRule() }.getOrNull() ?: return null
@@ -306,8 +309,9 @@ class RuleBasedTransitProvider(
             async {
                 if (stop.lines.isNotEmpty()) return@async stop
                 val key = "${inspection.digest}|${city.cityId}|${stop.stopId}|${stop.name}"
-                val cached = fillCacheLock.withLock { fillCache[key] }
-                    ?.takeIf { fillTimeSource.markNow() - it.at < FILL_LINES_TTL }
+                val cached = fillCacheLock.withLock {
+                    fillCache.remove(key)?.also { fillCache[key] = it }
+                }?.takeIf { fillTimeSource.markNow() - it.at < FILL_LINES_TTL }
                 if (cached != null) return@async stop.copy(lines = cached.lines)
                 val hasCoord = stop.wgsLat != 0.0 && stop.wgsLng != 0.0
                 val request = StopDetailRequest(
@@ -328,7 +332,9 @@ class RuleBasedTransitProvider(
                 }
                 if (lines.isEmpty()) return@async stop
                 fillCacheLock.withLock {
-                    if (fillCache.size >= FILL_LINES_CACHE_MAX) fillCache.clear()
+                    if (fillCache.size >= FILL_LINES_CACHE_MAX) {
+                        fillCache.keys.firstOrNull()?.let(fillCache::remove)
+                    }
                     fillCache[key] = FilledLines(fillTimeSource.markNow(), lines)
                 }
                 stop.copy(lines = lines)
@@ -634,6 +640,11 @@ class RuleBasedTransitProvider(
         val stopOrderById = stops.associate { it.stopId to it.order }
         val stopByOrder = stops.associateBy { it.order }
         val resolveMode = orderResolve.trim().lowercase()
+        val sortedValidStops = if (resolveMode == "bycoord") {
+            stops.filter { it.wgsLat != 0.0 && it.wgsLng != 0.0 }.sortedBy { it.order }
+        } else {
+            emptyList()
+        }
 
         val joins = scope.prepareJoins(root, mapping.join)
         return items.mapIndexedNotNull { idx, item ->
@@ -651,7 +662,7 @@ class RuleBasedTransitProvider(
                         ?: f.readInt(mapping.order, 0)
                 }
                 "bycoord" -> {
-                    val proj = projectBusToStops(wgsLat, wgsLng, stops)
+                    val proj = projectBusToSortedStops(wgsLat, wgsLng, sortedValidStops)
                     if (proj != null) {
                         projectedProgress = proj.second
                         proj.first
@@ -1061,6 +1072,15 @@ class RuleBasedTransitProvider(
     ): Pair<Int, Float>? {
         if (busLat == 0.0 || busLng == 0.0) return null
         val valid = stops.filter { it.wgsLat != 0.0 && it.wgsLng != 0.0 }.sortedBy { it.order }
+        return projectBusToSortedStops(busLat, busLng, valid)
+    }
+
+    private fun projectBusToSortedStops(
+        busLat: Double,
+        busLng: Double,
+        valid: List<BusStop>
+    ): Pair<Int, Float>? {
+        if (busLat == 0.0 || busLng == 0.0) return null
         if (valid.isEmpty()) return null
         if (valid.size == 1) return valid.first().order to 1.0f
 

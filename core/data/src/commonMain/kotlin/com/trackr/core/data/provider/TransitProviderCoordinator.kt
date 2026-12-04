@@ -136,6 +136,13 @@ class TransitProviderCoordinator(
         return runCatching { p.resolveDistrictByLocation(wgsLat, wgsLng) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /** 一次逆地理同时返回 `(地级市, 区县)`，避免连发 2 次相同 geocode 请求 */
+    suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> {
+        val p = provider?.takeIf { it.supportsLocationRadar() } ?: return null to null
+        val (city, district) = runCatching { p.resolveLocationByCoords(wgsLat, wgsLng) }.getOrDefault(null to null)
+        return city?.takeIf { it.isNotBlank() } to district?.takeIf { it.isNotBlank() }
+    }
+
     /** 附近站点；数据源不支持或失败时返回空表 */
     suspend fun getNearbyStops(
         city: TransitCity,

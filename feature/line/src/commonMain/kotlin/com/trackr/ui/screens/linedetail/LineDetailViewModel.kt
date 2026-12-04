@@ -268,6 +268,8 @@ class LineDetailViewModel(
      * 命中缓存时首次请求会在构造期间同步跑完并读到这里，声明在 init 之后会拿到 null 而崩溃。
      */
     private val timetableCache = mutableMapOf<String, LineTimetable>()
+    /** 时刻表拉取失败退避时间（lineId -> 上次失败时间），避免 3 秒轮询持续撞击失败接口 */
+    private val timetableFailureAtMillis = mutableMapOf<String, Long>()
 
     // C1：不再每秒倒计时，固定 3 秒一轮；手动刷新 / 选站后用 restart() 从现在起重新计时（e683286）
     internal val pollingCoordinator = PollingCoordinator(
@@ -793,10 +795,27 @@ class LineDetailViewModel(
         }
 
         val lineId = detail.line.lineId
-        val timetable = timetableCache[lineId]
-            ?: realtime.getTimetable(effectiveCity(detail.line), detail.line)
-                .getOrNull()
-                ?.also { timetableCache[lineId] = it }
+        val cached = timetableCache[lineId]
+        val timetable = if (cached != null) {
+            cached
+        } else {
+            val nowMs = clockMillis()
+            val lastFail = timetableFailureAtMillis[lineId]
+            if (lastFail != null && nowMs - lastFail < TIMETABLE_FAILURE_BACKOFF_MS) {
+                null
+            } else {
+                realtime.getTimetable(effectiveCity(detail.line), detail.line)
+                    .getOrNull()
+                    ?.also {
+                        timetableCache[lineId] = it
+                        timetableFailureAtMillis.remove(lineId)
+                    }
+                    ?: run {
+                        timetableFailureAtMillis[lineId] = nowMs
+                        null
+                    }
+            }
+        }
 
         val now = nowHHmm()
         val next = timetable?.let { tb ->
@@ -1092,10 +1111,17 @@ class LineDetailViewModel(
     /** 加载全天发车时刻表（信息行「时刻表 ›」） */
     fun loadTimetable() {
         val detail = currentDetail ?: return
+        val lineId = detail.line.lineId
+        timetableCache[lineId]?.let { cached ->
+            _uiState.update { it.copy(timetable = cached, isTimetableSheetOpen = true) }
+            return
+        }
         viewModelScope.launch {
             val city = effectiveCity(detail.line)
             realtime.getTimetable(city, detail.line)
                 .onSuccess { tb ->
+                    timetableCache[lineId] = tb
+                    timetableFailureAtMillis.remove(lineId)
                     _uiState.update { it.copy(timetable = tb, isTimetableSheetOpen = true) }
                 }.onFailure { ex ->
                     _uiState.update { it.copy(errorMessage = "获取发车时刻表失败：${ex.message ?: "无班表"}") }
@@ -1216,6 +1242,9 @@ class LineDetailViewModel(
 
         /** 追踪时提前几站提醒（原预警 chips 的默认值；全局设置见第 25 步） */
         const val DEFAULT_ALERT_THRESHOLD_STOPS = 2
+
+        /** 时刻表拉取失败后的退避时长，避免 3 秒轮询连续重撞失败接口 */
+        const val TIMETABLE_FAILURE_BACKOFF_MS = 60_000L
     }
 }
 

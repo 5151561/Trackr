@@ -7,6 +7,7 @@ import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
+import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.GeoPoint
@@ -22,6 +23,9 @@ import com.trackr.core.network.remote.amap.AmapTransitApiClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -280,8 +284,11 @@ class DefaultRoutePlanRepository(
                 val originCore = RouteProjectionMath.coreStopName(origin.name)
                 val destCore = RouteProjectionMath.coreStopName(destination.name)
 
-                val originSearch = coord.search(city, origin.name, EngineMode.CUSTOM)
-                val destSearch = coord.search(city, destination.name, EngineMode.CUSTOM)
+                val (originSearch, destSearch) = coroutineScope {
+                    val o = async { coord.search(city, origin.name, EngineMode.CUSTOM) }
+                    val d = async { coord.search(city, destination.name, EngineMode.CUSTOM) }
+                    o.await() to d.await()
+                }
 
                 val originStops = originSearch.stops.filter {
                     it.name.contains(originCore) || originCore.contains(RouteProjectionMath.coreStopName(it.name))
@@ -295,22 +302,24 @@ class DefaultRoutePlanRepository(
                     return@withContext emptyList()
                 }
 
-                val originNearby = mutableListOf<NearbyStop>()
-                for (stop in originStops.take(2)) {
-                    val details = runCatching {
-                        coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
-                    }.getOrNull().orEmpty()
-                    originNearby.addAll(details)
+                val (originNearby, destNearby) = coroutineScope {
+                    val oTasks = originStops.take(2).map { stop ->
+                        async {
+                            runCatching {
+                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
+                            }.getOrNull().orEmpty()
+                        }
+                    }
+                    val dTasks = destStops.take(2).map { stop ->
+                        async {
+                            runCatching {
+                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
+                            }.getOrNull().orEmpty()
+                        }
+                    }
+                    oTasks.awaitAll().flatten() to dTasks.awaitAll().flatten()
                 }
                 val originLines = originNearby.flatMap { it.lines }.distinctBy { "${it.line.lineId}_${it.line.direction}" }
-
-                val destNearby = mutableListOf<NearbyStop>()
-                for (stop in destStops.take(2)) {
-                    val details = runCatching {
-                        coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
-                    }.getOrNull().orEmpty()
-                    destNearby.addAll(details)
-                }
                 val destLines = destNearby.flatMap { it.lines }.distinctBy { "${it.line.lineId}_${it.line.direction}" }
 
                 val schemes = mutableListOf<AmapTransitSchemeResult>()
@@ -368,30 +377,46 @@ class DefaultRoutePlanRepository(
                 }
 
                 if (schemes.size < 3) {
-                    val origDetails = originLines.take(3).mapNotNull { l ->
-                        runCatching {
-                            coord.getLineDetail(city, LineDetailRequest(lineId = l.line.lineId, source = l.line.source, lineNameHint = l.line.name, directionHint = l.line.direction))
-                        }.getOrNull()
+                    val (origDetails, destDetails) = coroutineScope {
+                        val oTasks = originLines.take(3).map { l ->
+                            async {
+                                runCatching {
+                                    coord.getLineDetail(city, LineDetailRequest(lineId = l.line.lineId, source = l.line.source, lineNameHint = l.line.name, directionHint = l.line.direction))
+                                }.getOrNull()
+                            }
+                        }
+                        val dTasks = destLines.take(3).map { l ->
+                            async {
+                                runCatching {
+                                    coord.getLineDetail(city, LineDetailRequest(lineId = l.line.lineId, source = l.line.source, lineNameHint = l.line.name, directionHint = l.line.direction))
+                                }.getOrNull()
+                            }
+                        }
+                        oTasks.awaitAll().filterNotNull() to dTasks.awaitAll().filterNotNull()
                     }
-                    val destDetails = destLines.take(3).mapNotNull { l ->
-                        runCatching {
-                            coord.getLineDetail(city, LineDetailRequest(lineId = l.line.lineId, source = l.line.source, lineNameHint = l.line.name, directionHint = l.line.direction))
-                        }.getOrNull()
+
+                    val destStopIndexByLine = destDetails.associate { d2 ->
+                        val index = HashMap<String, BusStop>(d2.stops.size)
+                        for (stop in d2.stops) {
+                            val core = RouteProjectionMath.coreStopName(stop.name)
+                            if (core !in index) index[core] = stop
+                        }
+                        d2.line.lineId to index
                     }
 
                     transferLoop@ for (d1 in origDetails) {
+                        val d1Stops = d1.stops
+                        val fromStopInD1 = d1Stops.find { it.name.contains(originCore) || originCore.contains(RouteProjectionMath.coreStopName(it.name)) } ?: continue
                         for (d2 in destDetails) {
                             if (d1.line.lineId == d2.line.lineId) continue
-                            val d1Stops = d1.stops
                             val d2Stops = d2.stops
-
-                            val fromStopInD1 = d1Stops.find { it.name.contains(originCore) || originCore.contains(RouteProjectionMath.coreStopName(it.name)) } ?: continue
                             val toStopInD2 = d2Stops.find { it.name.contains(destCore) || destCore.contains(RouteProjectionMath.coreStopName(it.name)) } ?: continue
+                            val d2ByCore = destStopIndexByLine[d2.line.lineId].orEmpty()
 
                             for (s1 in d1Stops) {
                                 if (s1.order <= fromStopInD1.order) continue
                                 val s1Core = RouteProjectionMath.coreStopName(s1.name)
-                                val s2 = d2Stops.find { RouteProjectionMath.coreStopName(it.name) == s1Core }
+                                val s2 = d2ByCore[s1Core]
                                 if (s2 != null && s2.order < toStopInD2.order) {
                                     val leg1 = TransitLeg(
                                         legIndex = 0,

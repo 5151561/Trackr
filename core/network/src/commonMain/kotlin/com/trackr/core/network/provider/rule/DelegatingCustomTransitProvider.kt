@@ -51,6 +51,8 @@ class DelegatingCustomTransitProvider(
         active().resolveCityByLocation(wgsLat, wgsLng)
     override suspend fun resolveDistrictByLocation(wgsLat: Double, wgsLng: Double): String? =
         active().resolveDistrictByLocation(wgsLat, wgsLng)
+    override suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> =
+        active().resolveLocationByCoords(wgsLat, wgsLng)
     override suspend fun search(
         city: TransitCity,
         keyword: String,

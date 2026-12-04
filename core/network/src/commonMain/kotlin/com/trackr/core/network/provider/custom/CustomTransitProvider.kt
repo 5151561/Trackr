@@ -148,6 +148,11 @@ class CustomTransitProvider(
     override suspend fun resolveDistrictByLocation(wgsLat: Double, wgsLng: Double): String? =
         geocode(wgsLat, wgsLng)?.district?.takeIf { it.isNotBlank() }
 
+    override suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> {
+        val res = geocode(wgsLat, wgsLng) ?: return null to null
+        return res.city?.takeIf { it.isNotBlank() } to res.district?.takeIf { it.isNotBlank() }
+    }
+
     private suspend fun geocode(lat: Double, lng: Double): GeocodeResponse? {
         if (!configProvider().isConfigured) return null
         ensureManifest()
