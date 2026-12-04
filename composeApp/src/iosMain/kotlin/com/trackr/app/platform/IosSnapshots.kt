@@ -21,9 +21,11 @@ internal fun publishSnapshot(favorites: List<FavoriteItem>, sessions: List<Track
         val state = session.state
         val link = if (session.boardChoice != null) DeepLinkUris.chooseBoardedBus(session.sessionId)
             else DeepLinkUris.line(session.leg.cityId, state.lineId, session.leg.source, state.targetStopId, state.targetOrder, state.lineName)
+        // 量化到 30 秒桶（Live Activity staleDate 为 +90s），避免无变化轮询每轮穿透去重刷爆 Widget 配额
+        val bucketedUpdatedAt = (session.lastRealtimeAtMillis / 30_000L) * 30.0
         return mapOf("id" to session.sessionId, "title" to state.lineName, "subtitle" to state.targetStopName,
             "arrival" to if (session.refreshFailed) "刷新失败，请打开重试" else ArrivalText.format(ArrivalText.stateForSession(state)).short,
-            "url" to link, "updatedAt" to session.lastRealtimeAtMillis / 1000.0, "paused" to session.interrupted)
+            "url" to link, "updatedAt" to bucketedUpdatedAt, "paused" to session.interrupted)
     }
     val rows = favorites.take(12).map { favorite ->
         val match = sessions.firstOrNull { session -> when (favorite) {
@@ -40,9 +42,10 @@ internal fun publishSnapshot(favorites: List<FavoriteItem>, sessions: List<Track
             is FavoriteItem.Route -> null
         }
         val recentBase: Map<String, Any> = recent?.let {
+            val bucketedFavUpdatedAt = (favoriteSnapshot.updatedAt / 30_000L) * 30.0
             mapOf("arrival" to ArrivalText.format(ArrivalText.stateFor(it.targetOrder, it.approachingBuses,
                 statusDescription = it.statusText, nextDeparture = it.preArrivalTime)).short,
-                "updatedAt" to favoriteSnapshot.updatedAt / 1000.0, "paused" to !active)
+                "updatedAt" to bucketedFavUpdatedAt, "paused" to !active)
         }.orEmpty()
         val base = match?.let(::sessionItem) ?: recentBase
         mapOf("id" to favorite.key, "title" to when (favorite) {

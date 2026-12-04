@@ -86,8 +86,8 @@ class BusTrackingService : LifecycleService() {
         /** 正在轮询的代际号 */
         var generation: Int = NO_GENERATION
 
-        /** 每条通知上次刷过的内容（key -> 内容），相同就不重复刷 */
-        val rendered: MutableMap<String, Triple<TrackingSessionState, LiveProgressNotifier.WatchNotice?, String?>> = mutableMapOf()
+        /** 每条通知上次刷过的内容指纹（key -> 指纹），相同就不重复刷 */
+        val rendered: MutableMap<String, RenderedNotification> = mutableMapOf()
 
         /**
          * 每条通知的 id（key -> id）。一项追踪可能对应好几条通知：
@@ -95,6 +95,17 @@ class BusTrackingService : LifecycleService() {
          */
         val notifyIds: MutableMap<String, Int> = mutableMapOf()
     }
+
+    private data class RenderedNotification(
+        val state: TrackingSessionState,
+        val watch: LiveProgressNotifier.WatchNotice?,
+        val nextLineName: String?,
+        val watchLineId: String,
+        val boardingNotice: String?
+    )
+
+    /** 旧版占位通知（id 10001）在本服务生命周期内是否已清理，避免每轮轮询重复 cancel（小米会触发 notify+cancel 抖动） */
+    private var clearedLegacyNotifyId: Boolean = false
 
     /**
      * 一条常驻通知要显示什么。
@@ -455,9 +466,12 @@ class BusTrackingService : LifecycleService() {
             worker.notifyIds.values.filter { it != foregroundNotifyId }
                 .forEach { liveProgressNotifier.cancelNotification(this, it) }
         }
-        // 旧版本留下的那条（id 10001，按钮不带 sessionId）：只要还有追踪在跑就清掉它，
-        // 不然它会一直躺在通知栏，点它的「结束」还可能把别的项一起停掉
-        if (live.isNotEmpty()) liveProgressNotifier.cancelNotification(this)
+        // 旧版本留下的那条（id 10001，按钮不带 sessionId）：本服务生命周期内只需清一次，
+        // 避免每轮轮询重复 cancel（小米焦点通知取消会构造并发送一条取消通知再删掉）。
+        if (live.isNotEmpty() && !clearedLegacyNotifyId) {
+            clearedLegacyNotifyId = true
+            liveProgressNotifier.cancelNotification(this)
+        }
         upgradeLocationTypeIfNeeded(force = false)
         updateLocationCadence()
         if (live.isEmpty() && sessions.none { it.interrupted }) {
@@ -638,7 +652,13 @@ class BusTrackingService : LifecycleService() {
         // 实时活动（上岛）只给这一项的第一条通知
         val promotionKey = specs.firstOrNull()?.key
         specs.forEach { spec ->
-            val content = Triple(spec.state, spec.watch, spec.boardingNotice)
+            val content = RenderedNotification(
+                state = spec.state.normalizedForNotificationDiff(),
+                watch = spec.watch,
+                nextLineName = spec.nextLineName,
+                watchLineId = spec.watchLineId,
+                boardingNotice = spec.boardingNotice
+            )
             val notificationId = notifyIdForKey(spec.key)
             val previousId = worker.notifyIds[spec.key]
             if (!force && worker.rendered[spec.key] == content && previousId == notificationId) return@forEach
@@ -663,6 +683,27 @@ class BusTrackingService : LifecycleService() {
         }
         updateLocationCadence()
     }
+
+    /** 剥离不参与常驻通知 UI 展示的内部时间戳与判上车计数，防止每轮轮询去重失效 */
+    private fun TrackingSessionState.normalizedForNotificationDiff(): TrackingSessionState = copy(
+        updatedAtMillis = 0L,
+        startedAtMillis = 0L,
+        missingBusPolls = 0,
+        boardingCandidateSinceMillis = 0L,
+        boardingConfirmStreak = 0,
+        boardingMissStreak = 0,
+        boardingLastFixElapsedMillis = -1L,
+        boardingPositiveFixElapsedMillis = -1L,
+        boardingPositiveLat = 0.0,
+        boardingPositiveLng = 0.0,
+        boardingLockAttempts = 0,
+        relockCandidateBusId = null,
+        relockStreak = 0,
+        recentDepartedBusId = null,
+        recentDepartedAtMillis = 0L,
+        nearWaitStopAtMillis = 0L,
+        boardWatchSinceMillis = 0L
+    )
 
     /** 这一项要显示哪几条通知 */
     private fun notificationsOf(session: TrackingSession): List<NotificationSpec> {

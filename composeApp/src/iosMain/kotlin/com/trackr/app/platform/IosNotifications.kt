@@ -56,11 +56,11 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
         scheduleLocked(reminder, restoring = false)
     }
 
-    private suspend fun scheduleLocked(reminder: ScheduledReminder, restoring: Boolean) {
+    private suspend fun scheduleLocked(reminder: ScheduledReminder, restoring: Boolean, reloadTriggers: Boolean = true) {
         val ids = identifiers(reminder.id)
         center.removePendingNotificationRequestsWithIdentifiers(ids)
         center.removeDeliveredNotificationsWithIdentifiers(ids)
-        triggers = state.loadAll()
+        if (reloadTriggers) triggers = state.loadAll()
         if (!reminder.enabled) {
             state.remove(reminder.id)
             triggers = triggers - reminder.id
@@ -136,9 +136,10 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
                 center.removePendingNotificationRequestsWithIdentifiers(pending.map { it.identifier }.filter {
                     it.startsWith("reminder.") && it !in keep
                 })
+                triggers = state.loadAll()
                 reminders.forEach { reminder ->
                     currentCoroutineContext().ensureActive()
-                    try { scheduleLocked(reminder, restoring = true) }
+                    try { scheduleLocked(reminder, restoring = true, reloadTriggers = false) }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { /* Retry on the next activation; never invent a successful schedule. */ }
                 }

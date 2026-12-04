@@ -140,6 +140,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
         return buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in enabled) {
                 add(LocationManager.FUSED_PROVIDER)
+                return@buildList
             }
             if (tier.highAccuracy && LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
             if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)

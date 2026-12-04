@@ -62,7 +62,7 @@ class AmapMapSession(private val activity: Activity) {
         container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 // 等一帧，确保窗口与尺寸都已稳定，再走 SDK 生命周期（与官方 Demo 一致）
-                v.post { ensureCreated() }
+                v.post { if (container.isAttachedToWindow && !isDestroyed) ensureCreated() }
             }
 
             override fun onViewDetachedFromWindow(v: View) {
@@ -165,7 +165,7 @@ class AmapMapSession(private val activity: Activity) {
                     .myLocationType(MyLocationStyle.LOCATION_TYPE_SHOW)
                     .interval(4000L)
                     .showMyLocation(true)
-                map.isMyLocationEnabled = true
+                map.isMyLocationEnabled = isResumed && !isHostPaused
             }
         }
 
@@ -192,11 +192,15 @@ class AmapMapSession(private val activity: Activity) {
         if (isDestroyed || !isCreated || isResumed || isHostPaused) return
         isResumed = true
         runCatching { mapView?.onResume() }
+        if (isLoadedState.value) {
+            runCatching { aMapState.value?.isMyLocationEnabled = true }
+        }
     }
 
     private fun pause() {
         if (!isCreated || !isResumed) return
         isResumed = false
+        runCatching { aMapState.value?.isMyLocationEnabled = false }
         runCatching { mapView?.onPause() }
     }
 

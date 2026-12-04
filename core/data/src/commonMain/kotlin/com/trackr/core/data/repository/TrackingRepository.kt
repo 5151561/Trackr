@@ -196,6 +196,11 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
 
     private val lock = SynchronizedObject()
     private val writer = SerialWriter(scope)
+    /** 最近一次安排写盘的墙钟时间（用于过滤仅心跳时间戳变动的冗余刷盘） */
+    private var lastPersistedAtMillis: Long = Long.MIN_VALUE
+    /** 合并排队的最新快照，避免多会话并发更新触发连续多次全量写盘 */
+    private var pendingPersist: List<TrackingSession>? = null
+    private var persistScheduled: Boolean = false
 
     private val _sessions = MutableStateFlow<List<TrackingSession>>(emptyList())
     override val sessions: StateFlow<List<TrackingSession>> = _sessions.asStateFlow()
@@ -435,7 +440,9 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
                     lastLineBuses.remove(sessionId)
                     userFix = null
                 }
-                publish(_sessions.value.map { if (it.sessionId == sessionId) next else it })
+                val shouldPersist = hasSubstantiveChange(current, next) ||
+                    (nowMillis() - lastPersistedAtMillis) >= HEARTBEAT_PERSIST_INTERVAL_MILLIS
+                publish(_sessions.value.map { if (it.sessionId == sessionId) next else it }, persist = shouldPersist)
             }
             true
         }
@@ -506,14 +513,68 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
         return lastGeneration
     }
 
-    /** 调用方已持锁：更新几个 StateFlow，并排队写盘 */
+    /** 调用方已持锁：更新几个 StateFlow，并合并排队写盘 */
     private fun publish(value: List<TrackingSession>, persist: Boolean = true) {
         _sessions.value = value
         val live = value.firstOrNull { !it.interrupted }
         _session.value = live ?: value.firstOrNull()
         _legState.value = live?.state ?: TrackingSessionState(isActive = false)
         _groupSession.value = live?.toGroupSessionState()
-        if (persist) writer.enqueue { store.write(value) }
+        if (persist) {
+            lastPersistedAtMillis = nowMillis()
+            pendingPersist = value
+            if (!persistScheduled) {
+                persistScheduled = true
+                writer.enqueue { drainPendingPersist() }
+            }
+        }
+    }
+
+    private suspend fun drainPendingPersist() {
+        while (true) {
+            val snapshot = synchronized(lock) {
+                val next = pendingPersist
+                if (next == null) {
+                    persistScheduled = false
+                    return
+                }
+                pendingPersist = null
+                next
+            }
+            store.write(snapshot)
+        }
+    }
+
+    /** 仅时间戳或平滑进度微调且未满节流间隔时不触发整份 JSON 刷盘 */
+    private fun hasSubstantiveChange(before: TrackingSession, after: TrackingSession): Boolean {
+        if (before.generation != after.generation ||
+            before.interrupted != after.interrupted ||
+            before.refreshFailed != after.refreshFailed ||
+            before.boardChoice != after.boardChoice ||
+            before.watchedLines.size != after.watchedLines.size ||
+            before.target != after.target
+        ) return true
+        val s1 = before.state
+        val s2 = after.state
+        return s1.isActive != s2.isActive ||
+            s1.lineId != s2.lineId ||
+            s1.targetStopId != s2.targetStopId ||
+            s1.targetOrder != s2.targetOrder ||
+            s1.legPhase != s2.legPhase ||
+            s1.boardStopOrder != s2.boardStopOrder ||
+            s1.lockedBusId != s2.lockedBusId ||
+            s1.pinnedBusId != s2.pinnedBusId ||
+            s1.currentLegIndex != s2.currentLegIndex ||
+            s1.alertThresholdStops != s2.alertThresholdStops ||
+            s1.hasTriggeredApproachingAlert != s2.hasTriggeredApproachingAlert ||
+            s1.hasTriggeredArrivedAlert != s2.hasTriggeredArrivedAlert ||
+            s1.stopsRemaining != s2.stopsRemaining ||
+            s1.currentBusId != s2.currentBusId ||
+            s1.currentBusOrder != s2.currentBusOrder ||
+            s1.isBusArrivedAtStop != s2.isBusArrivedAtStop ||
+            s1.isSignalLost != s2.isSignalLost ||
+            s1.boardingCandidateBusId != s2.boardingCandidateBusId ||
+            s1.statusSummary != s2.statusSummary
     }
 
     private fun nowMillis(): Long = clock.now().toEpochMilliseconds()
@@ -524,6 +585,8 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
     companion object {
         /** 读回的会话超过这么久没更新就不再接着追（多半是关机了一整夜） */
         const val MAX_RESUME_AGE_MILLIS: Long = 2 * 60 * 60 * 1000L
+        /** 无实质状态变化时，心跳时间戳落盘的最小间隔 */
+        const val HEARTBEAT_PERSIST_INTERVAL_MILLIS: Long = 30_000L
     }
 }
 

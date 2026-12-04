@@ -36,14 +36,28 @@ class TrackingPoller(
 ) {
     private val watchPoller = WatchTogetherPoller(realtime)
 
+    /** 释放追踪仓库锁后再在后台线程序列化并写入的判定记录上下文 */
+    private class PendingTrace(
+        val before: TrackingSession,
+        val after: TrackingSessionState,
+        val detail: BusLineDetail,
+        val effects: List<TrackingEngine.Effect>,
+        val locationEnabled: Boolean,
+        val serviceFix: UserFix?,
+        val appFix: UserFix?,
+        val nowMillis: Long,
+        val nowElapsedMillis: Long
+    )
+
     /** Cancellation and generation checks also reject a provider that returns after cancellation. */
     suspend fun run(sessionId: String, generation: Int, onUpdate: () -> Unit = {}) {
         var failures = 0
         var operating = LineOperatingState.RUNNING
         /** 等下一轮时别处（线路页、收藏卡）刚拿到的同一份线路数据，这一轮直接用，不再请求 */
         var shared: LineDetailUpdate? = null
-        /** 这一轮的判定记录（判上车那一小段才有），会话更新成功后才写 */
-        var trace: String? = null
+        /** 这一轮的判定记录上下文（判上车那一小段且启用日志时才有），会话更新成功释放锁后才采样诊断并写盘 */
+        var pendingTrace: PendingTrace? = null
+        val traceEnabled = boardingTrace !== NoBoardingTraceLog
         /** 站点坐标只在这次追踪的第一行记录里带一次 */
         var tracedStops = false
         fun current() = tracking.sessionById(sessionId)?.takeIf {
@@ -101,9 +115,18 @@ class TrackingPoller(
                             val nowElapsed = monotonicClock.elapsedMillis()
                             val autoStop = settings.autoStopAfterBoarding.value
                             val reduced = TrackingEngine.reducePoll(latest, detail, canLocate, fix, appFix, nowMillis, nowElapsed, autoStop)
-                            trace = if (BoardingTrace.shouldRecord(latest.state, reduced.session.state, reduced.effects, autoStop)) {
-                                BoardingTrace.line(latest, reduced.session.state, detail, reduced.effects, canLocate, fix, appFix,
-                                    nowMillis, nowElapsed, includeStops = !tracedStops, diagnostics = locationDiagnostics())
+                            pendingTrace = if (traceEnabled && BoardingTrace.shouldRecord(latest.state, reduced.session.state, reduced.effects, autoStop)) {
+                                PendingTrace(
+                                    before = latest,
+                                    after = reduced.session.state,
+                                    detail = detail,
+                                    effects = reduced.effects,
+                                    locationEnabled = canLocate,
+                                    serviceFix = fix,
+                                    appFix = appFix,
+                                    nowMillis = nowMillis,
+                                    nowElapsedMillis = nowElapsed
+                                )
                             } else {
                                 null
                             }
@@ -121,7 +144,7 @@ class TrackingPoller(
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             if (current() == null) return
             var effects: List<TrackingEngine.Effect> = emptyList()
-            trace = null
+            pendingTrace = null
             val applied = tracking.update(sessionId, generation) { latest ->
                 result.fold(onSuccess = { reduce ->
                     failures = 0
@@ -134,8 +157,25 @@ class TrackingPoller(
                 })
             }
             if (!applied) return
-            trace?.let {
-                boardingTrace.record(it)
+            pendingTrace?.let { entry ->
+                val includeStops = !tracedStops
+                val line = withContext(requestDispatcher) {
+                    val diagnostics = locationDiagnostics()
+                    BoardingTrace.line(
+                        session = entry.before,
+                        after = entry.after,
+                        detail = entry.detail,
+                        effects = entry.effects,
+                        locationEnabled = entry.locationEnabled,
+                        serviceFix = entry.serviceFix,
+                        appFix = entry.appFix,
+                        nowMillis = entry.nowMillis,
+                        nowElapsedMillis = entry.nowElapsedMillis,
+                        includeStops = includeStops,
+                        diagnostics = diagnostics
+                    )
+                }
+                boardingTrace.record(line)
                 tracedStops = true
             }
             if (effects.any { it is TrackingEngine.Effect.Finished.Boarded } && settings.autoStopAfterBoarding.value) {

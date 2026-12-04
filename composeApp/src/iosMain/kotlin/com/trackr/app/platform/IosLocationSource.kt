@@ -51,27 +51,35 @@ class IosLocationSource : LocationSource {
 
     override fun isLocationEnabled() = CLLocationManager.locationServicesEnabled()
     override fun lastKnown() = latest.value
-    override fun currentFixes() = locationFlow(highAccuracy = true)
+    override fun currentFixes() = locationFlow(highAccuracy = true, minIntervalMillis = 0L)
     override fun fixes(tier: LocationCadence.Tier) =
-        if (tier == LocationCadence.Tier.OFF) emptyFlow() else locationFlow(tier.highAccuracy)
+        if (tier == LocationCadence.Tier.OFF) emptyFlow() else locationFlow(tier.highAccuracy, minIntervalMillis = tier.intervalMillis)
 
-    private fun locationFlow(highAccuracy: Boolean) = callbackFlow {
+    private fun locationFlow(highAccuracy: Boolean, minIntervalMillis: Long) = callbackFlow {
         if (!hasAnyPermission() || !isLocationEnabled()) {
             close()
             return@callbackFlow
         }
+        var lastEmittedElapsed = Long.MIN_VALUE
         val manager = CLLocationManager()
         val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
             override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
                 didUpdateLocations.filterIsInstance<CLLocation>().lastOrNull()?.let { location ->
                     if (location.horizontalAccuracy < 0) return
+                    val nowElapsed = IosMonotonicClock.elapsedMillis()
+                    if (minIntervalMillis > 0L && lastEmittedElapsed != Long.MIN_VALUE &&
+                        nowElapsed - lastEmittedElapsed < minIntervalMillis
+                    ) {
+                        return
+                    }
+                    lastEmittedElapsed = nowElapsed
                     val coordinates = location.coordinate.useContents { latitude to longitude }
                     val ageMillis = (-location.timestamp.timeIntervalSinceNow * 1000).toLong().coerceAtLeast(0)
                     val fix = UserFix(
                         lat = coordinates.first,
                         lng = coordinates.second,
                         accuracyMeters = location.horizontalAccuracy.toFloat(),
-                        elapsedMillis = (IosMonotonicClock.elapsedMillis() - ageMillis).coerceAtLeast(0)
+                        elapsedMillis = (nowElapsed - ageMillis).coerceAtLeast(0)
                     )
                     latest.value = fix
                     trySend(fix)
