@@ -45,6 +45,8 @@ object RuleValidator {
     const val MAX_RULE_BYTES = 256 * 1024
     const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
     const val MAX_ITEMS = 2_000
+    /** 每个映射最多几个 join */
+    const val MAX_JOINS = 4
 
     private val LOCATION_VARS = setOf("lat", "lng", "userLat", "userLng")
 
@@ -66,7 +68,8 @@ object RuleValidator {
         }
 
         val doc = try {
-            ruleJson.decodeFromString(RuleDocument.serializer(), trimmed)
+            // defaultRequest 先合进每个端点请求，下面校验的和运行时用的都是合并后的请求
+            ruleJson.decodeFromString(RuleDocument.serializer(), trimmed).withRequestDefaults()
         } catch (e: Exception) {
             return RuleValidationResult.Invalid(listOf("JSON 解析失败：${e.message ?: "格式错误"}"))
         }
@@ -109,11 +112,22 @@ object RuleValidator {
         val hostReceivesLocation = HashMap<String, Boolean>()
 
         for ((label, req) in endpointRequests) {
-            val method = req.method.trim().uppercase()
+            val method = req.method.orEmpty().trim().uppercase()
             if (method != "GET" && method != "POST") {
                 errors += "endpoints.$label.request.method 仅支持 GET 或 POST（当前：$method）"
             }
+            if (req.url.isBlank()) {
+                errors += "endpoints.$label.request.url 不能为空（请求里和 defaultRequest 里都没写）"
+            }
             RuleTemplate.validate(req.url)?.let { errors += "endpoints.$label.request.url：$it" }
+            validatePairs(req.query, "endpoints.$label.request.query", errors)
+            validatePairs(req.form, "endpoints.$label.request.form", errors)
+            if (req.form.isNotEmpty() && method != "POST") {
+                errors += "endpoints.$label.request.form 只能用在 POST 请求里（GET 的参数写 query）"
+            }
+            if (req.form.isNotEmpty() && req.body != null) {
+                errors += "endpoints.$label.request 不能同时写 form 和 body"
+            }
             req.body?.let { body ->
                 RuleTemplate.validate(body)?.let { errors += "endpoints.$label.request.body：$it" }
             }
@@ -126,6 +140,8 @@ object RuleValidator {
                     RuleJsonPath.validate(mp)?.let { errors += "endpoints.$label.successCheck.messagePath：$it" }
                 }
             }
+            validateComputedVars(req, "endpoints.$label.request.vars", errors)
+            validateResponseSteps(req, "endpoints.$label.request.response", errors)
 
             val expandedBase = expandBaseUrlOnly(req.url, normalizedBaseUrl)
             val host = validateStaticHttpsAuthority(expandedBase, "endpoints.$label.request.url", errors)
@@ -133,12 +149,17 @@ object RuleValidator {
                 val list = hostEndpoints.getOrPut(host) { ArrayList() }
                 if (label !in list) list += label
 
-                val varsUsed = buildSet {
-                    addAll(defaultHeaderVars)
-                    addAll(RuleTemplate.extractVariables(req.url))
-                    req.headers.values.forEach { addAll(RuleTemplate.extractVariables(it)) }
-                    req.body?.let { addAll(RuleTemplate.extractVariables(it)) }
-                }
+                val varsUsed = expandComputedVars(
+                    req,
+                    buildSet {
+                        addAll(defaultHeaderVars)
+                        addAll(RuleTemplate.extractVariables(req.url))
+                        req.headers.values.forEach { addAll(RuleTemplate.extractVariables(it)) }
+                        req.body?.let { addAll(RuleTemplate.extractVariables(it)) }
+                        req.query.values.forEach { addAll(RuleTemplate.extractVariables(it)) }
+                        req.form.values.forEach { addAll(RuleTemplate.extractVariables(it)) }
+                    }
+                )
                 val sendsLoc = label == "nearby" || label == "geocode" || varsUsed.any { it in LOCATION_VARS }
                 if (sendsLoc) hostReceivesLocation[host] = true
             }
@@ -210,6 +231,84 @@ object RuleValidator {
             stopDetailIncludesBuses = stopHasBuses,
             listAllLines = listAllLines
         )
+    }
+
+    /** 内置变量名：计算变量不能和它们重名（带点的 `city.*` / `detail.*` / `line.*` 已由命名规则排除） */
+    private val RESERVED_VAR_NAMES = setOf(
+        "baseUrl", "token", "keyword", "userLat", "userLng", "lineId", "targetOrder", "stationId",
+        "lineNameHint", "directionHint", "stopId", "stopName", "physicalStId", "namesakeStId",
+        "stationLat", "stationLng", "lat", "lng", "limit", "at"
+    )
+    private val COMPUTED_VAR_NAME = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+    private fun validateComputedVars(req: RuleRequest, where: String, errors: MutableList<String>) {
+        for ((name, template) in req.vars) {
+            if (!COMPUTED_VAR_NAME.matches(name)) {
+                errors += "$where 的变量名「$name」只能用字母、数字、下划线，且不能以数字开头"
+            } else if (name in RESERVED_VAR_NAMES) {
+                errors += "$where 的变量名「$name」和内置变量重名"
+            }
+            RuleTemplate.validate(template)?.let { errors += "$where[$name]：$it" }
+        }
+    }
+
+    /** query / form：名字不能为空，值是模板；引擎会自动编码，写了 |url 会被编码两次 */
+    private fun validatePairs(pairs: Map<String, String>, where: String, errors: MutableList<String>) {
+        for ((k, v) in pairs) {
+            if (k.isBlank()) errors += "$where 的参数名不能为空"
+            RuleTemplate.validate(v)?.let { errors += "$where[$k]：$it" }
+            if (URL_FILTER.containsMatchIn(v)) {
+                errors += "$where[$k]：值会自动做 URL 编码，不要再写 |url（否则会编码两次）"
+            }
+        }
+    }
+
+    private val URL_FILTER = Regex("""\|\s*url\s*\}\}""")
+
+    private fun validateResponseSteps(req: RuleRequest, where: String, errors: MutableList<String>) {
+        val response = req.response.orEmpty()
+        if (response.size > RuleCodec.MAX_RESPONSE_STEPS) {
+            errors += "$where 最多 ${RuleCodec.MAX_RESPONSE_STEPS} 步"
+            return
+        }
+        var seenDecode = false
+        response.forEachIndexed { i, step ->
+            val at = "$where[$i]"
+            if ((step.extract == null) == (step.decode == null)) {
+                errors += "$at 必须且只能写 extract 或 decode 中的一个"
+                return@forEachIndexed
+            }
+            step.extract?.let { ex ->
+                if (seenDecode) errors += "$at：extract 必须写在所有 decode 前面"
+                RuleCodec.validateExtract(ex)?.let { errors += "$at：$it" }
+            }
+            step.decode?.let { dec ->
+                seenDecode = true
+                RuleJsonPath.validate(dec.path)?.let { errors += "$at.decode.path：$it" }
+                try {
+                    RuleCodec.parseOps(dec.steps)
+                } catch (e: IllegalArgumentException) {
+                    errors += "$at：${e.message}"
+                }
+            }
+        }
+    }
+
+    /** 把引用到的计算变量展开成它们模板里的变量（递归），供隐私审计判断是否会把定位发出去 */
+    private fun expandComputedVars(req: RuleRequest, direct: Set<String>): Set<String> {
+        if (req.vars.isEmpty()) return direct
+        val result = HashSet(direct)
+        val pending = ArrayDeque(direct.filter { it in req.vars })
+        val visited = HashSet<String>()
+        while (pending.isNotEmpty()) {
+            val name = pending.removeFirst()
+            if (!visited.add(name)) continue
+            for (v in RuleTemplate.extractVariables(req.vars.getValue(name))) {
+                result += v
+                if (v in req.vars) pending.addLast(v)
+            }
+        }
+        return result
     }
 
     private fun expandBaseUrlOnly(urlTemplate: String, normalizedBaseUrl: String): String =
@@ -321,11 +420,39 @@ object RuleValidator {
             rule.paths.forEach { p -> checkPath(p, where) }
             rule.template?.let { tpl ->
                 RuleTemplate.validate(tpl)?.let { errors += "$where.template：$it" }
+                val hidden = RuleTemplate.extractVariables(tpl)
+                    .filter { it.startsWith("req.") && it.removePrefix("req.") in RuleMapScope.HIDDEN_REQUEST_VARS }
+                if (hidden.isNotEmpty()) {
+                    errors += "$where.template 不能引用 ${hidden.joinToString()}（令牌和定位不进映射结果，" +
+                        "以免被写进线路 / 站点 ID 后带到别的请求或分享链接里）"
+                }
+            }
+        }
+
+        fun checkVars(vars: Map<String, FieldRule>, where: String) {
+            for ((name, rule) in vars) {
+                if (!COMPUTED_VAR_NAME.matches(name)) {
+                    errors += "$where.vars 的变量名「$name」只能用字母、数字、下划线，且不能以数字开头"
+                }
+                checkField(rule, "$where.vars[$name]")
+            }
+        }
+
+        fun checkJoins(joins: List<JoinRule>, where: String) {
+            if (joins.size > MAX_JOINS) errors += "$where.join 最多 $MAX_JOINS 个"
+            joins.forEachIndexed { i, j ->
+                val at = "$where.join[$i]"
+                checkPath(j.itemsPath, "$at.itemsPath")
+                checkField(j.key, "$at.key")
+                checkField(j.on, "$at.on")
+                if (j.vars.isEmpty()) errors += "$at.vars 不能为空（关联上之后要取哪些值）"
+                checkVars(j.vars, at)
             }
         }
 
         fun checkDirection(m: DirectionMapping?, where: String) {
             if (m == null) return
+            checkVars(m.vars, where)
             checkField(m.lineId, "$where.lineId")
             checkField(m.name, "$where.name")
             checkField(m.lineNo, "$where.lineNo")
@@ -339,6 +466,8 @@ object RuleValidator {
 
         fun checkBuses(m: LiveBusMapping?, where: String) {
             if (m == null) return
+            checkVars(m.vars, where)
+            checkJoins(m.join, where)
             checkPath(m.itemsPath, "$where.itemsPath")
             checkField(m.busId, "$where.busId")
             checkField(m.plateOrFleetNo, "$where.plateOrFleetNo")
@@ -357,6 +486,8 @@ object RuleValidator {
 
         fun checkStops(m: StopsListMapping?, where: String) {
             if (m == null) return
+            checkVars(m.vars, where)
+            checkJoins(m.join, where)
             checkPath(m.itemsPath, "$where.itemsPath")
             checkField(m.stopId, "$where.stopId")
             checkField(m.name, "$where.name")
@@ -367,6 +498,7 @@ object RuleValidator {
             checkField(m.namesakeStId, "$where.namesakeStId")
             checkField(m.isSubway, "$where.isSubway")
             m.lines?.let { lm ->
+                checkVars(lm.vars, "$where.lines")
                 checkPath(lm.itemsPath, "$where.lines.itemsPath")
                 checkDirection(lm.line, "$where.lines.line")
                 checkField(lm.targetOrder, "$where.lines.targetOrder")
@@ -386,6 +518,7 @@ object RuleValidator {
             if (mode == "grouped" && m.directionsPath.isNullOrBlank()) {
                 errors += "$where.mode 为 grouped 时必须提供 directionsPath"
             }
+            checkVars(m.vars, where)
             checkPath(m.itemsPath, "$where.itemsPath")
             checkPath(m.directionsPath, "$where.directionsPath")
             checkField(m.name, "$where.name")
@@ -402,6 +535,7 @@ object RuleValidator {
 
         val eps = doc.endpoints
         if (eps.cities.request != null) {
+            checkVars(eps.cities.vars, "endpoints.cities")
             checkPath(eps.cities.itemsPath, "endpoints.cities.itemsPath")
             checkField(eps.cities.adcode, "endpoints.cities.adcode")
             checkField(eps.cities.cityId, "endpoints.cities.cityId")
@@ -414,9 +548,17 @@ object RuleValidator {
         }
 
         checkLinesList(eps.search.lines, "endpoints.search.lines")
+        val badFilterFields = eps.search.keywordFilter.filterNot { it in SearchEndpoint.KEYWORD_FILTER_FIELDS }
+        if (badFilterFields.isNotEmpty()) {
+            errors += "endpoints.search.keywordFilter 不支持的字段：${badFilterFields.joinToString()}" +
+                "（可选 ${SearchEndpoint.KEYWORD_FILTER_FIELDS.joinToString(" / ")}）"
+        }
         checkStops(eps.search.stops, "endpoints.search.stops")
 
         eps.line.extractVars.forEach { (k, p) -> checkPath(p, "endpoints.line.extractVars[$k]") }
+        checkVars(eps.line.vars, "endpoints.line")
+        checkVars(eps.line.stops.vars, "endpoints.line.stops")
+        checkJoins(eps.line.stops.join, "endpoints.line.stops")
         checkDirection(eps.line.line, "endpoints.line.line")
         checkDirection(eps.line.reverseDirection, "endpoints.line.reverseDirection")
         checkField(eps.line.operatingState, "endpoints.line.operatingState")
@@ -443,21 +585,27 @@ object RuleValidator {
                 errors += "endpoints.line.busesRequest.orderResolve 仅支持 direct / byStopId / byCoord"
             }
             checkBuses(br.buses, "endpoints.line.busesRequest.buses")
+            checkVars(br.vars, "endpoints.line.busesRequest")
+            checkField(br.operatingState, "endpoints.line.busesRequest.operatingState")
+            checkField(br.statusDescription, "endpoints.line.busesRequest.statusDescription")
         }
 
         checkStops(eps.stop.stops, "endpoints.stop.stops")
         eps.nearby?.let { checkStops(it.stops, "endpoints.nearby.stops") }
         eps.geocode?.let {
+            checkVars(it.vars, "endpoints.geocode")
             checkField(it.city, "endpoints.geocode.city")
             checkField(it.district, "endpoints.geocode.district")
         }
         eps.timetable?.let { tt ->
+            checkVars(tt.vars, "endpoints.timetable")
             checkField(tt.nextDeparture, "endpoints.timetable.nextDeparture")
             checkField(tt.nextDepartureSource, "endpoints.timetable.nextDepartureSource")
             checkPath(tt.todayDeparturesPath, "endpoints.timetable.todayDeparturesPath")
             checkPath(tt.yesterdayDeparturesPath, "endpoints.timetable.yesterdayDeparturesPath")
             checkField(tt.depDesc, "endpoints.timetable.depDesc")
             tt.segments?.let { seg ->
+                checkVars(seg.vars, "endpoints.timetable.segments")
                 checkPath(seg.itemsPath, "endpoints.timetable.segments.itemsPath")
                 checkField(seg.fromTime, "endpoints.timetable.segments.fromTime")
                 checkField(seg.toTime, "endpoints.timetable.segments.toTime")

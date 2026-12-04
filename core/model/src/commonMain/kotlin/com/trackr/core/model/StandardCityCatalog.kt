@@ -76,6 +76,65 @@ object StandardCityCatalog {
         return catalog.byAdcode[normalized]
     }
 
+    /**
+     * 按城市名查标准条目，**只在能唯一确定时返回**，有歧义或找不到返回 null。
+     *
+     * 依次尝试：完整名称（`玉林市`）→ 去掉行政后缀的简称（`玉林`、`西双版纳`）→
+     * 「地级市 + 县区」复合名（`盐城市射阳县`）。同名多条时依次优先地级市、县级、市辖区，
+     * 同一层级仍有多条就算歧义。
+     */
+    fun findUniqueByName(name: String?): StandardCityEntry? {
+        val n = name?.trim().orEmpty()
+        if (n.isEmpty()) return null
+        val direct = nameCandidates(n)
+        if (direct.isNotEmpty()) return pickUnique(direct)
+        val m = COMPOUND_NAME.matchEntire(n) ?: return null
+        val parents = nameCandidates(m.groupValues[1]).mapTo(HashSet()) { it.adcode }
+        if (parents.isEmpty()) return null
+        val children = nameCandidates(m.groupValues[2]).filter { it.parentAdcode in parents }
+        return pickUnique(children)
+    }
+
+    private val COMPOUND_NAME = Regex("""^(.+?(?:市|州|盟|地区))(.+)$""")
+
+    private class NameIndex(
+        val byFullName: Map<String, List<StandardCityEntry>>,
+        val byShortName: Map<String, List<StandardCityEntry>>
+    )
+
+    private val nameIndex: NameIndex by lazy {
+        NameIndex(
+            byFullName = catalog.all.groupBy { it.name },
+            byShortName = catalog.all.groupBy { shortName(it.name) }
+        )
+    }
+
+    private fun shortName(name: String): String {
+        val cleaned = ProvinceCityCatalog.cleanCityName(name)
+        // 「西双版纳州」「恩施州」这类简称：表里存的是「西双版纳」「恩施」
+        return if (cleaned == name.trim() && cleaned.endsWith("州") && cleaned.length >= 3) cleaned.dropLast(1) else cleaned
+    }
+
+    private fun nameCandidates(name: String): List<StandardCityEntry> {
+        nameIndex.byFullName[name]?.let { return it }
+        // 「黔东南苗族侗族自治州」：表里存的是「黔东南」，取表中存在的最长前缀
+        if (name.endsWith("自治州")) {
+            for (len in name.length - 3 downTo 2) {
+                nameIndex.byFullName[name.take(len)]?.let { return it }
+            }
+        }
+        return nameIndex.byShortName[shortName(name)].orEmpty()
+    }
+
+    private fun pickUnique(candidates: List<StandardCityEntry>): StandardCityEntry? {
+        if (candidates.size <= 1) return candidates.firstOrNull()
+        for (level in StandardCityLevel.entries) {
+            val sameLevel = candidates.filter { it.level == level }
+            if (sameLevel.isNotEmpty()) return sameLevel.singleOrNull()
+        }
+        return null
+    }
+
     /** 根据 6 位县级 `adcode` 查上级地级市名称；非县级或未收录返回 null */
     fun parentCityNameOf(adcode: String?): String? {
         findByAdcode(adcode)?.parentCity?.let { return it }

@@ -37,6 +37,8 @@ data class RuleDocument(
     val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     val coordSystem: RuleCoordSystem = RuleCoordSystem(),
     val defaultHeaders: Map<String, String> = emptyMap(),
+    /** 所有请求的公共部分，各端点的 `request` 只写和它不同的地方（合并规则见 [RequestDefaults]） */
+    val defaultRequest: RequestDefaults? = null,
     val capabilities: RuleCapabilities? = null,
     val endpoints: RuleEndpoints
 ) {
@@ -118,12 +120,123 @@ data class RuleEndpoints(
 
 @Serializable
 data class RuleRequest(
-    val method: String = "GET",
-    val url: String,
+    /** `GET` / `POST`；不写时取 `defaultRequest.method`，再没有就是 `GET` */
+    val method: String? = null,
+    /** 不写时取 `defaultRequest.url` */
+    val url: String = "",
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * 查询参数：名字 → 模板。渲染后由引擎做 URL 编码，拼到 [url] 后面（已有 `?` 时用 `&` 接上）。
+     * 值里不要再写 `|url`。
+     */
+    val query: Map<String, String> = emptyMap(),
+    /**
+     * 表单体（仅 POST）：名字 → 模板，渲染后由引擎编码成 `a=1&b=2`，
+     * 默认 `Content-Type: application/x-www-form-urlencoded`。不能和 [body] 同时写。
+     */
+    val form: Map<String, String> = emptyMap(),
     val body: String? = null,
-    val contentType: String = "application/json",
-    val successCheck: SuccessCheck? = null
+    /** 不写时：有 [form] 用表单类型，否则 `application/json` */
+    val contentType: String? = null,
+    val successCheck: SuccessCheck? = null,
+    /**
+     * 本请求的计算变量：名字 → 模板，按书写顺序渲染，后面的可以引用前面的。
+     * 用法如签名：`"vars": {"signSrc": "lineId={{lineId}}salt"}`，再在 URL 里写 `{{signSrc|md5}}`。
+     */
+    val vars: Map<String, String> = emptyMap(),
+    /**
+     * 响应预处理，按顺序执行：`extract` 在解析 JSON 之前处理原始文本，`decode` 在 [successCheck] 之后
+     * 把某个字段解码 / 解密成新的响应根节点。所有 `extract` 必须写在 `decode` 前面。
+     */
+    val response: List<ResponseStep>? = null
+)
+
+/**
+ * 顶层 `defaultRequest`：每个端点请求的公共部分。合并规则：
+ * - `method`、`url`、`contentType`、`successCheck`：请求没写时用这里的；
+ * - `headers`、`query`、`vars`：这里的在前，请求里同名的覆盖；
+ * - `form`：只合进 POST 请求，且请求自己写了 `body` 时不合；
+ * - `response`：请求没写（不是写了空数组）时用这里的，写 `[]` 表示这个请求不做预处理。
+ */
+@Serializable
+data class RequestDefaults(
+    val method: String? = null,
+    val url: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+    val query: Map<String, String> = emptyMap(),
+    val form: Map<String, String> = emptyMap(),
+    val contentType: String? = null,
+    val successCheck: SuccessCheck? = null,
+    val vars: Map<String, String> = emptyMap(),
+    val response: List<ResponseStep>? = null
+)
+
+internal const val FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
+
+/** 把 [RequestDefaults] 合进一个请求，得到 method / contentType 都已确定的请求 */
+internal fun RuleRequest.withDefaults(d: RequestDefaults?): RuleRequest {
+    val effMethod = (method ?: d?.method ?: "GET").trim().uppercase()
+    val effForm = if (d != null && effMethod == "POST" && body == null) d.form + form else form
+    return copy(
+        method = effMethod,
+        url = url.ifBlank { d?.url.orEmpty() },
+        headers = if (d == null) headers else d.headers + headers,
+        query = if (d == null) query else d.query + query,
+        form = effForm,
+        contentType = contentType ?: d?.contentType ?: if (effForm.isNotEmpty()) FORM_CONTENT_TYPE else "application/json",
+        successCheck = successCheck ?: d?.successCheck,
+        vars = if (d == null) vars else d.vars + vars,
+        response = response ?: d?.response ?: emptyList()
+    )
+}
+
+/** 把顶层默认请求合进全部端点请求（导入校验前做，校验和运行时看到的都是合并后的请求） */
+internal fun RuleDocument.withRequestDefaults(): RuleDocument {
+    val d = defaultRequest
+    fun RuleRequest.m() = withDefaults(d)
+    val e = endpoints
+    return copy(
+        endpoints = e.copy(
+            cities = e.cities.copy(request = e.cities.request?.m()),
+            search = e.search.copy(request = e.search.request.m()),
+            line = e.line.copy(
+                request = e.line.request.m(),
+                busesRequest = e.line.busesRequest?.let { it.copy(request = it.request.m()) }
+            ),
+            stop = e.stop.copy(request = e.stop.request.m()),
+            nearby = e.nearby?.let { it.copy(request = it.request.m()) },
+            geocode = e.geocode?.let { it.copy(request = it.request.m()) },
+            timetable = e.timetable?.let { it.copy(request = it.request.m()) },
+            lines = e.lines?.let { it.copy(request = it.request.m()) }
+        )
+    )
+}
+
+/** 一个响应预处理步骤，`extract` 和 `decode` 二选一 */
+@Serializable
+data class ResponseStep(
+    val extract: ExtractStep? = null,
+    val decode: DecodeStep? = null
+)
+
+/** 剥掉响应文本外层的前后缀：开始标记（after / afterLast）和结束标记（before / beforeLast）各最多一个 */
+@Serializable
+data class ExtractStep(
+    val after: String? = null,
+    val afterLast: String? = null,
+    val before: String? = null,
+    val beforeLast: String? = null
+)
+
+/**
+ * 取 [path] 处的字符串，按 [steps] 依次变换，结果作为新的响应根节点。
+ * 步骤：`"base64"`、`"hex"`、`"utf8"`、`"json"`（必须是最后一步）或
+ * `{"aes": {"mode": "ECB|CBC", "key": "...", "keyEncoding": "utf8|hex|base64", "iv": "...", "ivEncoding": "..."}}`。
+ */
+@Serializable
+data class DecodeStep(
+    val path: String,
+    val steps: List<JsonElement> = emptyList()
 )
 
 @Serializable
@@ -242,6 +355,8 @@ internal object FieldRuleSerializer : KSerializer<FieldRule> {
 
 @Serializable
 data class CitiesEndpoint(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val static: List<JsonElement> = emptyList(),
     val request: RuleRequest? = null,
     val itemsPath: String = "$[*]",
@@ -257,6 +372,8 @@ data class CitiesEndpoint(
 
 @Serializable
 data class DirectionMapping(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val lineId: FieldRule? = null,
     val name: FieldRule? = null,
     val lineNo: FieldRule? = null,
@@ -270,6 +387,8 @@ data class DirectionMapping(
 
 @Serializable
 data class LinesListMapping(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     /** `"flat"`（每项是一条方向，按线路名聚合）或 `"grouped"`（每项含 `directionsPath` 子数组） */
     val mode: String = "flat",
     val itemsPath: String,
@@ -290,8 +409,17 @@ data class LinesListMapping(
 data class SearchEndpoint(
     val request: RuleRequest,
     val lines: LinesListMapping,
-    val stops: StopsListMapping? = null
-)
+    val stops: StopsListMapping? = null,
+    /**
+     * 接口不按关键字搜索（只能拉全量列表）时，在本地按关键字过滤：列出要匹配的字段，
+     * 可选 `name`、`lineNo`、`startStop`、`endStop`。不区分大小写的包含匹配；站点按名称过滤。留空不过滤。
+     */
+    val keywordFilter: List<String> = emptyList()
+) {
+    companion object {
+        val KEYWORD_FILTER_FIELDS = setOf("name", "lineNo", "startStop", "endStop")
+    }
+}
 
 @Serializable
 data class LinesEndpoint(
@@ -301,6 +429,10 @@ data class LinesEndpoint(
 
 @Serializable
 data class BusStopMapping(
+    /** 按字段关联同一响应里的另一个数组，匹配上的元素里算出的值当作本层 vars 用（见 docs/rule-schema-v1.md 3.2） */
+    val join: List<JoinRule> = emptyList(),
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val itemsPath: String,
     val stopId: FieldRule? = null,
     val name: FieldRule,
@@ -314,6 +446,10 @@ data class BusStopMapping(
 
 @Serializable
 data class LiveBusMapping(
+    /** 按字段关联同一响应里的另一个数组，匹配上的元素里算出的值当作本层 vars 用（见 docs/rule-schema-v1.md 3.2） */
+    val join: List<JoinRule> = emptyList(),
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val itemsPath: String,
     val busId: FieldRule? = null,
     val plateOrFleetNo: FieldRule? = null,
@@ -331,12 +467,38 @@ data class LiveBusMapping(
     val nextStopName: FieldRule? = null
 )
 
+/**
+ * 关联另一个数组：在响应根的 [itemsPath] 上按 [key] 建索引，当前元素按 [on] 算出的值去找，
+ * 找到的那一项上按 [vars] 算出命名值，给当前元素的模板用。键比较前去掉首尾空白；同键多项取第一项。
+ *
+ * ```json
+ * "join": [{
+ *   "itemsPath": "$.etaList[*]", "key": "$.plate", "on": "$.busNo",
+ *   "vars": { "etaMin": "$.minutes" }
+ * }],
+ * "etaSeconds": { "template": "{{etaMin}}", "scale": 60 }
+ * ```
+ */
+@Serializable
+data class JoinRule(
+    val itemsPath: String,
+    val key: FieldRule,
+    val on: FieldRule,
+    val vars: Map<String, FieldRule> = emptyMap()
+)
+
 @Serializable
 data class LineBusesRequest(
     val request: RuleRequest,
     /** `"direct"`（直接读 order）| `"byStopId"`（按 currentStopId 匹配站表）| `"byCoord"`（按经纬度投影到站表） */
     val orderResolve: String = "direct",
-    val buses: LiveBusMapping
+    val buses: LiveBusMapping,
+    /** 在车辆请求响应根上算出的命名中间值，给下面两个字段的模板用 */
+    val vars: Map<String, FieldRule> = emptyMap(),
+    /** 写了就从车辆请求的响应里读运营状态，覆盖主请求读到的 */
+    val operatingState: FieldRule? = null,
+    /** 写了就从车辆请求的响应里读状态说明，覆盖主请求读到的 */
+    val statusDescription: FieldRule? = null
 )
 
 @Serializable
@@ -344,6 +506,8 @@ data class LineEndpoint(
     val request: RuleRequest,
     /** 从主请求响应提取给 `busesRequest` 使用的变量，模板中通过 `{{detail.<key>}}` 引用 */
     val extractVars: Map<String, String> = emptyMap(),
+    /** 在主请求响应根上算出的命名中间值，给 `line` / `reverseDirection` / `operatingState` 等根级字段的模板用 */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val line: DirectionMapping? = null,
     val reverseDirection: DirectionMapping? = null,
     val operatingState: FieldRule? = null,
@@ -358,6 +522,8 @@ data class LineEndpoint(
 
 @Serializable
 data class StopLineMapping(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val itemsPath: String,
     val line: DirectionMapping,
     val targetOrder: FieldRule? = null,
@@ -370,6 +536,10 @@ data class StopLineMapping(
 
 @Serializable
 data class StopsListMapping(
+    /** 按字段关联同一响应里的另一个数组，匹配上的元素里算出的值当作本层 vars 用（见 docs/rule-schema-v1.md 3.2） */
+    val join: List<JoinRule> = emptyList(),
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val itemsPath: String,
     val stopId: FieldRule? = null,
     val name: FieldRule,
@@ -390,6 +560,8 @@ data class StopEndpoint(
 
 @Serializable
 data class GeocodeEndpoint(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val request: RuleRequest,
     val city: FieldRule? = null,
     val district: FieldRule? = null
@@ -397,6 +569,8 @@ data class GeocodeEndpoint(
 
 @Serializable
 data class TimetableSegmentMapping(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val itemsPath: String,
     val fromTime: FieldRule? = null,
     val toTime: FieldRule? = null,
@@ -407,6 +581,8 @@ data class TimetableSegmentMapping(
 
 @Serializable
 data class TimetableEndpoint(
+    /** 本层的命名中间值：先按字段规则算出来，再给本层和下层的 `template` 用（见 docs/rule-schema-v1.md 3.2） */
+    val vars: Map<String, FieldRule> = emptyMap(),
     val request: RuleRequest,
     val nextDeparture: FieldRule? = null,
     val nextDepartureSource: FieldRule? = null,

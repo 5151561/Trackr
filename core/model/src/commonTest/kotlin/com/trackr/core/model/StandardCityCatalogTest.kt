@@ -53,4 +53,18 @@ class StandardCityCatalogTest {
         assertTrue(fallback.any { it.mygolbsCityCode == "450981" && it.cityName == "北流" && it.parentCity == "玉林" })
         assertTrue(fallback.none { it.mygolbsCityCode == "440606" }, "兜底列表不铺开普通市辖区")
     }
+
+    @Test
+    fun findUniqueByName_matchesFullShortAndCompoundNames_rejectsAmbiguity() {
+        assertEquals("450900", StandardCityCatalog.findUniqueByName("玉林市")?.adcode)
+        assertEquals("450900", StandardCityCatalog.findUniqueByName("玉林")?.adcode)
+        assertEquals("450981", StandardCityCatalog.findUniqueByName("北流市")?.adcode)
+        assertEquals("532800", StandardCityCatalog.findUniqueByName("西双版纳州")?.adcode)
+        assertEquals("522600", StandardCityCatalog.findUniqueByName("黔东南苗族侗族自治州")?.adcode)
+        assertEquals("320924", StandardCityCatalog.findUniqueByName("盐城市射阳县")?.adcode)
+        // 全国有多个「朝阳区」，同为市辖区，算歧义
+        assertNull(StandardCityCatalog.findUniqueByName("朝阳区"))
+        assertNull(StandardCityCatalog.findUniqueByName("不存在的城市"))
+        assertNull(StandardCityCatalog.findUniqueByName(""))
+    }
 }

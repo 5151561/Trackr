@@ -1,11 +1,14 @@
 package com.trackr.core.network.provider.rule
 
 /**
- * 纯字符串模板渲染器，只支持 `{{var}}`、`{{var|url}}`、`{{var|json}}`，不执行任何脚本或表达式。
+ * 纯字符串模板渲染器，只支持 `{{var}}` 和一个过滤器：`|url`、`|json`、`|md5`、`|sha256`、`|base64`，
+ * 不执行任何脚本或表达式。md5 / sha256 输出小写十六进制，base64 按 UTF-8 编码。
  */
 internal object RuleTemplate {
 
-    private val PLACEHOLDER = Regex("""\{\{\s*([a-zA-Z0-9_.-]+)(?:\s*\|\s*([a-zA-Z]+))?\s*\}\}""")
+    private val PLACEHOLDER = Regex("""\{\{\s*([a-zA-Z0-9_.-]+)(?:\s*\|\s*([a-zA-Z0-9]+))?\s*\}\}""")
+
+    val FILTERS = setOf("url", "json", "md5", "sha256", "base64")
 
     fun render(template: String, vars: Map<String, String?>): String =
         PLACEHOLDER.replace(template) { match ->
@@ -16,6 +19,9 @@ internal object RuleTemplate {
                 "" -> raw
                 "url" -> urlEncode(raw)
                 "json" -> jsonEscape(raw)
+                "md5" -> RuleCodec.md5Hex(raw.encodeToByteArray())
+                "sha256" -> RuleValidator.sha256Hex(raw.encodeToByteArray())
+                "base64" -> RuleCodec.encodeBase64(raw.encodeToByteArray())
                 else -> raw
             }
         }
@@ -36,8 +42,8 @@ internal object RuleTemplate {
             val m = PLACEHOLDER.matchEntire(inner)
                 ?: return "模板占位符语法非法：$inner"
             val filter = m.groupValues[2].lowercase()
-            if (filter.isNotEmpty() && filter != "url" && filter != "json") {
-                return "不支持的模板过滤器 '|$filter'（仅支持 |url 和 |json）"
+            if (filter.isNotEmpty() && filter !in FILTERS) {
+                return "不支持的模板过滤器 '|$filter'（仅支持 ${FILTERS.joinToString(" ") { "|$it" }}）"
             }
             idx = close + 2
         }

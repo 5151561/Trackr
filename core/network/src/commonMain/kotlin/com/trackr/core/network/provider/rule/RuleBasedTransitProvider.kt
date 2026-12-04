@@ -123,7 +123,7 @@ class RuleBasedTransitProvider(
         if (!inspection.capabilities.listAllLines) return null
         val vars = baseVars(cfg, inspection.document, city)
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        return mapLinesList(root, endpoint.lines)
+        return mapLinesList(root, endpoint.lines, RuleMapScope.ofRequest(vars))
     }
 
     override suspend fun getSupportedCities(): List<TransitCity> {
@@ -136,23 +136,30 @@ class RuleBasedTransitProvider(
         val vars = baseVars(cfg, inspection.document, city = null)
         val root = executeRuleRequest(cfg, inspection.document, req, vars)
         val items = RuleJsonPath.selectAll(root, endpoint.itemsPath, RuleValidator.MAX_ITEMS)
+        val scope = RuleMapScope.ofRequest(vars)
         return items.mapNotNull { item ->
-            val adcode = RuleFieldMapper.readStringOrNull(item, endpoint.adcode)
+            val f = scope.enter(item, endpoint.vars).on(item)
+            val nameForLookup = f.readString(endpoint.cityName, "").trim()
+            // 没给区划码时按城市名去标准区划表里找，只采用唯一匹配
+            val givenAdcode = f.readStringOrNull(endpoint.adcode)
+            val adcode = givenAdcode ?: StandardCityCatalog.findUniqueByName(nameForLookup)?.adcode
             val std = StandardCityCatalog.findByAdcode(adcode)
-            val cityName = RuleFieldMapper.readString(item, endpoint.cityName, "").trim()
-                .ifBlank { std?.name.orEmpty() }
+            val cityName = nameForLookup.ifBlank { std?.name.orEmpty() }
             if (cityName.isBlank()) return@mapNotNull null
-            val cityId = RuleFieldMapper.readString(item, endpoint.cityId, "").trim()
-                .ifBlank { if (std != null) adcode.orEmpty() else "" }
+            val cityId = f.readString(endpoint.cityId, "").trim()
+                .ifBlank {
+                    // 区划码是数据源给的就用它；按名字补的或没有区划码时，数据源只认识名字
+                    if (std != null && givenAdcode != null) adcode.orEmpty() else cityName
+                }
             val raw = TransitCity(
                 cityId = cityId,
                 cityName = cityName,
-                pinyin = RuleFieldMapper.readString(item, endpoint.pinyin, ""),
-                supportSubway = RuleFieldMapper.readBoolean(item, endpoint.supportSubway, false),
-                isHot = RuleFieldMapper.readBoolean(item, endpoint.isHot, false),
+                pinyin = f.readString(endpoint.pinyin, ""),
+                supportSubway = f.readBoolean(endpoint.supportSubway, false),
+                isHot = f.readBoolean(endpoint.isHot, false),
                 mygolbsCityCode = adcode,
-                province = RuleFieldMapper.readString(item, endpoint.province, ""),
-                parentCity = RuleFieldMapper.readStringOrNull(item, endpoint.parentCity)
+                province = f.readString(endpoint.province, ""),
+                parentCity = f.readStringOrNull(endpoint.parentCity)
             )
             normalizeCity(raw)
         }
@@ -174,8 +181,9 @@ class RuleBasedTransitProvider(
             "lng" to reqLng.toString()
         )
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        val city = RuleFieldMapper.readStringOrNull(root, endpoint.city)
-        val district = RuleFieldMapper.readStringOrNull(root, endpoint.district)
+        val f = RuleMapScope.ofRequest(vars).enter(root, endpoint.vars).on(root)
+        val city = f.readStringOrNull(endpoint.city)
+        val district = f.readStringOrNull(endpoint.district)
         return city to district
     }
 
@@ -192,11 +200,29 @@ class RuleBasedTransitProvider(
             putCoords("userLat", "userLng", userLat, userLng, inspection.document.coordSystem.request)
         }
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        val lines = mapLinesList(root, endpoint.lines)
+        val scope = RuleMapScope.ofRequest(vars)
+        val lines = mapLinesList(root, endpoint.lines, scope)
         val stops = endpoint.stops?.let {
-            mapStopsList(root, it, inspection.document.coordSystem.response, userLat, userLng)
+            mapStopsList(root, it, inspection.document.coordSystem.response, userLat, userLng, scope)
         }.orEmpty()
-        return TransitSearchResult(keyword = keyword, lines = lines, stops = stops)
+        val needle = keyword.trim()
+        if (endpoint.keywordFilter.isEmpty() || needle.isEmpty()) {
+            return TransitSearchResult(keyword = keyword, lines = lines, stops = stops)
+        }
+        // 接口只能拉全量时，在本地按关键字过滤
+        val fields = endpoint.keywordFilter.toSet()
+        fun hit(value: String) = value.contains(needle, ignoreCase = true)
+        val filteredLines = lines.filter { summary ->
+            ("name" in fields && hit(summary.name)) ||
+                ("lineNo" in fields && hit(summary.lineNo)) ||
+                summary.directions.any { dir ->
+                    ("name" in fields && hit(dir.name)) ||
+                        ("lineNo" in fields && hit(dir.lineNo)) ||
+                        ("startStop" in fields && hit(dir.startStop)) ||
+                        ("endStop" in fields && hit(dir.endStop))
+                }
+        }
+        return TransitSearchResult(keyword = keyword, lines = filteredLines, stops = stops.filter { hit(it.name) })
     }
 
     override suspend fun getNearbyStops(
@@ -215,8 +241,9 @@ class RuleBasedTransitProvider(
             "limit" to limit.toString()
         )
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        return mapStopsList(root, endpoint.stops, inspection.document.coordSystem.response, wgsLat, wgsLng)
-            .take(limit.coerceAtLeast(1))
+        return mapStopsList(
+            root, endpoint.stops, inspection.document.coordSystem.response, wgsLat, wgsLng, RuleMapScope.ofRequest(vars)
+        ).take(limit.coerceAtLeast(1))
     }
 
     override suspend fun getStopDetail(city: TransitCity, request: StopDetailRequest): List<NearbyStop> {
@@ -231,7 +258,10 @@ class RuleBasedTransitProvider(
             putCoords("userLat", "userLng", request.userLat, request.userLng, inspection.document.coordSystem.request)
         }
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        return mapStopsList(root, endpoint.stops, inspection.document.coordSystem.response, request.userLat, request.userLng)
+        return mapStopsList(
+            root, endpoint.stops, inspection.document.coordSystem.response, request.userLat, request.userLng,
+            RuleMapScope.ofRequest(vars)
+        )
     }
 
     override suspend fun getLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
@@ -247,8 +277,17 @@ class RuleBasedTransitProvider(
             putCoords("userLat", "userLng", request.wgsLat, request.wgsLng, doc.coordSystem.request)
         }
         val root = executeRuleRequest(cfg, doc, endpoint.request, vars)
+        // 主请求响应里提取给 busesRequest 用的 detail.*（映射模板里也能用 req.detail.*）
+        val extracted = HashMap<String, String?>(endpoint.extractVars.size)
+        for ((key, path) in endpoint.extractVars) {
+            val v = RuleJsonPath.selectFirst(root, path)
+            extracted["detail.$key"] = (v as? JsonPrimitive)?.content ?: v?.toString()
+        }
+        val requestVars = vars + extracted
+        val scope = RuleMapScope.ofRequest(requestVars).enter(root, endpoint.vars)
+        val rootReader = scope.on(root)
 
-        val stops = mapBusStops(root, endpoint.stops, doc.coordSystem.response)
+        val stops = mapBusStops(root, endpoint.stops, doc.coordSystem.response, scope)
         val lineDir = mapDirection(
             element = root,
             mapping = endpoint.line,
@@ -256,7 +295,8 @@ class RuleBasedTransitProvider(
             fallbackName = request.lineNameHint,
             fallbackDirection = request.directionHint,
             fallbackStart = stops.firstOrNull()?.name.orEmpty(),
-            fallbackEnd = stops.lastOrNull()?.name.orEmpty()
+            fallbackEnd = stops.lastOrNull()?.name.orEmpty(),
+            scope = scope
         )
         val reverseDir = endpoint.reverseDirection?.let { revMap ->
             val mapped = mapDirection(
@@ -264,25 +304,37 @@ class RuleBasedTransitProvider(
                 mapping = revMap,
                 fallbackLineId = "",
                 fallbackName = lineDir.name,
-                fallbackDirection = if (lineDir.direction == 0) 1 else 0
+                fallbackDirection = if (lineDir.direction == 0) 1 else 0,
+                scope = scope
             )
             mapped.takeIf { it.lineId.isNotBlank() }
         }
 
+        var stateReader = rootReader
+        var stateRule = endpoint.operatingState
+        var descReader = rootReader
+        var descRule = endpoint.statusDescription
         val buses = when {
             endpoint.busesRequest != null -> {
-                val extracted = HashMap<String, String?>(endpoint.extractVars.size)
-                for ((key, path) in endpoint.extractVars) {
-                    val v = RuleJsonPath.selectFirst(root, path)
-                    extracted["detail.$key"] = (v as? JsonPrimitive)?.content ?: v?.toString()
+                val br = endpoint.busesRequest
+                val busesRoot = executeRuleRequest(cfg, doc, br.request, requestVars)
+                val busesScope = scope.enter(busesRoot, br.vars)
+                // 运营状态 / 说明写在车辆请求里时，以车辆请求的响应为准
+                if (br.operatingState != null) {
+                    stateReader = busesScope.on(busesRoot)
+                    stateRule = br.operatingState
                 }
-                val busesRoot = executeRuleRequest(cfg, doc, endpoint.busesRequest.request, vars + extracted)
+                if (br.statusDescription != null) {
+                    descReader = busesScope.on(busesRoot)
+                    descRule = br.statusDescription
+                }
                 mapLiveBuses(
                     root = busesRoot,
-                    mapping = endpoint.busesRequest.buses,
+                    mapping = br.buses,
                     stops = stops,
-                    orderResolve = endpoint.busesRequest.orderResolve,
-                    responseCoordSystem = doc.coordSystem.response
+                    orderResolve = br.orderResolve,
+                    responseCoordSystem = doc.coordSystem.response,
+                    scope = busesScope
                 )
             }
             endpoint.buses != null -> {
@@ -291,16 +343,15 @@ class RuleBasedTransitProvider(
                     mapping = endpoint.buses,
                     stops = stops,
                     orderResolve = endpoint.busesOrderResolve,
-                    responseCoordSystem = doc.coordSystem.response
+                    responseCoordSystem = doc.coordSystem.response,
+                    scope = scope
                 )
             }
             else -> emptyList()
         }
 
-        val stateRaw = RuleFieldMapper.readString(root, endpoint.operatingState, "RUNNING").trim().uppercase()
-        val operatingState = LineOperatingState.entries.firstOrNull { it.name == stateRaw }
-            ?: LineOperatingState.RUNNING
-        val targetOrder = RuleFieldMapper.readInt(root, endpoint.targetOrder, request.targetOrder ?: 0)
+        val operatingState = parseOperatingState(stateReader.readString(stateRule, "RUNNING"))
+        val targetOrder = rootReader.readInt(endpoint.targetOrder, request.targetOrder ?: 0)
 
         return BusLineDetail(
             line = lineDir,
@@ -308,10 +359,17 @@ class RuleBasedTransitProvider(
             stops = stops,
             buses = buses,
             operatingState = operatingState,
-            statusDescription = RuleFieldMapper.readString(root, endpoint.statusDescription, ""),
-            nextDepartureFromStart = RuleFieldMapper.readStringOrNull(root, endpoint.nextDepartureFromStart),
+            statusDescription = descReader.readString(descRule, ""),
+            nextDepartureFromStart = rootReader.readStringOrNull(endpoint.nextDepartureFromStart),
             targetOrder = targetOrder
         )
+    }
+
+    /** 运营状态只认枚举名；接口给数字码时在规则里用 valueMap 转，认不出的按运营中 */
+    private fun parseOperatingState(raw: String): LineOperatingState {
+        val v = raw.trim()
+        return LineOperatingState.entries.firstOrNull { it.name.equals(v, ignoreCase = true) }
+            ?: LineOperatingState.RUNNING
     }
 
     override suspend fun getTimetable(
@@ -333,15 +391,18 @@ class RuleBasedTransitProvider(
             "at" to atTimeHHMM
         )
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
+        val scope = RuleMapScope.ofRequest(vars).enter(root, endpoint.vars)
+        val rf = scope.on(root)
         val today = endpoint.todayDeparturesPath?.let { extractStringList(root, it) }.orEmpty()
         val yesterday = endpoint.yesterdayDeparturesPath?.let { extractStringList(root, it) }.orEmpty()
         val segments = endpoint.segments?.let { segMap ->
             RuleJsonPath.selectAll(root, segMap.itemsPath, RuleValidator.MAX_ITEMS).map { el ->
+                val sf = scope.enter(el, segMap.vars).on(el)
                 TimetableSegment(
-                    fromTime = RuleFieldMapper.readString(el, segMap.fromTime, ""),
-                    toTime = RuleFieldMapper.readString(el, segMap.toTime, ""),
-                    intervalMinutes = RuleFieldMapper.readInt(el, segMap.intervalMinutes, -1),
-                    intervalTips = RuleFieldMapper.readString(el, segMap.intervalTips, ""),
+                    fromTime = sf.readString(segMap.fromTime, ""),
+                    toTime = sf.readString(segMap.toTime, ""),
+                    intervalMinutes = sf.readInt(segMap.intervalMinutes, -1),
+                    intervalTips = sf.readString(segMap.intervalTips, ""),
                     departures = segMap.departuresPath?.let { extractStringList(el, it) }.orEmpty()
                 )
             }
@@ -349,36 +410,39 @@ class RuleBasedTransitProvider(
         return LineTimetable(
             lineId = line.lineId,
             lineName = line.name,
-            nextDeparture = RuleFieldMapper.readStringOrNull(root, endpoint.nextDeparture),
-            nextDepartureSource = RuleFieldMapper.readStringOrNull(root, endpoint.nextDepartureSource),
+            nextDeparture = rf.readStringOrNull(endpoint.nextDeparture),
+            nextDepartureSource = rf.readStringOrNull(endpoint.nextDepartureSource),
             todayDepartures = today,
             yesterdayDepartures = yesterday,
             segments = segments,
-            depDesc = RuleFieldMapper.readString(root, endpoint.depDesc, "")
+            depDesc = rf.readString(endpoint.depDesc, "")
         )
     }
 
     // ---- 映射实现 ----
 
-    private fun mapLinesList(root: JsonElement, mapping: LinesListMapping): List<BusLineSummary> {
+    private fun mapLinesList(root: JsonElement, mapping: LinesListMapping, scope: RuleMapScope): List<BusLineSummary> {
         val items = RuleJsonPath.selectAll(root, mapping.itemsPath, RuleValidator.MAX_ITEMS)
         if (mapping.mode.equals("grouped", ignoreCase = true)) {
             val dirPath = mapping.directionsPath ?: return emptyList()
             return items.mapNotNull { item ->
-                val name = RuleFieldMapper.readString(item, mapping.name, "").trim()
-                val lineNo = RuleFieldMapper.readString(item, mapping.lineNo, name).trim()
-                val isSubway = RuleFieldMapper.readBoolean(item, mapping.isSubway, false)
+                val itemScope = scope.enter(item, mapping.vars)
+                val f = itemScope.on(item)
+                val name = f.readString(mapping.name, "").trim()
+                val lineNo = f.readString(mapping.lineNo, name).trim()
+                val isSubway = f.readBoolean(mapping.isSubway, false)
                 val dirs = RuleJsonPath.selectAll(item, dirPath, RuleValidator.MAX_ITEMS).mapNotNull { dirEl ->
+                    val df = itemScope.enter(dirEl, mapping.vars).on(dirEl)
                     val dir = BusLineDirection(
-                        lineId = RuleFieldMapper.readString(dirEl, mapping.lineId, "").trim(),
-                        name = RuleFieldMapper.readString(dirEl, mapping.name, name).trim().ifBlank { name },
-                        lineNo = RuleFieldMapper.readString(dirEl, mapping.lineNo, lineNo).trim(),
-                        direction = RuleFieldMapper.readInt(dirEl, mapping.direction, 0),
-                        startStop = RuleFieldMapper.readString(dirEl, mapping.startStop, ""),
-                        endStop = RuleFieldMapper.readString(dirEl, mapping.endStop, ""),
-                        firstTime = RuleFieldMapper.readString(dirEl, mapping.firstTime, ""),
-                        lastTime = RuleFieldMapper.readString(dirEl, mapping.lastTime, ""),
-                        price = RuleFieldMapper.readString(dirEl, mapping.price, ""),
+                        lineId = df.readString(mapping.lineId, "").trim(),
+                        name = df.readString(mapping.name, name).trim().ifBlank { name },
+                        lineNo = df.readString(mapping.lineNo, lineNo).trim(),
+                        direction = df.readInt(mapping.direction, 0),
+                        startStop = df.readString(mapping.startStop, ""),
+                        endStop = df.readString(mapping.endStop, ""),
+                        firstTime = df.readString(mapping.firstTime, ""),
+                        lastTime = df.readString(mapping.lastTime, ""),
+                        price = df.readString(mapping.price, ""),
                         source = DataSourceType.CUSTOM
                     )
                     dir.takeIf { it.lineId.isNotBlank() && it.name.isNotBlank() }
@@ -397,20 +461,21 @@ class RuleBasedTransitProvider(
         // flat 模式：每项代表一个方向，按线路名聚合成 BusLineSummary
         val grouped = LinkedHashMap<String, MutableList<Pair<Boolean, BusLineDirection>>>()
         for (item in items) {
-            val lineId = RuleFieldMapper.readString(item, mapping.lineId, "").trim()
-            val name = RuleFieldMapper.readString(item, mapping.name, "").trim()
+            val f = scope.enter(item, mapping.vars).on(item)
+            val lineId = f.readString(mapping.lineId, "").trim()
+            val name = f.readString(mapping.name, "").trim()
             if (lineId.isBlank() || name.isBlank()) continue
-            val isSubway = RuleFieldMapper.readBoolean(item, mapping.isSubway, false)
+            val isSubway = f.readBoolean(mapping.isSubway, false)
             val dir = BusLineDirection(
                 lineId = lineId,
                 name = name,
-                lineNo = RuleFieldMapper.readString(item, mapping.lineNo, "").trim(),
-                direction = RuleFieldMapper.readInt(item, mapping.direction, 0),
-                startStop = RuleFieldMapper.readString(item, mapping.startStop, ""),
-                endStop = RuleFieldMapper.readString(item, mapping.endStop, ""),
-                firstTime = RuleFieldMapper.readString(item, mapping.firstTime, ""),
-                lastTime = RuleFieldMapper.readString(item, mapping.lastTime, ""),
-                price = RuleFieldMapper.readString(item, mapping.price, ""),
+                lineNo = f.readString(mapping.lineNo, "").trim(),
+                direction = f.readInt(mapping.direction, 0),
+                startStop = f.readString(mapping.startStop, ""),
+                endStop = f.readString(mapping.endStop, ""),
+                firstTime = f.readString(mapping.firstTime, ""),
+                lastTime = f.readString(mapping.lastTime, ""),
+                price = f.readString(mapping.price, ""),
                 source = DataSourceType.CUSTOM
             )
             grouped.getOrPut(name) { ArrayList() }.add(isSubway to dir)
@@ -431,16 +496,19 @@ class RuleBasedTransitProvider(
     private fun mapBusStops(
         root: JsonElement,
         mapping: BusStopMapping,
-        responseCoordSystem: CoordSystemType
+        responseCoordSystem: CoordSystemType,
+        scope: RuleMapScope
     ): List<BusStop> {
         val items = RuleJsonPath.selectAll(root, mapping.itemsPath, RuleValidator.MAX_ITEMS)
+        val joins = scope.prepareJoins(root, mapping.join)
         return items.mapIndexedNotNull { idx, item ->
-            val name = RuleFieldMapper.readString(item, mapping.name, "").trim()
+            val f = scope.join(item, joins).enter(item, mapping.vars).on(item)
+            val name = f.readString(mapping.name, "").trim()
             if (name.isBlank()) return@mapIndexedNotNull null
-            val order = RuleFieldMapper.readInt(item, mapping.order, idx + 1).coerceAtLeast(1)
-            val stopId = RuleFieldMapper.readString(item, mapping.stopId, "$order").trim()
-            val rawLat = RuleFieldMapper.readDouble(item, mapping.lat, 0.0)
-            val rawLng = RuleFieldMapper.readDouble(item, mapping.lng, 0.0)
+            val order = f.readInt(mapping.order, idx + 1).coerceAtLeast(1)
+            val stopId = f.readString(mapping.stopId, "$order").trim()
+            val rawLat = f.readDouble(mapping.lat, 0.0)
+            val rawLng = f.readDouble(mapping.lng, 0.0)
             val (wgsLat, wgsLng) = fromResponseCoords(rawLat, rawLng, responseCoordSystem)
             BusStop(
                 stopId = stopId,
@@ -448,9 +516,9 @@ class RuleBasedTransitProvider(
                 order = order,
                 wgsLat = wgsLat,
                 wgsLng = wgsLng,
-                physicalStId = RuleFieldMapper.readStringOrNull(item, mapping.physicalStId),
-                namesakeStId = RuleFieldMapper.readStringOrNull(item, mapping.namesakeStId),
-                statusNote = RuleFieldMapper.readStringOrNull(item, mapping.statusNote)
+                physicalStId = f.readStringOrNull(mapping.physicalStId),
+                namesakeStId = f.readStringOrNull(mapping.namesakeStId),
+                statusNote = f.readStringOrNull(mapping.statusNote)
             )
         }
     }
@@ -460,25 +528,28 @@ class RuleBasedTransitProvider(
         mapping: LiveBusMapping,
         stops: List<BusStop>,
         orderResolve: String,
-        responseCoordSystem: CoordSystemType
+        responseCoordSystem: CoordSystemType,
+        scope: RuleMapScope
     ): List<LiveBus> {
         val items = RuleJsonPath.selectAll(root, mapping.itemsPath, RuleValidator.MAX_ITEMS)
         val stopOrderById = stops.associate { it.stopId to it.order }
         val stopByOrder = stops.associateBy { it.order }
         val resolveMode = orderResolve.trim().lowercase()
 
+        val joins = scope.prepareJoins(root, mapping.join)
         return items.mapIndexedNotNull { idx, item ->
-            val rawLat = RuleFieldMapper.readDouble(item, mapping.lat, 0.0)
-            val rawLng = RuleFieldMapper.readDouble(item, mapping.lng, 0.0)
+            val f = scope.join(item, joins).enter(item, mapping.vars).on(item)
+            val rawLat = f.readDouble(mapping.lat, 0.0)
+            val rawLng = f.readDouble(mapping.lng, 0.0)
             val (wgsLat, wgsLng) = fromResponseCoords(rawLat, rawLng, responseCoordSystem)
-            val isArrived = RuleFieldMapper.readBoolean(item, mapping.isArrived, false)
+            val isArrived = f.readBoolean(mapping.isArrived, false)
 
             var projectedProgress: Float? = null
             val order = when (resolveMode) {
                 "bystopid" -> {
-                    val stopId = RuleFieldMapper.readStringOrNull(item, mapping.currentStopId)
+                    val stopId = f.readStringOrNull(mapping.currentStopId)
                     stopId?.let { stopOrderById[it] }
-                        ?: RuleFieldMapper.readInt(item, mapping.order, 0)
+                        ?: f.readInt(mapping.order, 0)
                 }
                 "bycoord" -> {
                     val proj = projectBusToStops(wgsLat, wgsLng, stops)
@@ -486,18 +557,18 @@ class RuleBasedTransitProvider(
                         projectedProgress = proj.second
                         proj.first
                     } else {
-                        RuleFieldMapper.readInt(item, mapping.order, 0)
+                        f.readInt(mapping.order, 0)
                     }
                 }
-                else -> RuleFieldMapper.readInt(item, mapping.order, 0)
+                else -> f.readInt(mapping.order, 0)
             }
             if (order <= 0) return@mapIndexedNotNull null
 
-            val plate = sanitizeBusPlate(RuleFieldMapper.readString(item, mapping.plateOrFleetNo, ""))
-            val busId = RuleFieldMapper.readString(item, mapping.busId, "").trim()
+            val plate = sanitizeBusPlate(f.readString(mapping.plateOrFleetNo, ""))
+            val busId = f.readString(mapping.busId, "").trim()
                 .ifBlank { plate.ifBlank { "bus-$order-$idx" } }
 
-            val explicitProgress = RuleFieldMapper.readDoubleOrNull(item, mapping.segmentProgress)?.toFloat()
+            val explicitProgress = f.readDoubleOrNull(mapping.segmentProgress)?.toFloat()
             val segmentProgress = when {
                 isArrived -> 1.0f
                 explicitProgress != null -> explicitProgress.coerceIn(0f, 1f)
@@ -520,11 +591,11 @@ class RuleBasedTransitProvider(
                 isArrived = isArrived,
                 wgsLat = wgsLat,
                 wgsLng = wgsLng,
-                capacityLevel = RuleFieldMapper.readInt(item, mapping.capacityLevel, 0),
-                distanceToTargetMeters = RuleFieldMapper.readIntOrNull(item, mapping.distanceToTargetMeters),
-                etaSeconds = RuleFieldMapper.readInt(item, mapping.etaSeconds, -1),
-                expectedArrivalTimeText = RuleFieldMapper.readStringOrNull(item, mapping.expectedArrivalTimeText),
-                nextStopName = RuleFieldMapper.readStringOrNull(item, mapping.nextStopName)
+                capacityLevel = f.readInt(mapping.capacityLevel, 0),
+                distanceToTargetMeters = f.readIntOrNull(mapping.distanceToTargetMeters),
+                etaSeconds = f.readInt(mapping.etaSeconds, -1),
+                expectedArrivalTimeText = f.readStringOrNull(mapping.expectedArrivalTimeText),
+                nextStopName = f.readStringOrNull(mapping.nextStopName)
             )
         }
     }
@@ -534,34 +605,40 @@ class RuleBasedTransitProvider(
         mapping: StopsListMapping,
         responseCoordSystem: CoordSystemType,
         userLat: Double?,
-        userLng: Double?
+        userLng: Double?,
+        scope: RuleMapScope
     ): List<NearbyStop> {
         val items = RuleJsonPath.selectAll(root, mapping.itemsPath, RuleValidator.MAX_ITEMS)
+        val joins = scope.prepareJoins(root, mapping.join)
         return items.mapNotNull { item ->
-            val name = RuleFieldMapper.readString(item, mapping.name, "").trim()
+            val itemScope = scope.join(item, joins).enter(item, mapping.vars)
+            val f = itemScope.on(item)
+            val name = f.readString(mapping.name, "").trim()
             if (name.isBlank()) return@mapNotNull null
-            val stopId = RuleFieldMapper.readString(item, mapping.stopId, name).trim()
-            val rawLat = RuleFieldMapper.readDouble(item, mapping.lat, 0.0)
-            val rawLng = RuleFieldMapper.readDouble(item, mapping.lng, 0.0)
+            val stopId = f.readString(mapping.stopId, name).trim()
+            val rawLat = f.readDouble(mapping.lat, 0.0)
+            val rawLng = f.readDouble(mapping.lng, 0.0)
             val (wgsLat, wgsLng) = fromResponseCoords(rawLat, rawLng, responseCoordSystem)
-            val serverDist = RuleFieldMapper.readIntOrNull(item, mapping.distanceMeters)
+            val serverDist = f.readIntOrNull(mapping.distanceMeters)
             val dist = resolveDistance(serverDist, userLat, userLng, wgsLat, wgsLng)
-            val isSubway = RuleFieldMapper.readBoolean(item, mapping.isSubway, false) || isSubwayStationName(name)
+            val isSubway = f.readBoolean(mapping.isSubway, false) || isSubwayStationName(name)
 
             val lines = mapping.lines?.let { lm ->
                 RuleJsonPath.selectAll(item, lm.itemsPath, RuleValidator.MAX_ITEMS).mapNotNull { lineEl ->
-                    val dir = mapDirection(lineEl, lm.line)
+                    val lineScope = itemScope.enter(lineEl, lm.vars)
+                    val lf = lineScope.on(lineEl)
+                    val dir = mapDirection(lineEl, lm.line, scope = lineScope)
                     if (dir.lineId.isBlank() || dir.name.isBlank()) return@mapNotNull null
                     val approaching = lm.approachingBuses?.let { busMap ->
-                        mapLiveBuses(lineEl, busMap, emptyList(), "direct", responseCoordSystem)
+                        mapLiveBuses(lineEl, busMap, emptyList(), "direct", responseCoordSystem, lineScope)
                     }.orEmpty()
                     NearbyStopLineStatus(
                         line = dir,
-                        targetOrder = RuleFieldMapper.readInt(lineEl, lm.targetOrder, 0),
-                        targetStopId = RuleFieldMapper.readString(lineEl, lm.targetStopId, stopId),
-                        targetStopName = RuleFieldMapper.readString(lineEl, lm.targetStopName, name),
-                        statusText = RuleFieldMapper.readString(lineEl, lm.statusText, ""),
-                        preArrivalTime = RuleFieldMapper.readStringOrNull(lineEl, lm.preArrivalTime),
+                        targetOrder = lf.readInt(lm.targetOrder, 0),
+                        targetStopId = lf.readString(lm.targetStopId, stopId),
+                        targetStopName = lf.readString(lm.targetStopName, name),
+                        statusText = lf.readString(lm.statusText, ""),
+                        preArrivalTime = lf.readStringOrNull(lm.preArrivalTime),
                         approachingBuses = approaching
                     )
                 }
@@ -573,8 +650,8 @@ class RuleBasedTransitProvider(
                 distanceMeters = dist,
                 wgsLat = wgsLat,
                 wgsLng = wgsLng,
-                physicalStId = RuleFieldMapper.readStringOrNull(item, mapping.physicalStId),
-                namesakeStId = RuleFieldMapper.readStringOrNull(item, mapping.namesakeStId),
+                physicalStId = f.readStringOrNull(mapping.physicalStId),
+                namesakeStId = f.readStringOrNull(mapping.namesakeStId),
                 isSubway = isSubway,
                 lines = lines,
                 source = DataSourceType.CUSTOM
@@ -589,20 +666,22 @@ class RuleBasedTransitProvider(
         fallbackName: String = "",
         fallbackDirection: Int = 0,
         fallbackStart: String = "",
-        fallbackEnd: String = ""
+        fallbackEnd: String = "",
+        scope: RuleMapScope = RuleMapScope.EMPTY
     ): BusLineDirection {
-        val lineId = RuleFieldMapper.readString(element, mapping?.lineId, fallbackLineId).trim()
-        val name = RuleFieldMapper.readString(element, mapping?.name, fallbackName).trim()
+        val ef = scope.enter(element, mapping?.vars.orEmpty()).on(element)
+        val lineId = ef.readString(mapping?.lineId, fallbackLineId).trim()
+        val name = ef.readString(mapping?.name, fallbackName).trim()
         return BusLineDirection(
             lineId = lineId,
             name = name,
-            lineNo = RuleFieldMapper.readString(element, mapping?.lineNo, "").trim(),
-            direction = RuleFieldMapper.readInt(element, mapping?.direction, fallbackDirection),
-            startStop = RuleFieldMapper.readString(element, mapping?.startStop, fallbackStart),
-            endStop = RuleFieldMapper.readString(element, mapping?.endStop, fallbackEnd),
-            firstTime = RuleFieldMapper.readString(element, mapping?.firstTime, ""),
-            lastTime = RuleFieldMapper.readString(element, mapping?.lastTime, ""),
-            price = RuleFieldMapper.readString(element, mapping?.price, ""),
+            lineNo = ef.readString(mapping?.lineNo, "").trim(),
+            direction = ef.readInt(mapping?.direction, fallbackDirection),
+            startStop = ef.readString(mapping?.startStop, fallbackStart),
+            endStop = ef.readString(mapping?.endStop, fallbackEnd),
+            firstTime = ef.readString(mapping?.firstTime, ""),
+            lastTime = ef.readString(mapping?.lastTime, ""),
+            price = ef.readString(mapping?.price, ""),
             source = DataSourceType.CUSTOM
         )
     }
@@ -646,9 +725,10 @@ class RuleBasedTransitProvider(
         cfg: CustomSourceConfig,
         doc: RuleDocument,
         request: RuleRequest,
-        vars: Map<String, String?>
+        baseRequestVars: Map<String, String?>
     ): JsonElement {
-        val renderedUrl = RuleTemplate.render(request.url, vars).trim()
+        val vars = withComputedVars(request, baseRequestVars)
+        val renderedUrl = appendQuery(RuleTemplate.render(request.url, vars).trim(), encodePairs(request.query, vars))
         val parsedUrl = try {
             Url(renderedUrl)
         } catch (e: Exception) {
@@ -659,11 +739,12 @@ class RuleBasedTransitProvider(
         val safeTarget = safeUrl(parsedUrl)
 
         val effectiveTimeout = doc.timeoutMs.coerceIn(RuleDocument.MIN_TIMEOUT_MS, RuleDocument.MAX_TIMEOUT_MS)
-        val method = when (request.method.trim().uppercase()) {
+        val method = when (request.method?.trim()?.uppercase()) {
             "POST" -> HttpMethod.Post
             else -> HttpMethod.Get
         }
         val renderedBody = request.body?.let { RuleTemplate.render(it, vars) }
+            ?: request.form.takeIf { it.isNotEmpty() }?.let { encodePairs(it, vars) }
         val builder = HttpRequestBuilder().apply {
             url(parsedUrl)
             this.method = method
@@ -677,7 +758,7 @@ class RuleBasedTransitProvider(
                 if (rendered.isNotEmpty()) header(k, rendered)
             }
             if (renderedBody != null && method == HttpMethod.Post) {
-                val ct = runCatching { ContentType.parse(request.contentType) }
+                val ct = runCatching { ContentType.parse(request.contentType ?: "application/json") }
                     .getOrDefault(ContentType.Application.Json)
                 setBody(TextContent(renderedBody, ct))
             }
@@ -712,8 +793,18 @@ class RuleBasedTransitProvider(
         if (bodyText.isBlank()) {
             throw IOException("规则数据源返回了空响应（$safeTarget）")
         }
-        val root = try {
-            RuleValidator.ruleJson.parseToJsonElement(bodyText)
+        // 预处理第一段：解析 JSON 之前剥掉外层前后缀
+        var text = bodyText
+        for (step in request.response.orEmpty()) {
+            val extract = step.extract ?: continue
+            text = try {
+                RuleCodec.extract(text, extract)
+            } catch (e: IOException) {
+                throw IOException("${e.message}（$safeTarget）", e)
+            }
+        }
+        var root = try {
+            RuleValidator.ruleJson.parseToJsonElement(text)
         } catch (e: Exception) {
             throw IOException("规则数据源响应不是合法 JSON（$safeTarget）：${e.message}", e)
         }
@@ -728,7 +819,44 @@ class RuleBasedTransitProvider(
                 throw IOException("规则数据源返回业务错误：$msg（$safeTarget）")
             }
         }
+        // 预处理第二段：业务状态校验通过后，把加密 / 编码的字段解成新的根节点
+        for (step in request.response.orEmpty()) {
+            val decode = step.decode ?: continue
+            root = try {
+                RuleCodec.decode(root, decode, RuleCodec.parseOps(decode.steps), vars)
+            } catch (e: IOException) {
+                throw IOException("${e.message}（$safeTarget）", e)
+            } catch (e: IllegalArgumentException) {
+                throw IOException("${e.message}（$safeTarget）", e)
+            }
+        }
         return root
+    }
+
+    /** `query` / `form`：值按模板渲染后做 URL 编码，拼成 `a=1&b=2`（空值也保留成 `a=`） */
+    private fun encodePairs(pairs: Map<String, String>, vars: Map<String, String?>): String =
+        pairs.entries.joinToString("&") { (k, v) ->
+            RuleTemplate.urlEncode(k) + "=" + RuleTemplate.urlEncode(RuleTemplate.render(v, vars))
+        }
+
+    private fun appendQuery(url: String, query: String): String {
+        if (query.isEmpty()) return url
+        val sep = when {
+            !url.contains('?') -> "?"
+            url.endsWith('?') || url.endsWith('&') -> ""
+            else -> "&"
+        }
+        return url + sep + query
+    }
+
+    /** 渲染请求的计算变量（按书写顺序，后面的可以引用前面的），合进模板变量 */
+    private fun withComputedVars(request: RuleRequest, vars: Map<String, String?>): Map<String, String?> {
+        if (request.vars.isEmpty()) return vars
+        val out = LinkedHashMap(vars)
+        for ((name, template) in request.vars) {
+            out[name] = RuleTemplate.render(template, out)
+        }
+        return out
     }
 
     private suspend fun readBoundedUtf8(

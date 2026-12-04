@@ -344,6 +344,99 @@ class RuleBasedTransitProviderTest {
     }
 
     @Test
+    fun `响应包装剥离、AES 解密实时数据、计算变量签名与本地关键字过滤`() = runTest {
+        // 测试向量都是合成的（openssl 生成），不对应任何真实服务
+        val ecbKey = "0123456789abcdef0123456789abcdef"
+        val encrypted =
+            "OBOGSVRC6Lp31mJHSv5pTyreqh6QCTGYbToGxH4ztiiwxqqqTosRc/LSdnBvKwQr4JydcKiccCGEkPbNh/N52M58WrnSldgM9tPuSQeAnrUtJCAwIOmCioYyxSfga05x"
+        val rule = """
+            {
+              "schemaVersion": 1,
+              "name": "包装加密规则",
+              "baseUrl": "https://wrapped.example.org",
+              "endpoints": {
+                "cities": { "static": ["310100"] },
+                "search": {
+                  "request": {
+                    "url": "{{baseUrl}}/all?city={{city.adcode}}",
+                    "response": [ { "extract": { "after": "**YG", "beforeLast": "YG##" } } ],
+                    "successCheck": { "path": "$.jsonr.status", "equals": "00" }
+                  },
+                  "lines": {
+                    "itemsPath": "$.jsonr.data.lines[*]",
+                    "lineId": "$.id", "name": "$.name", "startStop": "$.from", "endStop": "$.to"
+                  },
+                  "keywordFilter": ["name", "startStop", "endStop"]
+                },
+                "line": {
+                  "request": { "url": "{{baseUrl}}/line?id={{lineId|url}}" },
+                  "stops": { "itemsPath": "$.stops[*]", "name": "$.name" },
+                  "busesRequest": {
+                    "request": {
+                      "url": "{{baseUrl}}/rt?lineId={{lineId|url}}&cryptoSign={{signSrc|md5}}",
+                      "vars": { "signSrc": "lineId={{lineId}}&salt=k3y" },
+                      "response": [
+                        { "extract": { "after": "**YG", "beforeLast": "YG##" } },
+                        { "decode": {
+                            "path": "$.jsonr.data.encryptResult",
+                            "steps": ["base64", { "aes": { "mode": "ECB", "key": "{{token}}" } }, "json"]
+                        } }
+                      ],
+                      "successCheck": { "path": "$.jsonr.status", "equals": "00" }
+                    },
+                    "buses": {
+                      "itemsPath": "$.buses[*]",
+                      "busId": "$.vid",
+                      "plateOrFleetNo": "$.plate",
+                      "order": "$.order",
+                      "etaSeconds": "$.eta"
+                    }
+                  }
+                },
+                "stop": {
+                  "request": { "url": "{{baseUrl}}/stop" },
+                  "stops": { "itemsPath": "$", "name": "$.name" }
+                }
+              }
+            }
+        """.trimIndent()
+        var sign: String? = null
+        val client = ruleHttpClient { req ->
+            when (req.encodedPath) {
+                "/all" -> MockReply(
+                    "**YG" + """{"jsonr":{"status":"00","data":{"lines":[
+                        {"id":"1-0","name":"1路","from":"火车站","to":"新区"},
+                        {"id":"2-0","name":"2路","from":"东站","to":"西站"},
+                        {"id":"K3-0","name":"K3路","from":"机场","to":"火车站北"}
+                    ]}}}""" + "YG##"
+                )
+                "/line" -> MockReply("""{"stops":[{"name":"A"},{"name":"B"},{"name":"C"}]}""")
+                "/rt" -> {
+                    sign = req.queryParameter("cryptoSign")
+                    MockReply("**YG{\"jsonr\":{\"status\":\"00\",\"data\":{\"encryptResult\":\"$encrypted\"}}}YG##")
+                }
+                else -> MockReply("{}", 404)
+            }
+        }
+
+        val provider = RuleBasedTransitProvider(client) { approvedConfig(rule, token = ecbKey) }
+        val hits = provider.search(shanghai, "火车", null, null)
+        assertEquals(listOf("1路", "K3路"), hits.lines.map { it.name })
+        assertEquals(3, provider.search(shanghai, " ", null, null).lines.size)
+
+        val detail = provider.getLineDetail(shanghai, LineDetailRequest("49-0"))
+        assertEquals("a738caca530f2ea6e8b94d2d9778db9f", sign)
+        assertEquals(1, detail.buses.size)
+        assertEquals("测A·0001", detail.buses[0].plateOrFleetNo)
+        assertEquals(2, detail.buses[0].order)
+
+        // 密钥不对：解密失败按请求失败处理，不把乱码当数据
+        val wrongKey = RuleBasedTransitProvider(client) { approvedConfig(rule, token = "ffffffffffffffffffffffffffffffff") }
+        val err = assertFailsWith<IOException> { wrongKey.getLineDetail(shanghai, LineDetailRequest("49-0")) }
+        assertTrue(err.message.orEmpty().contains("AES"), err.message)
+    }
+
+    @Test
     fun `安全护栏：未确认配置、302 重定向、超大响应体、业务失败均被拦截`() = runTest {
         // 1. 未经隐私确认直接拒绝
         val unconfirmed = approvedConfig(fullRuleJson).copy(privacyConfirmed = false)
