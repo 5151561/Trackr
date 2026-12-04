@@ -2,7 +2,7 @@
   "versionCode": 23,
   "versionName": "0.2.1",
   "minSupportedVersionCode": 1,
-  "changelog": "chore(release): 升级版本号至 0.2.1 (23)",
+  "changelog": "## 更新内容\n\n### 数据源：新增本地声明式 JSON 规则模式\n\n- **无需自建中转服务**：「我的 → 数据源」新增「本地规则」模式，支持导入 `.json` 文件或粘贴 Schema v1 规则（详见 [docs/rule-schema-v1.md](docs/rule-schema-v1.md)），由客户端直接请求 HTTPS 接口并完成字段映射，Android 与 iOS 共用同一套纯 Kotlin 引擎\n- **更灵活的规则能力**：支持响应预处理解码（剥包装、Base64 / Hex / AES-ECB & CBC）、映射变量与 `join` 关联、`defaultRequest` 公共请求配置、搜索并发站点请求（`search.stopsRequest`）、附近站按站补齐线路（`nearby.fillLinesFromStop`）、无站序来车保留、BD-09 坐标系自动互转，以及 `./gradlew :core:network:ruleCheck` 本地规则检查任务\n- **安全与隐私护栏**：不执行任何脚本；强制仅 HTTPS、静态域名白名单与导入二次确认（明确标出会接收定位的域名）、双层禁重定向、运行时 DNS/地址拦截私网与本机地址、响应体 2 MB 上限\n\n### 追踪与定时提醒\n\n- **一起等与多程路线增强**（#79）：支持为「一起等」和多程路线创建定时提醒、开启上车后自动结束追踪，以及下车后自动衔接下一程追踪（含本地数据库 schema v4 → v5 平滑迁移）\n\n## 安装与签名说明\n\n- 本版本恢复提供 Android 预编译安装包（`arm64-v8a` / `armeabi-v7a`），**不含任何内置数据源和高德 Key**，首次使用请在「我的 → 数据源」中导入本地 JSON 规则或配置标准协议服务\n- **重要：签名已更换**——自 `v0.2.1` 起官方 APK 使用全新签名，用于防止 `v0.1.x` 旧版本用户直接覆盖安装导致的数据源与数据格式冲突。如果你之前安装过 `v0.1.x`，请先卸载旧版本再安装本版本；后续 `v0.2.x` 及以上版本可正常覆盖升级\n- 官方包签名 SHA-1：`73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`（用于注册高德 Android 平台 Key）\n- iOS 端暂不提供预编译 IPA，请参考 `docs/ios.md` 本地使用 Xcode 构建",
   "downloadUrl": "https://github.com/5151561/Trackr/releases/tag/v0.2.1",
   "downloadUrls": {
     "arm64-v8a": "https://github.com/5151561/Trackr/releases/download/v0.2.1/trackr-0.2.1-arm64-v8a.apk",
