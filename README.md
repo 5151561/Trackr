@@ -43,9 +43,11 @@
 
 ## 📖 项目简介
 
-追客（Trackr / BusOnRoad）是一款实时公交到站追踪应用，以 Android 为主，iOS 版复用同一套页面（目前只出未签名包，见 [iOS 启动工程](docs/ios.md)）。它把「下一班还有几分钟」放在第一屏，围绕公交、线路、站点和换乘路线组织信息，没有开屏广告，也没有信息流。
+追客（Trackr / BusOnRoad）是一款实时公交到站追踪应用，以 Android 为主，iOS 版复用同一套页面（见 [iOS 启动工程](docs/ios.md)）。它把「下一班还有几分钟」放在第一屏，围绕公交、线路、站点和换乘路线组织信息，没有开屏广告，也没有信息流。
 
 应用基于 **Material Design 3 Expressive** 设计，采用 **MAD 分层架构 + Kotlin Multiplatform**：业务页面、状态和 UI 在 `commonMain`，Android / iOS 的平台能力经接口注入。**Trackr 不内置、不提供任何实时公交数据源**：使用前需要在「我的 → 数据源」中接入你自己部署的、实现了 [Trackr 数据源协议](docs/provider-api.md) 的服务。
+
+> **发布说明**：本仓库 Release 仅提供源码（Source code），不再分发预编译安装包（APK / IPA），请按下方「构建与运行」说明自行编译。
 
 ---
 
@@ -171,7 +173,9 @@ iosApp/              Xcode 宿主（UIKit 薄壳）和 TrackrWidgets 扩展
 ./gradlew jacocoTestReport
 ```
 
-### 发布 Release
+### 构建 Release 包
+
+> 本仓库 Release 仅发布源码，不提供预编译 APK / IPA，请按需在本地自行构建。
 
 ```bash
 ./gradlew :androidApp:assembleRelease
@@ -184,9 +188,7 @@ iosApp/              Xcode 宿主（UIKit 薄壳）和 TrackrWidgets 扩展
 | `androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk` | 约 47 MB |
 | `androidApp/build/outputs/apk/release/androidApp-armeabi-v7a-release.apk` | 约 36 MB |
 
-传到 GitHub Release 时按 `trackr-<版本>-arm64-v8a.apk` / `trackr-<版本>-armeabi-v7a.apk` 命名，应用会按设备架构下载对应包。
-
-iOS 包（未签名，需自行重签）用 Xcode 打包，命令和限制见 [iOS 启动工程](docs/ios.md#打包-ipa)，发布资产命名 `trackr-<版本>-unsigned.ipa`。
+iOS 端使用 Xcode 本地构建，命令和限制见 [iOS 启动工程](docs/ios.md#打包-ipa)。
 
 ### 重新生成 README 截图
 
@@ -265,7 +267,7 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 **注册 Key 时填什么**
 
 - 包名：`com.github.u5151561.trackr`（debug 和 release 相同）。
-- SHA-1：在路线规划页点「诊断信息」可以直接复制当前安装包的包名和签名 SHA-1。开源分发的 APK 签名固定，所有人用同一组包名 + SHA-1；自己从源码编译的人签名不同，需要按自己构建的 SHA-1 另注册一个 Key。
+- SHA-1：在路线规划页点「诊断信息」可以直接复制当前构建包的包名和签名 SHA-1。自行从源码编译时签名各不相同，需按自己构建的 SHA-1 注册对应的 Key。
 
 ### 初始化顺序
 
@@ -332,9 +334,6 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 ## ⚠️ 免责声明
 
 项目仅用于学习与技术交流。Trackr 本身不内置、不提供任何实时公交数据，也不包含针对任何特定第三方服务的接入代码；接入的数据源由用户自行部署并负责，请确保你有权使用相应数据，并遵守数据提供方的服务条款。
-
----
-
 
 ---
 
