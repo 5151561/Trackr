@@ -21,6 +21,9 @@ object NetworkTimeouts {
 /** 平台的 HTTP 客户端：Android 用 OkHttp 引擎（连接 / 读 / 写超时设在 OkHttp 上），iOS 用 Darwin 引擎 */
 internal expect fun platformHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient
 
+/** 规则数据源专用的禁重定向 HTTP 客户端（Android OkHttp / iOS Darwin 双层禁止重定向） */
+internal expect fun platformRuleHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient
+
 /**
  * 应用共用的 Ktor 客户端。
  *
@@ -42,4 +45,24 @@ fun createTrackrHttpClient(
         }
     }
     return if (engine != null) HttpClient(engine, configure) else platformHttpClient(configure)
+}
+
+/**
+ * 本地 JSON 规则数据源专用 Ktor 客户端。
+ *
+ * 与 [createTrackrHttpClient] 的区别：在 Ktor 层与底层平台引擎同时关闭自动重定向，
+ * 防止恶意规则通过 3xx 将定位坐标或请求转发至未在导入时确认的第三方域名或降级为 HTTP。
+ */
+fun createRuleHttpClient(
+    engine: HttpClientEngine? = null,
+    requestTimeoutMillis: Long = NetworkTimeouts.REQUEST_MS
+): HttpClient {
+    val configure: HttpClientConfig<*>.() -> Unit = {
+        expectSuccess = false
+        followRedirects = false
+        install(HttpTimeout) {
+            this.requestTimeoutMillis = requestTimeoutMillis
+        }
+    }
+    return if (engine != null) HttpClient(engine, configure) else platformRuleHttpClient(configure)
 }

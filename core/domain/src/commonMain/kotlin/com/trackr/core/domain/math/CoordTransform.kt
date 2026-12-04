@@ -68,6 +68,28 @@ object CoordTransform {
         return (z * sin(theta) + 0.006) to (z * cos(theta) + 0.0065)
     }
 
+    /** BD-09 → GCJ-02 */
+    fun bd09ToGcj02(lat: Double, lng: Double): Pair<Double, Double> {
+        val xPi = PI * 3000.0 / 180.0
+        val x = lng - 0.0065
+        val y = lat - 0.006
+        val z = sqrt(x * x + y * y) - 0.00002 * sin(y * xPi)
+        val theta = atan2(y, x) - 0.000003 * cos(x * xPi)
+        return (z * sin(theta)) to (z * cos(theta))
+    }
+
+    /** WGS-84 → BD-09 */
+    fun wgs84ToBd09(lat: Double, lng: Double): Pair<Double, Double> {
+        val (gcjLat, gcjLng) = wgs84ToGcj02(lat, lng)
+        return gcj02ToBd09(gcjLat, gcjLng)
+    }
+
+    /** BD-09 → WGS-84 */
+    fun bd09ToWgs84(lat: Double, lng: Double): Pair<Double, Double> {
+        val (gcjLat, gcjLng) = bd09ToGcj02(lat, lng)
+        return gcj02ToWgs84(gcjLat, gcjLng)
+    }
+
     /**
      * 将 `"lng,lat"` 格式的 WGS-84 坐标串转换为 GCJ-02 坐标串，格式非法时原样返回。
      * 用于拼装高德算路参数 `origin` / `destination`。

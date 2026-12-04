@@ -11,6 +11,9 @@ import com.trackr.core.datastore.*
 import com.trackr.core.domain.platform.*
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
 import com.trackr.core.network.provider.custom.CustomTransitProvider
+import com.trackr.core.network.provider.rule.DelegatingCustomTransitProvider
+import com.trackr.core.network.provider.rule.RuleBasedTransitProvider
+import com.trackr.core.network.remote.common.createRuleHttpClient
 import com.trackr.core.network.remote.common.createTrackrHttpClient
 import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
@@ -45,8 +48,10 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                     val db = createTrackrDatabase()
                     val http = try { createTrackrHttpClient() } catch (error: Throwable) { db.close(); scope.cancel(); throw error }
+                    val ruleHttp = try { createRuleHttpClient() } catch (error: Throwable) { http.close(); db.close(); scope.cancel(); throw error }
                     if (NSProcessInfo.processInfo.arguments.contains("--offline-ui-test")) {
                         http.plugin(HttpSend).intercept { error("离线验收：网络请求已禁用") }
+                        ruleHttp.plugin(HttpSend).intercept { error("离线验收：网络请求已禁用") }
                     }
                     val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
                     var lifecycle: IosAppLifecycle? = null
@@ -68,8 +73,15 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                             DataStoreAmapKeyStore(createPreferencesDataStore("$privateDir/trackr_amap_keys.preferences_pb", scope)), writer, defaults
                         )
                         val locationStore = IosUserLocationStore()
-                        // Trackr 不内置任何数据源：只认用户在「我的 → 数据源」里填的服务（配置每次请求现读）
-                        val coordinator = TransitProviderCoordinator(CustomTransitProvider(http) { settings.customSource.value })
+                        // Trackr 不内置任何数据源：支持标准协议 v1 与本地 JSON 规则两种用户自行接入模式（配置每次请求现读）
+                        val readConfig = { settings.customSource.value }
+                        val coordinator = TransitProviderCoordinator(
+                            DelegatingCustomTransitProvider(
+                                protocolProvider = CustomTransitProvider(http, readConfig),
+                                ruleProvider = RuleBasedTransitProvider(ruleHttp, readConfig),
+                                configProvider = readConfig
+                            )
+                        )
                         val tracking = DefaultTrackingRepository(
                             DataStoreTrackingSessionStore(createTrackingSessionDataStore("$privateDir/tracking_session.json", scope)),
                             scope, monotonicClock = IosMonotonicClock
@@ -170,13 +182,13 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                                 mainScope.cancel(); scope.cancel()
                             }
                             mainScope.coroutineContext.job.join(); scope.coroutineContext.job.join()
-                            http.close(); db.close()
+                            http.close(); ruleHttp.close(); db.close()
                         }.also { opened = it }
                     } catch (error: Throwable) {
                         withContext(NonCancellable) {
                             withContext(Dispatchers.Main) { lifecycle?.close(); mainScope.cancel(); scope.cancel() }
                             mainScope.coroutineContext.job.join(); scope.coroutineContext.job.join()
-                            http.close(); db.close()
+                            http.close(); ruleHttp.close(); db.close()
                         }
                         throw error
                     }

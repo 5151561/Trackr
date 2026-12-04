@@ -14,6 +14,8 @@ kotlin {
         commonMain.dependencies {
             // 设计系统的图标（com.trackr.core.designsystem.resources.Res）要用 vectorResource
             implementation(libs.compose.mp.components.resources)
+            // 本地 JSON 规则静态校验与域名隐私审计（RuleValidator）
+            implementation(project(":core:network"))
         }
     }
 }

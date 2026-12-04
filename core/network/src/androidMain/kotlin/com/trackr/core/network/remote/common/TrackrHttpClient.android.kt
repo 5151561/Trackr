@@ -2,7 +2,11 @@ package com.trackr.core.network.remote.common
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import com.trackr.core.network.provider.rule.RuleAddressPolicy
 import io.ktor.client.engine.okhttp.OkHttp
+import okhttp3.Dns
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 internal actual fun platformHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient =
@@ -18,6 +22,35 @@ internal actual fun platformHttpClient(configure: HttpClientConfig<*>.() -> Unit
         }
         configure()
     }
+
+internal actual fun platformRuleHttpClient(configure: HttpClientConfig<*>.() -> Unit): HttpClient =
+    HttpClient(OkHttp) {
+        engine {
+            config {
+                connectTimeout(NetworkTimeouts.CONNECT_MS, TimeUnit.MILLISECONDS)
+                readTimeout(NetworkTimeouts.READ_MS, TimeUnit.MILLISECONDS)
+                writeTimeout(NetworkTimeouts.WRITE_MS, TimeUnit.MILLISECONDS)
+                callTimeout(NetworkTimeouts.REQUEST_MS, TimeUnit.MILLISECONDS)
+                // 引擎层同样禁止重定向，防止 3xx 在进入 Ktor 前泄漏坐标到未确认域名
+                followRedirects(false)
+                followSslRedirects(false)
+                // 域名解析到回环 / 内网 / 链路本地地址一律拒绝（规则里看起来是公网域名也一样）
+                dns(RuleGuardDns)
+            }
+        }
+        configure()
+    }
+
+/** 规则数据源专用 DNS：只要解析结果里有一个是禁止访问的地址，整个主机都拒绝 */
+internal object RuleGuardDns : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        val all = Dns.SYSTEM.lookup(hostname)
+        if (all.any { RuleAddressPolicy.isForbiddenAddress(it.address) }) {
+            throw UnknownHostException("安全拦截：$hostname 解析到本地或内网地址")
+        }
+        return all
+    }
+}
 
 /**
  * 下载 APK 用的客户端。

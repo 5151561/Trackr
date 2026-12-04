@@ -75,4 +75,20 @@ class CoordTransformTest {
         assertTrue(bdLat - 39.915 in 0.005..0.008, "纬度偏移异常: ${bdLat - 39.915}")
         assertTrue(bdLng - 116.404 in 0.005..0.009, "经度偏移异常: ${bdLng - 116.404}")
     }
+
+    @Test
+    fun `GCJ02与BD09往返误差小于一米`() {
+        val (bdLat, bdLng) = CoordTransform.gcj02ToBd09(31.2304, 121.4737)
+        val (backLat, backLng) = CoordTransform.bd09ToGcj02(bdLat, bdLng)
+        assertEquals(31.2304, backLat, 1e-5)
+        assertEquals(121.4737, backLng, 1e-5)
+    }
+
+    @Test
+    fun `WGS84与BD09往返误差小于两米`() {
+        val (bdLat, bdLng) = CoordTransform.wgs84ToBd09(31.2304, 121.4737)
+        val (backLat, backLng) = CoordTransform.bd09ToWgs84(bdLat, bdLng)
+        assertEquals(31.2304, backLat, 2e-5)
+        assertEquals(121.4737, backLng, 2e-5)
+    }
 }

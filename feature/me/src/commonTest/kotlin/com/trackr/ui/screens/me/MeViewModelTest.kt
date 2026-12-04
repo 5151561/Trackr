@@ -3,6 +3,7 @@ package com.trackr.ui.screens.me
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.model.CustomSourceConfig
+import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
@@ -188,6 +189,19 @@ class MeViewModelTest {
         assertEquals(config, viewModel.uiState.value.customSource)
         assertEquals("my-source.test", customSourceLabel(viewModel.uiState.value.customSource))
         assertEquals("未接入", customSourceLabel(CustomSourceConfig()))
+
+        val ruleConfig = CustomSourceConfig(
+            mode = CustomSourceMode.LOCAL_RULE,
+            ruleJson = """{"schemaVersion":1}""",
+            ruleName = "示例开放公交",
+            ruleDigest = "abc",
+            approvedHostsCsv = "api.example.org",
+            privacyConfirmed = true
+        )
+        viewModel.onEvent(MeEvent.SetCustomSource(ruleConfig))
+        testScheduler.advanceUntilIdle()
+        assertEquals(ruleConfig, settings.customSource.value)
+        assertEquals("规则：示例开放公交", customSourceLabel(viewModel.uiState.value.customSource))
     }
 
     @Test

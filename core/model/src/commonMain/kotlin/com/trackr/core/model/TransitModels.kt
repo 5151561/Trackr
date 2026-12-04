@@ -56,24 +56,75 @@ internal object EngineModeSerializer : KSerializer<EngineMode> {
 }
 
 /**
+ * 用户自行接入数据源的工作模式：
+ * - [PROTOCOL_V1]：连接用户自己部署的、实现了 Trackr 数据源协议 v1（docs/provider-api.md）的服务
+ * - [LOCAL_RULE]：导入本地声明式 JSON 规则（docs/rule-schema-v1.md），由客户端直接解释请求与字段映射
+ */
+@Serializable(with = CustomSourceModeSerializer::class)
+enum class CustomSourceMode {
+    PROTOCOL_V1,
+    LOCAL_RULE;
+
+    companion object {
+        fun fromName(name: String?): CustomSourceMode =
+            entries.firstOrNull { it.name == name } ?: PROTOCOL_V1
+    }
+}
+
+internal object CustomSourceModeSerializer : KSerializer<CustomSourceMode> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("com.trackr.core.model.CustomSourceMode", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: CustomSourceMode) = encoder.encodeString(value.name)
+
+    override fun deserialize(decoder: Decoder): CustomSourceMode =
+        CustomSourceMode.fromName(decoder.decodeString())
+}
+
+/**
  * 用户自行接入的数据源配置（「我的 → 数据源」）。
  *
- * @param baseUrl 用户自己部署的、实现了 Trackr 数据源协议（docs/provider-api.md）的服务地址
- * @param token 可选访问令牌，请求时放在 `Authorization: Bearer <token>`
+ * @param mode 数据源模式（默认 [CustomSourceMode.PROTOCOL_V1]，向后兼容旧配置）
+ * @param baseUrl 标准协议 v1：用户自己部署的服务地址
+ * @param token 可选访问令牌：v1 作为 `Authorization: Bearer <token>`；规则模式作为 `{{token}}` 模板变量
+ * @param ruleJson 本地规则模式：导入的声明式 JSON 规则原文（≤ 256 KB）
+ * @param ruleName 本地规则模式：规则展示名（来自 JSON 的 `name` 字段）
+ * @param ruleDigest 本地规则模式：规则内容稳定摘要，用于缓存失效与重确认判定
+ * @param approvedHostsCsv 本地规则模式：导入时静态提取并经用户二次确认的 HTTPS 域名白名单（逗号分隔）
+ * @param privacyConfirmed 本地规则模式：用户是否已确认当前规则的域名列表与定位发送提示
  */
 @Serializable
 data class CustomSourceConfig(
+    val mode: CustomSourceMode = CustomSourceMode.PROTOCOL_V1,
     val baseUrl: String = "",
-    val token: String = ""
+    val token: String = "",
+    val ruleJson: String = "",
+    val ruleName: String = "",
+    val ruleDigest: String = "",
+    val approvedHostsCsv: String = "",
+    val privacyConfirmed: Boolean = false
 ) {
     /** 去掉首尾空白和末尾斜杠后的地址 */
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
 
-    /** 填了 https 地址才算接入（Android 网络安全配置与 iOS ATS 都不放行明文 http） */
+    /** 本地规则模式经用户确认的 HTTPS 主机白名单（小写、去重） */
+    val approvedHosts: Set<String>
+        get() = approvedHostsCsv
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+    /** 是否已完成有效接入配置 */
     val isConfigured: Boolean
-        get() = normalizedBaseUrl.length > "https://".length &&
-            normalizedBaseUrl.startsWith("https://", ignoreCase = true)
+        get() = when (mode) {
+            CustomSourceMode.PROTOCOL_V1 ->
+                normalizedBaseUrl.length > "https://".length &&
+                    normalizedBaseUrl.startsWith("https://", ignoreCase = true)
+            CustomSourceMode.LOCAL_RULE ->
+                ruleJson.isNotBlank() && privacyConfirmed && approvedHosts.isNotEmpty()
+        }
 }
 
 /**
