@@ -45,21 +45,22 @@
 
 追客（Trackr / BusOnRoad）是一款实时公交到站追踪应用，以 Android 为主，iOS 版复用同一套页面（见 [iOS 启动工程](docs/ios.md)）。它把「下一班还有几分钟」放在第一屏，围绕公交、线路、站点和换乘路线组织信息，没有开屏广告，也没有信息流。
 
-应用基于 **Material Design 3 Expressive** 设计，采用 **MAD 分层架构 + Kotlin Multiplatform**：业务页面、状态和 UI 在 `commonMain`，Android / iOS 的平台能力经接口注入。**Trackr 不内置、不提供任何实时公交数据源**：使用前需要在「我的 → 数据源」中接入你自己部署的、实现了 [Trackr 数据源协议](docs/provider-api.md) 的服务。
+应用基于 **Material Design 3 Expressive** 设计，采用 **MAD 分层架构 + Kotlin Multiplatform**：业务页面、状态和 UI 在 `commonMain`，Android / iOS 的平台能力经接口注入。**Trackr 不内置、不提供任何实时公交数据源**：使用前需要在「我的 → 数据源」中导入本地声明式 JSON 规则（见 [本地 JSON 规则规范](docs/rule-schema-v1.md)），或接入你自己部署的、实现了 [Trackr 数据源协议](docs/provider-api.md) 的服务。
 
-> **发布说明**：本仓库 Release 仅提供源码（Source code），不再分发预编译安装包（APK / IPA），请按下方「构建与运行」说明自行编译。
+> **发布说明**：GitHub Release 提供 Android 预编译安装包（`arm64-v8a` / `armeabi-v7a`），安装包**不含任何内置数据源和高德 Key**，首次使用请按下方说明配置数据源；iOS 端请按 [iOS 启动工程](docs/ios.md) 本地使用 Xcode 构建。
+>
+> **签名变更说明**：自 `v0.2.1` 起，官方 Release 安装包已更换为全新签名，用于防止 `v0.1.x` 旧版本用户直接覆盖安装导致的数据源与数据格式冲突。从 `v0.1.x` 迁移请先卸载旧版本再全新安装；后续 `v0.2.x` 及以上版本可正常覆盖升级。
 
 ---
 
 ## 🔌 接入数据源
 
-Trackr 只负责展示与追踪，**不附带任何数据源**。首次使用时：
+Trackr 只负责展示与追踪，**不附带任何数据源**。首次使用时，在 App「我的 → 数据源」中任选以下两种方式之一：
 
-1. 部署一个实现了 [Trackr 数据源协议](docs/provider-api.md) 的 HTTPS 服务（协议为简单的 HTTP + JSON，可用任意语言实现）。
-2. 在 App「我的 → 数据源」中填写服务地址，需要鉴权时再填访问令牌（以 `Authorization: Bearer` 发送）。
-3. 保存后首页会立即按新数据源重新加载城市、附近站和收藏。
+1. **本地 JSON 规则（无需自建服务器）**：切换到「本地规则」，导入 `.json` 规则文件或粘贴规则 JSON（协议见 [本地 JSON 规则规范 Schema v1](docs/rule-schema-v1.md)），由客户端直接请求 HTTPS 接口并完成字段映射。引擎不执行任何脚本，强制执行仅 HTTPS、静态域名白名单、导入二次确认与定位隐私审计、禁重定向、内网地址拦截等安全护栏。
+2. **标准协议服务（v1）**：部署一个实现了 [Trackr 数据源协议](docs/provider-api.md) 的 HTTPS 服务（简单 HTTP + JSON，任意语言均可实现），填写服务地址及可选访问令牌（以 `Authorization: Bearer` 发送）。
 
-数据源的数据从哪里来、是否获得授权，由部署者自行负责。
+保存后首页会立即按新数据源重新加载城市、附近站和收藏。数据源的数据从哪里来、是否获得授权，由使用者 / 部署者自行负责。
 
 ---
 
@@ -76,8 +77,8 @@ Trackr 只负责展示与追踪，**不附带任何数据源**。首次使用时
 ### 线路与站点
 
 - **线路详情**：横排或竖排走向条，标出每个站的站序、途经车辆和当前候车站；支持换向、时刻表、收藏和开始追踪，也可以只追某一辆车到指定站（下车提醒）。
-- **一起等多条线路**：在站点详情里勾选任意条线路一起等，等车阶段只发一次站点请求；车到站后可以确认「上了哪辆」。
-- **到站前提醒**：按时间创建定时提醒，到点自动开始追踪，快到站时发通知。
+- **一起等多条线路**：在站点详情里勾选任意条线路一起等，等车阶段只发一次站点请求；车到站后可以确认「上了哪辆」，支持定时提醒、上车自动结束以及下车后自动衔接下一程追踪。
+- **到站前提醒**：支持单线路、一起等与多程路线创建定时提醒，到点自动开始追踪，快到站时发通知。
 - **站点详情**：多物理站台切换、地铁换乘标签、途经线路综合到站看板。
 
 ### 路线规划
@@ -103,7 +104,7 @@ Trackr 只负责展示与追踪，**不附带任何数据源**。首次使用时
 :core:designsystem   设计系统：颜色、字体、图标、通用文案
 :core:model          领域模型（纯 Kotlin）
 :core:domain         领域逻辑：到站规则、追踪状态机、坐标换算
-:core:network        Ktor 客户端、Trackr 数据源协议客户端、高德 Web 接口
+:core:network        Ktor 客户端、Trackr 数据源协议客户端、本地 JSON 规则引擎、高德 Web 接口
 :core:data           仓库实现、追踪会话、收藏合并、高德 Key 各槽
 :core:database       Room（trackr.db）
 :core:datastore      DataStore：设置、高德 Key、追踪会话
@@ -173,9 +174,9 @@ iosApp/              Xcode 宿主（UIKit 薄壳）和 TrackrWidgets 扩展
 ./gradlew jacocoTestReport
 ```
 
-### 构建 Release 包
+### 构建与发布 Release 包
 
-> 本仓库 Release 仅发布源码，不提供预编译 APK / IPA，请按需在本地自行构建。
+> GitHub Release 分发的 Android APK 不内置任何数据源和高德 Key；iOS 端暂不提供预编译 IPA，请使用 Xcode 本地构建。
 
 ```bash
 ./gradlew :androidApp:assembleRelease
@@ -187,6 +188,8 @@ iosApp/              Xcode 宿主（UIKit 薄壳）和 TrackrWidgets 扩展
 | :--- | :--- |
 | `androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk` | 约 47 MB |
 | `androidApp/build/outputs/apk/release/androidApp-armeabi-v7a-release.apk` | 约 36 MB |
+
+上传到 GitHub Release 时按 `trackr-<版本>-arm64-v8a.apk` / `trackr-<版本>-armeabi-v7a.apk` 命名，应用内更新会按设备架构自动匹配对应安装包。仓库已配置 GitHub Actions 工作流（`.github/workflows/release-apk.yml`），发布 Release 时会自动在云端编译签名并上传安装包，也支持手动 `workflow_dispatch` 触发云端构建。
 
 iOS 端使用 Xcode 本地构建，命令和限制见 [iOS 启动工程](docs/ios.md#打包-ipa)。
 
@@ -267,7 +270,7 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 **注册 Key 时填什么**
 
 - 包名：`com.github.u5151561.trackr`（debug 和 release 相同）。
-- SHA-1：在路线规划页点「诊断信息」可以直接复制当前构建包的包名和签名 SHA-1。自行从源码编译时签名各不相同，需按自己构建的 SHA-1 注册对应的 Key。
+- SHA-1：在路线规划页点「诊断信息」可以直接复制当前安装包的包名和签名 SHA-1。GitHub Release 分发的 APK 使用固定签名（自 `v0.2.1` 起新签名 SHA-1 为 `73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`），所有使用官方包的人共用同一组包名 + SHA-1；自行从源码编译时签名不同，需按自己构建的 SHA-1 注册对应的 Key。
 
 ### 初始化顺序
 
