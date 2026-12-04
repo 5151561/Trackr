@@ -19,6 +19,8 @@ import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitGroup
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -69,11 +71,15 @@ class LegacyLibraryMigration(
     private val backupDir: File get() = File(appContext.filesDir, LegacyPrefs.BACKUP_DIR)
 
     suspend fun runIfNeeded(): Report {
-        // 先让两个 DataStore 跑完各自的 DataMigration（设置、Key）
-        settings.data.first()
-        amapKeys.data.first()
-
-        val doneGen = db.storeMeta().get(META_LEGACY_IMPORT_GEN)?.toIntOrNull()
+        // 并发预热两个 DataStore（跑完各自的 DataMigration）和 Room 导入代数查询
+        val doneGen = coroutineScope {
+            val settingsTask = async { settings.data.first() }
+            val keysTask = async { amapKeys.data.first() }
+            val genTask = async { db.storeMeta().get(META_LEGACY_IMPORT_GEN)?.toIntOrNull() }
+            settingsTask.await()
+            keysTask.await()
+            genTask.await()
+        }
         // A restored device can carry a newer store generation than the local
         // switch preference. Never import the older legacy snapshot over it.
         if (doneGen != null && doneGen >= generation) return Report(ran = false)

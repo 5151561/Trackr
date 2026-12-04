@@ -100,8 +100,8 @@ class TransitRepository(
     override fun setCustomSource(config: CustomSourceConfig) {
         val normalized = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
         _customSource.value = normalized
-        val str = json.encodeToString(normalized)
-        writer.enqueue { store.saveCustomSourceJson(str) }
+        // ruleJson 最大 256KB，把 JSON 序列化移到后台写盘协程，避免阻塞主线程
+        writer.enqueue { store.saveCustomSourceJson(json.encodeToString(normalized)) }
     }
 
 

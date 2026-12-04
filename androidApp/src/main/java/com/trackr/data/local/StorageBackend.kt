@@ -7,6 +7,7 @@ import com.trackr.core.data.legacy.LegacyAmapKeyMigration
 import com.trackr.core.data.legacy.LegacyLibraryMigration
 import com.trackr.core.data.legacy.LegacySettingsMigration
 import com.trackr.core.data.local.DataStoreAmapKeyStore
+import com.trackr.core.data.local.FavoritesSnapshot
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.ReminderStore
 import com.trackr.core.data.local.RoomDataStoreTransitStore
@@ -14,6 +15,7 @@ import com.trackr.core.data.local.RoomFavoritesStore
 import com.trackr.core.data.local.RoomReminderScheduleStateStore
 import com.trackr.core.data.local.RoomReminderStore
 import com.trackr.core.data.local.SerialWriter
+import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.repository.AmapKeyDefaults
 import com.trackr.core.data.repository.AmapKeyRepository
@@ -34,9 +36,12 @@ import com.trackr.util.CachedReminderScheduleState
 import com.trackr.util.ReminderScheduleState
 import com.trackr.util.SharedPrefsReminderScheduleState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -52,11 +57,11 @@ import kotlinx.coroutines.runBlocking
 class StorageBackend private constructor(
     /** true = 新存储 */
     val usesNewStore: Boolean,
-    val transitStore: TransitLocalStore,
+    private val rawTransitStore: TransitLocalStore,
     /** 收藏合一（车、路线、收藏分组、合一索引；第 14 步） */
-    val favoritesStore: FavoritesStore,
+    private val rawFavoritesStore: FavoritesStore,
     val reminderStore: ReminderStore,
-    val reminderScheduleState: ReminderScheduleState,
+    private val reminderScheduleStateLazy: Lazy<ReminderScheduleState>,
     val amapKeys: AmapKeyRepository,
     /** 追踪会话（第 12 步）：新存储落 DataStore `tracking_session.json`；旧存储只在内存里（和之前一样，进程没了就没了） */
     val trackingSessionStore: TrackingSessionStore,
@@ -66,6 +71,48 @@ class StorageBackend private constructor(
     val migrationReport: LegacyLibraryMigration.Report?,
     private val onClose: () -> Unit
 ) {
+    private val preloadLock = Any()
+    private var preloadedTransit: Deferred<TransitLocalSnapshot>? = null
+    private var preloadedFavorites: Deferred<FavoritesSnapshot>? = null
+
+    val reminderScheduleState: ReminderScheduleState
+        get() = reminderScheduleStateLazy.value
+
+    val transitStore: TransitLocalStore = object : TransitLocalStore by rawTransitStore {
+        override suspend fun load(): TransitLocalSnapshot {
+            val deferred = synchronized(preloadLock) {
+                preloadedTransit?.also { preloadedTransit = null }
+            }
+            return deferred?.await() ?: rawTransitStore.load()
+        }
+    }
+
+    val favoritesStore: FavoritesStore = object : FavoritesStore by rawFavoritesStore {
+        override suspend fun load(): FavoritesSnapshot {
+            val deferred = synchronized(preloadLock) {
+                preloadedFavorites?.also { preloadedFavorites = null }
+            }
+            return deferred?.await() ?: rawFavoritesStore.load()
+        }
+    }
+
+    /**
+     * 在后台 IO 线程并行预读设置/搜索历史与收藏 7 张表。
+     * 若主线程在预读完成前就访问仓库，直接共享 await 同一个 [Deferred]，不重复读盘。
+     */
+    internal suspend fun preloadCoreStores() = coroutineScope {
+        val (t, f) = synchronized(preloadLock) {
+            val transitTask = preloadedTransit ?: async(Dispatchers.IO) { rawTransitStore.load() }.also {
+                preloadedTransit = it
+            }
+            val favoritesTask = preloadedFavorites ?: async(Dispatchers.IO) { rawFavoritesStore.load() }.also {
+                preloadedFavorites = it
+            }
+            transitTask to favoritesTask
+        }
+        t.await()
+        f.await()
+    }
 
     fun close() = onClose()
 
@@ -119,10 +166,10 @@ class StorageBackend private constructor(
             }
             return StorageBackend(
                 usesNewStore = false,
-                transitStore = SharedPrefsTransitStore(context),
-                favoritesStore = SharedPrefsFavoritesStore(context),
+                rawTransitStore = SharedPrefsTransitStore(context),
+                rawFavoritesStore = SharedPrefsFavoritesStore(context),
                 reminderStore = SharedPrefsReminderStore(context),
-                reminderScheduleState = SharedPrefsReminderScheduleState(context),
+                reminderScheduleStateLazy = lazy { SharedPrefsReminderScheduleState(context) },
                 amapKeys = amapKeys,
                 trackingSessionStore = InMemoryTrackingSessionStore(),
                 lineStopsCache = NoLineStopsCache,
@@ -164,13 +211,18 @@ class StorageBackend private constructor(
                     ).runIfNeeded()
                     StorageBackend(
                         usesNewStore = true,
-                        transitStore = RoomDataStoreTransitStore(database, settings),
-                        favoritesStore = RoomFavoritesStore(database),
+                        rawTransitStore = RoomDataStoreTransitStore(database, settings),
+                        rawFavoritesStore = RoomFavoritesStore(database),
                         reminderStore = RoomReminderStore(database),
-                        reminderScheduleState = CachedReminderScheduleState.create(
-                            RoomReminderScheduleStateStore(database),
-                            newWriter(writeScope)
-                        ),
+                        // 定时提醒触发记录仅在打开提醒/触发闹钟时才需要，懒加载避免阻塞首屏冷启动
+                        reminderScheduleStateLazy = lazy {
+                            runBlocking(Dispatchers.IO) {
+                                CachedReminderScheduleState.create(
+                                    RoomReminderScheduleStateStore(database),
+                                    newWriter(writeScope)
+                                )
+                            }
+                        },
                         amapKeys = DefaultAmapKeyRepository.create(DataStoreAmapKeyStore(keys), newWriter(writeScope), amapKeyDefaults()),
                         trackingSessionStore = DataStoreTrackingSessionStore(trackingSession),
                         lineStopsCache = RoomLineStopsCache(database.lineStopsCache()) { System.currentTimeMillis() },

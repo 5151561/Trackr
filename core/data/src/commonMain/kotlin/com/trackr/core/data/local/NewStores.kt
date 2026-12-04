@@ -8,6 +8,8 @@ import com.trackr.core.database.entity.SearchHistoryEntity
 import com.trackr.core.datastore.AmapKeyKeys
 import com.trackr.core.datastore.SettingsKeys
 import com.trackr.core.model.ScheduledReminder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
 /*
@@ -20,9 +22,11 @@ class RoomDataStoreTransitStore(
     private val settings: DataStore<Preferences>
 ) : TransitLocalStore {
 
-    override suspend fun load(): TransitLocalSnapshot {
-        val prefs = settings.data.first()
-        return TransitLocalSnapshot(
+    override suspend fun load(): TransitLocalSnapshot = coroutineScope {
+        val prefsTask = async { settings.data.first() }
+        val historyTask = async { db.searchHistory().getAll().map { it.query } }
+        val prefs = prefsTask.await()
+        TransitLocalSnapshot(
             selectedCityJson = prefs[SettingsKeys.SELECTED_CITY_JSON],
             engineMode = prefs[SettingsKeys.ENGINE_MODE],
             customSourceJson = prefs[SettingsKeys.CUSTOM_SOURCE_JSON],
@@ -42,7 +46,7 @@ class RoomDataStoreTransitStore(
             themeMode = prefs[SettingsKeys.THEME_MODE],
             themeColorsJson = prefs[SettingsKeys.THEME_COLORS],
             fontScalePromptDismissed = prefs[SettingsKeys.FONT_SCALE_PROMPT_DISMISSED],
-            searchHistory = db.searchHistory().getAll().map { it.query }
+            searchHistory = historyTask.await()
         )
     }
 

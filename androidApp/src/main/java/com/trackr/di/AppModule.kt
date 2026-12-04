@@ -109,7 +109,8 @@ val appModule: Module = module {
             coordinator = get(),
             store = get(),
             favoritesRepository = get(),
-            writeScope = get(AppScopeQualifier)
+            writeScope = get(AppScopeQualifier),
+            fetchScope = get(AppScopeQualifier)
         )
     }
     // 收藏合一（第 14 步）：唯一一份，TransitRepository 和 RouteGroupRepository 都转调它
