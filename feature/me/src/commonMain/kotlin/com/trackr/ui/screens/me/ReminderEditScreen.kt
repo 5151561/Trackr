@@ -77,10 +77,12 @@ import com.trackr.feature.me.resources.me_reminder_line
 import com.trackr.feature.me.resources.me_reminder_loading
 import com.trackr.feature.me.resources.me_reminder_no_alarm_permission
 import com.trackr.feature.me.resources.me_reminder_repeat
+import com.trackr.feature.me.resources.me_reminder_route
 import com.trackr.feature.me.resources.me_reminder_set_time
 import com.trackr.feature.me.resources.me_reminder_this
 import com.trackr.feature.me.resources.me_reminder_time_hint
 import com.trackr.feature.me.resources.me_reminder_towards
+import com.trackr.feature.me.resources.me_reminder_watch_at
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -249,20 +251,39 @@ fun ReminderEditScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = stringResource(MeRes.string.me_reminder_towards, draft.endStopName),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(MeRes.string.me_reminder_board_at, draft.targetStopName, draft.targetOrder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (draft.isRouteReminder) {
+                                if (draft.endStopName.isNotBlank() && !draft.lineName.contains(draft.endStopName)) {
+                                    Text(
+                                        text = draft.endStopName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (draft.targetStopName.isNotBlank()) {
+                                    Text(
+                                        text = stringResource(MeRes.string.me_reminder_watch_at, draft.targetStopName),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(MeRes.string.me_reminder_towards, draft.endStopName),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = stringResource(MeRes.string.me_reminder_board_at, draft.targetStopName, draft.targetOrder),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(MeRes.string.me_reminder_line),
+                            text = stringResource(
+                                if (draft.isRouteReminder) MeRes.string.me_reminder_route else MeRes.string.me_reminder_line
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary
                         )

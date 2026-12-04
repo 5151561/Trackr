@@ -28,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,32 +37,50 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.model.ScheduledReminder
-import com.trackr.feature.line.resources.Res as LineRes
-import com.trackr.feature.line.resources.line_reminder_auto_track
-import com.trackr.feature.line.resources.line_reminder_auto_track_desc
-import com.trackr.feature.line.resources.line_reminder_everyday
-import com.trackr.feature.line.resources.line_reminder_once
-import com.trackr.feature.line.resources.line_reminder_repeat
-import com.trackr.feature.line.resources.line_reminder_save
-import com.trackr.feature.line.resources.line_reminder_subtitle
-import com.trackr.feature.line.resources.line_reminder_title
-import com.trackr.feature.line.resources.line_reminder_workdays
+import com.trackr.core.ui.resources.Res as UiRes
+import com.trackr.core.ui.resources.ui_reminder_auto_track
+import com.trackr.core.ui.resources.ui_reminder_auto_track_desc
+import com.trackr.core.ui.resources.ui_reminder_everyday
+import com.trackr.core.ui.resources.ui_reminder_line_subtitle
+import com.trackr.core.ui.resources.ui_reminder_once
+import com.trackr.core.ui.resources.ui_reminder_repeat
+import com.trackr.core.ui.resources.ui_reminder_save
+import com.trackr.core.ui.resources.ui_reminder_title
+import com.trackr.core.ui.resources.ui_reminder_workdays
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** 单线路定时提醒弹窗（线路详情页用） */
 @Composable
 fun ScheduledReminderDialog(
     lineName: String,
     endStopName: String,
     targetStopName: String,
+    initialReminder: ScheduledReminder? = null,
+    supportsAutoStart: Boolean = true,
+    onDismissRequest: () -> Unit,
+    onConfirm: (hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean) -> Unit
+) {
+    ScheduledReminderDialog(
+        subtitle = stringResource(UiRes.string.ui_reminder_line_subtitle, lineName, endStopName, targetStopName),
+        initialReminder = initialReminder,
+        supportsAutoStart = supportsAutoStart,
+        onDismissRequest = onDismissRequest,
+        onConfirm = onConfirm
+    )
+}
+
+/** 通用定时提醒弹窗（单线路、路线、一起等收藏共用） */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ScheduledReminderDialog(
+    subtitle: String,
     initialReminder: ScheduledReminder? = null,
     supportsAutoStart: Boolean = true,
     onDismissRequest: () -> Unit,
@@ -107,13 +124,13 @@ fun ScheduledReminderDialog(
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = stringResource(LineRes.string.line_reminder_title),
+                    text = stringResource(UiRes.string.ui_reminder_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = stringResource(LineRes.string.line_reminder_subtitle, lineName, endStopName, targetStopName),
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -141,7 +158,7 @@ fun ScheduledReminderDialog(
 
                 // 重复周期预设 Chips
                 Text(
-                    text = stringResource(LineRes.string.line_reminder_repeat),
+                    text = stringResource(UiRes.string.ui_reminder_repeat),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.align(Alignment.Start)
@@ -161,17 +178,17 @@ fun ScheduledReminderDialog(
                     FilterChip(
                         selected = isWorkdays,
                         onClick = { selectedDays = setOf(1, 2, 3, 4, 5) },
-                        label = { Text(stringResource(LineRes.string.line_reminder_workdays)) }
+                        label = { Text(stringResource(UiRes.string.ui_reminder_workdays)) }
                     )
                     FilterChip(
                         selected = isEveryday,
                         onClick = { selectedDays = setOf(1, 2, 3, 4, 5, 6, 7) },
-                        label = { Text(stringResource(LineRes.string.line_reminder_everyday)) }
+                        label = { Text(stringResource(UiRes.string.ui_reminder_everyday)) }
                     )
                     FilterChip(
                         selected = isOneTime,
                         onClick = { selectedDays = emptySet() },
-                        label = { Text(stringResource(LineRes.string.line_reminder_once)) }
+                        label = { Text(stringResource(UiRes.string.ui_reminder_once)) }
                     )
                 }
 
@@ -231,12 +248,12 @@ fun ScheduledReminderDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(LineRes.string.line_reminder_auto_track),
+                                text = stringResource(UiRes.string.ui_reminder_auto_track),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = stringResource(LineRes.string.line_reminder_auto_track_desc),
+                                text = stringResource(UiRes.string.ui_reminder_auto_track_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -261,7 +278,7 @@ fun ScheduledReminderDialog(
                     )
                 }
             ) {
-                Text(stringResource(LineRes.string.line_reminder_save), fontWeight = FontWeight.Bold)
+                Text(stringResource(UiRes.string.ui_reminder_save), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

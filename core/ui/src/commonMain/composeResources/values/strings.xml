@@ -8,4 +8,14 @@
     <!-- 线路排序切换（issue #56，站点页、首页附近站） -->
     <string name="ui_sort_default">默认顺序</string>
     <string name="ui_sort_by_arrival">先到的在前</string>
+    <!-- 定时提醒弹窗（线路页、路线/一起等详情页共用，issue #79） -->
+    <string name="ui_reminder_title">新建定时提醒</string>
+    <string name="ui_reminder_line_subtitle">%1$s (开往 %2$s) · %3$s</string>
+    <string name="ui_reminder_repeat">重复周期</string>
+    <string name="ui_reminder_workdays">工作日</string>
+    <string name="ui_reminder_everyday">每天</string>
+    <string name="ui_reminder_once">仅一次</string>
+    <string name="ui_reminder_auto_track">到点自动开始追踪</string>
+    <string name="ui_reminder_auto_track_desc">不用手动点，到点就在通知栏显示车还有几站</string>
+    <string name="ui_reminder_save">保存提醒</string>
 </resources>

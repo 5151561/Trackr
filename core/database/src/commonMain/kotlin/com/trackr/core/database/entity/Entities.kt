@@ -207,7 +207,9 @@ data class ReminderEntity(
     val dataSourceType: String,
     val mygolbsCityCode: String?,
     val autoStartLiveTracking: Boolean,
-    val lastScheduledTriggerAt: Long?
+    val lastScheduledTriggerAt: Long?,
+    /** 非空 = 路线 / 一起等定时提醒，指向 `route.id`（库版本 5，issue #79） */
+    val routeGroupId: String? = null
 )
 
 /** 搜索历史，position = 0 是最近一次 */

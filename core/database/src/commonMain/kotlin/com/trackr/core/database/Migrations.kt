@@ -79,5 +79,14 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
+/**
+ * 4 -> 5（issue #79，一起等 / 路线定时提醒）：`reminder` 加一列可空的 `routeGroupId`，老提醒都是 null（单线路），别的不动。
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `reminder` ADD COLUMN `routeGroupId` TEXT")
+    }
+}
+
 /** 全部迁移，按版本顺序。建库的地方统一加（[buildTrackrDatabase]） */
-val TRACKR_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val TRACKR_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

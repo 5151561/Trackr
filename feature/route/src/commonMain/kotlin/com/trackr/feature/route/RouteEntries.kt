@@ -39,7 +39,8 @@ val routeModule = module {
             realtime = get(),
             alignment = get(),
             trackingRepository = get(),
-            trackingController = get()
+            trackingController = get(),
+            reminderRepository = get()
         )
     }
 }

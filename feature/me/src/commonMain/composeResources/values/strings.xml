@@ -100,7 +100,7 @@
     <string name="me_version">版本 %1$s</string>
     <string name="me_data_source">数据来源</string>
     <string name="me_reminders_empty">还没有定时提醒</string>
-    <string name="me_reminders_empty_hint">在线路页选好上车站，点时钟图标新建</string>
+    <string name="me_reminders_empty_hint">在线路页或路线详情页点时钟图标新建</string>
     <string name="me_reminder_edit_title">编辑提醒</string>
     <string name="me_reminder_delete">删除提醒</string>
     <string name="me_reminder_repeat">重复</string>
@@ -110,7 +110,9 @@
     <string name="me_reminder_this">这条提醒</string>
     <string name="me_reminder_towards">开往 %1$s</string>
     <string name="me_reminder_board_at">%1$s（第 %2$s 站）上车</string>
+    <string name="me_reminder_watch_at">%1$s 候车</string>
     <string name="me_reminder_line">线路</string>
+    <string name="me_reminder_route">路线</string>
     <string name="me_reminder_hint">提醒到点会发通知。没车时不代表不用出门，出门前看一眼首页的实时到站。</string>
     <string name="me_reminder_delete_title">删除这条提醒？</string>
     <string name="me_reminder_delete_body">「%1$s」删掉就不会再提醒了。</string>

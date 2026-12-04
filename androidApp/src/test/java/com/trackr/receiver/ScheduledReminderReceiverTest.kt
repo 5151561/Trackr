@@ -6,10 +6,13 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.TrackrApp
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingTarget
+import com.trackr.core.model.WatchLine
 import com.trackr.core.testing.FakeTrackingController
 import com.trackr.data.repository.FakeTransitRepository
+import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.data.repository.ITransitRepository
 import com.trackr.util.ReminderAlarmScheduler
@@ -310,6 +313,76 @@ class ScheduledReminderReceiverTest {
         val accepting = installFakes(startResult = true)
         ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
         assertEquals(1, accepting.started.size)
+        assertNull(postedReminderNotification(reminder.id))
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
+    @Test
+    fun testWatchRouteReminder_autoStartsWatchTogether_andNotificationOpensRouteDetail() = runBlocking {
+        val groupRepository: IRouteGroupRepository = GlobalContext.get().get()
+        val watchRoute = WatchTogetherRoute.toRoute(
+            TrackingTarget.WatchTogether(
+                cityId = "034",
+                cityName = "上海",
+                stopId = "st_x",
+                stopName = "站点x",
+                lines = listOf(
+                    WatchLine("L8", "8路", stopOrder = 4),
+                    WatchLine("L15", "15路", stopOrder = 6),
+                    WatchLine("L22", "22路", stopOrder = 3)
+                )
+            )
+        ).copy(name = "收藏y")
+        groupRepository.addGroup(watchRoute)
+
+        val reminder = ScheduledReminder(
+            id = "rem-watch-y",
+            enabled = true,
+            hour = 18,
+            minute = 0,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            cityId = "034",
+            cityName = "上海",
+            lineId = "L8",
+            lineName = "收藏y",
+            direction = 0,
+            endStopName = "8路、15路、22路",
+            targetStopId = "st_x",
+            targetStopName = "站点x",
+            targetOrder = 4,
+            autoStartLiveTracking = true,
+            routeGroupId = watchRoute.id
+        )
+        reminderRepository.saveReminder(reminder)
+
+        // 1. 精确闹钟允许：直接以 WatchTogether 目标启动追踪
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val controller = installFakes(startResult = true)
+        ScheduledReminderReceiver().handleReminderTrigger(app, reminder.id)
+        val started = controller.started.single() as TrackingTarget.WatchTogether
+        assertEquals(watchRoute.id, started.routeGroupId)
+        assertEquals(listOf("L8", "L15", "L22"), started.lines.map { it.lineId })
+        assertNull(postedReminderNotification(reminder.id))
+
+        // 2. 降级发通知：点通知走 trackr://route/{id}，点「开始追踪」启动 WatchTogether
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val fallbackController = installFakes(startResult = true)
+        ScheduledReminderReceiver().handleReminderTrigger(app, reminder.id)
+        assertTrue(fallbackController.started.isEmpty())
+        val notification = requireNotNull(postedReminderNotification(reminder.id))
+        val intent = shadowOf(notification.contentIntent).savedIntent
+        val link = com.trackr.deeplink.DeepLinkIntents.parse(intent)
+        assertEquals(
+            com.trackr.core.navigation.deeplink.DeepLink.Stack(
+                com.trackr.core.navigation.ScreenKey.Home,
+                listOf(com.trackr.core.navigation.ScreenKey.RouteDetail(watchRoute.id))
+            ),
+            link
+        )
+
+        ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
+        val startedFromAction = fallbackController.started.single() as TrackingTarget.WatchTogether
+        assertEquals(watchRoute.id, startedFromAction.routeGroupId)
         assertNull(postedReminderNotification(reminder.id))
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }

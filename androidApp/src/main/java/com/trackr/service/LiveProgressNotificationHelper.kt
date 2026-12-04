@@ -254,7 +254,7 @@ class LiveProgressNotifier(
 
         // 按钮（最多 3 个）：等车 = 我已上车 / 提前N站提醒 / 结束；乘车 = 跳到下一程（非最后一程）/ 结束
         // 一起等：等车 = 我上车了 / 乘车码 / 结束；乘车 = 乘车码 / 结束
-        val actions = if (watch != null) watchNotificationActions(state) else notificationActions(state)
+        val actions = if (watch != null) watchNotificationActions(state) else notificationActions(state, nextLineName)
         actions.forEach { action ->
             val intent = if (action.opensTransitCode) {
                 transitCodePendingIntent(context, action.requestCode)
@@ -438,12 +438,17 @@ class LiveProgressNotifier(
                 NotificationTexts(title, content, "$legLabel · 乘车", shortText)
             }
 
-            LegPhase.SINGLE -> buildSingleTexts(state, shortText, isArrived)
+            LegPhase.SINGLE -> buildSingleTexts(state, shortText, isArrived, nextLineName)
         }
     }
 
     /** 单线路（非分组）追踪：保持原有文案 */
-    private fun buildSingleTexts(state: TrackingSessionState, shortText: String, isArrived: Boolean): NotificationTexts {
+    private fun buildSingleTexts(
+        state: TrackingSessionState,
+        shortText: String,
+        isArrived: Boolean,
+        nextLineName: String? = null
+    ): NotificationTexts {
         val isMultiLeg = state.totalLegs > 1
         val currentLegNum = state.currentLegIndex + 1
         val title = if (isMultiLeg) {
@@ -478,7 +483,12 @@ class LiveProgressNotifier(
         val subText = if (isMultiLeg) {
             "换乘追踪 · 第$currentLegNum/${state.totalLegs}程"
         } else if (state.isPinnedBus) {
-            "只追 ${state.pinnedPlate.ifBlank { "这辆车" }} · 第${state.targetOrder}站"
+            val plate = state.pinnedPlate.ifBlank { "这辆车" }
+            if (!nextLineName.isNullOrBlank()) {
+                "只追 $plate · 下车后追踪 $nextLineName"
+            } else {
+                "只追 $plate · 第${state.targetOrder}站"
+            }
         } else {
             "候车追踪 · 第${state.targetOrder}站"
         }
@@ -487,7 +497,7 @@ class LiveProgressNotifier(
     }
 
     /** 按阶段决定通知按钮（最多 3 个） */
-    fun notificationActions(state: TrackingSessionState): List<NotificationAction> {
+    fun notificationActions(state: TrackingSessionState, nextLineName: String? = null): List<NotificationAction> {
         val cycle = NotificationAction(
             "提前${state.alertThresholdStops}站提醒",
             TrackingActionReceiver.ACTION_CYCLE_THRESHOLD,
@@ -506,10 +516,16 @@ class LiveProgressNotifier(
                 }
                 add(stop)
             }
-            LegPhase.SINGLE -> listOf(
-                cycle.copy(label = "提前${state.alertThresholdStops}站提醒(切换)"),
-                stop.copy(label = "结束追踪")
-            )
+            LegPhase.SINGLE -> buildList {
+                if (state.isPinnedBus && !nextLineName.isNullOrBlank()) {
+                    add(NotificationAction("跳到下一程", TrackingActionReceiver.ACTION_NEXT_LEG, 204))
+                    add(cycle)
+                    add(stop)
+                } else {
+                    add(cycle.copy(label = "提前${state.alertThresholdStops}站提醒(切换)"))
+                    add(stop.copy(label = "结束追踪"))
+                }
+            }
         }
     }
 

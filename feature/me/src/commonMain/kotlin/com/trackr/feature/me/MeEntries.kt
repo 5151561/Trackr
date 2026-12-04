@@ -113,16 +113,21 @@ private fun ReminderEditRoute(viewModel: ReminderEditViewModel, navigator: Track
     val openLine = dropUnlessResumed {
         // 线路、站这几项编辑页不改，用草稿里的就行
         val reminder = state.draft ?: return@dropUnlessResumed
-        navigator.open(
-            ScreenKey.LineDetail(
-                cityId = reminder.cityId,
-                lineId = reminder.lineId,
-                targetOrder = reminder.targetOrder,
-                stopId = reminder.targetStopId,
-                source = reminder.dataSourceType,
-                lineName = reminder.lineName
+        val routeId = reminder.routeGroupId?.takeIf { it.isNotBlank() }
+        if (routeId != null) {
+            navigator.open(ScreenKey.RouteDetail(groupId = routeId))
+        } else {
+            navigator.open(
+                ScreenKey.LineDetail(
+                    cityId = reminder.cityId,
+                    lineId = reminder.lineId,
+                    targetOrder = reminder.targetOrder,
+                    stopId = reminder.targetStopId,
+                    source = reminder.dataSourceType,
+                    lineName = reminder.lineName
+                )
             )
-        )
+        }
     }
 
     // 保存 / 删除完返回「我的」（提示在「我的」页显示）

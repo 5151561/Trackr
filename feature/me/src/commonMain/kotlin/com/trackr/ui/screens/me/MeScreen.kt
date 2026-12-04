@@ -742,15 +742,28 @@ private fun ReminderItem(
                 }
             }
             Text(
-                text = "${reminder.lineName} → ${reminder.endStopName}",
+                text = if (reminder.isRouteReminder) {
+                    if (reminder.endStopName.isNotBlank() && !reminder.lineName.contains(reminder.endStopName)) {
+                        "${reminder.lineName} · ${reminder.endStopName}"
+                    } else {
+                        reminder.lineName
+                    }
+                } else {
+                    "${reminder.lineName} → ${reminder.endStopName}"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 2.dp)
             )
             Text(
                 text = buildString {
-                    append("${reminder.targetStopName} 上车")
-                    if (reminder.autoStartLiveTracking) append(" · 到点自动追踪")
+                    if (reminder.targetStopName.isNotBlank()) {
+                        append(if (reminder.isRouteReminder) "${reminder.targetStopName} 候车" else "${reminder.targetStopName} 上车")
+                    }
+                    if (reminder.autoStartLiveTracking) {
+                        if (isNotEmpty()) append(" · ")
+                        append("到点自动追踪")
+                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

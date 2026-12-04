@@ -33,7 +33,14 @@ sealed interface TrackingTarget {
          */
         val pinnedBusId: String = "",
         /** [pinnedBusId] 的车牌（通知、提醒里写给人看） */
-        val pinnedPlate: String = ""
+        val pinnedPlate: String = "",
+        /**
+         * 下车后自动衔接的下一段追踪目标（issue #79：如「追这辆 7 路到 X 站下车后，自动开始追踪一起等收藏 y」）。
+         * 空 = 到站后直接结束。
+         */
+        val nextTarget: TrackingTarget? = null,
+        /** [nextTarget] 的展示名（通知、首页卡写给人看） */
+        val nextTargetName: String = ""
     ) : TrackingTarget
 
     /**
@@ -70,7 +77,9 @@ sealed interface TrackingTarget {
         val stopLat: Double = 0.0,
         val stopLng: Double = 0.0,
         val mygolbsCityCode: String = "",
-        val alertThresholdStops: Int = 2
+        val alertThresholdStops: Int = 2,
+        /** 从收藏的一起等路线启动时记录对应的路线 id，方便路线详情页认出这份追踪会话 */
+        val routeGroupId: String = ""
     ) : TrackingTarget
 }
 
@@ -226,7 +235,10 @@ object AlertThreshold {
 fun TrackingTarget.withAlertThresholdStops(stops: Int): TrackingTarget {
     val value = stops.coerceIn(AlertThreshold.MIN_STOPS, AlertThreshold.MAX_STOPS)
     return when (this) {
-        is TrackingTarget.SingleLine -> copy(alertThresholdStops = value)
+        is TrackingTarget.SingleLine -> copy(
+            alertThresholdStops = value,
+            nextTarget = nextTarget?.withAlertThresholdStops(value)
+        )
         is TrackingTarget.Route -> copy(alertThresholdStops = value)
         is TrackingTarget.WatchTogether -> copy(alertThresholdStops = value)
     }

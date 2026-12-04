@@ -76,11 +76,13 @@ import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.ic_more
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_walk
 import com.trackr.core.designsystem.resources.ic_warning
 import com.trackr.core.designsystem.resources.more_actions
+import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.CandidateLineRealtimeInfo
@@ -104,6 +106,7 @@ import com.trackr.feature.route.resources.route_detail_delete_title
 import com.trackr.feature.route.resources.route_detail_gone
 import com.trackr.feature.route.resources.route_detail_hint_riding
 import com.trackr.feature.route.resources.route_detail_hint_waiting
+import com.trackr.feature.route.resources.route_detail_hint_watch_waiting
 import com.trackr.feature.route.resources.route_detail_leg_tracking
 import com.trackr.feature.route.resources.route_detail_line_detail
 import com.trackr.feature.route.resources.route_detail_line_name
@@ -117,6 +120,7 @@ import com.trackr.feature.route.resources.route_detail_pick_alight_loading
 import com.trackr.feature.route.resources.route_detail_pick_alight_stop_order
 import com.trackr.feature.route.resources.route_detail_pick_alight_title
 import com.trackr.feature.route.resources.route_detail_pick_group
+import com.trackr.feature.route.resources.route_detail_reminder
 import com.trackr.feature.route.resources.route_detail_rename
 import com.trackr.feature.route.resources.route_detail_reverse
 import com.trackr.feature.route.resources.route_detail_save_name
@@ -125,9 +129,11 @@ import com.trackr.feature.route.resources.route_detail_stops_to
 import com.trackr.feature.route.resources.route_detail_title
 import com.trackr.feature.route.resources.route_detail_waiting
 import com.trackr.feature.route.resources.route_detail_walk_to
+import com.trackr.feature.route.resources.route_detail_watch_ride
 import com.trackr.feature.route.resources.route_minutes
 import com.trackr.feature.route.resources.route_selected
 import com.trackr.feature.route.resources.route_unselected
+import com.trackr.ui.components.ScheduledReminderDialog
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -149,6 +155,12 @@ sealed interface RouteDetailEvent {
     data object Delete : RouteDetailEvent
     data class Rename(val name: String) : RouteDetailEvent
     data class MoveToGroup(val favoriteGroupId: String?) : RouteDetailEvent
+    data class SaveReminder(
+        val hour: Int,
+        val minute: Int,
+        val daysOfWeek: Set<Int>,
+        val autoStartTracking: Boolean
+    ) : RouteDetailEvent
 }
 
 /**
@@ -167,7 +179,8 @@ fun RouteDetailScreen(
     onMessageShown: () -> Unit,
     onEvent: (RouteDetailEvent) -> Unit,
     modifier: Modifier = Modifier,
-    alightStopPicker: AlightStopPickerState? = null
+    alightStopPicker: AlightStopPickerState? = null,
+    supportsAutoStartReminders: Boolean = true
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showAddLineForLeg by remember { mutableStateOf<Int?>(null) }
@@ -175,7 +188,9 @@ fun RouteDetailScreen(
     var showSave by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showMoveGroup by remember { mutableStateOf(false) }
+    var showReminder by remember { mutableStateOf(false) }
 
+    val isWatchRoute = group != null && WatchTogetherRoute.isWatchRoute(group)
     val session = activeSession?.takeIf { it.groupId == group?.id && !it.isCompleted }
 
     Scaffold(
@@ -206,6 +221,15 @@ fun RouteDetailScreen(
                 },
                 actions = {
                     if (group != null && !group.isTemporary) {
+                        IconButton(
+                            onClick = { showReminder = true },
+                            modifier = Modifier.testTag("btn_route_reminder")
+                        ) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_clock),
+                                contentDescription = stringResource(RouteRes.string.route_detail_reminder)
+                            )
+                        }
                         Box {
                             IconButton(onClick = { showMore = true }) {
                                 Icon(
@@ -222,10 +246,12 @@ fun RouteDetailScreen(
                                     text = { Text(stringResource(RouteRes.string.route_detail_change_group)) },
                                     onClick = { showMore = false; showMoveGroup = true }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(RouteRes.string.route_detail_reverse)) },
-                                    onClick = { showMore = false; onEvent(RouteDetailEvent.CreateReverse) }
-                                )
+                                if (!isWatchRoute) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RouteRes.string.route_detail_reverse)) },
+                                        onClick = { showMore = false; onEvent(RouteDetailEvent.CreateReverse) }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(RouteRes.string.route_detail_delete), color = MaterialTheme.colorScheme.error) },
                                     onClick = { showMore = false; showDelete = true }
@@ -297,6 +323,7 @@ fun RouteDetailScreen(
                         group = group,
                         leg = leg,
                         index = index,
+                        isWatchLeg = WatchTogetherRoute.isWatchLeg(leg),
                         selectedLineId = selectedLineKeys["${group.id}_${leg.legIndex}"],
                         infoOf = { candidate ->
                             candidateRealtimeMap["${group.id}_${leg.legIndex}_${candidate.lineId}"]
@@ -320,10 +347,10 @@ fun RouteDetailScreen(
 
             item(key = "hint") {
                 Text(
-                    text = if (session == null) {
-                        stringResource(RouteRes.string.route_detail_hint_waiting)
-                    } else {
-                        stringResource(RouteRes.string.route_detail_hint_riding)
+                    text = when {
+                        session != null -> stringResource(RouteRes.string.route_detail_hint_riding)
+                        isWatchRoute -> stringResource(RouteRes.string.route_detail_hint_watch_waiting)
+                        else -> stringResource(RouteRes.string.route_detail_hint_waiting)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -413,6 +440,27 @@ fun RouteDetailScreen(
             onConfirm = { name, favoriteGroupId ->
                 showSave = false
                 onEvent(RouteDetailEvent.SaveTemporary(name, favoriteGroupId))
+            }
+        )
+    }
+
+    if (showReminder && group != null) {
+        val firstLeg = group.legs.firstOrNull()
+        val subtitle = buildString {
+            append(group.name)
+            val stopName = firstLeg?.fromStopName.orEmpty()
+            if (stopName.isNotBlank() && !group.name.contains(stopName)) {
+                append(" · ")
+                append(stopName)
+            }
+        }
+        ScheduledReminderDialog(
+            subtitle = subtitle,
+            supportsAutoStart = supportsAutoStartReminders,
+            onDismissRequest = { showReminder = false },
+            onConfirm = { hour, minute, daysOfWeek, autoStartTracking ->
+                showReminder = false
+                onEvent(RouteDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking))
             }
         )
     }
@@ -541,6 +589,7 @@ private fun LegBlock(
     group: TransitGroup,
     leg: TransitLeg,
     index: Int,
+    isWatchLeg: Boolean,
     selectedLineId: String?,
     infoOf: (CandidateLine) -> CandidateLineRealtimeInfo?,
     fallbackEtaOf: (CandidateLine) -> String?,
@@ -577,13 +626,13 @@ private fun LegBlock(
 
                 leg.candidateLines.forEach { candidate ->
                     val info = infoOf(candidate)
-                    val selected = candidate.lineId == selectedLineId
+                    val selected = isWatchLeg || candidate.lineId == selectedLineId
                     CandidateRow(
                         candidate = candidate,
                         info = info,
                         fallbackEta = fallbackEtaOf(candidate),
                         selected = selected,
-                        onClick = { onSelect(candidate.lineId) },
+                        onClick = { if (isWatchLeg) onOpenLine(candidate) else onSelect(candidate.lineId) },
                         onOpenLine = { onOpenLine(candidate) }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -615,12 +664,16 @@ private fun LegBlock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = rideText(leg, selectedLineId),
+                        text = if (isWatchLeg) {
+                            stringResource(RouteRes.string.route_detail_watch_ride)
+                        } else {
+                            rideText(leg, selectedLineId)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    if (leg.candidateLines.isNotEmpty()) {
+                    if (!isWatchLeg && leg.candidateLines.isNotEmpty()) {
                         Text(
                             text = stringResource(RouteRes.string.route_detail_change_alight_stop),
                             style = MaterialTheme.typography.labelMedium,
@@ -766,6 +819,10 @@ private fun WalkBlock(legs: List<TransitLeg>) {
 }
 
 private fun metaText(group: TransitGroup): String {
+    if (WatchTogetherRoute.isWatchRoute(group)) {
+        val count = group.legs.single().candidateLines.size
+        return "一起等 · $count 条线"
+    }
     val walk = group.legs.sumOf { it.walkingDistanceMeters }
     return buildString {
         append("${group.legs.size} 程")
@@ -1048,7 +1105,7 @@ fun RouteDetailRoute(
     modifier: Modifier = Modifier
 ) {
     val groups by viewModel.groups.collectAsStateWithLifecycle()
-    val session by viewModel.activeGroupSession.collectAsStateWithLifecycle()
+    val sessions by viewModel.trackingSessions.collectAsStateWithLifecycle()
     val summaries by viewModel.legRealtimeSummary.collectAsStateWithLifecycle()
     val candidateRealtime by viewModel.candidateRealtimeMap.collectAsStateWithLifecycle()
     val selectedLines by viewModel.selectedLineKeys.collectAsStateWithLifecycle()
@@ -1057,6 +1114,7 @@ fun RouteDetailRoute(
     val alightStopPicker by viewModel.alightStopPicker.collectAsStateWithLifecycle()
 
     val group = groups.firstOrNull { it.id == groupId }
+    val session = remember(group, sessions) { viewModel.activeSessionForGroup(group, sessions) }
     val back = dropUnlessResumed { navigator.popChildPage() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val openLine: (CandidateLine) -> Unit = { candidate ->
@@ -1078,9 +1136,9 @@ fun RouteDetailRoute(
             when (event) {
                 RouteDetailEvent.Back -> back()
                 RouteDetailEvent.StartTracking -> group?.let { viewModel.startGroupTracking(it) }
-                RouteDetailEvent.ConfirmBoarded -> viewModel.confirmBoarded()
-                RouteDetailEvent.NextLeg -> viewModel.switchToNextLeg()
-                RouteDetailEvent.StopTracking -> viewModel.stopGroupTracking()
+                RouteDetailEvent.ConfirmBoarded -> viewModel.confirmBoarded(group)
+                RouteDetailEvent.NextLeg -> viewModel.switchToNextLeg(group)
+                RouteDetailEvent.StopTracking -> viewModel.stopGroupTracking(group)
                 is RouteDetailEvent.SelectLine -> group?.let {
                     viewModel.selectCandidateLine(it.id, event.legIndex, event.lineId)
                 }
@@ -1124,9 +1182,19 @@ fun RouteDetailRoute(
                 is RouteDetailEvent.MoveToGroup -> group?.let {
                     viewModel.moveGroupToFavoriteGroup(it.id, event.favoriteGroupId)
                 }
+                is RouteDetailEvent.SaveReminder -> group?.let {
+                    viewModel.saveReminder(
+                        group = it,
+                        hour = event.hour,
+                        minute = event.minute,
+                        daysOfWeek = event.daysOfWeek,
+                        autoStartTracking = event.autoStartTracking
+                    )
+                }
             }
         },
         modifier = modifier,
-        alightStopPicker = alightStopPicker
+        alightStopPicker = alightStopPicker,
+        supportsAutoStartReminders = viewModel.supportsAutoStartReminders
     )
 }

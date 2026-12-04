@@ -75,6 +75,9 @@ fun LineDetailRoute(
                         viewModel.startTrackingFollowedBus()
                     }
                 }
+                LineDetailEvent.OpenFollowUpPicker -> viewModel.openFollowUpPicker()
+                LineDetailEvent.DismissFollowUpPicker -> viewModel.dismissFollowUpPicker()
+                is LineDetailEvent.SelectFollowUpRoute -> viewModel.selectFollowUpRoute(event.routeId)
                 // 一点就开默认渠道，「每次询问」才弹选择（不用长按）
                 LineDetailEvent.OpenTransitCode -> when (val provider = state.preferredTransitCodeProvider) {
                     TransitCodeProvider.ALIPAY, TransitCodeProvider.UNIONPAY -> transitCodeLauncher.open(provider)

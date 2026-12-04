@@ -525,6 +525,42 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun trackFollowedBus_withFollowUpWatchRoute_attachesWatchTogetherNextTarget() = runTest(main.dispatcher) {
+        val watchRoute = com.trackr.core.domain.tracking.WatchTogetherRoute.toRoute(
+            TrackingTarget.WatchTogether(
+                cityId = "034",
+                cityName = "上海",
+                stopId = "st_x",
+                stopName = "站点x",
+                lines = listOf(
+                    com.trackr.core.model.WatchLine("L8", "8路", stopOrder = 4),
+                    com.trackr.core.model.WatchLine("L15", "15路", stopOrder = 6),
+                    com.trackr.core.model.WatchLine("L22", "22路", stopOrder = 3)
+                )
+            )
+        ).copy(name = "收藏y")
+        fakeRepository.favoritesRepo.saveRoute(watchRoute)
+
+        val viewModel = createViewModel(targetOrder = 3)
+        testScheduler.runCurrent()
+        assertEquals(listOf(watchRoute.id), viewModel.uiState.value.followUpRoutes.map { it.id })
+
+        viewModel.selectBusToFollow(buses.first())
+        viewModel.selectFollowUpRoute(watchRoute.id)
+        assertEquals("收藏y", viewModel.uiState.value.selectedFollowUpRouteName)
+
+        assertTrue(viewModel.startTrackingFollowedBus())
+        testScheduler.runCurrent()
+
+        val target = trackingController.started.single() as TrackingTarget.SingleLine
+        assertEquals("b1", target.pinnedBusId)
+        assertEquals("收藏y", target.nextTargetName)
+        val next = target.nextTarget as TrackingTarget.WatchTogether
+        assertEquals(watchRoute.id, next.routeGroupId)
+        assertEquals(listOf("L8", "L15", "L22"), next.lines.map { it.lineId })
+    }
+
+    @Test
     fun trackFollowedBus_refusesBusThatAlreadyPassedSelectedStop() = runTest(main.dispatcher) {
         // b1 在第 2 站，已开过第 1 站
         val viewModel = createViewModel(targetOrder = 1)

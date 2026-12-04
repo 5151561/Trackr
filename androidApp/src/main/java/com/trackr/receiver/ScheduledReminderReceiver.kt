@@ -10,13 +10,21 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
+import com.trackr.core.data.repository.SettingsRepository
+import com.trackr.core.data.repository.WatchTogetherPoller
+import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.platform.ReminderAlarms
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.domain.tracking.WatchPollPlan
+import com.trackr.core.domain.tracking.WatchTogetherRoute
+import com.trackr.core.model.AlertThreshold
 import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.TransitGroup
 import com.trackr.core.navigation.deeplink.DeepLinkUris
+import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.data.repository.ITransitRepository
 import com.trackr.deeplink.DeepLinkIntents
@@ -36,6 +44,8 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
 
     private val repository: ITransitRepository by inject()
     private val reminderRepository: IScheduledReminderRepository by inject()
+    private val groupRepository: IRouteGroupRepository by inject()
+    private val settings: SettingsRepository by inject()
     private val reminderScheduler: ReminderAlarms by inject()
     private val appScope: CoroutineScope by inject(AppScopeQualifier)
     private val trackingController: TrackingController by inject()
@@ -81,19 +91,41 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             reminderScheduler.schedule(reminder)
         }
 
-        // 2. 如果配置了到点自动追踪，仅在精确闹钟（享有后台启动前台服务豁免）触发时直接拉起前台服务；
+        // 2. 路线 / 一起等定时提醒：先查找对应路线（已被删除时静默跳过）
+        val routeGroup = if (reminder.isRouteReminder) {
+            groupRepository.getGroupById(reminder.routeGroupId!!) ?: return
+        } else {
+            null
+        }
+
+        // 3. 如果配置了到点自动追踪，仅在精确闹钟（享有后台启动前台服务豁免）触发时直接拉起前台服务；
         //    非精确闹钟或启动被系统拒绝时降级为带「开始追踪」按钮的普通提醒通知（通知按钮点击享有豁免）
         var autoStartFallback = false
         if (reminder.autoStartLiveTracking) {
             if (shouldAutoStartTracking(reminder, reminderScheduler.canScheduleExact()) &&
-                tryStartTracking(reminder)
+                tryStartTracking(reminder, routeGroup)
             ) {
                 return
             }
             autoStartFallback = true
         }
 
-        // 3. 否则拉取单次实时公交数据并弹出通知卡片
+        // 4. 否则拉取单次实时公交数据并弹出通知卡片
+        val (summaryText, contentText) = if (routeGroup != null) {
+            fetchRouteReminderSummary(reminder, routeGroup)
+        } else {
+            fetchSingleLineReminderSummary(reminder)
+        }
+
+        val finalContent = if (autoStartFallback) {
+            "$contentText\n系统没让自动开始追踪，点「开始追踪」"
+        } else {
+            contentText
+        }
+        showReminderNotification(context, reminder, summaryText, finalContent)
+    }
+
+    private suspend fun fetchSingleLineReminderSummary(reminder: ScheduledReminder): Pair<String, String> {
         val city = TransitCity(
             cityId = reminder.cityId,
             cityName = reminder.cityName,
@@ -112,9 +144,6 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             )
         }
 
-        val summaryText: String
-        val contentText: String
-
         if (detailResult != null && detailResult.isSuccess) {
             val detail = detailResult.getOrNull()
             if (detail != null) {
@@ -130,43 +159,102 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
                         "约 $estMinutes 分钟"
                     }
 
-                    summaryText = if (stopsAway == 0) {
+                    val summaryText = if (stopsAway == 0) {
                         "即将进站"
                     } else {
                         "距目标站还有 $stopsAway 站 ($eta)"
                     }
 
                     val currentStopName = detail.stops.find { it.order == bestBus.order }?.name
-                    contentText = if (!currentStopName.isNullOrBlank()) {
+                    val contentText = if (!currentStopName.isNullOrBlank()) {
                         "最近车辆已到达【$currentStopName】，目标站：${reminder.targetStopName}"
                     } else {
                         "目标站：${reminder.targetStopName}，请注意出门候车"
                     }
+                    return summaryText to contentText
                 } else {
-                    summaryText = when (detail.operatingState) {
+                    val summaryText = when (detail.operatingState) {
                         LineOperatingState.WAITING -> "等待发车 (首班 ${detail.line.firstTime})"
                         LineOperatingState.ENDED -> "今日运营已结束"
                         LineOperatingState.SUSPENDED -> "线路临时停运"
                         else -> "暂无在途车辆"
                     }
-                    contentText = "开往 ${reminder.endStopName} · 目标站：${reminder.targetStopName}"
+                    val contentText = "开往 ${reminder.endStopName} · 目标站：${reminder.targetStopName}"
+                    return summaryText to contentText
                 }
-            } else {
-                summaryText = "定时提醒到点了"
-                contentText = "点击打开【${reminder.lineName}】查看实时到站动态"
             }
-        } else {
-            summaryText = "定时提醒到点了"
-            contentText = "点击打开【${reminder.lineName}】查看实时到站动态"
+        }
+        return "定时提醒到点了" to "点击打开【${reminder.lineName}】查看实时到站动态"
+    }
+
+    private suspend fun fetchRouteReminderSummary(
+        reminder: ScheduledReminder,
+        group: TransitGroup
+    ): Pair<String, String> {
+        val watchTarget = WatchTogetherRoute.watchTargetOf(group, currentAlertThreshold())
+        if (watchTarget != null) {
+            val city = TransitCity(
+                cityId = watchTarget.cityId,
+                cityName = watchTarget.cityName,
+                mygolbsCityCode = watchTarget.mygolbsCityCode.ifBlank { null }
+            )
+            val poll = withTimeoutOrNull(8_000L) {
+                WatchTogetherPoller(repository).poll(watchTarget, WatchPollPlan.Stop(watchTarget.lines), city).getOrNull()
+            }
+            val lineNames = watchTarget.lines.joinToString("、") { it.lineName }
+            if (poll != null) {
+                data class ArrivalPick(val lineName: String, val stopsAway: Int, val etaSeconds: Int, val arrived: Boolean)
+                val best = watchTarget.lines.mapNotNull { line ->
+                    val buses = poll.lines[line.lineId]?.buses.orEmpty().filter { it.order <= line.stopOrder }
+                    val nearest = buses.maxByOrNull { it.order.toFloat() + it.segmentProgress } ?: return@mapNotNull null
+                    val stopsAway = (line.stopOrder - nearest.order).coerceAtLeast(0)
+                    val arrived = ArrivalRules.isBusArrivedAtOrder(line.stopOrder, nearest)
+                    ArrivalPick(line.lineName, stopsAway, nearest.etaSeconds, arrived)
+                }.minByOrNull { pick ->
+                    when {
+                        pick.arrived -> -1L
+                        pick.etaSeconds > 0 -> pick.etaSeconds.toLong()
+                        else -> pick.stopsAway.toLong() * 120L + 60L
+                    }
+                }
+                if (best != null) {
+                    val eta = if (best.etaSeconds > 0) "${(best.etaSeconds + 59) / 60} 分钟" else "约 ${(best.stopsAway * 2.5).toInt().coerceAtLeast(1)} 分钟"
+                    val summary = if (best.arrived || best.stopsAway == 0) {
+                        "${best.lineName} 即将进站"
+                    } else {
+                        "${best.lineName} 还有 ${best.stopsAway} 站 ($eta)"
+                    }
+                    return summary to "${watchTarget.stopName} 一起等：$lineNames"
+                }
+                return "暂无在途车辆" to "${watchTarget.stopName} 一起等：$lineNames"
+            }
+            return "定时提醒到点了" to "${watchTarget.stopName} 一起等：$lineNames"
         }
 
-        val finalContent = if (autoStartFallback) {
-            "$contentText\n系统没让自动开始追踪，点「开始追踪」"
-        } else {
-            contentText
+        // 普通多程路线：查询第 1 程主线路
+        val firstLeg = group.legs.firstOrNull()
+        val primary = firstLeg?.primaryLine
+        if (firstLeg != null && primary != null && primary.lineId.isNotBlank() && primary.fromStopOrder > 0) {
+            val singleView = reminder.copy(
+                cityId = primary.cityId.ifBlank { reminder.cityId },
+                cityName = primary.cityName.ifBlank { reminder.cityName },
+                lineId = primary.lineId,
+                lineName = primary.lineName,
+                direction = primary.direction,
+                endStopName = primary.endStopName,
+                targetStopId = firstLeg.fromStopId,
+                targetStopName = firstLeg.fromStopName,
+                targetOrder = primary.fromStopOrder,
+                dataSourceType = primary.source,
+                mygolbsCityCode = primary.mygolbsCityCode ?: reminder.mygolbsCityCode
+            )
+            return fetchSingleLineReminderSummary(singleView)
         }
-        showReminderNotification(context, reminder, summaryText, finalContent)
+        return "定时提醒到点了" to "点击打开【${group.name}】查看实时到站动态"
     }
+
+    private fun currentAlertThreshold(): Int =
+        runCatching { settings.alertThresholdStops.value }.getOrDefault(AlertThreshold.DEFAULT_STOPS)
 
     private fun showReminderNotification(
         context: Context,
@@ -179,10 +267,9 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
 
         ensureNotificationChannel(context, notificationManager)
 
-        // 点击通知跳转线路详情（trackr://line，§3.6）
-        val openAppIntent = DeepLinkIntents.activityIntent(
-            context,
-            DeepLinkUris.line(
+        // 点击通知跳转路线详情（trackr://route）或线路详情（trackr://line，§3.6）
+        val targetUri = reminder.routeGroupId?.takeIf { it.isNotBlank() }?.let(DeepLinkUris::route)
+            ?: DeepLinkUris.line(
                 cityId = reminder.cityId,
                 lineId = reminder.lineId,
                 source = reminder.dataSourceType,
@@ -190,6 +277,9 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
                 targetOrder = reminder.targetOrder,
                 lineName = reminder.lineName
             )
+        val openAppIntent = DeepLinkIntents.activityIntent(
+            context,
+            targetUri
         ).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -214,11 +304,16 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
 
         val iconRes = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
 
+        val bigText = if (reminder.isRouteReminder) {
+            content
+        } else {
+            "$content\n开往：${reminder.endStopName}"
+        }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SCHEDULED)
             .setSmallIcon(iconRes)
             .setContentTitle("${reminder.lineName} · $titleSummary")
             .setContentText(content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$content\n开往：${reminder.endStopName}"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
@@ -235,8 +330,9 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
     @VisibleForTesting
     internal fun handleStartTrackingNow(context: Context, reminderId: String) {
         val reminder = reminderRepository.getReminderById(reminderId) ?: return
+        val group = reminder.routeGroupId?.takeIf { it.isNotBlank() }?.let(groupRepository::getGroupById)
         // 通知按钮点击享有后台启动前台服务豁免，这里仍兜底捕获异常避免崩溃
-        if (!tryStartTracking(reminder)) return
+        if (!tryStartTracking(reminder, group)) return
 
         // 关闭快报通知（启动失败时保留通知，方便用户重试）
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -251,10 +347,12 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
      */
     internal fun tryStartTracking(
         reminder: ScheduledReminder,
+        routeGroup: TransitGroup? = null,
         starter: (TrackingTarget) -> Boolean = trackingController::start
     ): Boolean {
+        val target = trackingTargetFor(reminder, routeGroup, currentAlertThreshold()) ?: return false
         return try {
-            starter(trackingTargetFor(reminder)).also { started ->
+            starter(target).also { started ->
                 if (!started) Log.w(TAG, "Cannot start tracking service for ${reminder.id}")
             }
         } catch (e: IllegalStateException) {
@@ -299,9 +397,18 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             return reminder.autoStartLiveTracking && canScheduleExact
         }
 
-        /** 提醒对应的单线路追踪目标（提前 2 站提醒） */
-        internal fun trackingTargetFor(reminder: ScheduledReminder): TrackingTarget.SingleLine =
-            TrackingTarget.SingleLine(
+        /** 提醒对应的追踪目标：单线路、收藏的一起等、或多程路线 */
+        internal fun trackingTargetFor(
+            reminder: ScheduledReminder,
+            routeGroup: TransitGroup? = null,
+            alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
+        ): TrackingTarget? {
+            if (reminder.isRouteReminder) {
+                val group = routeGroup ?: return null
+                return WatchTogetherRoute.watchTargetOf(group, alertThresholdStops)
+                    ?: TrackingTarget.Route(group = group, startLeg = 0, alertThresholdStops = alertThresholdStops)
+            }
+            return TrackingTarget.SingleLine(
                 cityId = reminder.cityId,
                 lineId = reminder.lineId,
                 lineName = reminder.lineName,
@@ -311,11 +418,12 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
                 targetStopName = reminder.targetStopName,
                 targetOrder = reminder.targetOrder,
                 totalStops = reminder.totalStops,
-                alertThresholdStops = 2,
+                alertThresholdStops = alertThresholdStops,
                 source = reminder.dataSourceType,
                 mygolbsCityCode = reminder.mygolbsCityCode.orEmpty(),
                 direction = reminder.direction
             )
+        }
 
         private const val CHANNEL_ID_SCHEDULED = "channel_transit_scheduled"
         private const val CHANNEL_NAME_SCHEDULED = "通勤定时到站提醒"

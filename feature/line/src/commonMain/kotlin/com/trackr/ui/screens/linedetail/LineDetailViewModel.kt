@@ -14,6 +14,7 @@ import com.trackr.core.domain.platform.Announcer
 import com.trackr.core.domain.platform.NoAnnouncer
 import com.trackr.core.domain.platform.ProcessMonotonicClock
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
@@ -31,6 +32,7 @@ import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
+import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.displayLineName
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.data.repository.IScheduledReminderRepository
@@ -104,6 +106,14 @@ data class LineUserMessage(
     }
 }
 
+/** 单车跟随「下车后自动追踪」可选的收藏路线 / 一起等（issue #79） */
+data class FollowUpRouteOption(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val isWatchTogether: Boolean
+)
+
 /**
  * 线路详情页 UI 状态。高频部分只在 [live] 里。
  */
@@ -146,8 +156,16 @@ data class LineDetailUiState(
     val railMode: RailMode = RailMode.Horizontal,
     /** 当前追踪会话（页面据此判断「本站是否正在追踪」） */
     val trackingSession: TrackingSessionState = TrackingSessionState(),
+    /** 下车后可衔接的收藏路线 / 一起等（issue #79） */
+    val followUpRoutes: List<FollowUpRouteOption> = emptyList(),
+    /** 当前选中的下车后自动追踪路线 id；null = 不衔接 */
+    val selectedFollowUpRouteId: String? = null,
+    val isFollowUpPickerOpen: Boolean = false,
     val userMessages: List<LineUserMessage> = emptyList()
 ) {
+    /** 当前选中的下车后自动追踪路线名；未选为 null */
+    val selectedFollowUpRouteName: String?
+        get() = followUpRoutes.firstOrNull { it.id == selectedFollowUpRouteId }?.name
     /** 正在追踪的就是这条线的这个候车站 */
     val isTrackingThisStop: Boolean
         get() = trackingSession.isActive &&
@@ -287,6 +305,18 @@ class LineDetailViewModel(
             }
         }
         viewModelScope.launch {
+            favorites.routes.collectLatest { routes ->
+                val options = routes
+                    .filter { !it.isTemporary && it.legs.isNotEmpty() }
+                    .sortedByDescending { WatchTogetherRoute.isWatchRoute(it) }
+                    .map(::toFollowUpOption)
+                _uiState.update { state ->
+                    val keptId = state.selectedFollowUpRouteId?.takeIf { id -> options.any { it.id == id } }
+                    state.copy(followUpRoutes = options, selectedFollowUpRouteId = keptId)
+                }
+            }
+        }
+        viewModelScope.launch {
             settings.preferredTransitCodeProvider.collectLatest { provider ->
                 _uiState.update { it.copy(preferredTransitCodeProvider = provider) }
             }
@@ -340,11 +370,27 @@ class LineDetailViewModel(
 
     /** 重新算「这条线是否在追」，写进页面状态 */
     private fun publishTrackingState() {
-        val state = trackingRepository.sessions.value
-            .firstNotNullOfOrNull { it.stateForLine(currentLineId) }
-            ?: TrackingSessionState()
+        val matched = trackingRepository.sessions.value
+            .firstNotNullOfOrNull { session -> session.stateForLine(currentLineId)?.let { session to it } }
+        val state = matched?.second ?: TrackingSessionState()
+        val activeFollowUpId = (matched?.first?.target as? TrackingTarget.SingleLine)
+            ?.nextTarget
+            ?.let { next ->
+                when (next) {
+                    is TrackingTarget.WatchTogether -> next.routeGroupId.takeIf { it.isNotBlank() }
+                    is TrackingTarget.Route -> next.group.id.takeIf { it.isNotBlank() }
+                    is TrackingTarget.SingleLine -> null
+                }
+            }
         _trackedSession.value = state
-        _uiState.update { it.copy(trackingSession = state) }
+        _uiState.update { current ->
+            val syncedFollowUp = if (state.isPinnedBus && activeFollowUpId != null) {
+                activeFollowUpId
+            } else {
+                current.selectedFollowUpRouteId
+            }
+            current.copy(trackingSession = state, selectedFollowUpRouteId = syncedFollowUp)
+        }
     }
 
     /**
@@ -412,7 +458,9 @@ class LineDetailViewModel(
         targetStop: BusStop,
         totalStops: Int,
         alertThresholdStops: Int,
-        pinnedBus: LiveBus? = null
+        pinnedBus: LiveBus? = null,
+        nextTarget: TrackingTarget? = null,
+        nextTargetName: String = ""
     ): Boolean = trackingController.start(
         TrackingTarget.SingleLine(
             cityId = cityId,
@@ -429,7 +477,9 @@ class LineDetailViewModel(
             mygolbsCityCode = line.mygolbsCityCode,
             direction = line.direction,
             pinnedBusId = pinnedBus?.busId.orEmpty(),
-            pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty()
+            pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty(),
+            nextTarget = nextTarget,
+            nextTargetName = nextTargetName
         )
     )
 
@@ -459,12 +509,62 @@ class LineDetailViewModel(
         val stop = state.selectedStop ?: return false
         if (!state.canTrackFollowedBus) return false
         val bus = state.live?.buses?.firstOrNull { it.busId == state.followedBusId } ?: return false
+        val followUpRoute = state.selectedFollowUpRouteId?.let { id ->
+            favorites.routes.value.firstOrNull { it.id == id }
+        }
+        val followUpTarget = followUpRoute?.let { route ->
+            val threshold = settings.alertThresholdStops.value
+            WatchTogetherRoute.watchTargetOf(route, threshold)
+                ?: TrackingTarget.Route(group = route, startLeg = 0, alertThresholdStops = threshold)
+        }
         return startTracking(
             line = static.line,
             targetStop = stop,
             totalStops = static.stops.size,
             alertThresholdStops = DEFAULT_ALERT_THRESHOLD_STOPS,
-            pinnedBus = bus
+            pinnedBus = bus,
+            nextTarget = followUpTarget,
+            nextTargetName = followUpRoute?.name.orEmpty()
+        )
+    }
+
+    fun openFollowUpPicker() {
+        if (_uiState.value.followUpRoutes.isEmpty()) return
+        _uiState.update { it.copy(isFollowUpPickerOpen = true) }
+    }
+
+    fun dismissFollowUpPicker() {
+        _uiState.update { it.copy(isFollowUpPickerOpen = false) }
+    }
+
+    /** 选择「下车后自动追踪」目标（null = 不衔接）；已在追这辆车时立即生效（issue #79） */
+    fun selectFollowUpRoute(routeId: String?) {
+        val state = _uiState.value
+        val validId = routeId?.takeIf { id -> state.followUpRoutes.any { it.id == id } }
+        _uiState.update { it.copy(selectedFollowUpRouteId = validId, isFollowUpPickerOpen = false) }
+        if (state.trackedPinnedBusId != null && state.trackedPinnedBusId == state.followedBusId) {
+            if (startTrackingFollowedBus()) {
+                val chosen = _uiState.value.selectedFollowUpRouteName
+                postMessage(if (chosen != null) "下车后将自动追踪「$chosen」" else "已取消下车后自动追踪")
+            }
+        }
+    }
+
+    private fun toFollowUpOption(group: TransitGroup): FollowUpRouteOption {
+        val isWatch = WatchTogetherRoute.isWatchRoute(group)
+        val firstLeg = group.legs.firstOrNull()
+        val subtitle = if (isWatch) {
+            val lines = firstLeg?.candidateLines.orEmpty().joinToString("、") { it.lineName }
+            listOf(firstLeg?.fromStopName.orEmpty(), "一起等 $lines").filter { it.isNotBlank() }.joinToString(" · ")
+        } else {
+            val lines = group.legs.mapNotNull { it.primaryLine?.lineName?.takeIf(String::isNotBlank) }.joinToString(" › ")
+            listOf("${group.legs.size} 程", lines).filter { it.isNotBlank() }.joinToString(" · ")
+        }
+        return FollowUpRouteOption(
+            id = group.id,
+            name = group.name,
+            subtitle = subtitle,
+            isWatchTogether = isWatch
         )
     }
 

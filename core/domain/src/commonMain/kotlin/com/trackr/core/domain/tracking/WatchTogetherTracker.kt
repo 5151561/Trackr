@@ -180,20 +180,35 @@ internal object WatchTogetherTracker {
         locationEnabled: Boolean,
         fix: UserFix?,
         nowMillis: Long,
-        stopAfterBoarding: Boolean = false
+        stopAfterBoarding: Boolean = false,
+        coarseFix: UserFix? = null
     ): TrackingEngine.Result {
-        val target = session.watchTarget ?: return TrackingEngine.Result(session)
+        val rawTarget = session.watchTarget ?: return TrackingEngine.Result(session)
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return TrackingEngine.Result(session)
 
-        val (stopLat, stopLng) = boardStopCoords(target, poll, session)
+        val (stopLat, stopLng) = boardStopCoords(rawTarget, poll, session)
+        val target = if (rawTarget.stopLat <= 0.0 && stopLat > 0.0 && stopLng > 0.0) {
+            rawTarget.copy(stopLat = stopLat, stopLng = stopLng)
+        } else {
+            rawTarget
+        }
         val input = if (locationEnabled && stopLat > 0.0 && stopLng > 0.0) {
+            val userPos = fix?.let {
+                BoardingDetector.UserPosition(it.lat, it.lng, requireNotNull(it.accuracyMeters), it.elapsedMillis)
+            }
+            val coarsePos = coarseFix?.let {
+                BoardingDetector.UserPosition(it.lat, it.lng, requireNotNull(it.accuracyMeters), it.elapsedMillis)
+            }
             BoardingDetector.Input(
-                user = fix?.let {
-                    BoardingDetector.UserPosition(it.lat, it.lng, requireNotNull(it.accuracyMeters), it.elapsedMillis)
-                },
+                user = userPos,
                 boardStopLat = stopLat,
                 boardStopLng = stopLng,
-                nowMillis = nowMillis
+                nowMillis = nowMillis,
+                coarseUser = if (userPos != null && (coarsePos == null || userPos.elapsedMillis >= coarsePos.elapsedMillis)) {
+                    userPos
+                } else {
+                    coarsePos ?: userPos
+                }
             )
         } else {
             null
@@ -251,6 +266,8 @@ internal object WatchTogetherTracker {
         val pick = when {
             boarded.size == 1 -> boarded.single()
             boarded.size >= 2 -> BoardingRule.distinguish(boarded, fix)
+                // 开着「上车后自动结束追踪」时，只要确认上了其中任意一辆就结束全部线路追踪，不用再问「上了哪辆？」（issue #79）
+                ?: if (stopAfterBoarding) boarded.first() else null
             else -> choicePick
         }
         if (pick != null) {
@@ -271,7 +288,7 @@ internal object WatchTogetherTracker {
             lines = lines.map { if (it.line.lineId in ids) clearCandidate(it) else it }
         }
 
-        val updated = waitingSession(session, target, lines, choice, nowMillis)
+        val updated = waitingSession(session, target, lines, choice, nowMillis).copy(target = target)
         return TrackingEngine.Result(updated, effects)
     }
 
@@ -309,7 +326,7 @@ internal object WatchTogetherTracker {
             if (input == null) {
                 // 定位不能用了：一起等不靠猜判上车，放掉待确认，照常等
                 line = clearCandidate(wl)
-            } else if (input.user == null) {
+            } else if (input.user == null && input.coarseUser == null) {
                 // 这一轮没有够新够准的定位：不计数、不吃超时兜底（一起等没定位不判上车）；等满 5 分钟还没定位就放掉
                 if (input.nowMillis - wl.candidateSinceMillis < BoardingDetector.CANDIDATE_TIMEOUT_MILLIS) {
                     return atStop(wl, candidate, candidateId, lp)
@@ -386,8 +403,10 @@ internal object WatchTogetherTracker {
             hasData = true,
             statusText = lp.statusText
         )
-        // 车到站、有定位且人在站附近才进待确认（没定位时不进：一起等没定位不自动判上车）
-        if (arrived && allowNewCandidates && input?.user != null && BoardingDetector.shouldStartCandidate(input)) {
+        // 车到站、有定位（精 / 粗）且人在站附近才进待确认（没定位时不进：一起等没定位不自动判上车）
+        if (arrived && allowNewCandidates && input != null && (input.user != null || input.coarseUser != null) &&
+            BoardingDetector.shouldStartCandidate(input)
+        ) {
             line = line.copy(
                 candidateBusId = best.busId,
                 candidateSinceMillis = input.nowMillis,

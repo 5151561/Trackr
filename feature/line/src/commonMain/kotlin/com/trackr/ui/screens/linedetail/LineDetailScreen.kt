@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -79,11 +82,13 @@ import com.trackr.core.designsystem.component.FullscreenErrorView
 import com.trackr.core.designsystem.component.FullscreenLoadingView
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
+import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.action_end_tracking
 import com.trackr.core.designsystem.resources.action_favorite
 import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.ic_back
+import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.ic_play
 import com.trackr.core.designsystem.resources.ic_qr_code
@@ -114,6 +119,9 @@ import com.trackr.feature.line.resources.line_detail_stop_count
 import com.trackr.feature.line.resources.line_detail_switching
 import com.trackr.feature.line.resources.line_detail_timetable
 import com.trackr.feature.line.resources.line_detail_track_this
+import com.trackr.feature.line.resources.line_follow_next_none
+import com.trackr.feature.line.resources.line_follow_next_picker_desc
+import com.trackr.feature.line.resources.line_follow_next_picker_title
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.ui.components.HorizontalRailColumnWidth
@@ -163,6 +171,10 @@ sealed interface LineDetailEvent {
     data object ToggleTracking : LineDetailEvent
     /** 单车跟随里的「追这辆车」/「结束」（issue #52 下车提醒：只追这一辆到当前候车站） */
     data object ToggleTrackFollowedBus : LineDetailEvent
+    /** 单车跟随里的「下车后自动追踪」选择（issue #79） */
+    data object OpenFollowUpPicker : LineDetailEvent
+    data object DismissFollowUpPicker : LineDetailEvent
+    data class SelectFollowUpRoute(val routeId: String?) : LineDetailEvent
     /** 底栏乘车码：一点就开默认渠道，「每次询问」才弹选择 */
     data object OpenTransitCode : LineDetailEvent
     data object DismissTransitCodeSheet : LineDetailEvent
@@ -482,6 +494,106 @@ fun LineDetailScreen(
             onDismiss = { onEvent(LineDetailEvent.DismissGroupPicker) }
         )
     }
+
+    // 下车后自动追踪选择（issue #79）
+    if (state.isFollowUpPickerOpen) {
+        FollowUpRoutePickerDialog(
+            routes = state.followUpRoutes,
+            selectedId = state.selectedFollowUpRouteId,
+            onPick = { onEvent(LineDetailEvent.SelectFollowUpRoute(it)) },
+            onDismiss = { onEvent(LineDetailEvent.DismissFollowUpPicker) }
+        )
+    }
+}
+
+@Composable
+private fun FollowUpRoutePickerDialog(
+    routes: List<FollowUpRouteOption>,
+    selectedId: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(LineRes.string.line_follow_next_picker_title)) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(LineRes.string.line_follow_next_picker_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                    item(key = "none") {
+                        FollowUpPickerRow(
+                            title = stringResource(LineRes.string.line_follow_next_none),
+                            subtitle = null,
+                            selected = selectedId == null,
+                            onClick = { onPick(null) }
+                        )
+                    }
+                    items(items = routes, key = { it.id }) { route ->
+                        FollowUpPickerRow(
+                            title = route.name,
+                            subtitle = route.subtitle.ifBlank { null },
+                            selected = selectedId == route.id,
+                            onClick = { onPick(route.id) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun FollowUpPickerRow(
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (selected) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_check),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -692,7 +804,10 @@ private fun HeroCard(
                         followedBus = followedBus,
                         onBack = { onEvent(LineDetailEvent.BackFromPanel) },
                         trackAction = followTrackAction(state, followedBus),
-                        onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) }
+                        onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
+                        followUpRouteName = state.selectedFollowUpRouteName,
+                        hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
+                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
                     )
                 }
             }

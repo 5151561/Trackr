@@ -77,6 +77,10 @@
     <string name="line_follow_tracking_bus">正在追这辆车 · 结束</string>
     <string name="line_follow_tracking_bus_hint">这辆车快到「%1$s」、到站时提醒你</string>
     <string name="line_follow_track_passed">这辆车已开过「%1$s」，换一站或换一辆再追</string>
+    <string name="line_follow_next_label">下车后自动追踪</string>
+    <string name="line_follow_next_none">不衔接</string>
+    <string name="line_follow_next_picker_title">下车后自动追踪</string>
+    <string name="line_follow_next_picker_desc">到站下车后自动启动选中的一起等或路线，上车后自动结束追踪。</string>
     <string name="line_list_back">返回站点卡</string>
     <string name="line_list_title">到「%1$s」的全部车辆</string>
     <string name="line_list_current_stop">当前站</string>

@@ -24,10 +24,14 @@ data class ScheduledReminder(
     val totalStops: Int = targetOrder,
     val dataSourceType: DataSourceType = DataSourceType.CUSTOM,
     val mygolbsCityCode: String? = null,
-    val autoStartLiveTracking: Boolean = false             // 到点是否直接开始追踪（前台服务）
+    val autoStartLiveTracking: Boolean = false,            // 到点是否直接开始追踪（前台服务）
+    val routeGroupId: String? = null                       // 非空 = 路线 / 一起等收藏定时提醒（对应 TransitGroup.id）
 ) {
     val isOneTime: Boolean
         get() = daysOfWeek.isEmpty()
+
+    val isRouteReminder: Boolean
+        get() = !routeGroupId.isNullOrBlank()
 
     fun formatTime(): String {
         return "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"

@@ -7,12 +7,15 @@
     <string name="route_map_skip">先不用</string>
     <string name="route_map_recenter">居中重置</string>
     <string name="route_detail_title">路线详情</string>
+    <string name="route_detail_reminder">定时提醒</string>
     <string name="route_detail_rename">改名</string>
     <string name="route_detail_change_group">改分组</string>
     <string name="route_detail_reverse">生成返程</string>
     <string name="route_detail_delete">删除这条路线</string>
     <string name="route_detail_gone">这条路线已经不在了</string>
     <string name="route_detail_hint_waiting">打勾的线都会一起等，点一下取消勾。点「坐 N 站」那行看线路详情。</string>
+    <string name="route_detail_hint_watch_waiting">以上线路一起等，谁先到坐哪辆；上车后自动结束全部线路追踪。</string>
+    <string name="route_detail_watch_ride">以上线路一起等，谁先到坐哪辆</string>
     <string name="route_detail_hint_riding">上车后只追坐上的那辆；到换乘站自动切下一程，也可以在底部手动切。</string>
     <string name="route_detail_delete_title">删除这条路线？</string>
     <string name="route_detail_delete_body">「%1$s」删掉后不影响线路和收藏的车。</string>

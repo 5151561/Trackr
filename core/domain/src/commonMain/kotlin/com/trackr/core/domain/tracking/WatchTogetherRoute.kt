@@ -1,5 +1,7 @@
 package com.trackr.core.domain.tracking
 
+import com.trackr.core.domain.math.CoordTransform
+import com.trackr.core.model.AlertThreshold
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TrackingTarget
@@ -18,7 +20,8 @@ object WatchTogetherRoute {
 
     /**
      * 一起等目标变成 1 程路线。id 按「城市 + 站 + 线」固定：同一组线再存只会更新，不会多出一条。
-     * 上车站坐标不写（[TransitLeg] 里是 GCJ-02，一起等目标里是 WGS-84，不能混用）。
+     * 上车站坐标：[TrackingTarget.WatchTogether] 里是 WGS-84，[TransitLeg] 里是 GCJ-02，这里做坐标转换后存下，
+     * 读回时再转回 WGS-84，保证离线或接口缺坐标时也能正常定位判上车。
      *
      * @param extras lineId -> 展示信息；没有的用默认值
      */
@@ -28,6 +31,11 @@ object WatchTogetherRoute {
     ): TransitGroup {
         val stopKey = target.stopId.ifBlank { target.physicalStId.orEmpty() }
         val lineKey = target.lines.map { it.lineId }.sorted().joinToString("-")
+        val (gcjLat, gcjLng) = if (target.stopLat > 0.0 && target.stopLng > 0.0) {
+            CoordTransform.wgs84ToGcj02(target.stopLat, target.stopLng)
+        } else {
+            0.0 to 0.0
+        }
         val candidates = target.lines.map { line ->
             CandidateLine(
                 cityId = target.cityId,
@@ -54,6 +62,8 @@ object WatchTogetherRoute {
                     fromStopId = target.stopId,
                     toStopName = "",
                     toStopId = "",
+                    fromStopLat = gcjLat,
+                    fromStopLng = gcjLng,
                     candidateLines = candidates
                 )
             ),
@@ -62,17 +72,29 @@ object WatchTogetherRoute {
         )
     }
 
+    /** 这一程是不是没有下车站的一起等程段 */
+    fun isWatchLeg(leg: TransitLeg): Boolean =
+        leg.toStopId.isBlank() && leg.toStopName.isBlank() && leg.candidateLines.isNotEmpty()
+
     /** 是不是「1 程、没有下车站」的一起等路线 */
     fun isWatchRoute(group: TransitGroup): Boolean {
         val leg = group.legs.singleOrNull() ?: return false
-        return leg.toStopId.isBlank() && leg.toStopName.isBlank() && leg.candidateLines.isNotEmpty()
+        return isWatchLeg(leg)
     }
 
-    /** 1 程无下车站的路线换回一起等目标；别的路线返回 null */
-    fun watchTargetOf(group: TransitGroup): TrackingTarget.WatchTogether? {
-        if (!isWatchRoute(group)) return null
-        val leg = group.legs.single()
+    /** 没有下车站的程段换回一起等目标；别的程段返回 null */
+    fun watchTargetOfLeg(
+        leg: TransitLeg,
+        routeGroupId: String = "",
+        alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
+    ): TrackingTarget.WatchTogether? {
+        if (!isWatchLeg(leg)) return null
         val first = leg.candidateLines.first()
+        val (wgsLat, wgsLng) = if (leg.fromStopLat > 0.0 && leg.fromStopLng > 0.0) {
+            CoordTransform.gcj02ToWgs84(leg.fromStopLat, leg.fromStopLng)
+        } else {
+            0.0 to 0.0
+        }
         return TrackingTarget.WatchTogether(
             cityId = first.cityId,
             stopId = leg.fromStopId,
@@ -89,7 +111,24 @@ object WatchTogetherRoute {
                 )
             },
             cityName = first.cityName,
-            mygolbsCityCode = leg.candidateLines.firstNotNullOfOrNull { it.mygolbsCityCode?.takeIf { c -> c.isNotBlank() } }.orEmpty()
+            stopLat = wgsLat,
+            stopLng = wgsLng,
+            mygolbsCityCode = leg.candidateLines.firstNotNullOfOrNull { it.mygolbsCityCode?.takeIf { c -> c.isNotBlank() } }.orEmpty(),
+            alertThresholdStops = alertThresholdStops,
+            routeGroupId = routeGroupId
+        )
+    }
+
+    /** 1 程无下车站的路线换回一起等目标；别的路线返回 null */
+    fun watchTargetOf(
+        group: TransitGroup,
+        alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
+    ): TrackingTarget.WatchTogether? {
+        if (!isWatchRoute(group)) return null
+        return watchTargetOfLeg(
+            leg = group.legs.single(),
+            routeGroupId = group.id,
+            alertThresholdStops = alertThresholdStops
         )
     }
 }

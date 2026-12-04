@@ -6,6 +6,7 @@ import com.trackr.core.data.route.DefaultRoutePlanRepository
 import com.trackr.core.data.route.FavoriteGroupSelection
 import com.trackr.core.data.route.RouteAlignmentService
 import com.trackr.core.data.route.RouteGroupSaver
+import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
@@ -16,6 +17,7 @@ import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.core.model.WatchLine
 import com.trackr.core.testing.FakeAmapRouteGateway
 import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeSettingsRepository
@@ -23,6 +25,7 @@ import com.trackr.core.testing.FakeTrackingController
 import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.core.testing.InMemoryRouteGroupRepository
 import com.trackr.core.testing.MainDispatcherHolder
+import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.ui.screens.routeplan.RoutePlanViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +59,7 @@ class RouteDetailViewModelTest {
     private lateinit var groupSaver: RouteGroupSaver
     private lateinit var trackingRepository: DefaultTrackingRepository
     private lateinit var trackingController: FakeTrackingController
+    private lateinit var reminderRepository: FakeScheduledReminderRepository
 
     @BeforeTest
     fun setup() {
@@ -72,6 +76,7 @@ class RouteDetailViewModelTest {
             CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         )
         trackingController = FakeTrackingController(trackingRepository)
+        reminderRepository = FakeScheduledReminderRepository()
     }
 
     @AfterTest
@@ -86,6 +91,7 @@ class RouteDetailViewModelTest {
         alignment = alignment,
         trackingRepository = trackingRepository,
         trackingController = trackingController,
+        reminderRepository = reminderRepository,
         ioDispatcher = main.dispatcher,
         enableAutoRefresh = false
     )
@@ -388,5 +394,54 @@ class RouteDetailViewModelTest {
         assertEquals("高新园", updated.legs[1].fromStopName)
         assertEquals("腾讯大厦", updated.legs[1].toStopName)
         assertEquals(5, updated.legs[1].candidateLines[0].toStopOrder)
+    }
+
+    @Test
+    fun watchRoute_startTrackingAndSaveReminder_workDirectly() = runTest(main.dispatcher) {
+        val watchRoute = WatchTogetherRoute.toRoute(
+            TrackingTarget.WatchTogether(
+                cityId = "033",
+                cityName = "杭州",
+                stopId = "st_x",
+                stopName = "站点x",
+                lines = listOf(
+                    WatchLine("L8", "8路", stopOrder = 4, endStopName = "终点A"),
+                    WatchLine("L15", "15路", stopOrder = 6, endStopName = "终点B"),
+                    WatchLine("L22", "22路", stopOrder = 3, endStopName = "终点C")
+                )
+            )
+        ).copy(name = "收藏y")
+        groupRepository.addGroup(watchRoute)
+
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        // 1. 直接开始一起等追踪，不会被 isSyntheticLine 拦下
+        viewModel.startGroupTracking(watchRoute).join()
+        testScheduler.runCurrent()
+        val started = assertIs<TrackingTarget.WatchTogether>(trackingController.started.single())
+        assertEquals(watchRoute.id, started.routeGroupId)
+        assertEquals(listOf("L8", "L15", "L22"), started.lines.map { it.lineId })
+        assertNotNull(viewModel.activeSessionForGroup(watchRoute))
+
+        // 2. 保存一起等定时提醒
+        viewModel.saveReminder(
+            group = watchRoute,
+            hour = 18,
+            minute = 10,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            autoStartTracking = true
+        )
+        testScheduler.advanceUntilIdle()
+
+        val saved = reminderRepository.reminders.value.single()
+        assertEquals(watchRoute.id, saved.routeGroupId)
+        assertTrue(saved.isRouteReminder)
+        assertEquals("收藏y", saved.lineName)
+        assertEquals("站点x", saved.targetStopName)
+        assertEquals("8路、15路、22路", saved.endStopName)
+        assertEquals(18, saved.hour)
+        assertEquals(10, saved.minute)
+        assertTrue(saved.autoStartLiveTracking)
     }
 }

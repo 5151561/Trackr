@@ -115,22 +115,33 @@ internal object BusHomeMapper {
                     )
                 )
             }
-            else -> listOf(
-                TrackingCardUi(
-                    key = key,
-                    sessionId = session.sessionId,
-                    title = joinDot("追踪 ${state.lineName}", state.targetStopName),
-                    arrival = ArrivalUi.of(display),
-                    detail = loadingDetail,
-                    open = open,
-                    spoken = ArrivalText.spoken(
-                        sessionState,
-                        lineName = state.lineName,
-                        stopName = state.targetStopName,
-                        towards = state.endStopName
+            else -> {
+                val followUpName = (session.target as? TrackingTarget.SingleLine)
+                    ?.takeIf { it.nextTarget != null }
+                    ?.nextTargetName
+                    ?.takeIf { it.isNotBlank() }
+                val singleDetail = if (followUpName != null) {
+                    joinDot(loadingDetail, "下车后追踪 $followUpName")
+                } else {
+                    loadingDetail
+                }
+                listOf(
+                    TrackingCardUi(
+                        key = key,
+                        sessionId = session.sessionId,
+                        title = joinDot("追踪 ${state.lineName}", state.targetStopName),
+                        arrival = ArrivalUi.of(display),
+                        detail = singleDetail,
+                        open = open,
+                        spoken = ArrivalText.spoken(
+                            sessionState,
+                            lineName = state.lineName,
+                            stopName = state.targetStopName,
+                            towards = state.endStopName
+                        )
                     )
                 )
-            )
+            }
         }
     }
 

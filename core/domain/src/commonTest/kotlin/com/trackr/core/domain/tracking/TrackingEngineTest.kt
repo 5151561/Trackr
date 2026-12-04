@@ -3261,20 +3261,175 @@ class TrackingEngineTest {
         assertEquals("watch_sz_st1_L1-L2", route.id)
         assertEquals(1, route.legs.size)
         assertEquals("", route.legs.single().toStopName)
-        // 候选线没有「这条线上的站 id」字段，读回时用上车站 id 代替（线路接口按它找站）
-        val expected = target.copy(lines = target.lines.map { it.copy(stopIdOnLine = "st1") })
+        // 候选线没有「这条线上的站 id」字段，读回时用上车站 id 代替（线路接口按它找站），同时保留 routeGroupId
+        val expected = target.copy(
+            lines = target.lines.map { it.copy(stopIdOnLine = "st1") },
+            routeGroupId = route.id
+        )
         assertEquals(expected, WatchTogetherRoute.watchTargetOf(route))
         // 同一组线顺序不同，id 一样（再存只会更新）
         assertEquals(route.id, WatchTogetherRoute.toRoute(watchTarget(lM194, l325)).id)
     }
 
     @Test
+    fun watchRoute_roundTrip_preservesStopCoordinatesAndThreshold() {
+        val target = watchTarget(l325, lM194).copy(cityName = "深圳", stopLat = STOP_LAT, stopLng = STOP_LNG)
+        val route = WatchTogetherRoute.toRoute(target)
+        assertTrue(route.legs.single().fromStopLat > 0.0)
+        assertTrue(route.legs.single().fromStopLng > 0.0)
+        val restored = assertNotNull(WatchTogetherRoute.watchTargetOf(route, alertThresholdStops = 3))
+        assertEquals(3, restored.alertThresholdStops)
+        assertEquals(route.id, restored.routeGroupId)
+        assertTrue(kotlin.math.abs(restored.stopLat - STOP_LAT) < 0.001)
+        assertTrue(kotlin.math.abs(restored.stopLng - STOP_LNG) < 0.001)
+    }
+
+    @Test
     fun watchRoute_begin_startsWatchTogether() {
         val route = WatchTogetherRoute.toRoute(watchTarget(l325, lM194, l19))
-        val session = assertNotNull(TrackingEngine.begin("s1", 1, TrackingTarget.Route(group = route), NOW_MILLIS))
+        val session = assertNotNull(TrackingEngine.begin("s1", 1, TrackingTarget.Route(group = route, alertThresholdStops = 3), NOW_MILLIS))
         assertIs<TrackingTarget.WatchTogether>(session.target)
         assertEquals(3, session.watchedLines.size)
+        assertEquals(3, session.state.alertThresholdStops)
         assertEquals(LegPhase.WAITING_BOARD, session.state.legPhase)
+    }
+
+    @Test
+    fun watch_autoStopAfterBoarding_twoLinesBoardSimultaneously_endsAllWithoutBoardChoice() {
+        val session = watchBegin(l325, lM194, l19)
+        // 两辆不同线的车同时到站，进入待确认
+        val pending = reduceWatch(
+            session,
+            stopPoll(
+                "L1" to listOf(stopBus("a", order = 5, arrived = true)),
+                "L2" to listOf(stopBus("b", order = 5, arrived = true)),
+                "L3" to listOf(stopBus("c", order = 1, eta = 600))
+            ),
+            locationEnabled = true,
+            fix = userFix(10),
+            stopAfterBoarding = true
+        ).session
+        assertEquals(2, pending.watchedLines.count { it.candidateBusId != null })
+
+        // 两辆车并排离开站台，定位无法区分是哪一辆；开着「上车后自动结束追踪」时直接结束全部 3 条线的追踪
+        val first = reduceWatch(
+            pending,
+            linePoll(
+                "L1" to listOf(lineBus("a", order = 6, metersNorth = 150, progress = 0.3f)),
+                "L2" to listOf(lineBus("b", order = 6, metersNorth = 155, progress = 0.3f))
+            ),
+            locationEnabled = true,
+            fix = userFix(150, elapsedMillis = ELAPSED_NOW + 10_000),
+            now = NOW_MILLIS + 10_000,
+            elapsedMillis = ELAPSED_NOW + 10_000,
+            stopAfterBoarding = true
+        )
+        assertTrue(first.effects.none { it is TrackingEngine.Effect.Finished })
+
+        val done = reduceWatch(
+            first.session,
+            linePoll(
+                "L1" to listOf(lineBus("a", order = 6, metersNorth = 320, progress = 0.6f)),
+                "L2" to listOf(lineBus("b", order = 6, metersNorth = 325, progress = 0.6f))
+            ),
+            locationEnabled = true,
+            fix = userFix(320, elapsedMillis = ELAPSED_NOW + 20_000),
+            now = NOW_MILLIS + 20_000,
+            elapsedMillis = ELAPSED_NOW + 20_000,
+            stopAfterBoarding = true
+        )
+        assertNull(done.session.boardChoice)
+        assertEquals(1, done.effects.filterIsInstance<TrackingEngine.Effect.Finished.Boarded>().size)
+    }
+
+    @Test
+    fun engine_pinned_withNextWatchTogether_autoTransitionsOnPass_andEndsAllOnBoarding() {
+        val watchY = watchTarget(l325, lM194, l19).copy(routeGroupId = "watch_y")
+        val target = singleTarget().copy(
+            pinnedBusId = "mine",
+            pinnedPlate = "沪A7777",
+            nextTarget = watchY,
+            nextTargetName = "收藏y"
+        )
+        // 衔接的一起等需要定位判上车，前台服务一开始就要申请 location 权限
+        assertTrue(TrackingEngine.wantsLocation(target, stopAfterBoarding = true))
+        val session = assertNotNull(TrackingEngine.begin("s1", 1, target, NOW_MILLIS))
+        assertEquals("收藏y", TrackingEngine.nextLegLineName(session))
+
+        // 手动「跳到下一程」也能直接切到一起等
+        val manualNext = assertNotNull(TrackingEngine.nextLeg(session, NOW_MILLIS + 1_000))
+        assertIs<TrackingTarget.WatchTogether>(manualNext.target)
+        assertEquals(3, manualNext.watchedLines.size)
+        assertEquals(session.generation + 1, manualNext.generation)
+
+        // 自动流程：7 路到达下车站先提醒，开过下车站后发换乘提醒并自动切入一起等收藏 y
+        val arrived = singlePoll(session, listOf(boardingBus("mine", order = 10, arrived = true, progress = 1f, eta = 0)), fix = null, stopAfterBoarding = true)
+        assertEquals(TrackingEngine.AlertKind.ARRIVED, assertIs<TrackingEngine.Effect.Alert>(arrived.effects.single()).kind)
+
+        val transferred = singlePoll(arrived.session, listOf(boardingBus("mine", order = 11)), fix = null, stopAfterBoarding = true)
+        val transferAlert = assertIs<TrackingEngine.Effect.TransferAlert>(transferred.effects.single())
+        assertEquals("上海体育馆", transferAlert.stationName)
+        assertEquals("收藏y", transferAlert.nextLineName)
+        assertIs<TrackingTarget.WatchTogether>(transferred.session.target)
+        assertEquals(3, transferred.session.watchedLines.size)
+        assertEquals(arrived.session.generation + 1, transferred.session.generation)
+
+        // 到站后上其中任意一辆（如 325），3 条线追踪全部自动结束
+        val pending = reduceWatch(
+            transferred.session,
+            stopPoll(
+                "L1" to listOf(stopBus("b8", order = 5, arrived = true)),
+                "L2" to listOf(stopBus("b15", order = 2, eta = 400)),
+                "L3" to listOf(stopBus("b22", order = 1, eta = 600))
+            ),
+            locationEnabled = true,
+            fix = userFix(10),
+            stopAfterBoarding = true
+        ).session
+        val step1 = reduceWatch(
+            pending,
+            linePoll("L1" to listOf(lineBus("b8", order = 6, metersNorth = 150, progress = 0.3f))),
+            locationEnabled = true,
+            fix = userFix(150, elapsedMillis = ELAPSED_NOW + 10_000),
+            now = NOW_MILLIS + 10_000,
+            elapsedMillis = ELAPSED_NOW + 10_000,
+            stopAfterBoarding = true
+        )
+        val done = reduceWatch(
+            step1.session,
+            linePoll("L1" to listOf(lineBus("b8", order = 6, metersNorth = 320, progress = 0.6f))),
+            locationEnabled = true,
+            fix = userFix(310, elapsedMillis = ELAPSED_NOW + 20_000),
+            now = NOW_MILLIS + 20_000,
+            elapsedMillis = ELAPSED_NOW + 20_000,
+            stopAfterBoarding = true
+        )
+        assertEquals(1, done.effects.filterIsInstance<TrackingEngine.Effect.Finished.Boarded>().size)
+    }
+
+    @Test
+    fun route_nextLegIsWatchTogether_transitionsToWatchTogether() {
+        val watchLeg = TransitLeg(
+            legIndex = 1,
+            fromStopName = "站点x",
+            fromStopId = "st_x",
+            toStopName = "",
+            toStopId = "",
+            candidateLines = listOf(
+                CandidateLine(cityId = "sz", lineId = "L8", lineName = "8路", fromStopOrder = 4, toStopOrder = 0),
+                CandidateLine(cityId = "sz", lineId = "L15", lineName = "15路", fromStopOrder = 6, toStopOrder = 0),
+                CandidateLine(cityId = "sz", lineId = "L22", lineName = "22路", fromStopOrder = 3, toStopOrder = 0)
+            )
+        )
+        val route = routeTarget(legs = listOf(leg0, watchLeg))
+        val started = assertNotNull(TrackingEngine.begin("s1", 1, route, NOW_MILLIS))
+        assertEquals("8路、15路、22路", TrackingEngine.nextLegLineName(started))
+
+        val switched = assertNotNull(TrackingEngine.nextLeg(started, NOW_MILLIS + 1_000))
+        val target = assertIs<TrackingTarget.WatchTogether>(switched.target)
+        assertEquals("站点x", target.stopName)
+        assertEquals(listOf("L8", "L15", "L22"), target.lines.map { it.lineId })
+        assertEquals(3, switched.watchedLines.size)
     }
 
     @Test

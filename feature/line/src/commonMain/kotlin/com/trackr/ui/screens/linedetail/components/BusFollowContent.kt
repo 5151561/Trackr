@@ -2,6 +2,7 @@ package com.trackr.ui.screens.linedetail.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_bus
+import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
@@ -52,6 +55,8 @@ import com.trackr.feature.line.resources.line_follow_eta
 import com.trackr.feature.line.resources.line_follow_gone
 import com.trackr.feature.line.resources.line_follow_heading
 import com.trackr.feature.line.resources.line_follow_next
+import com.trackr.feature.line.resources.line_follow_next_label
+import com.trackr.feature.line.resources.line_follow_next_none
 import com.trackr.feature.line.resources.line_follow_passed
 import com.trackr.feature.line.resources.line_follow_speed
 import com.trackr.feature.line.resources.line_follow_stops
@@ -98,7 +103,10 @@ fun BusFollowContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     trackAction: FollowTrackAction? = null,
-    onToggleTrackBus: () -> Unit = {}
+    onToggleTrackBus: () -> Unit = {},
+    followUpRouteName: String? = null,
+    hasFollowUpRoutes: Boolean = false,
+    onOpenFollowUpPicker: () -> Unit = {}
 ) {
     val busColors = MaterialTheme.busColors
 
@@ -358,13 +366,25 @@ fun BusFollowContent(
 
         if (trackAction != null) {
             Spacer(modifier = Modifier.height(12.dp))
-            FollowTrackButton(trackAction, onToggleTrackBus)
+            FollowTrackButton(
+                action = trackAction,
+                onClick = onToggleTrackBus,
+                followUpRouteName = followUpRouteName,
+                hasFollowUpRoutes = hasFollowUpRoutes,
+                onOpenFollowUpPicker = onOpenFollowUpPicker
+            )
         }
     }
 }
 
 @Composable
-private fun FollowTrackButton(action: FollowTrackAction, onClick: () -> Unit) {
+private fun FollowTrackButton(
+    action: FollowTrackAction,
+    onClick: () -> Unit,
+    followUpRouteName: String? = null,
+    hasFollowUpRoutes: Boolean = false,
+    onOpenFollowUpPicker: () -> Unit = {}
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         when (action) {
             is FollowTrackAction.Available -> Button(
@@ -394,6 +414,50 @@ private fun FollowTrackButton(action: FollowTrackAction, onClick: () -> Unit) {
             }
 
             is FollowTrackAction.Passed -> Unit
+        }
+        if (hasFollowUpRoutes && action !is FollowTrackAction.Passed) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenFollowUpPicker)
+                    .testTag("row_follow_up_route")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(LineRes.string.line_follow_next_label),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = followUpRouteName ?: stringResource(LineRes.string.line_follow_next_none),
+                        fontSize = 13.sp,
+                        fontWeight = if (followUpRouteName != null) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (followUpRouteName != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(

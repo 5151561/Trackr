@@ -11,6 +11,7 @@ import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
@@ -20,11 +21,15 @@ import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.GroupTrackingSessionState
 import com.trackr.core.model.LineOperatingState
+import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.data.repository.IRouteGroupRepository
+import com.trackr.data.repository.IScheduledReminderRepository
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -74,9 +79,16 @@ class RouteDetailViewModel(
     private val trackingRepository: TrackingRepository,
     /** 追踪命令入口（开始 / 我已上车 / 下一程 / 结束） */
     private val trackingController: TrackingController,
+    /** 定时提醒仓库（issue #79：收藏的一起等与路线定时提醒） */
+    private val reminderRepository: IScheduledReminderRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     enableAutoRefresh: Boolean = true
 ) : ViewModel() {
+
+    val supportsAutoStartReminders: Boolean
+        get() = reminderRepository?.supportsAutoStart ?: true
+
+    val trackingSessions: StateFlow<List<TrackingSession>> = trackingRepository.sessions
 
     companion object {
         /** 路线变化触发实时刷新的防抖 */
@@ -113,6 +125,39 @@ class RouteDetailViewModel(
 
     private val groupSessionId: String?
         get() = groupSessionOf(trackingRepository.sessions.value)?.sessionId
+
+    /** 找到对应某条路线（普通路线或收藏的一起等）的活跃追踪会话 */
+    fun activeSessionForGroup(group: TransitGroup?, sessions: List<TrackingSession> = trackingRepository.sessions.value): GroupTrackingSessionState? {
+        if (group == null) return null
+        val matched = matchingSessionFor(group, sessions) ?: return null
+        return matched.toGroupSessionState() ?: GroupTrackingSessionState(
+            groupId = group.id,
+            groupName = group.name,
+            activeLegIndex = 0,
+            totalLegs = group.legs.size.coerceAtLeast(1),
+            currentLeg = group.legs.firstOrNull(),
+            trackingSessionState = matched.state,
+            isCompleted = false
+        )
+    }
+
+    private fun matchingSessionFor(group: TransitGroup, sessions: List<TrackingSession>): TrackingSession? {
+        val live = sessions.filter { !it.interrupted && it.state.isActive }
+        live.firstOrNull { it.group?.id == group.id }?.let { return it }
+        if (!WatchTogetherRoute.isWatchRoute(group)) return null
+        live.firstOrNull { it.watchTarget?.routeGroupId == group.id }?.let { return it }
+        val expected = WatchTogetherRoute.watchTargetOf(group) ?: return null
+        val expectedLines = expected.lines.map { it.lineId }.toSet()
+        return live.firstOrNull { candidate ->
+            val watch = candidate.watchTarget ?: return@firstOrNull false
+            val sameStop = (expected.stopId.isNotBlank() && watch.stopId == expected.stopId) ||
+                (expected.stopName.isNotBlank() && watch.stopName == expected.stopName)
+            sameStop && watch.lines.map { it.lineId }.toSet() == expectedLines
+        }
+    }
+
+    private fun sessionIdFor(group: TransitGroup?): String? =
+        group?.let { matchingSessionFor(it, trackingRepository.sessions.value)?.sessionId } ?: groupSessionId
 
     private val _legRealtimeSummary = MutableStateFlow<Map<String, String>>(emptyMap())
     val legRealtimeSummary: StateFlow<Map<String, String>> = _legRealtimeSummary.asStateFlow()
@@ -349,6 +394,20 @@ class RouteDetailViewModel(
      */
     fun startGroupTracking(group: TransitGroup, startingLegIndex: Int = 0): Job =
         viewModelScope.launch {
+            val alertThreshold = settings.alertThresholdStops.value
+            // 收藏的一起等（1 程无下车站）：直接按一起等启动，不走单程合成线路对齐（issue #79）
+            if (WatchTogetherRoute.isWatchRoute(group)) {
+                val watchTarget = WatchTogetherRoute.watchTargetOf(group, alertThreshold)
+                if (watchTarget == null) {
+                    _trackingMessage.value = "【${group.name}】缺少有效候选线路，暂无法开启一起等。"
+                    return@launch
+                }
+                if (!trackingController.start(watchTarget)) {
+                    _trackingMessage.value = "没能开始追踪，请再试一次"
+                }
+                return@launch
+            }
+
             val alignedGroup = ensureGroupAligned(group)
 
             // 若对齐后仍存在合成/无效站序的要追踪线路，则不启动，给出提示
@@ -366,19 +425,71 @@ class RouteDetailViewModel(
                 TrackingTarget.Route(
                     group = alignedGroup,
                     startLeg = startingLegIndex,
-                    selectedLineIds = selectedIds
+                    selectedLineIds = selectedIds,
+                    alertThresholdStops = alertThreshold
                 )
             )
         }
 
+    /** 保存路线 / 一起等收藏的定时提醒（issue #79） */
+    @OptIn(ExperimentalUuidApi::class)
+    fun saveReminder(
+        group: TransitGroup,
+        hour: Int,
+        minute: Int,
+        daysOfWeek: Set<Int>,
+        autoStartTracking: Boolean
+    ) {
+        val repo = reminderRepository ?: return
+        repo.unavailableReason?.let { _trackingMessage.value = it; return }
+        val firstLeg = group.legs.firstOrNull() ?: return
+        val primary = firstLeg.primaryLine
+        val city = settings.selectedCity.value
+        val isWatch = WatchTogetherRoute.isWatchRoute(group)
+        val summaryEnd = if (isWatch) {
+            firstLeg.candidateLines.joinToString("、") { it.lineName }
+        } else {
+            group.destinationStopName.ifBlank { primary?.endStopName.orEmpty() }
+        }
+        val reminder = ScheduledReminder(
+            id = Uuid.random().toString(),
+            hour = hour,
+            minute = minute,
+            daysOfWeek = daysOfWeek,
+            cityId = primary?.cityId?.ifBlank { city.cityId } ?: city.cityId,
+            cityName = primary?.cityName?.ifBlank { city.cityName } ?: city.cityName,
+            lineId = primary?.lineId.orEmpty(),
+            lineName = group.name.ifBlank { primary?.lineName.orEmpty() },
+            direction = primary?.direction ?: 0,
+            endStopName = summaryEnd,
+            targetStopId = firstLeg.fromStopId,
+            targetStopName = firstLeg.fromStopName,
+            targetOrder = primary?.fromStopOrder ?: 0,
+            totalStops = primary?.toStopOrder?.takeIf { it > 0 } ?: (primary?.fromStopOrder ?: 0),
+            dataSourceType = primary?.source ?: DataSourceType.CUSTOM,
+            mygolbsCityCode = primary?.mygolbsCityCode ?: city.mygolbsCityCode,
+            autoStartLiveTracking = autoStartTracking,
+            routeGroupId = group.id
+        )
+        viewModelScope.launch {
+            try {
+                repo.saveReminder(reminder)
+                _trackingMessage.value = "已设好定时提醒：${reminder.formatTime()}（${reminder.formatRepeatSummary()}）"
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _trackingMessage.value = error.message ?: "提醒保存失败，请重试"
+            }
+        }
+    }
+
     /** 手动确认“我已上车”，跳过等车阶段 */
-    fun confirmBoarded() {
-        trackingController.confirmBoarded(groupSessionId)
+    fun confirmBoarded(group: TransitGroup? = null) {
+        trackingController.confirmBoarded(sessionIdFor(group))
     }
 
     /** 手动跳到下一程（乘车阶段使用） */
-    fun switchToNextLeg() {
-        trackingController.switchToNextLeg(groupSessionId)
+    fun switchToNextLeg(group: TransitGroup? = null) {
+        trackingController.switchToNextLeg(sessionIdFor(group))
     }
 
     /** 判断候选线路是否为合成/未对齐（合成 id / 非法站序）。和对齐时的判断不同（多一条 fromStopOrder <= 0），原样保留 */
@@ -416,9 +527,9 @@ class RouteDetailViewModel(
     /**
      * 停止换乘追踪
      */
-    fun stopGroupTracking() {
+    fun stopGroupTracking(group: TransitGroup? = null) {
         // 没有正在追的路线时什么都不做，别把别的追踪一起停掉
-        trackingController.stopTracking(groupSessionId ?: return)
+        trackingController.stopTracking(sessionIdFor(group) ?: return)
     }
 
     // ---- 路线详情页（第 22 步）：改名、改分组、生成返程、删除、临时方案存成收藏 ----
@@ -493,6 +604,7 @@ class RouteDetailViewModel(
     private suspend fun refreshRealtimeEtaInternal(groupList: List<TransitGroup>): Unit = coroutineScope {
             val candidateAlignmentMap = mutableMapOf<String, CandidateLine>()
             for (group in groupList) {
+                if (WatchTogetherRoute.isWatchRoute(group)) continue
                 for (leg in group.legs) {
                     for (candidate in leg.candidateLines) {
                         val key = "${group.id}_${leg.legIndex}_${candidate.lineId}"

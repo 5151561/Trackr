@@ -166,4 +166,36 @@ class RouteDetailScreenTest {
         composeTestRule.onNodeWithTag("btn_change_alight_0").performClick()
         assertTrue(events.contains(RouteDetailEvent.OpenAlightStopPicker(legIndex = 0)))
     }
+
+    @Test
+    fun savedWatchRoute_showsReminderButton_andSavesReminder() {
+        val watchGroup = TransitGroup(
+            id = "watch_034_st_x_L8-L15-L22",
+            name = "收藏y",
+            category = GroupCategory.CUSTOM,
+            legs = listOf(
+                TransitLeg(
+                    legIndex = 0,
+                    fromStopName = "站点x",
+                    fromStopId = "st_x",
+                    toStopName = "",
+                    toStopId = "",
+                    candidateLines = listOf(
+                        line325.copy(lineId = "L8", lineName = "8路", fromStopOrder = 4, toStopOrder = 0),
+                        line325.copy(lineId = "L15", lineName = "15路", fromStopOrder = 6, toStopOrder = 0),
+                        line325.copy(lineId = "L22", lineName = "22路", fromStopOrder = 3, toStopOrder = 0)
+                    )
+                )
+            )
+        )
+        setContent(target = watchGroup)
+
+        composeTestRule.onNodeWithText("一起等 · 3 条线").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_route_reminder").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("新建定时提醒").assertIsDisplayed()
+        composeTestRule.onNodeWithText("保存提醒").performClick()
+
+        val saved = events.filterIsInstance<RouteDetailEvent.SaveReminder>().single()
+        assertEquals(setOf(1, 2, 3, 4, 5), saved.daysOfWeek)
+    }
 }

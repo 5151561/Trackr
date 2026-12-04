@@ -75,10 +75,15 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
         }
         val content = UNMutableNotificationContent().apply {
             setTitle("乘车提醒 · ${reminder.lineName}")
-            setBody("${reminder.targetStopName}，打开追客查看实时到站并开始追踪")
+            val bodyStop = reminder.targetStopName.ifBlank { reminder.lineName }
+            setBody("${bodyStop}，打开追客查看实时到站并开始追踪")
             setSound(UNNotificationSound.defaultSound())
-            setUserInfo(mapOf("url" to DeepLinkUris.line(reminder.cityId, reminder.lineId,
-                reminder.dataSourceType, reminder.targetStopId, reminder.targetOrder, reminder.lineName)))
+            val url = reminder.routeGroupId?.takeIf { it.isNotBlank() }?.let(DeepLinkUris::route)
+                ?: DeepLinkUris.line(
+                    reminder.cityId, reminder.lineId,
+                    reminder.dataSourceType, reminder.targetStopId, reminder.targetOrder, reminder.lineName
+                )
+            setUserInfo(mapOf("url" to url))
         }
         val days = reminder.daysOfWeek.sorted().ifEmpty { listOf(0) }
         var earliest: Long? = null

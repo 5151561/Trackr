@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import com.trackr.core.data.local.RoomFavoritesStore
+import com.trackr.core.data.local.RoomReminderStore
 import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.database.TrackrDatabase
 import com.trackr.core.database.TrackrDatabaseConstructor
@@ -13,6 +14,7 @@ import com.trackr.core.database.entity.FavoriteItemEntity
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.GroupColor
+import com.trackr.core.model.ScheduledReminder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -335,5 +337,55 @@ class TrackrDatabaseMigrationTest {
         val database = openMigrated()
         assertTrue(database.favorites().getStations().isEmpty())
         assertEquals(7, database.favorites().getItems().size)
+    }
+
+    // ---- 4 -> 5：路线 / 一起等定时提醒（issue #79） ----
+
+    @Test
+    fun migrate4To5_addsRouteGroupIdColumn_keepsExistingReminders() = runBlocking {
+        createDatabase(4) {
+            insertOrThrow("reminder", null, ContentValues().apply {
+                put("id", "rem-old"); put("position", 0); put("enabled", true); put("hour", 8); put("minute", 15)
+                put("daysOfWeek", "1,2,3,4,5"); put("cityId", "051"); put("cityName", "莆田")
+                put("lineId", "7"); put("lineName", "7路"); put("direction", 0)
+                put("endStopName", "火车站"); put("targetStopId", "s2"); put("targetStopName", "站点x")
+                put("targetOrder", 5); put("totalStops", 20); put("dataSourceType", "CUSTOM")
+                putNull("mygolbsCityCode"); put("autoStartLiveTracking", true)
+                put("lastScheduledTriggerAt", 1_900_000_000_000L)
+            })
+        }
+        val database = openMigrated()
+        assertEquals(TrackrDatabase.VERSION, database.openHelper.readableDatabase.version)
+
+        val store = RoomReminderStore(database)
+        val loaded = store.load()
+        assertEquals(1, loaded.size)
+        assertEquals("rem-old", loaded.single().id)
+        assertEquals(null, loaded.single().routeGroupId)
+
+        // 迁移后能写入带 routeGroupId 的一起等定时提醒并原样读回
+        val watchReminder = ScheduledReminder(
+            id = "rem-watch",
+            hour = 18,
+            minute = 0,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            cityId = "051",
+            cityName = "莆田",
+            lineId = "8",
+            lineName = "收藏y",
+            direction = 0,
+            endStopName = "8路、15路、22路",
+            targetStopId = "st_x",
+            targetStopName = "站点x",
+            targetOrder = 4,
+            autoStartLiveTracking = true,
+            routeGroupId = "watch_051_st_x_8-15-22"
+        )
+        store.save(loaded + watchReminder)
+        db?.close()
+        db = null
+        val reopened = RoomReminderStore(openMigrated()).load()
+        assertEquals(2, reopened.size)
+        assertEquals("watch_051_st_x_8-15-22", reopened.first { it.id == "rem-watch" }.routeGroupId)
     }
 }
