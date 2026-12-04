@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -96,6 +97,9 @@ fun ColorPickerDialog(rgb: Int, onDismiss: () -> Unit, onColor: (Int) -> Unit) {
             ) {
                 SaturationValuePalette(hue, saturation, brightness) { s, v -> updateFromHsv(hue, s, v) }
                 val hueLabel = stringResource(Res.string.color_picker_hue)
+                val hueTrackBrush = remember {
+                    Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f, 1f, 1f) })
+                }
                 Slider(
                     value = hue,
                     onValueChange = { updateFromHsv(it, saturation, brightness) },
@@ -103,7 +107,7 @@ fun ColorPickerDialog(rgb: Int, onDismiss: () -> Unit, onColor: (Int) -> Unit) {
                     modifier = Modifier.fillMaxWidth().testTag("color_picker_hue").semantics { contentDescription = hueLabel },
                     track = {
                         Box(Modifier.fillMaxWidth().height(16.dp).background(
-                            Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f, 1f, 1f) }),
+                            hueTrackBrush,
                             CircleShape,
                         ))
                     },
@@ -182,49 +186,61 @@ private fun SaturationValuePalette(hue: Float, saturation: Float, brightness: Fl
     val lessSaturation = stringResource(Res.string.color_picker_decrease_saturation)
     val moreBrightness = stringResource(Res.string.color_picker_increase_brightness)
     val lessBrightness = stringResource(Res.string.color_picker_decrease_brightness)
+    val hueColor = remember(hue) { Color.hsv(hue, 1f, 1f) }
+    val latestSaturation by rememberUpdatedState(saturation)
+    val latestBrightness by rememberUpdatedState(brightness)
     Surface(shape = MaterialTheme.shapes.medium) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(1.35f).testTag("color_picker_palette")
-            .semantics {
-                contentDescription = label
-                stateDescription = description
-                customActions = listOf(
-                    CustomAccessibilityAction(moreSaturation) { onChange((saturation + 0.05f).coerceAtMost(1f), brightness); true },
-                    CustomAccessibilityAction(lessSaturation) { onChange((saturation - 0.05f).coerceAtLeast(0f), brightness); true },
-                    CustomAccessibilityAction(moreBrightness) { onChange(saturation, (brightness + 0.05f).coerceAtMost(1f)); true },
-                    CustomAccessibilityAction(lessBrightness) { onChange(saturation, (brightness - 0.05f).coerceAtLeast(0f)); true },
-                )
-            }
-            .onKeyEvent {
-                if (it.type != KeyEventType.KeyDown) false else when (it.key) {
-                    Key.DirectionLeft -> { onChange((saturation - 0.01f).coerceAtLeast(0f), brightness); true }
-                    Key.DirectionRight -> { onChange((saturation + 0.01f).coerceAtMost(1f), brightness); true }
-                    Key.DirectionUp -> { onChange(saturation, (brightness + 0.01f).coerceAtMost(1f)); true }
-                    Key.DirectionDown -> { onChange(saturation, (brightness - 0.01f).coerceAtLeast(0f)); true }
-                    else -> false
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.35f).testTag("color_picker_palette")
+                .semantics {
+                    contentDescription = label
+                    stateDescription = description
+                    customActions = listOf(
+                        CustomAccessibilityAction(moreSaturation) { onChange((saturation + 0.05f).coerceAtMost(1f), brightness); true },
+                        CustomAccessibilityAction(lessSaturation) { onChange((saturation - 0.05f).coerceAtLeast(0f), brightness); true },
+                        CustomAccessibilityAction(moreBrightness) { onChange(saturation, (brightness + 0.05f).coerceAtMost(1f)); true },
+                        CustomAccessibilityAction(lessBrightness) { onChange(saturation, (brightness - 0.05f).coerceAtLeast(0f)); true },
+                    )
                 }
-            }.focusable()
-            .pointerInput(Unit) {
-                fun choose(position: Offset) {
-                    latestChange((position.x / size.width).coerceIn(0f, 1f), (1f - position.y / size.height).coerceIn(0f, 1f))
+                .onKeyEvent {
+                    if (it.type != KeyEventType.KeyDown) false else when (it.key) {
+                        Key.DirectionLeft -> { onChange((saturation - 0.01f).coerceAtLeast(0f), brightness); true }
+                        Key.DirectionRight -> { onChange((saturation + 0.01f).coerceAtMost(1f), brightness); true }
+                        Key.DirectionUp -> { onChange(saturation, (brightness + 0.01f).coerceAtMost(1f)); true }
+                        Key.DirectionDown -> { onChange(saturation, (brightness - 0.01f).coerceAtLeast(0f)); true }
+                        else -> false
+                    }
+                }.focusable()
+                .pointerInput(Unit) {
+                    fun choose(position: Offset) {
+                        latestChange((position.x / size.width).coerceIn(0f, 1f), (1f - position.y / size.height).coerceIn(0f, 1f))
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        choose(down.position)
+                        down.consume()
+                        drag(down.id) { change -> choose(change.position); change.consume() }
+                    }
                 }
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    choose(down.position)
-                    down.consume()
-                    drag(down.id) { change -> choose(change.position); change.consume() }
-                }
-            },
-        ) {
-            drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-            val radius = 8.dp.toPx()
-            val marker = Offset(
-                (saturation * size.width).coerceIn(radius, size.width - radius),
-                ((1f - brightness) * size.height).coerceIn(radius, size.height - radius),
-            )
-            drawCircle(Color.Black.copy(alpha = 0.5f), radius, marker, style = Stroke(4.dp.toPx()))
-            drawCircle(Color.White, radius, marker, style = Stroke(2.dp.toPx()))
-        }
+                .drawWithCache {
+                    val horizontalBrush = Brush.horizontalGradient(listOf(Color.White, hueColor))
+                    val verticalBrush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black))
+                    val radius = 8.dp.toPx()
+                    val outerStroke = Stroke(4.dp.toPx())
+                    val innerStroke = Stroke(2.dp.toPx())
+                    val outerColor = Color.Black.copy(alpha = 0.5f)
+                    onDrawBehind {
+                        drawRect(horizontalBrush)
+                        drawRect(verticalBrush)
+                        val marker = Offset(
+                            (latestSaturation * size.width).coerceIn(radius, size.width - radius),
+                            ((1f - latestBrightness) * size.height).coerceIn(radius, size.height - radius),
+                        )
+                        drawCircle(outerColor, radius, marker, style = outerStroke)
+                        drawCircle(Color.White, radius, marker, style = innerStroke)
+                    }
+                },
+        )
     }
 }
 

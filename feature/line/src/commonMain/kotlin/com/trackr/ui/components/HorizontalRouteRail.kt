@@ -325,8 +325,9 @@ private fun RailStopName(
     color: Color,
     fontWeight: FontWeight
 ) {
-    val text = railVerticalNameText(name)
-    if (name.none(::railCharIsVerticalBracket)) {
+    val text = remember(name) { railVerticalNameText(name) }
+    val hasBrackets = remember(name) { name.any(::railCharIsVerticalBracket) }
+    if (!hasBrackets) {
         Text(
             text = text,
             fontSize = 12.sp,
@@ -343,43 +344,50 @@ private fun RailStopName(
 
     val lineHeight = with(LocalDensity.current) { RailNameLineHeight.toDp() }
     val bold = fontWeight.weight >= FontWeight.SemiBold.weight
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            lineHeight = RailNameLineHeight,
-            fontWeight = fontWeight,
-            color = color,
-            textAlign = TextAlign.Center,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { layout = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-        )
-        // 括号盖在占位空行上。位置按每行的 baseline 算：字形贴着 baseline 坐，行框的几何中心比字心低
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val textLayout = layout ?: return@Canvas
-            val rowHeightPx = lineHeight.toPx()
-            val glyphCenterOffset = 12.sp.toPx() * RailGlyphCenterAboveBaseline
-            val cx = size.width / 2f
-            for (index in 0 until minOf(name.length, textLayout.lineCount, maxLines)) {
-                val ch = name[index]
-                val shape = railBracketShape(ch) ?: continue
-                drawRailBracket(
-                    shape = shape,
-                    opensDown = railBracketOpensDown(ch),
-                    centerX = cx,
-                    centerY = textLayout.getLineBaseline(index) - glyphCenterOffset,
-                    rowHeight = rowHeightPx,
-                    color = color,
-                    bold = bold
+    var layout by remember(name, maxLines) { mutableStateOf<TextLayoutResult?>(null) }
+    // 直接通过 drawWithCache 盖在 Text 上，省去包装 Box + 装饰性 Canvas 节点，并复用 Path 与 Stroke
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = RailNameLineHeight,
+        fontWeight = fontWeight,
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawWithCache {
+                val rowHeightPx = lineHeight.toPx()
+                val glyphCenterOffset = 12.sp.toPx() * RailGlyphCenterAboveBaseline
+                val strokeStyle = Stroke(
+                    width = rowHeightPx * if (bold) 0.105f else 0.08f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
                 )
+                val reusablePath = Path()
+                onDrawWithContent {
+                    drawContent()
+                    val textLayout = layout ?: return@onDrawWithContent
+                    val cx = size.width / 2f
+                    for (index in 0 until minOf(name.length, textLayout.lineCount, maxLines)) {
+                        val ch = name[index]
+                        val shape = railBracketShape(ch) ?: continue
+                        drawRailBracket(
+                            path = reusablePath,
+                            strokeStyle = strokeStyle,
+                            shape = shape,
+                            opensDown = railBracketOpensDown(ch),
+                            centerX = cx,
+                            centerY = textLayout.getLineBaseline(index) - glyphCenterOffset,
+                            rowHeight = rowHeightPx,
+                            color = color
+                        )
+                    }
+                }
             }
-        }
-    }
+    )
 }
 
 /**
@@ -408,17 +416,17 @@ private const val RailBracketPlaceholder = '　'
  * @param rowHeight 一行的高度（px），括号的宽窄粗细都按它算
  */
 private fun DrawScope.drawRailBracket(
+    path: Path,
+    strokeStyle: Stroke,
     shape: RailBracketShape,
     opensDown: Boolean,
     centerX: Float,
     centerY: Float,
     rowHeight: Float,
-    color: Color,
-    bold: Boolean
+    color: Color
 ) {
     val halfWidth = rowHeight * 0.34f
-    val stroke = rowHeight * if (bold) 0.105f else 0.08f
-    val path = Path()
+    path.rewind()
     when (shape) {
         // 圆括号：一条对称的弧，两端往下（或往上）翘
         RailBracketShape.Round -> {
@@ -446,7 +454,7 @@ private fun DrawScope.drawRailBracket(
     drawPath(
         path = path,
         color = color,
-        style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        style = strokeStyle
     )
 }
 

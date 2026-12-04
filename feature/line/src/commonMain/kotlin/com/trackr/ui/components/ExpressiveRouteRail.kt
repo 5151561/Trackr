@@ -117,12 +117,16 @@ fun ExpressiveRouteRail(
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         stops.indices.forEach { index ->
+            val stop = stops[index]
             RouteRailStopItem(
-                stops = stops,
-                index = index,
-                busesByOrder = busesByOrder,
+                stop = stop,
+                prevOrder = if (index > 0) stops[index - 1].order else null,
+                nextOrder = if (index < stops.lastIndex) stops[index + 1].order else null,
+                isFirst = index == 0,
+                isLast = index == stops.lastIndex,
+                hasArrow = index % 3 == 0,
+                stationBuses = busesByOrder[stop.order].orEmpty(),
                 selectedOrder = selectedStop?.order,
-                selectedBusId = selectedBusId,
                 onSelectStop = onSelectStop,
                 onSelectBus = onSelectBus
             )
@@ -151,12 +155,16 @@ fun LazyListScope.routeRailItems(
         key = { index -> "rail_$index" },
         contentType = { "rail_stop" }
     ) { index ->
+        val stop = stops[index]
         RouteRailStopItem(
-            stops = stops,
-            index = index,
-            busesByOrder = busesByOrder,
+            stop = stop,
+            prevOrder = if (index > 0) stops[index - 1].order else null,
+            nextOrder = if (index < stops.lastIndex) stops[index + 1].order else null,
+            isFirst = index == 0,
+            isLast = index == stops.lastIndex,
+            hasArrow = index % 3 == 0,
+            stationBuses = busesByOrder[stop.order].orEmpty(),
             selectedOrder = selectedOrder,
-            selectedBusId = selectedBusId,
             onSelectStop = onSelectStop,
             onSelectBus = onSelectBus,
             modifier = Modifier.padding(
@@ -184,30 +192,31 @@ fun routeRailItemIndex(stops: List<BusStop>, order: Int): Int {
  */
 @Composable
 private fun RouteRailStopItem(
-    stops: List<BusStop>,
-    index: Int,
-    busesByOrder: Map<Int, List<LiveBus>>,
+    stop: BusStop,
+    prevOrder: Int?,
+    nextOrder: Int?,
+    isFirst: Boolean,
+    isLast: Boolean,
+    hasArrow: Boolean,
+    stationBuses: List<LiveBus>,
     selectedOrder: Int?,
-    selectedBusId: String?,
     onSelectStop: (BusStop) -> Unit,
     onSelectBus: (LiveBus) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val busColors = MaterialTheme.busColors
-    val stop = stops[index]
     val currentSelectedOrder = selectedOrder ?: 1
     val isSelected = stop.order == selectedOrder
     val isPassed = stop.order < currentSelectedOrder
-    val isLast = index == stops.size - 1
 
     // 计算该站点上方和下方轨道的连贯颜色，保证相邻站点接缝处颜色严格一致
-    val topTrackColor = if (index > 0) {
-        getRouteSegmentColor(stops[index - 1].order, stop.order, currentSelectedOrder, busColors)
+    val topTrackColor = if (prevOrder != null) {
+        getRouteSegmentColor(prevOrder, stop.order, currentSelectedOrder, busColors)
     } else {
         busColors.routeTrackActive
     }
-    val bottomTrackColor = if (!isLast) {
-        getRouteSegmentColor(stop.order, stops[index + 1].order, currentSelectedOrder, busColors)
+    val bottomTrackColor = if (nextOrder != null) {
+        getRouteSegmentColor(stop.order, nextOrder, currentSelectedOrder, busColors)
     } else {
         busColors.routeTrackActive
     }
@@ -217,13 +226,11 @@ private fun RouteRailStopItem(
             stop = stop,
             isSelected = isSelected,
             isPassed = isPassed,
-            isFirst = index == 0,
+            isFirst = isFirst,
             isLast = isLast,
             topTrackColor = topTrackColor,
             bottomTrackColor = bottomTrackColor,
-            // 查找停靠或正在接近本站的在途车辆：O(1) Map 查找
-            stationBuses = busesByOrder[stop.order].orEmpty(),
-            selectedBusId = selectedBusId,
+            stationBuses = stationBuses,
             onSelectStop = { onSelectStop(stop) },
             onSelectBus = onSelectBus
         )
@@ -232,7 +239,7 @@ private fun RouteRailStopItem(
         if (!isLast) {
             VerticalTrackSegment(
                 segmentColor = bottomTrackColor,
-                hasArrow = (index % 3 == 0)
+                hasArrow = hasArrow
             )
         }
     }
@@ -392,7 +399,6 @@ private fun VerticalTimelineRow(
     topTrackColor: Color,
     bottomTrackColor: Color,
     stationBuses: List<LiveBus>,
-    selectedBusId: String?,
     onSelectStop: () -> Unit,
     onSelectBus: (LiveBus) -> Unit
 ) {
@@ -524,8 +530,9 @@ private fun VerticalTimelineRow(
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
+                    val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }
                     Text(
-                        text = if (bus.isArrived) stringResource(LineRes.string.line_arrived) else formatBusChipShortText(bus.plateOrFleetNo),
+                        text = if (bus.isArrived) stringResource(LineRes.string.line_arrived) else shortPlate,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (bus.isArrived) Color.White else busColors.busChipContent

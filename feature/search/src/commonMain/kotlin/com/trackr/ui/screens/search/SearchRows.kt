@@ -1,6 +1,5 @@
 package com.trackr.ui.screens.search
 
-import androidx.compose.runtime.Immutable
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusLineSummary
@@ -11,7 +10,6 @@ import com.trackr.core.model.TransitSearchResult
 enum class RowPosition { Single, First, Middle, Last }
 
 /** 搜索结果列表里的一行（`LazyColumn` 的 item），[key] 在整张列表里唯一 */
-@Immutable
 sealed interface SearchRow {
     val key: String
     val contentType: String

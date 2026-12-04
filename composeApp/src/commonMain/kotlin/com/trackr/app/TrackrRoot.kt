@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -246,8 +247,19 @@ private fun TrackrNavApp(
         navBarTranslationY * (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0)
     }
 
-    val keyboardVisible = WindowInsets.ime.getBottom(density) > systemNavBarInsetPx
-    val showTabBar = isTopLevel && (tabBar.collapsesOnScroll || !keyboardVisible)
+    // 仅在非滚动收起型底栏（如 iOS 原生 TabBar）时才订阅 IME 高度，并用 derivedStateOf 折叠为布尔值，
+    // 避免 Android 软键盘动画期间每帧（60-120fps）触发根级全树重组。
+    val showTabBar = if (!isTopLevel) {
+        false
+    } else if (tabBar.collapsesOnScroll) {
+        true
+    } else {
+        val imeInsets = WindowInsets.ime
+        val keyboardVisible by remember(density, systemNavBarInsetPx) {
+            derivedStateOf { imeInsets.getBottom(density) > systemNavBarInsetPx }
+        }
+        !keyboardVisible
+    }
     val tabBarContentHeight = if (!showTabBar) 0.dp else if (navBarHeightPx == 0) {
         tabBar.initialContentHeight
     } else with(density) { (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0).toDp() }
@@ -256,6 +268,17 @@ private fun TrackrNavApp(
             showAmapPrivacyDialog = true
         } else {
             navigator.selectTab(key)
+        }
+    }
+    val navEntryProvider = remember(navigator) {
+        entryProvider {
+            busEntries(navigator)
+            routeEntries(navigator)
+            searchEntries(navigator)
+            lineEntries(navigator)
+            stopEntries(navigator)
+            meEntries(navigator)
+            favoritesEntries(navigator)
         }
     }
 
@@ -290,15 +313,7 @@ private fun TrackrNavApp(
         ) { _ ->
             NavDisplay(
                 // 只显示当前页签的栈（和第 16 步之前一样）：非首页页签根页按返回交给系统，切页签走横向滑动
-                entries = navigationState.toDecoratedEntries(startUnderneath = true, entryProvider = entryProvider {
-                    busEntries(navigator)
-                    routeEntries(navigator)
-                    searchEntries(navigator)
-                    lineEntries(navigator)
-                    stopEntries(navigator)
-                    meEntries(navigator)
-                    favoritesEntries(navigator)
-                }),
+                entries = navigationState.toDecoratedEntries(startUnderneath = true, entryProvider = navEntryProvider),
                 onBack = { navigator.back() },
                 modifier = Modifier.fillMaxSize(),
                 // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页

@@ -86,7 +86,11 @@ fun ElderPickStopScreen(
                 .padding(innerPadding)
                 .testTag(ElderPickStopTags.LIST)
         ) {
-            itemsIndexed(items = stops, key = { index, stop -> "${index}_${stop.order}" }) { _, stop ->
+            itemsIndexed(
+                items = stops,
+                key = { index, stop -> "${index}_${stop.order}" },
+                contentType = { _, _ -> "elder_stop_row" }
+            ) { _, stop ->
                 val mark = when (busMarks[stop.order]) {
                     true -> stringResource(LineRes.string.line_elder_bus_here)
                     false -> stringResource(LineRes.string.line_elder_bus_coming)

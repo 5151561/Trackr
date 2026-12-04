@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -166,12 +167,17 @@ fun FavoritesEditScreen(
     var groupingKey by remember { mutableStateOf<String?>(null) }
 
     val groupNames = remember(favoriteGroups) { favoriteGroups.associate { it.id to it.name } }
-    val itemByKey = remember(items) { items.associate { it.key to it } }
+    val groupIds = remember(favoriteGroups) { favoriteGroups.map { it.id } }
+    val groupById = remember(favoriteGroups) { favoriteGroups.associateBy { it.id } }
+    val itemByKey = remember(items) { items.associateBy { it.key } }
+    val itemKeys = remember(items) { items.map { it.key } }
+    val itemCountByGroupId = remember(items) { items.groupingBy { it.groupId }.eachCount() }
 
     // 拖动到屏幕上下边缘时自动翻页（收藏多的时候能一路拖下去）
     val listState = rememberLazyListState()
     val autoScroll = rememberEdgeAutoScroller(listState)
-    var viewport by remember { mutableStateOf(Rect.Zero) }
+    // 仅在拖动手势回调中读取，用非可观察引用避免每次布局/滚动触发整页重组
+    val viewportRef = remember { MutableRef(Rect.Zero) }
 
     Scaffold(
         modifier = modifier,
@@ -202,7 +208,7 @@ fun FavoritesEditScreen(
             modifier = Modifier
                 .fillMaxSize()
                 // 视口边界：判断手指是不是拖到了上下边缘
-                .onGloballyPositioned { viewport = it.boundsInWindow() },
+                .onGloballyPositioned { viewportRef.value = it.boundsInWindow() },
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -225,15 +231,15 @@ fun FavoritesEditScreen(
                 ) {
                     Column {
                         ReorderableColumn(
-                            ids = favoriteGroups.map { it.id },
+                            ids = groupIds,
                             onReorder = { onEvent(FavoritesEditEvent.ReorderGroups(it)) },
                             autoScroll = autoScroll,
-                            viewport = viewport
+                            viewportProvider = { viewportRef.value }
                         ) { id, handle ->
-                            val group = favoriteGroups.firstOrNull { it.id == id } ?: return@ReorderableColumn
+                            val group = groupById[id] ?: return@ReorderableColumn
                             GroupRow(
                                 group = group,
-                                count = items.count { it.groupId == group.id },
+                                count = itemCountByGroupId[group.id] ?: 0,
                                 handle = handle,
                                 onEdit = { editingGroup = group }
                             )
@@ -294,10 +300,10 @@ fun FavoritesEditScreen(
                         )
                     ) {
                         ReorderableColumn(
-                            ids = items.map { it.key },
+                            ids = itemKeys,
                             onReorder = { onEvent(FavoritesEditEvent.MoveItems(it)) },
                             autoScroll = autoScroll,
-                            viewport = viewport
+                            viewportProvider = { viewportRef.value }
                         ) { key, handle ->
                             val item = itemByKey[key] ?: return@ReorderableColumn
                             FavoriteRow(
@@ -710,22 +716,24 @@ private fun rememberEdgeAutoScroller(listState: LazyListState): EdgeAutoScroller
  * 注意位移和动画状态必须按行（[key] + `remember`）走：以前挂在「第几行」上，顺序一变，
  * 残留的位移就套到了别人头上，松手后看着又插了一次。
  */
+/** 非可观察可变引用：仅在事件回调中读写的布局坐标容器，避免触发无效重组 */
+private class MutableRef<T>(var value: T)
+
 @Composable
 private fun ReorderableColumn(
     ids: List<String>,
     onReorder: (List<String>) -> Unit,
     autoScroll: EdgeAutoScroller,
-    viewport: Rect,
+    viewportProvider: () -> Rect,
     row: @Composable (id: String, handle: Modifier) -> Unit
 ) {
     val density = LocalDensity.current
     var rowHeightPx by remember { mutableFloatStateOf(with(density) { 56.dp.toPx() }) }
     var drag by remember { mutableStateOf<DragSession?>(null) }
     var pending by remember { mutableStateOf<PendingReorder?>(null) }
-    // 拖动把手的节点坐标：手指位置换成窗口坐标，才知道离屏幕上下边还有多远
-    var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val edgePx = with(density) { AUTO_SCROLL_EDGE.toPx() }
     val maxStepPx = with(density) { AUTO_SCROLL_MAX_STEP.toPx() }
+    val dragElevation = with(density) { 6.dp.toPx() }
 
     // 画出来的顺序：松手那一帧就换成新顺序，各行静态位置立刻到位
     val order = pending?.order ?: ids
@@ -747,146 +755,188 @@ private fun ReorderableColumn(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         order.forEachIndexed { index, itemId ->
-            // 每行的位移 / 动画都按 id 走（key + remember 各一份），顺序一变不会串到别的行上
+            // 拆成独立 Composable 隔离重组作用域：拖动时只有正在拖的那 1 行和正在让位的 1 行重组，
+            // ReorderableColumn 与其余静止行在像素级拖动期间 0 重组。
             key(itemId) {
-                val session = drag
-                val dragging = session?.id == itemId
-                // 刚松手、还在落位的那行；其它行的静态位置已经到头了，不用再动
-                val settling = if (session == null) pending?.takeIf { it.id == itemId } else null
-
-                // 拖动中「让出位置」的位移：只有被拖那行和目标之间的行各挪一格
-                val lettingWay = if (session != null && !dragging) {
-                    dragShiftPx(
-                        index = index,
-                        fromIndex = session.fromIndex,
-                        toIndex = session.targetIndex,
-                        dragging = false,
-                        dragOffsetPx = 0f,
-                        rowHeightPx = rowHeightPx
-                    )
-                } else {
-                    0f
-                }
-                // 让位走 130ms 缓动，才看得出「插进去了」；松手后这套位移就作废，不看它
-                val lettingWayShift = remember { Animatable(0f) }
-                LaunchedEffect(lettingWay) {
-                    lettingWayShift.animateTo(lettingWay, tween(REORDER_ANIM_MS))
-                }
-
-                // 落位进度 0 -> 1：0 是松手那一帧（位移 = 零头），1 是站好（位移 0）。
-                // 空闲时始终压在 0，下次松手才接得上，不会从上一轮的 1 掉下来
-                val settleProgress = remember { Animatable(0f) }
-                LaunchedEffect(settling) {
-                    settleProgress.snapTo(0f)
-                    if (settling != null) settleProgress.animateTo(1f, tween(REORDER_ANIM_MS))
-                }
-
-                val shift = when {
-                    settling != null -> settling.residualPx * (1f - settleProgress.value)
-                    session == null -> 0f
-                    dragging -> session.visualOffsetPx
-                    else -> lettingWayShift.value
-                }
-                val lifted = dragging || settling != null
-                val dragElevation = with(density) { 6.dp.toPx() }
-                // 手势里要用的「现在第几行 / 现在什么顺序」：顺序变了也不重启手势检测器，
-                // 免得刚落位就抓另一行时，拖动被打断
-                val currentIndex by rememberUpdatedState(index)
-                val currentOrder by rememberUpdatedState(order)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged {
-                            if (index == 0 && it.height > 0) rowHeightPx = it.height.toFloat()
-                        }
-                        .zIndex(if (lifted) 1f else 0f)
-                        // graphicsLayer 要在 background 外面：拖动时底色和内容一起走
-                        .graphicsLayer {
-                            translationY = shift
-                            shadowElevation = if (lifted) dragElevation else 0f
-                        }
-                        .background(
-                            if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+                ReorderableItemBox(
+                    itemId = itemId,
+                    index = index,
+                    order = order,
+                    dragProvider = { drag },
+                    pendingProvider = { pending },
+                    rowHeightPxProvider = { rowHeightPx },
+                    onMeasureFirstRowHeight = { h -> rowHeightPx = h },
+                    dragElevation = dragElevation,
+                    edgePx = edgePx,
+                    maxStepPx = maxStepPx,
+                    autoScroll = autoScroll,
+                    viewportProvider = viewportProvider,
+                    onDragStart = { startIndex, startOrder ->
+                        pending = null
+                        drag = DragSession(
+                            id = itemId,
+                            fromIndex = startIndex,
+                            offsetPx = 0f,
+                            rowHeightPx = rowHeightPx,
+                            lastIndex = startOrder.lastIndex
                         )
-                ) {
-                    row(
-                        itemId,
-                        Modifier
-                            .onGloballyPositioned { handleCoords = it }
-                            .pointerInput(itemId) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        // 上一轮的落位状态作废，按当前顺序重新算
-                                        pending = null
-                                        drag = DragSession(
-                                            id = itemId,
-                                            fromIndex = currentIndex,
-                                            offsetPx = 0f,
-                                            rowHeightPx = rowHeightPx,
-                                            lastIndex = currentOrder.lastIndex
-                                        )
-                                        autoScroll.stop()
-                                        // 滚了多少就给被拖那行补多少，别让它从手指底下溜走
-                                        autoScroll.onScrolled = { consumed ->
-                                            drag = drag?.let { it.copy(offsetPx = it.offsetPx + consumed) }
-                                        }
-                                    },
-                                    onDrag = { change, dragAmount: Offset ->
-                                        change.consume()
-                                        drag = drag?.let { it.copy(offsetPx = it.offsetPx + dragAmount.y) }
-                                        // 靠近上下边缘就开着自动翻页，越靠边越快
-                                        val y = handleCoords?.localToWindow(change.position)?.y
-                                        autoScroll.drive(
-                                            if (y == null) {
-                                                0f
-                                            } else {
-                                                edgeScrollStepPx(
-                                                    pointerY = y,
-                                                    viewportTop = viewport.top,
-                                                    viewportBottom = viewport.bottom,
-                                                    edgePx = edgePx,
-                                                    maxStepPx = maxStepPx
-                                                )
-                                            }
-                                        )
-                                    },
-                                    onDragEnd = {
-                                        autoScroll.stop()
-                                        autoScroll.onScrolled = null
-                                        val ended = drag
-                                        drag = null
-                                        if (ended == null) return@detectDragGesturesAfterLongPress
-                                        val to = ended.targetIndex
-                                        val drawn = currentOrder
-                                        val next = drawn.toMutableList()
-                                            .apply { add(to, removeAt(ended.fromIndex)) }
-                                        // 松手这一帧就按新顺序画：让过位的行静态位置正好在落点，
-                                        // 只有被拖那行还要把「半格以内」的零头补间回 0
-                                        pending = PendingReorder(
-                                            before = drawn,
-                                            order = next,
-                                            id = ended.id,
-                                            residualPx = dropResidualPx(
-                                                offsetPx = ended.visualOffsetPx,
-                                                fromIndex = ended.fromIndex,
-                                                toIndex = to,
-                                                rowHeightPx = ended.rowHeightPx
-                                            )
-                                        )
-                                        if (to != ended.fromIndex) onReorder(next)
-                                    },
-                                    onDragCancel = {
-                                        autoScroll.stop()
-                                        autoScroll.onScrolled = null
-                                        drag = null
-                                    }
-                                )
-                            }
-                    )
-                }
+                        autoScroll.stop()
+                        autoScroll.onScrolled = { consumed ->
+                            drag = drag?.let { it.copy(offsetPx = it.offsetPx + consumed) }
+                        }
+                    },
+                    onDragDelta = { dy ->
+                        drag = drag?.let { it.copy(offsetPx = it.offsetPx + dy) }
+                    },
+                    onDragEnd = { currentOrder ->
+                        autoScroll.stop()
+                        autoScroll.onScrolled = null
+                        val ended = drag
+                        drag = null
+                        if (ended == null) return@ReorderableItemBox
+                        val to = ended.targetIndex
+                        val next = currentOrder.toMutableList()
+                            .apply { add(to, removeAt(ended.fromIndex)) }
+                        pending = PendingReorder(
+                            before = currentOrder,
+                            order = next,
+                            id = ended.id,
+                            residualPx = dropResidualPx(
+                                offsetPx = ended.visualOffsetPx,
+                                fromIndex = ended.fromIndex,
+                                toIndex = to,
+                                rowHeightPx = ended.rowHeightPx
+                            )
+                        )
+                        if (to != ended.fromIndex) onReorder(next)
+                    },
+                    onDragCancel = {
+                        autoScroll.stop()
+                        autoScroll.onScrolled = null
+                        drag = null
+                    },
+                    row = row
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ReorderableItemBox(
+    itemId: String,
+    index: Int,
+    order: List<String>,
+    dragProvider: () -> DragSession?,
+    pendingProvider: () -> PendingReorder?,
+    rowHeightPxProvider: () -> Float,
+    onMeasureFirstRowHeight: (Float) -> Unit,
+    dragElevation: Float,
+    edgePx: Float,
+    maxStepPx: Float,
+    autoScroll: EdgeAutoScroller,
+    viewportProvider: () -> Rect,
+    onDragStart: (index: Int, order: List<String>) -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: (order: List<String>) -> Unit,
+    onDragCancel: () -> Unit,
+    row: @Composable (id: String, handle: Modifier) -> Unit
+) {
+    // 每行独立的把手坐标容器，非可观察，避免布局回调触发重组
+    val handleCoordsRef = remember { MutableRef<LayoutCoordinates?>(null) }
+    val dragging by remember(itemId) { derivedStateOf { dragProvider()?.id == itemId } }
+    val settling by remember(itemId) {
+        derivedStateOf { if (dragProvider() == null) pendingProvider()?.takeIf { it.id == itemId } else null }
+    }
+    val lettingWay by remember(itemId, index) {
+        derivedStateOf {
+            val session = dragProvider()
+            if (session != null && session.id != itemId) {
+                dragShiftPx(
+                    index = index,
+                    fromIndex = session.fromIndex,
+                    toIndex = session.targetIndex,
+                    dragging = false,
+                    dragOffsetPx = 0f,
+                    rowHeightPx = rowHeightPxProvider()
+                )
+            } else {
+                0f
+            }
+        }
+    }
+    // 让位走 130ms 缓动，才看得出「插进去了」；松手后这套位移就作废，不看它
+    val lettingWayShift = remember { Animatable(0f) }
+    LaunchedEffect(lettingWay) {
+        lettingWayShift.animateTo(lettingWay, tween(REORDER_ANIM_MS))
+    }
+
+    // 落位进度 0 -> 1：0 是松手那一帧（位移 = 零头），1 是站好（位移 0）。
+    val settleProgress = remember { Animatable(0f) }
+    LaunchedEffect(settling) {
+        settleProgress.snapTo(0f)
+        if (settling != null) settleProgress.animateTo(1f, tween(REORDER_ANIM_MS))
+    }
+
+    val isActiveDrag by remember { derivedStateOf { dragProvider() != null } }
+    val shift = when {
+        settling != null -> settling!!.residualPx * (1f - settleProgress.value)
+        !isActiveDrag -> 0f
+        dragging -> dragProvider()?.visualOffsetPx ?: 0f
+        else -> lettingWayShift.value
+    }
+    val lifted = dragging || settling != null
+    val currentIndex by rememberUpdatedState(index)
+    val currentOrder by rememberUpdatedState(order)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged {
+                if (index == 0 && it.height > 0) onMeasureFirstRowHeight(it.height.toFloat())
+            }
+            .zIndex(if (lifted) 1f else 0f)
+            // graphicsLayer 要在 background 外面：拖动时底色和内容一起走
+            .graphicsLayer {
+                translationY = shift
+                shadowElevation = if (lifted) dragElevation else 0f
+            }
+            .background(
+                if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+            )
+    ) {
+        row(
+            itemId,
+            Modifier
+                .onGloballyPositioned { handleCoordsRef.value = it }
+                .pointerInput(itemId) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { onDragStart(currentIndex, currentOrder) },
+                        onDrag = { change, dragAmount: Offset ->
+                            change.consume()
+                            onDragDelta(dragAmount.y)
+                            // 靠近上下边缘就开着自动翻页，越靠边越快
+                            val viewport = viewportProvider()
+                            val y = handleCoordsRef.value?.localToWindow(change.position)?.y
+                            autoScroll.drive(
+                                if (y == null) {
+                                    0f
+                                } else {
+                                    edgeScrollStepPx(
+                                        pointerY = y,
+                                        viewportTop = viewport.top,
+                                        viewportBottom = viewport.bottom,
+                                        edgePx = edgePx,
+                                        maxStepPx = maxStepPx
+                                    )
+                                }
+                            )
+                        },
+                        onDragEnd = { onDragEnd(currentOrder) },
+                        onDragCancel = onDragCancel
+                    )
+                }
+        )
     }
 }
 

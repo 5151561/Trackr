@@ -2,7 +2,7 @@ package com.trackr.ui.screens.routeplan.panel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +51,7 @@ internal fun SegmentBar(segments: List<PlanSegment>, modifier: Modifier = Modifi
             } else {
                 legLineColor(segment.legIndex)
             }
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .weight(segment.weight)
                     .fillMaxHeight()
@@ -58,15 +59,24 @@ internal fun SegmentBar(segments: List<PlanSegment>, modifier: Modifier = Modifi
                 contentAlignment = Alignment.Center
             ) {
                 when {
-                    // 步行段没有文字，画个步行小图标说明这是走路；太窄放不下就只留底色
-                    segment.isWalk -> if (maxWidth >= 14.dp) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_walk),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
+                    // 步行段没有文字，画个步行小图标说明这是走路；太窄放不下就只留底色（布局期判断，避免 BoxWithConstraints 子组合）
+                    segment.isWalk -> Icon(
+                        imageVector = vectorResource(Res.drawable.ic_walk),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .layout { measurable, constraints ->
+                                if (constraints.maxWidth < 14.dp.roundToPx()) {
+                                    layout(0, 0) {}
+                                } else {
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(0, 0)
+                                    }
+                                }
+                            }
+                            .size(11.dp)
+                    )
 
                     segment.label.isNotEmpty() -> Text(
                         text = segment.label,

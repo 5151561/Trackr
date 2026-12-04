@@ -302,7 +302,7 @@ fun RouteDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "meta") {
+            item(key = "meta", contentType = "route_meta") {
                 Text(
                     text = metaText(group),
                     style = MaterialTheme.typography.bodySmall,
@@ -312,13 +312,13 @@ fun RouteDetailScreen(
             }
 
             if (session != null) {
-                item(key = "tracking") {
+                item(key = "tracking", contentType = "route_tracking") {
                     TrackingCard(session = session)
                 }
             }
 
             group.legs.forEachIndexed { index, leg ->
-                item(key = "leg_${leg.legIndex}") {
+                item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
                     LegBlock(
                         group = group,
                         leg = leg,
@@ -339,13 +339,13 @@ fun RouteDetailScreen(
                     )
                 }
                 if (index < group.legs.lastIndex) {
-                    item(key = "walk_${leg.legIndex}") {
+                    item(key = "walk_${leg.legIndex}", contentType = "route_walk") {
                         WalkBlock(legs = listOf(leg, group.legs[index + 1]))
                     }
                 }
             }
 
-            item(key = "hint") {
+            item(key = "hint", contentType = "route_hint") {
                 Text(
                     text = when {
                         session != null -> stringResource(RouteRes.string.route_detail_hint_riding)
@@ -1040,7 +1040,8 @@ private fun AlightStopPickerDialog(
                     ) {
                         items(
                             items = state.stops,
-                            key = { "${it.order}_${it.stopId}_${it.name}" }
+                            key = { "${it.order}_${it.stopId}_${it.name}" },
+                            contentType = { "alight_stop_row" }
                         ) { stop ->
                             val selected = (state.currentStopOrder > 0 && stop.order == state.currentStopOrder) ||
                                 stop.name == state.currentStopName

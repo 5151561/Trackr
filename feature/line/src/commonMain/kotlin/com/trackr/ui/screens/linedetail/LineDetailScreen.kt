@@ -65,7 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -355,14 +355,8 @@ fun LineDetailScreen(
                     } else {
                         Modifier.fillMaxSize()
                     }
-                    Column(modifier = contentModifier) {
-                        // 横排要算横条还有多少剩余空间，先量出方向头 + 主卡的高度
-                        var topBlockHeightPx by remember { mutableStateOf(0) }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { topBlockHeightPx = it.size.height }
-                        ) {
+                    val topBlock: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             DirectionHeader(
                                 static = static,
                                 onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) }
@@ -400,32 +394,49 @@ fun LineDetailScreen(
                                 onToggleCollapsed = { cardCollapsed = !cardCollapsed }
                             )
                         }
-                        if (isHorizontalRail) {
-                            // 横排只有一条横线，没有竖排站点列表；不给卡片外壳，直接铺在页面背景上，
-                            // 左右贴满整宽（轨道自身左右留 16dp）。
-                            // 位置：主卡到页面底部的剩余空间里垂直居中（设计稿 §3）；主卡内容多、超过一屏时
-                            // 这块区域只按横条自身高度排，整页一起上下滚
-                            val remainingHeight = with(density) {
-                                viewportHeight - topBlockHeightPx.toDp() - innerPadding.calculateBottomPadding()
+                    }
+
+                    if (isHorizontalRail) {
+                        // 横排只有一条横线，没有竖排站点列表；用自定义 Layout 在单次测量流程中将横条居中于剩余高度，
+                        // 消除原先 onGloballyPositioned 回写 topBlockHeightPx 导致的首帧高度跳动与二次布局。
+                        val availableViewportHeightPx = with(density) {
+                            (viewportHeight - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp).roundToPx()
+                        }
+                        Layout(
+                            modifier = contentModifier,
+                            content = {
+                                topBlock()
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    HorizontalRouteRail(
+                                        stops = static.stops,
+                                        buses = live?.buses.orEmpty(),
+                                        selectedStop = state.selectedStop,
+                                        selectedBusId = state.followedBusId,
+                                        scrollState = stripScrollState,
+                                        onSelectStop = { onEvent(LineDetailEvent.SelectStop(it)) },
+                                        onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = remainingHeight.coerceAtLeast(0.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                HorizontalRouteRail(
-                                    stops = static.stops,
-                                    buses = live?.buses.orEmpty(),
-                                    selectedStop = state.selectedStop,
-                                    selectedBusId = state.followedBusId,
-                                    scrollState = stripScrollState,
-                                    onSelectStop = { onEvent(LineDetailEvent.SelectStop(it)) },
-                                    onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                        ) { measurables, constraints ->
+                            val topPlaceable = measurables[0].measure(constraints.copy(minHeight = 0))
+                            val remainingHeight = (availableViewportHeightPx - topPlaceable.height).coerceAtLeast(0)
+                            val railPlaceable = measurables[1].measure(
+                                constraints.copy(minHeight = remainingHeight)
+                            )
+                            val totalHeight = topPlaceable.height + railPlaceable.height
+                            layout(constraints.maxWidth, totalHeight) {
+                                topPlaceable.placeRelative(0, 0)
+                                railPlaceable.placeRelative(0, topPlaceable.height)
                             }
-                        } else {
+                        }
+                    } else {
+                        Column(modifier = contentModifier) {
+                            topBlock()
                             LazyColumn(
                                 state = listState,
                                 // 底部 = 底栏 + 系统导航栏（Scaffold 已算进 innerPadding），不用 consumeWindowInsets，避免被吃成 0（issue #2）
@@ -525,7 +536,7 @@ private fun FollowUpRoutePickerDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                    item(key = "none") {
+                    item(key = "none", contentType = "follow_up_row") {
                         FollowUpPickerRow(
                             title = stringResource(LineRes.string.line_follow_next_none),
                             subtitle = null,
@@ -533,7 +544,7 @@ private fun FollowUpRoutePickerDialog(
                             onClick = { onPick(null) }
                         )
                     }
-                    items(items = routes, key = { it.id }) { route ->
+                    items(items = routes, key = { it.id }, contentType = { "follow_up_row" }) { route ->
                         FollowUpPickerRow(
                             title = route.name,
                             subtitle = route.subtitle.ifBlank { null },

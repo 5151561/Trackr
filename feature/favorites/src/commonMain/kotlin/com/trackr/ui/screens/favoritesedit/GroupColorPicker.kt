@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +97,9 @@ internal fun GroupColorPicker(
 private fun CustomSwatch(custom: GroupColor.Custom?, onClick: () -> Unit) {
     val label = stringResource(groupColorLabel(GroupColor.Custom(0)))
     val fill = custom?.let { groupAccentColor(it) }
+    val rainbowBrush = remember {
+        Brush.sweepGradient((0..6).map { Color.hsv((it * 60f) % 360f, 0.75f, 0.95f) })
+    }
     Box(
         modifier = Modifier
             .size(SwatchSize)
@@ -104,7 +108,7 @@ private fun CustomSwatch(custom: GroupColor.Custom?, onClick: () -> Unit) {
                 if (fill != null) {
                     Brush.linearGradient(listOf(fill, fill))
                 } else {
-                    Brush.sweepGradient((0..6).map { Color.hsv((it * 60f) % 360f, 0.75f, 0.95f) })
+                    rainbowBrush
                 }
             )
             .selectable(selected = custom != null, onClick = onClick, role = Role.RadioButton)
