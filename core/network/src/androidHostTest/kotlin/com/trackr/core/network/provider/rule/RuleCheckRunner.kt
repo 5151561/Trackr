@@ -175,6 +175,13 @@ class RuleCheckRunner {
                 section("时刻表") { provider.getTimetable(city, d.line, null) }
             }
         }
+        val nearbyLat = prop("nearbyLat")?.toDoubleOrNull()
+        val nearbyLng = prop("nearbyLng")?.toDoubleOrNull()
+        if (nearbyLat != null && nearbyLng != null) {
+            section("附近站 $nearbyLat,$nearbyLng（WGS-84）") {
+                if (!inspection.capabilities.nearby) "规则没开附近站能力" else provider.getNearbyStops(city, nearbyLat, nearbyLng, 6)
+            }
+        }
         val stopId = prop("stopId")
         val stopName = prop("stopName")
         val physicalStId = prop("physicalStId")

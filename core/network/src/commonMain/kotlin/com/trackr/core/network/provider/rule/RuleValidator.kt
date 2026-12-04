@@ -100,6 +100,7 @@ object RuleValidator {
         }
         doc.endpoints.cities.request?.let { endpointRequests += "cities" to it }
         endpointRequests += "search" to doc.endpoints.search.request
+        doc.endpoints.search.stopsRequest?.let { endpointRequests += "search.stops" to it.request }
         endpointRequests += "line" to doc.endpoints.line.request
         doc.endpoints.line.busesRequest?.let { endpointRequests += "line.buses" to it.request }
         endpointRequests += "stop" to doc.endpoints.stop.request
@@ -169,6 +170,11 @@ object RuleValidator {
             errors += "规则中未检测到任何有效的 HTTPS 目标域名"
         }
 
+        // 附近站逐站补查：发给 stop 端点的是用户身边的站，等于间接告诉它用户在哪
+        if (doc.endpoints.nearby?.fillLinesFromStop == true) {
+            hostEndpoints.filterValues { "stop" in it }.keys.forEach { hostReceivesLocation[it] = true }
+        }
+
         // 校验所有 JSONPath 与枚举配置
         validateMappings(doc, errors)
 
@@ -221,8 +227,9 @@ object RuleValidator {
         val nearby = (declared?.nearby ?: (doc.endpoints.nearby != null)) && doc.endpoints.nearby != null
         val geocode = (declared?.geocode ?: (doc.endpoints.geocode != null)) && doc.endpoints.geocode != null
         val timetable = (declared?.timetable ?: (doc.endpoints.timetable != null)) && doc.endpoints.timetable != null
+        val approaching = doc.endpoints.stop.stops.lines?.approachingBuses
         val stopHasBuses = declared?.stopDetailIncludesBuses
-            ?: (doc.endpoints.stop.stops.lines?.approachingBuses != null)
+            ?: (approaching != null && !approaching.keepWithoutOrder)
         val listAllLines = (declared?.listAllLines ?: (doc.endpoints.lines != null)) && doc.endpoints.lines != null
         return RuleEffectiveCapabilities(
             nearby = nearby,
@@ -482,6 +489,9 @@ object RuleValidator {
             checkField(m.expectedArrivalTimeText, "$where.expectedArrivalTimeText")
             checkField(m.capacityLevel, "$where.capacityLevel")
             checkField(m.nextStopName, "$where.nextStopName")
+            if (m.keepWithoutOrder && !where.endsWith("approachingBuses")) {
+                errors += "$where.keepWithoutOrder 只能用在站点的 approachingBuses 里"
+            }
         }
 
         fun checkStops(m: StopsListMapping?, where: String) {
@@ -554,6 +564,12 @@ object RuleValidator {
                 "（可选 ${SearchEndpoint.KEYWORD_FILTER_FIELDS.joinToString(" / ")}）"
         }
         checkStops(eps.search.stops, "endpoints.search.stops")
+        eps.search.stopsRequest?.let { sr ->
+            if (eps.search.stops != null) {
+                errors += "endpoints.search 里 stops 和 stopsRequest 只能写一个（站点来自另一个请求时写 stopsRequest.stops）"
+            }
+            checkStops(sr.stops, "endpoints.search.stopsRequest.stops")
+        }
 
         eps.line.extractVars.forEach { (k, p) -> checkPath(p, "endpoints.line.extractVars[$k]") }
         checkVars(eps.line.vars, "endpoints.line")
@@ -591,6 +607,12 @@ object RuleValidator {
         }
 
         checkStops(eps.stop.stops, "endpoints.stop.stops")
+        if (eps.stop.stops.lines?.approachingBuses?.keepWithoutOrder == true &&
+            doc.capabilities?.stopDetailIncludesBuses == true
+        ) {
+            errors += "endpoints.stop.stops.lines.approachingBuses.keepWithoutOrder 开着时，" +
+                "capabilities.stopDetailIncludesBuses 不能是 true（没有站序的车不能用来追踪）"
+        }
         eps.nearby?.let { checkStops(it.stops, "endpoints.nearby.stops") }
         eps.geocode?.let {
             checkVars(it.vars, "endpoints.geocode")

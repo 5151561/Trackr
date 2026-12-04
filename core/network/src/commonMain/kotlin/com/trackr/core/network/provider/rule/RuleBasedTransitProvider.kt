@@ -45,6 +45,13 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.io.IOException
@@ -58,6 +65,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** 附近站逐站补查经停线路时最多同时发几个请求 */
+private const val FILL_LINES_CONCURRENCY = 3
+
+/** 首页每 3 秒轮询附近站：同一个站补查到的线路在这段时间内复用，不每轮都发 */
+private val FILL_LINES_TTL = 20.seconds
+
+/** 补查缓存最多记多少个站，超过就清空重来 */
+private const val FILL_LINES_CACHE_MAX = 64
 
 /**
  * 本地声明式 JSON 规则数据源解释器。
@@ -83,6 +101,14 @@ class RuleBasedTransitProvider(
     /** 上次解析的规则原文和结果；多个请求并发读写，用 @Volatile 保证看到的是完整发布的那一份 */
     @Volatile
     private var cachedRule: Pair<String, RuleInspection>? = null
+
+    /** 测试里换成可控的时钟 */
+    internal var fillTimeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic
+
+    private class FilledLines(val at: kotlin.time.ComparableTimeMark, val lines: List<NearbyStopLineStatus>)
+
+    private val fillCacheLock = Mutex()
+    private val fillCache = HashMap<String, FilledLines>()
 
     private fun currentInspectionOrNull(): RuleInspection? {
         val cfg = configProvider()
@@ -199,12 +225,28 @@ class RuleBasedTransitProvider(
             put("keyword", keyword)
             putCoords("userLat", "userLng", userLat, userLng, inspection.document.coordSystem.request)
         }
-        val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
         val scope = RuleMapScope.ofRequest(vars)
-        val lines = mapLinesList(root, endpoint.lines, scope)
-        val stops = endpoint.stops?.let {
-            mapStopsList(root, it, inspection.document.coordSystem.response, userLat, userLng, scope)
-        }.orEmpty()
+        val responseCoords = inspection.document.coordSystem.response
+        val (lines, stops) = coroutineScope {
+            // 站点在另一个接口时两个请求并发；站点请求失败只丢站点，线路照常返回
+            val stopsDeferred = endpoint.stopsRequest?.let { sr ->
+                async {
+                    try {
+                        val stopsRoot = executeRuleRequest(cfg, inspection.document, sr.request, vars)
+                        mapStopsList(stopsRoot, sr.stops, responseCoords, userLat, userLng, scope)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }
+            val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
+            val mappedLines = mapLinesList(root, endpoint.lines, scope)
+            val mappedStops = stopsDeferred?.await()
+                ?: endpoint.stops?.let { mapStopsList(root, it, responseCoords, userLat, userLng, scope) }.orEmpty()
+            mappedLines to mappedStops
+        }
         val needle = keyword.trim()
         if (endpoint.keywordFilter.isEmpty() || needle.isEmpty()) {
             return TransitSearchResult(keyword = keyword, lines = lines, stops = stops)
@@ -241,13 +283,70 @@ class RuleBasedTransitProvider(
             "limit" to limit.toString()
         )
         val root = executeRuleRequest(cfg, inspection.document, endpoint.request, vars)
-        return mapStopsList(
+        val stops = mapStopsList(
             root, endpoint.stops, inspection.document.coordSystem.response, wgsLat, wgsLng, RuleMapScope.ofRequest(vars)
         ).take(limit.coerceAtLeast(1))
+        if (!endpoint.fillLinesFromStop) return stops
+        return fillLinesFromStop(cfg, inspection, city, stops)
+    }
+
+    /**
+     * 附近站接口只给站时，逐站调 `stop` 端点补经停线路（最多 [FILL_LINES_CONCURRENCY] 个同时发）。
+     * 补查只传站本身的信息，不传用户定位；某个站失败就保持没有线路（失败不缓存，下一轮再查）。
+     * 查到的线路按站缓存 [FILL_LINES_TTL]，首页每轮轮询只重发附近站请求本身。
+     */
+    private suspend fun fillLinesFromStop(
+        cfg: CustomSourceConfig,
+        inspection: RuleInspection,
+        city: TransitCity,
+        stops: List<NearbyStop>
+    ): List<NearbyStop> = coroutineScope {
+        val gate = Semaphore(FILL_LINES_CONCURRENCY)
+        stops.map { stop ->
+            async {
+                if (stop.lines.isNotEmpty()) return@async stop
+                val key = "${inspection.digest}|${city.cityId}|${stop.stopId}|${stop.name}"
+                val cached = fillCacheLock.withLock { fillCache[key] }
+                    ?.takeIf { fillTimeSource.markNow() - it.at < FILL_LINES_TTL }
+                if (cached != null) return@async stop.copy(lines = cached.lines)
+                val hasCoord = stop.wgsLat != 0.0 && stop.wgsLng != 0.0
+                val request = StopDetailRequest(
+                    stopId = stop.stopId,
+                    stopName = stop.name,
+                    physicalStId = stop.physicalStId,
+                    namesakeStId = stop.namesakeStId,
+                    stationLat = stop.wgsLat.takeIf { hasCoord },
+                    stationLng = stop.wgsLng.takeIf { hasCoord }
+                )
+                val lines = try {
+                    gate.withPermit { fetchStopDetail(cfg, inspection, city, request) }
+                        .firstOrNull { it.lines.isNotEmpty() }?.lines.orEmpty()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (lines.isEmpty()) return@async stop
+                fillCacheLock.withLock {
+                    if (fillCache.size >= FILL_LINES_CACHE_MAX) fillCache.clear()
+                    fillCache[key] = FilledLines(fillTimeSource.markNow(), lines)
+                }
+                stop.copy(lines = lines)
+            }
+        }.awaitAll()
     }
 
     override suspend fun getStopDetail(city: TransitCity, request: StopDetailRequest): List<NearbyStop> {
         val (cfg, inspection) = requireRule()
+        return fetchStopDetail(cfg, inspection, city, request)
+    }
+
+    private suspend fun fetchStopDetail(
+        cfg: CustomSourceConfig,
+        inspection: RuleInspection,
+        city: TransitCity,
+        request: StopDetailRequest
+    ): List<NearbyStop> {
         val endpoint = inspection.document.endpoints.stop
         val vars = baseVars(cfg, inspection.document, city) + buildMap {
             put("stopId", request.stopId)
@@ -545,7 +644,7 @@ class RuleBasedTransitProvider(
             val isArrived = f.readBoolean(mapping.isArrived, false)
 
             var projectedProgress: Float? = null
-            val order = when (resolveMode) {
+            val rawOrder = when (resolveMode) {
                 "bystopid" -> {
                     val stopId = f.readStringOrNull(mapping.currentStopId)
                     stopId?.let { stopOrderById[it] }
@@ -562,7 +661,13 @@ class RuleBasedTransitProvider(
                 }
                 else -> f.readInt(mapping.order, 0)
             }
-            if (order <= 0) return@mapIndexedNotNull null
+            if (rawOrder <= 0) {
+                // 站点页的来车可以只有时间没有站序（规则显式开 keepWithoutOrder 时）
+                val keep = mapping.keepWithoutOrder &&
+                    (isArrived || f.readInt(mapping.etaSeconds, -1) >= 0)
+                if (!keep) return@mapIndexedNotNull null
+            }
+            val order = rawOrder.coerceAtLeast(0)
 
             val plate = sanitizeBusPlate(f.readString(mapping.plateOrFleetNo, ""))
             val busId = f.readString(mapping.busId, "").trim()

@@ -47,7 +47,18 @@ internal object RuleFieldMapper {
         if (ctx.isNotEmpty()) vars.putAll(ctx)
         val complete = RuleTemplate.extractVariables(template).all { !vars[it].isNullOrEmpty() }
         if (!complete) return null
-        return RuleTemplate.render(template, vars).takeIf { it.isNotEmpty() }
+        val rendered = RuleTemplate.render(template, vars).takeIf { it.isNotEmpty() } ?: return null
+        return pickNumber(rendered, rule)
+    }
+
+    private val NUMBER = Regex("-?\\d+(?:\\.\\d+)?")
+
+    /** 写了 `numberAt` 时只留文字里的第几个数字；数字不够时返回 null（当作没取到） */
+    private fun pickNumber(text: String, rule: FieldRule): String? {
+        val at = rule.numberAt ?: return text
+        val numbers = NUMBER.findAll(text).map { it.value }.toList()
+        val idx = if (at < 0) numbers.size + at else at
+        return numbers.getOrNull(idx)
     }
 
     /** 模板优先，其次按路径取值（含 split）；数值 / 布尔类字段共用 */
@@ -150,9 +161,10 @@ internal object RuleFieldMapper {
             val parts = found.split(delimiter)
             val idx = rule.index ?: 0
             val resolved = if (idx < 0) parts.size + idx else idx
-            return parts.getOrNull(resolved)?.trim()
+            val part = parts.getOrNull(resolved)?.trim() ?: return null
+            return pickNumber(part, rule)
         }
-        return found
+        return pickNumber(found, rule)
     }
 
     private fun elementToString(element: JsonElement): String? = when (element) {

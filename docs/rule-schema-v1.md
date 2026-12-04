@@ -125,6 +125,7 @@
 - `line`：`lineId`、`targetOrder`、`stationId`、`userLat`、`userLng`、`lineNameHint`、`directionHint`（`busesRequest` 额外支持 `detail.<key>`，来自主请求的 `extractVars`）
 - `stop`：`stopId`、`stopName`、`physicalStId`、`namesakeStId`、`stationLat`、`stationLng`、`userLat`、`userLng`
 - `nearby` / `geocode`：`lat`、`lng`（`nearby` 另有 `limit`）
+- `search.stopsRequest`：同 `search`
 - `timetable`：`line.lineId`、`line.name`、`line.lineNo`、`line.direction`、`at`
 
 ### 3.2 轻量 JSONPath 与字段映射（`FieldRule`）
@@ -144,9 +145,12 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
   "equals": "ARRIVED",
   "trueValues": ["1", "true"],
   "valueMap": { "0": "RUNNING", "2": "ENDED" },
-  "template": "{{lineName}}-{{dir}}"
+  "template": "{{lineName}}-{{dir}}",
+  "numberAt": 0
 }
 ```
+
+`numberAt`：从取到的文字里只留第几个数字（从 0 数，负数从后数），在 `path` / `template` / `split` 之后、`valueMap` / `scale` 之前做。如 `"2分钟/480米"` 取 `0` 得 `2`（再 `"scale": 60` 就是秒数），取 `1` 得 `480`。文字里没有这么多数字（如「即将到站」）时按没取到处理，走 `default`。引擎不接受规则里自带的正则，只提供这一种取法。
 
 `template` 可以引用三类变量，同名时后者覆盖前者：
 
@@ -242,10 +246,10 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
 | 端点 | 必需 | 说明 |
 | :--- | :--- | :--- |
 | `cities` | 是 | 支持 `static` 静态数组（可直接写 6 位国标 `adcode` 字符串或 `TransitCity` 对象）或远程 `request + itemsPath`。远程列表没给 `adcode` 时，按 `cityName` 去内置标准区划表里找，**只采用唯一匹配**（完整名、去后缀的简称、「地级市+县区」复合名；同名时依次优先地级市、县级、市辖区，同层仍有多条就不补），补上后省份分组、上级地级市都按标准表来。没写 `cityId` 时：区划码是数据源给的就用区划码，否则用城市名 |
-| `search` | 是 | `lines` 支持 `"mode": "flat"`（每项为单方向，按线路名自动聚合成正反方向）与 `"grouped"`（指定 `directionsPath`）；可选 `stops`。接口只能返回全量时，可写 `"keywordFilter": ["name", "lineNo", "startStop", "endStop"]` 中的若干个，在本地按关键字（忽略大小写的包含匹配）过滤线路，站点按站名过滤；关键字为空时不过滤 |
+| `search` | 是 | `lines` 支持 `"mode": "flat"`（每项为单方向，按线路名自动聚合成正反方向）与 `"grouped"`（指定 `directionsPath`）；可选 `stops`。站点在另一个接口时写 `stopsRequest: { "request": {...}, "stops": {...} }`（和 `stops` 二选一），变量和主请求相同，两个请求并发，站点请求失败只丢站点结果。接口只能返回全量时，可写 `"keywordFilter": ["name", "lineNo", "startStop", "endStop"]` 中的若干个，在本地按关键字（忽略大小写的包含匹配）过滤线路，站点按站名过滤；关键字为空时不过滤 |
 | `line` | 是 | 主请求映射 `line`、`reverseDirection`、`stops` 及可选 `buses`；**可选 `busesRequest`** 发起第二请求拉取实时车辆（支持 `extractVars` 传递中间 ID）。车辆站序支持 `orderResolve`：`"direct"`（直读 `order`）、`"byStopId"`（按 `currentStopId` 匹配站表）、`"byCoord"`（按经纬度沿站表折线投影推算 `order` 与进度）。`operatingState` 取值必须是枚举名（`RUNNING` / `WAITING` / `SUSPENDED` / `ENDED` / `NO_REALTIME`），接口给数字码时用 `valueMap` 转，认不出的按 `RUNNING`；状态在实时接口里时，在 `busesRequest` 里写 `operatingState` / `statusDescription`，会从车辆请求的响应里读，覆盖主请求读到的 |
-| `stop` | 是 | `stops.itemsPath` 支持 `"$"` 直接把单个站台对象包装为单元素列表，嵌套 `lines` 与可选 `approachingBuses` |
-| `nearby` | 否 | 结构同 `stop`；配置后自动启用附近站 |
+| `stop` | 是 | `stops.itemsPath` 支持 `"$"` 直接把单个站台对象包装为单元素列表，嵌套 `lines` 与可选 `approachingBuses`。来车默认要有站序（`order` ≥ 1）才保留；站点接口只给到站时间、不给车在第几站时，在 `approachingBuses` 里写 `"keepWithoutOrder": true`，有 ETA 或已到站的车照样保留（`order` 记 0，页面只按时间显示）。这种车没法用来追踪，所以开了它 `capabilities.stopDetailIncludesBuses` 不能写 true（不写时自动按 false），「一起等」会改查线路详情 |
+| `nearby` | 否 | 结构同 `stop`；配置后自动启用附近站。接口只给站、不给经停线路时写 `"fillLinesFromStop": true`：对返回的每个站（最多 `limit` 个，首页是 6 个，并发 ≤3）再调一次 `stop` 端点补线路，补查只传站的 `stopId` / 站名 / 坐标，不传用户定位；已映射出线路的站不补，补查失败的站保持没有线路。首页每 3 秒轮询附近站，补查到的线路按站缓存 20 秒（失败不缓存），所以站点接口给的到站文字在首页最多晚 20 秒；进站点页仍是实时查。开了它，`stop` 端点的域名在隐私审计里也算「会收到定位」（发过去的是用户身边的站） |
 | `geocode` | 否 | 映射 `city`、`district` |
 | `timetable` | 否 | 映射 `nextDeparture`、`todayDeparturesPath`、`yesterdayDeparturesPath`、`depDesc` 及可选 `segments` |
 | `lines` | 否 | 列出城市全部线路，结构同 `search.lines` |
@@ -344,7 +348,7 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
 ```
 
 - `-Prule`：规则文件；`-Pfixtures`：录制响应清单（见下），不给时所有请求回 404，只看请求长什么样。相对路径按执行 `gradlew` 的目录算。
-- 可选：`-Ptoken`（报告里会打成 `<token>`）、`-Pcity`（cityId、adcode 或城市名，默认第一个城市）、`-Pkeyword`（跑搜索）、`-PallLines`（跑全部线路）、`-PlineId` / `-PtargetOrder`（跑线路详情）、`-Ptimetable`（再跑时刻表）、`-PstopId` / `-PstopName` / `-PphysicalStId` / `-PnamesakeStId` / `-PstationLat` / `-PstationLng`（跑站点详情，给其中任一个 `stopId` / `stopName` / `physicalStId` 就跑）。
+- 可选：`-Ptoken`（报告里会打成 `<token>`）、`-Pcity`（cityId、adcode 或城市名，默认第一个城市）、`-Pkeyword`（跑搜索）、`-PallLines`（跑全部线路）、`-PlineId` / `-PtargetOrder`（跑线路详情）、`-Ptimetable`（再跑时刻表）、`-PstopId` / `-PstopName` / `-PphysicalStId` / `-PnamesakeStId` / `-PstationLat` / `-PstationLng`（跑站点详情，给其中任一个 `stopId` / `stopName` / `physicalStId` 就跑）、`-PnearbyLat` / `-PnearbyLng`（WGS-84，跑附近站，开了 `fillLinesFromStop` 会连补查一起跑）。
 - 输出：校验结果、域名和定位审计、每个请求（方法、URL、请求头、请求体）、用了哪条录制响应、每个端点的映射结果（JSON）。报告同时写在 `core/network/build/reports/ruleCheck/report.txt`。
 
 录制响应清单：按顺序找第一条 `urlContains` / `bodyContains` 都满足的（不写的条件不限制），响应取 `file`（相对清单文件所在目录）或 `text`，`status` 默认 200。

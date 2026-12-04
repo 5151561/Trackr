@@ -112,7 +112,7 @@ data class RuleEndpoints(
     val search: SearchEndpoint,
     val line: LineEndpoint,
     val stop: StopEndpoint,
-    val nearby: StopEndpoint? = null,
+    val nearby: NearbyEndpoint? = null,
     val geocode: GeocodeEndpoint? = null,
     val timetable: TimetableEndpoint? = null,
     val lines: LinesEndpoint? = null
@@ -198,7 +198,10 @@ internal fun RuleDocument.withRequestDefaults(): RuleDocument {
     return copy(
         endpoints = e.copy(
             cities = e.cities.copy(request = e.cities.request?.m()),
-            search = e.search.copy(request = e.search.request.m()),
+            search = e.search.copy(
+                request = e.search.request.m(),
+                stopsRequest = e.search.stopsRequest?.let { it.copy(request = it.request.m()) }
+            ),
             line = e.line.copy(
                 request = e.line.request.m(),
                 busesRequest = e.line.busesRequest?.let { it.copy(request = it.request.m()) }
@@ -260,7 +263,12 @@ data class FieldRule(
     val equals: String? = null,
     val trueValues: List<String> = emptyList(),
     val valueMap: Map<String, String> = emptyMap(),
-    val template: String? = null
+    val template: String? = null,
+    /**
+     * 从取到的文字里只取第几个数字（从 0 数，负数从后数），如「2分钟/480米」取 0 得 `2`、取 1 得 `480`。
+     * 在 path / template / split 之后、valueMap 之前做；文字里没有这么多数字时按没取到处理，走 default。
+     */
+    val numberAt: Int? = null
 )
 
 internal object FieldRuleSerializer : KSerializer<FieldRule> {
@@ -295,6 +303,7 @@ internal object FieldRuleSerializer : KSerializer<FieldRule> {
                     k to prim.content
                 }?.toMap().orEmpty()
                 val template = (element["template"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val numberAt = (element["numberAt"] as? JsonPrimitive)?.intOrNull
                 FieldRule(
                     paths = paths,
                     default = defaultPrim,
@@ -305,7 +314,8 @@ internal object FieldRuleSerializer : KSerializer<FieldRule> {
                     equals = equals,
                     trueValues = trueValues,
                     valueMap = valueMap,
-                    template = template
+                    template = template,
+                    numberAt = numberAt
                 )
             }
             else -> throw IllegalArgumentException("字段映射必须是字符串或对象")
@@ -324,7 +334,8 @@ internal object FieldRuleSerializer : KSerializer<FieldRule> {
             value.equals == null &&
             value.trueValues.isEmpty() &&
             value.valueMap.isEmpty() &&
-            value.template == null
+            value.template == null &&
+            value.numberAt == null
         if (isSimple) {
             jsonEncoder.encodeJsonElement(JsonPrimitive(value.paths.first()))
             return
@@ -348,6 +359,7 @@ internal object FieldRuleSerializer : KSerializer<FieldRule> {
                 put("valueMap", JsonObject(value.valueMap.mapValues { JsonPrimitive(it.value) }))
             }
             value.template?.let { put("template", it) }
+            value.numberAt?.let { put("numberAt", it) }
         }
         jsonEncoder.encodeJsonElement(obj)
     }
@@ -411,6 +423,11 @@ data class SearchEndpoint(
     val lines: LinesListMapping,
     val stops: StopsListMapping? = null,
     /**
+     * 搜站点要另发一个请求时写这里（线路和站点是两个接口）。和主请求并发，失败只影响站点结果；
+     * 写了它就不能再写上面的 [stops]。
+     */
+    val stopsRequest: SearchStopsRequest? = null,
+    /**
      * 接口不按关键字搜索（只能拉全量列表）时，在本地按关键字过滤：列出要匹配的字段，
      * 可选 `name`、`lineNo`、`startStop`、`endStop`。不区分大小写的包含匹配；站点按名称过滤。留空不过滤。
      */
@@ -420,6 +437,13 @@ data class SearchEndpoint(
         val KEYWORD_FILTER_FIELDS = setOf("name", "lineNo", "startStop", "endStop")
     }
 }
+
+/** `search.stopsRequest`：搜站点的第二个请求，变量和主请求相同（`keyword`、`userLat` / `userLng`、`city.*`） */
+@Serializable
+data class SearchStopsRequest(
+    val request: RuleRequest,
+    val stops: StopsListMapping
+)
 
 @Serializable
 data class LinesEndpoint(
@@ -464,7 +488,13 @@ data class LiveBusMapping(
     val distanceToTargetMeters: FieldRule? = null,
     val expectedArrivalTimeText: FieldRule? = null,
     val capacityLevel: FieldRule? = null,
-    val nextStopName: FieldRule? = null
+    val nextStopName: FieldRule? = null,
+    /**
+     * 只用于站点的 `approachingBuses`：站序取不到（≤0）但有 ETA 或已到站的车也保留，`order` 记 0，
+     * 页面只按时间显示。这种车没法拿来追踪，所以写了它 `capabilities.stopDetailIncludesBuses` 不能是 true
+     * （「一起等」会改查线路详情）。默认 false：没有站序的车丢掉。
+     */
+    val keepWithoutOrder: Boolean = false
 )
 
 /**
@@ -556,6 +586,18 @@ data class StopsListMapping(
 data class StopEndpoint(
     val request: RuleRequest,
     val stops: StopsListMapping
+)
+
+@Serializable
+data class NearbyEndpoint(
+    val request: RuleRequest,
+    val stops: StopsListMapping,
+    /**
+     * 附近站接口只给站、不给经停线路时写 `true`：对返回的每个站（最多 `limit` 个、并发 ≤3）
+     * 再调一次 `stop` 端点，拿它的经停线路补上；某个站补查失败就保持没有线路。
+     * 已经映射出线路的站不再补查。
+     */
+    val fillLinesFromStop: Boolean = false
 )
 
 @Serializable

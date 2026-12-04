@@ -37,10 +37,11 @@ kotlin {
 // ---- 规则检查：./gradlew :core:network:ruleCheck -Prule=<规则.json> [-Pfixtures=<录制响应.json>] ----
 // 用录好的响应把规则完整跑一遍（androidHostTest 里的 RuleCheckRunner），打印每个请求和映射结果，不连真服务器。
 // 可选参数：-Ptoken -Pcity（cityId / adcode / 城市名）-Pkeyword -PallLines -PlineId -PtargetOrder -Ptimetable
-//          -PstopId -PstopName -PphysicalStId -PnamesakeStId -PstationLat -PstationLng。用法见 docs/rule-schema-v1.md「规则检查」。
+//          -PstopId -PstopName -PphysicalStId -PnamesakeStId -PstationLat -PstationLng、-PnearbyLat -PnearbyLng。用法见 docs/rule-schema-v1.md「规则检查」。
 val ruleCheckProps = listOf(
     "token", "city", "keyword", "allLines", "lineId", "targetOrder", "timetable",
-    "stopId", "stopName", "physicalStId", "namesakeStId", "stationLat", "stationLng"
+    "stopId", "stopName", "physicalStId", "namesakeStId", "stationLat", "stationLng",
+    "nearbyLat", "nearbyLng"
 )
 val ruleCheckRequested = providers.gradleProperty("rule").isPresent
 val ruleCheckReport = layout.buildDirectory.file("reports/ruleCheck/report.txt")
