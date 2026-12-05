@@ -26,6 +26,8 @@ import com.trackr.core.model.TransitCodeProvider
 import com.trackr.ui.components.elder.TTS_UNAVAILABLE_MESSAGE
 import com.trackr.ui.util.FixedDelayPollingStrategy
 import com.trackr.ui.util.PollingCoordinator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -75,6 +77,9 @@ class BusHomeViewModel(
 
     private val _uiState = MutableStateFlow(BusHomeUiState())
     val uiState: StateFlow<BusHomeUiState> = _uiState.asStateFlow()
+
+    /** 附近站请求的序号（主线程读写）：每发一次加一，回来时不是最新的那次就丢掉，免得旧结果盖掉新结果 */
+    private var nearbySeq = 0
 
     /** 改状态都走这里：数据改完立刻重算 UI 模型（没变的行沿用旧实例） */
     private inline fun edit(crossinline transform: (BusHomeUiState) -> BusHomeUiState) {
@@ -367,12 +372,15 @@ class BusHomeViewModel(
         showLoading: Boolean = true
     ) {
         viewModelScope.launch {
+            val seq = ++nearbySeq
             if (showLoading) {
                 edit { it.copy(isLoadingNearby = true) }
             }
             val targetCity = cityOverride ?: _uiState.value.currentCity
             val result = realtime.getNearbyStops(targetCity, lat, lng, limit = NEARBY_STOPS_LIMIT)
             val stops = result.getOrNull().orEmpty()
+            // 期间又发了更新的附近站请求（换城市、刷新）：这份过时了
+            if (seq != nearbySeq) return@launch
             edit {
                 it.copy(
                     nearbyStops = stops,
@@ -408,9 +416,13 @@ class BusHomeViewModel(
                 edit { it.copy(favoritesRealtime = favResult.getOrNull().orEmpty()) }
             }
 
+            // 不切城市时附近站只看已选城市，和逆地理无关；要切城市就得先等定位和逆地理定下城市
+            val keepCity = !switchCity && settings.hasSavedCity.value
+
             val gpsLocation = locationRepository.bestFix(forceFresh = true)
 
             val nearbyJob = launch {
+                var resolveJob: Deferred<TransitCity?>? = null
                 val (lat, lng, targetCity) = if (gpsLocation != null) {
                     val lat = gpsLocation.lat
                     val lng = gpsLocation.lng
@@ -418,47 +430,57 @@ class BusHomeViewModel(
                     // 带精度与定位时刻喂给换乘引擎，过期 / 不准的定位不参与下车站判定
                     trackingController.updateUserFix(gpsLocation)
 
-                    // 尝试反向根据坐标解析匹配城市
-                    val resolvedCity = try {
-                        realtime.resolveCityByLocation(lat, lng).getOrNull()
-                    } catch (_: Exception) {
-                        null
-                    }
-
-                    val shouldSwitchCity = switchCity || !settings.hasSavedCity.value
-                    if (resolvedCity != null && shouldSwitchCity) {
-                        settings.selectCity(resolvedCity)
+                    if (keepCity) {
+                        // 保留用户已选城市；逆地理只为记下定位城市供城市弹窗展示「定位: X」，和附近站同时发
                         edit {
                             it.copy(
-                                currentCity = resolvedCity,
-                                locatedCity = resolvedCity,
-                                selectedProvince = resolvedCity.province.ifBlank {
-                                    ProvinceCityCatalog.inferProvince(
-                                        resolvedCity.cityName,
-                                        resolvedCity.mygolbsCityCode
-                                    )
-                                },
-                                isCityPickerOpen = if (switchCity) false else it.isCityPickerOpen,
                                 currentLat = lat,
                                 currentLng = lng,
                                 isLocating = false,
                                 locationIssue = null
                             )
                         }
-                        loadCityLines(resolvedCity)
-                        Triple(lat, lng, resolvedCity)
-                    } else {
-                        // 保留用户已选城市，只记录定位城市供城市弹窗展示「定位: X」
-                        edit {
-                            it.copy(
-                                locatedCity = resolvedCity ?: it.locatedCity,
-                                currentLat = lat,
-                                currentLng = lng,
-                                isLocating = false,
-                                locationIssue = null
-                            )
+                        resolveJob = async {
+                            resolveCityOrNull(lat, lng)?.also { resolved ->
+                                edit { it.copy(locatedCity = resolved) }
+                            }
                         }
+                        // 等 GPS 的这几秒里用户可能换了城市：以现在的为准
                         Triple(lat, lng, settings.selectedCity.value)
+                    } else {
+                        val resolvedCity = resolveCityOrNull(lat, lng)
+                        if (resolvedCity != null) {
+                            settings.selectCity(resolvedCity)
+                            edit {
+                                it.copy(
+                                    currentCity = resolvedCity,
+                                    locatedCity = resolvedCity,
+                                    selectedProvince = resolvedCity.province.ifBlank {
+                                        ProvinceCityCatalog.inferProvince(
+                                            resolvedCity.cityName,
+                                            resolvedCity.mygolbsCityCode
+                                        )
+                                    },
+                                    isCityPickerOpen = if (switchCity) false else it.isCityPickerOpen,
+                                    currentLat = lat,
+                                    currentLng = lng,
+                                    isLocating = false,
+                                    locationIssue = null
+                                )
+                            }
+                            loadCityLines(resolvedCity)
+                            Triple(lat, lng, resolvedCity)
+                        } else {
+                            edit {
+                                it.copy(
+                                    currentLat = lat,
+                                    currentLng = lng,
+                                    isLocating = false,
+                                    locationIssue = null
+                                )
+                            }
+                            Triple(lat, lng, settings.selectedCity.value)
+                        }
                     }
                 } else {
                     val currentCity = _uiState.value.currentCity
@@ -476,19 +498,25 @@ class BusHomeViewModel(
                     Triple(lat, lng, currentCity)
                 }
 
+                val seq = ++nearbySeq
                 val firstResult = realtime.getNearbyStops(targetCity, lat, lng, limit = NEARBY_STOPS_LIMIT)
                 var stops = firstResult.getOrNull().orEmpty()
 
                 // 人不在已选城市（如出差在外）时，GPS 坐标查不到该城市的站点：改用已选城市中心点再查一次
-                if (stops.isEmpty() && gpsLocation != null && !targetCity.matchesCity(_uiState.value.locatedCity)) {
-                    val center = ProvinceCityCatalog.findCityCenterCoordinates(targetCity.cityName)
-                    if (center != null) {
-                        stops = realtime.getNearbyStops(targetCity, center.first, center.second, limit = NEARBY_STOPS_LIMIT)
-                            .getOrNull().orEmpty()
-                        edit { it.copy(currentLat = center.first, currentLng = center.second) }
+                if (stops.isEmpty() && gpsLocation != null) {
+                    resolveJob?.await()
+                    if (!targetCity.matchesCity(_uiState.value.locatedCity)) {
+                        val center = ProvinceCityCatalog.findCityCenterCoordinates(targetCity.cityName)
+                        if (center != null) {
+                            stops = realtime.getNearbyStops(targetCity, center.first, center.second, limit = NEARBY_STOPS_LIMIT)
+                                .getOrNull().orEmpty()
+                            edit { it.copy(currentLat = center.first, currentLng = center.second) }
+                        }
                     }
                 }
 
+                // 期间用户换了城市（换城市会另查一次附近站）：这份不要了
+                if (seq != nearbySeq) return@launch
                 edit {
                     it.copy(
                         nearbyStops = stops,
@@ -506,6 +534,14 @@ class BusHomeViewModel(
             edit { it.copy(isRefreshing = false, isLocating = false, isLoadingNearby = false) }
             lastRealtimeRefreshAtMs = elapsedRealtimeMillis()
         }
+    }
+
+    private suspend fun resolveCityOrNull(lat: Double, lng: Double): TransitCity? = try {
+        realtime.resolveCityByLocation(lat, lng).getOrNull()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        null
     }
 
     /**

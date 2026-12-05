@@ -38,7 +38,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -1118,5 +1121,97 @@ class BusHomeViewModelTest {
         assertTrue(viewModel.uiState.value.isFavoritesExpanded)
         viewModel.onEvent(BusHomeEvent.ToggleFavoritesExpanded)
         assertFalse(viewModel.uiState.value.isFavoritesExpanded)
+    }
+
+    // ---- 首页刷新的串行往返（虚拟时间）：每个网络请求 / 等 GPS 都给固定延迟，量「开页到身边的附近站出来」要多久 ----
+    // 用户在上海浦东（离市中心十几公里），按查询坐标回不同的站：城市中心点查出来的不算数
+
+    private fun useNearbyByLocation() {
+        fakeRepository.nearbyStopsResultProvider = { _, lat, lng ->
+            val name = when {
+                abs(lat - USER_LAT) < 0.005 && abs(lng - USER_LNG) < 0.005 -> NEAR_USER
+                else -> "市中心站"
+            }
+            Result.success(listOf(NearbyStop(stopId = name, name = name)))
+        }
+    }
+
+    private fun TestScope.msUntilNearbyShown(viewModel: BusHomeViewModel, start: Long, name: String): Long {
+        while (viewModel.uiState.value.nearbyStops.firstOrNull()?.name != name) {
+            testScheduler.advanceTimeBy(10)
+            testScheduler.runCurrent()
+            check(currentTime - start < 20_000) { "身边的附近站 20 秒内没出来" }
+        }
+        return currentTime - start
+    }
+
+    @Test
+    fun refreshLatency_savedCity_nearbyDoesNotWaitForReverseGeocode() = runTest(main.dispatcher) {
+        grantFreshGpsLocation(USER_LAT, USER_LNG)
+        fakeRepository.realtime.resolveCityDelayMs = RTT_MS
+        fakeRepository.realtime.nearbyStopsDelayMs = RTT_MS
+        useNearbyByLocation()
+
+        val start = currentTime
+        val viewModel = createViewModel()
+        val elapsed = msUntilNearbyShown(viewModel, start, NEAR_USER)
+        println("[latency] 已选城市、GPS 现成：身边的附近站 $elapsed ms 出来（每次网络往返 $RTT_MS ms）")
+
+        // 已选城市且不切城市时，附近站用的城市不取决于逆地理：两者并发，只等 1 个往返
+        assertEquals(RTT_MS, elapsed)
+        testScheduler.advanceUntilIdle()
+        assertEquals("上海", viewModel.uiState.value.currentCity.cityName)
+        assertEquals(NEAR_USER, viewModel.uiState.value.nearbyStops.single().name)
+        assertEquals(false, viewModel.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun refreshLatency_slowGps_showsCityCentreFirst() = runTest(main.dispatcher) {
+        grantFreshGpsLocation(USER_LAT, USER_LNG)
+        fakeRepository.location.bestFixDelayMs = GPS_WAIT_MS
+        fakeRepository.realtime.nearbyStopsDelayMs = RTT_MS
+        useNearbyByLocation()
+
+        val start = currentTime
+        val viewModel = createViewModel()
+        // GPS 回来前先给已选城市中心的站；身边的站要等 GPS 回来再查（不拿旧定位凑数）
+        testScheduler.advanceTimeBy(RTT_MS)
+        testScheduler.runCurrent()
+        assertEquals("市中心站", viewModel.uiState.value.nearbyStops.firstOrNull()?.name)
+        val elapsed = msUntilNearbyShown(viewModel, start, NEAR_USER)
+        println("[latency] 已选城市、GPS 要等 $GPS_WAIT_MS ms：身边的附近站 $elapsed ms 出来")
+        assertEquals(GPS_WAIT_MS + RTT_MS, elapsed)
+    }
+
+    @Test
+    fun refresh_cityChangedDuringGpsWait_neverShowsOldCityStops() = runTest(main.dispatcher) {
+        grantFreshGpsLocation(USER_LAT, USER_LNG)
+        fakeRepository.location.bestFixDelayMs = GPS_WAIT_MS
+        fakeRepository.realtime.nearbyStopsDelayMs = RTT_MS
+        fakeRepository.nearbyStopsResultProvider = { city, _, _ ->
+            Result.success(listOf(NearbyStop(stopId = city.cityId, name = "${city.cityName}的站")))
+        }
+
+        val viewModel = createViewModel()
+        testScheduler.advanceTimeBy(100)
+        viewModel.selectCity(hangzhou)
+        testScheduler.advanceTimeBy(RTT_MS + 50)
+        // 启动时按上海市中心查的那次晚于换城市回来：不能盖到杭州上
+        assertEquals("杭州的站", viewModel.uiState.value.nearbyStops.single().name)
+
+        testScheduler.advanceUntilIdle()
+        // GPS 回来后按现在选的城市（杭州）查，不是按开始刷新时的上海
+        assertEquals(hangzhou, fakeRepository.nearbyStopsCalls.last().first)
+        assertEquals("杭州的站", viewModel.uiState.value.nearbyStops.single().name)
+        assertEquals("杭州", viewModel.uiState.value.currentCity.cityName)
+    }
+
+    private companion object {
+        const val RTT_MS = 300L
+        /** 假定的等 GPS 时间（真机没量过；bestFix 的窗口上限是 4.5 秒，拿到够准的定位会提前结束） */
+        const val GPS_WAIT_MS = 3_000L
+        const val USER_LAT = 31.2200
+        const val USER_LNG = 121.5440
+        const val NEAR_USER = "身边站"
     }
 }

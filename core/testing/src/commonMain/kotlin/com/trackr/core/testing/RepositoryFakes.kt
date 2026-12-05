@@ -29,6 +29,7 @@ import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UserFix
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -396,6 +397,10 @@ class FakeRealtimeRepository(
     /** 为 null 时默认返回当前城市 */
     var resolveCityResult: Result<TransitCity?>? = null
 
+    /** 模拟网络往返：逆地理 / 附近站返回前各挂起这么久（虚拟时间，测串行往返数用） */
+    var resolveCityDelayMs: Long = 0L
+    var nearbyStopsDelayMs: Long = 0L
+
     /** [getStopDetail] 被调了几次（一起等：等车阶段每轮应只有 1 次） */
     var stopDetailCallCount: Int = 0
         private set
@@ -437,8 +442,10 @@ class FakeRealtimeRepository(
         return listAllLinesResultProvider?.invoke(city) ?: listAllLinesResult
     }
 
-    override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> =
-        resolveCityResult ?: Result.success(currentCity())
+    override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> {
+        if (resolveCityDelayMs > 0) delay(resolveCityDelayMs)
+        return resolveCityResult ?: Result.success(currentCity())
+    }
 
     override suspend fun getNearbyStops(
         city: TransitCity,
@@ -448,6 +455,7 @@ class FakeRealtimeRepository(
     ): Result<List<NearbyStop>> {
         nearbyStopsCalls += Triple(city, wgsLat, wgsLng)
         nearbyStopsLimits += limit
+        if (nearbyStopsDelayMs > 0) delay(nearbyStopsDelayMs)
         return nearbyStopsResultProvider?.invoke(city, wgsLat, wgsLng) ?: nearbyStopsResult
     }
 
@@ -529,8 +537,12 @@ class FakeLocationRepository(
     /** 每次 [bestFix] 调用时传的 forceFresh */
     val bestFixCalls: MutableList<Boolean> = mutableListOf()
 
+    /** 模拟等 GPS 的时间：[bestFix] 返回前挂起这么久（虚拟时间） */
+    var bestFixDelayMs: Long = 0L
+
     override suspend fun bestFix(forceFresh: Boolean): UserFix? {
         bestFixCalls += forceFresh
+        if (bestFixDelayMs > 0) delay(bestFixDelayMs)
         return bestFixResult?.also { _latest.value = it }
     }
 
