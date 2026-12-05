@@ -1,7 +1,5 @@
 package com.trackr.ui.screens.me
 
-import com.trackr.core.data.repository.RealtimeRepository
-import com.trackr.core.data.repository.UserLocationStore
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.model.CustomSourceConfig
@@ -10,14 +8,10 @@ import com.trackr.core.model.EngineMode
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.ScheduledReminder
-import com.trackr.core.model.SavedRule
-import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.UiMode
 import com.trackr.core.testing.FakeAmapKeyRepository
 import com.trackr.core.testing.FakeLocationSource
-import com.trackr.core.testing.FakeRealtimeRepository
-import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
 import com.trackr.data.repository.FakeScheduledReminderRepository
@@ -63,9 +57,7 @@ class MeViewModelTest {
         liveUpdateAccess: LiveUpdateAccess? = liveUpdate,
         versionName: String? = "0.0.3",
         boardingTrace: BoardingTraceLog? = null,
-        locationSource: LocationSource? = null,
-        realtime: RealtimeRepository? = null,
-        userLocationStore: UserLocationStore? = null
+        locationSource: LocationSource? = null
     ) = MeViewModel(
         settings = settings,
         reminderRepository = reminders,
@@ -74,101 +66,8 @@ class MeViewModelTest {
         liveUpdateAccess = liveUpdateAccess,
         versionName = versionName,
         boardingTrace = boardingTrace,
-        locationSource = locationSource,
-        realtime = realtime,
-        userLocationStore = userLocationStore
+        locationSource = locationSource
     )
-
-    private fun ruleSource(digest: String, name: String) = SavedRule(
-        ruleJson = "{}",
-        ruleName = name,
-        ruleDigest = digest,
-        approvedHostsCsv = "$digest.example.org"
-    ).let { rule ->
-        CustomSourceConfig(
-            mode = CustomSourceMode.LOCAL_RULE,
-            ruleJson = rule.ruleJson,
-            ruleName = rule.ruleName,
-            ruleDigest = rule.ruleDigest,
-            approvedHostsCsv = rule.approvedHostsCsv,
-            privacyConfirmed = true,
-            savedRules = listOf(rule)
-        )
-    }
-
-    @Test
-    fun switchingRule_remapsSelectedCityToNewSourceCityList() = runTest(main.dispatcher) {
-        // 旧规则下选的莆田：cityId 是数字编号
-        settings.setCustomSource(ruleSource("a", "车来了"))
-        settings.selectCity(TransitCity(cityId = "300", cityName = "莆田市", mygolbsCityCode = "350300", province = "福建"))
-        val realtime = FakeRealtimeRepository().apply {
-            supportedCitiesResult = Result.success(
-                listOf(
-                    TransitCity(cityId = "贵阳市", cityName = "贵阳", mygolbsCityCode = "520100", province = "贵州"),
-                    TransitCity(cityId = "莆田市", cityName = "莆田", mygolbsCityCode = "350300", province = "福建")
-                )
-            )
-        }
-        val viewModel = createViewModel(realtime = realtime)
-
-        viewModel.onEvent(MeEvent.SetCustomSource(ruleSource("b", "掌上公交")))
-        testScheduler.advanceUntilIdle()
-
-        assertEquals("莆田市", settings.selectedCity.value.cityId)
-        assertEquals("莆田", settings.selectedCity.value.cityName)
-    }
-
-    @Test
-    fun switchingRule_tellsUserWhenCityMissingInNewSource() = runTest(main.dispatcher) {
-        settings.setCustomSource(ruleSource("a", "车来了"))
-        settings.selectCity(TransitCity(cityId = "300", cityName = "莆田市", mygolbsCityCode = "350300"))
-        val realtime = FakeRealtimeRepository().apply {
-            supportedCitiesResult = Result.success(listOf(TransitCity(cityId = "贵阳市", cityName = "贵阳", mygolbsCityCode = "520100")))
-        }
-        val viewModel = createViewModel(realtime = realtime)
-
-        viewModel.onEvent(MeEvent.SetCustomSource(ruleSource("b", "掌上公交")))
-        testScheduler.advanceUntilIdle()
-
-        assertEquals("300", settings.selectedCity.value.cityId)
-        assertTrue(viewModel.uiState.value.userMessages.any { "莆田市" in it.text })
-    }
-
-    @Test
-    fun firstRuleImport_withoutChosenCity_picksLocatedCityInsteadOfDefault() = runTest(main.dispatcher) {
-        // 新装：没选过城市，用的是默认上海（cityId 空）
-        settings.setHasSavedCity(false)
-        settings.selectCity(TransitCity(cityId = "", cityName = "上海", mygolbsCityCode = "310100"))
-        settings.setHasSavedCity(false)
-        val putian = TransitCity(cityId = "莆田市", cityName = "莆田", mygolbsCityCode = "350300", province = "福建")
-        val realtime = FakeRealtimeRepository().apply {
-            supportedCitiesResult = Result.success(
-                listOf(TransitCity(cityId = "上海市", cityName = "上海", mygolbsCityCode = "310100"), putian)
-            )
-            resolveCityResult = Result.success(TransitCity(cityId = "", cityName = "莆田市", mygolbsCityCode = "350300"))
-        }
-        val viewModel = createViewModel(realtime = realtime, userLocationStore = FakeUserLocationStore(25.43 to 119.0))
-
-        viewModel.onEvent(MeEvent.SetCustomSource(ruleSource("b", "掌上公交")))
-        testScheduler.advanceUntilIdle()
-
-        assertEquals(putian, settings.selectedCity.value)
-    }
-
-    @Test
-    fun firstRuleImport_withoutLocation_stillMapsDefaultCityToNewSource() = runTest(main.dispatcher) {
-        settings.selectCity(TransitCity(cityId = "", cityName = "上海", mygolbsCityCode = "310100"))
-        settings.setHasSavedCity(false)
-        val realtime = FakeRealtimeRepository().apply {
-            supportedCitiesResult = Result.success(listOf(TransitCity(cityId = "上海市", cityName = "上海", mygolbsCityCode = "310100")))
-        }
-        val viewModel = createViewModel(realtime = realtime, userLocationStore = FakeUserLocationStore(null))
-
-        viewModel.onEvent(MeEvent.SetCustomSource(ruleSource("b", "掌上公交")))
-        testScheduler.advanceUntilIdle()
-
-        assertEquals("上海市", settings.selectedCity.value.cityId)
-    }
 
     /** 假的判定记录：[shareResult] 是分享面板开没开成 */
     private class FakeBoardingTraceLog(var shareResult: Boolean) : BoardingTraceLog {
@@ -278,18 +177,18 @@ class MeViewModelTest {
     }
 
     @Test
-    fun dataSource_customConfig_savedAndStateFollows() = runTest(main.dispatcher) {
+    fun dataSource_rowFollowsSettings() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         // 不内置任何数据源：只有用户自行接入一种
         assertEquals(listOf(EngineMode.CUSTOM), EngineMode.entries.toList())
+        assertEquals("未接入", customSourceLabel(CustomSourceConfig()))
 
+        // 数据源在「数据源」子页改，「我的」那一行跟着设置走
         val config = CustomSourceConfig(baseUrl = "https://my-source.test/trackr", token = "t")
-        viewModel.onEvent(MeEvent.SetCustomSource(config))
+        settings.setCustomSource(config)
         testScheduler.advanceUntilIdle()
-        assertEquals(config, settings.customSource.value)
         assertEquals(config, viewModel.uiState.value.customSource)
         assertEquals("my-source.test", customSourceLabel(viewModel.uiState.value.customSource))
-        assertEquals("未接入", customSourceLabel(CustomSourceConfig()))
 
         val ruleConfig = CustomSourceConfig(
             mode = CustomSourceMode.LOCAL_RULE,
@@ -299,9 +198,8 @@ class MeViewModelTest {
             approvedHostsCsv = "api.example.org",
             privacyConfirmed = true
         )
-        viewModel.onEvent(MeEvent.SetCustomSource(ruleConfig))
+        settings.setCustomSource(ruleConfig)
         testScheduler.advanceUntilIdle()
-        assertEquals(ruleConfig, settings.customSource.value)
         assertEquals("规则：示例开放公交", customSourceLabel(viewModel.uiState.value.customSource))
     }
 

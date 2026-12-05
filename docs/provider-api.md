@@ -268,4 +268,4 @@ if __name__ == "__main__":
 | Provider 契约 | `core/network/src/commonMain/kotlin/com/trackr/core/network/provider/ITransitProvider.kt` |
 | 协调器（城市补全、搜索过滤） | `core/data/src/commonMain/kotlin/com/trackr/core/data/provider/TransitProviderCoordinator.kt` |
 | 配置模型 | `CustomSourceConfig`（`core/model/.../TransitModels.kt`） |
-| 设置页 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceDialog.kt` |
+| 设置页 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceScreen.kt` |

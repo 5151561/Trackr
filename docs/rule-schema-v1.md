@@ -375,6 +375,6 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
 | AES 平台实现（无填充解密） | `core/network/src/androidMain/.../rule/RuleAes.android.kt`（javax.crypto）、`core/network/src/iosMain/.../rule/RuleAes.ios.kt`（CommonCrypto） |
 | 双模式路由包装器 | `core/network/src/commonMain/kotlin/com/trackr/core/network/provider/rule/DelegatingCustomTransitProvider.kt` |
 | 规则专用禁重定向客户端 | `core/network/src/commonMain/kotlin/com/trackr/core/network/remote/common/TrackrHttpClient.kt` |
-| 数据源双模式配置与隐私确认弹窗 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceDialog.kt` |
+| 数据源页、导入规则页与隐私确认弹窗 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceScreen.kt`、`RuleImportScreen.kt` |
 | 规则检查（`ruleCheck` 任务） | `core/network/build.gradle.kts`、`core/network/src/androidHostTest/.../rule/RuleCheckRunner.kt` |
 | 跨平台 `.json` 文件选择器 | `feature/me/src/{commonMain,androidMain,iosMain}/.../JsonFilePicker*.kt` |

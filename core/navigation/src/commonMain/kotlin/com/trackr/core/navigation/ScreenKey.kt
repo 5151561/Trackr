@@ -70,6 +70,14 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object AmapKey : ScreenKey
 
+    /** 数据源（「我的」页签子页；原来是「我的」里的对话框）：当前在用的、已导入的规则、自建服务 */
+    @Serializable
+    data object DataSource : ScreenKey
+
+    /** 导入一份本地规则（从 [DataSource] 进来）：选文件或粘贴、校验、确认域名 */
+    @Serializable
+    data object DataSourceImport : ScreenKey
+
     /** 路线详情（§3.1 公交页签子页，第 22 步做页面；第 17 步只占位） */
     @Serializable
     data class RouteDetail(val groupId: String) : ScreenKey

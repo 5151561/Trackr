@@ -58,6 +58,7 @@ class NavigationStateRestorationTest {
         ScreenKey.RouteDetail(groupId = "g1"), ScreenKey.FavoritesEdit,
         ScreenKey.ChooseBoardedBus(sessionId = "s-1"),
         ScreenKey.ReminderEdit(reminderId = "r1"), ScreenKey.AmapKey, ScreenKey.ThemeSettings,
+        ScreenKey.DataSource, ScreenKey.DataSourceImport,
     )
 
     class PageViewModel : ViewModel() {
@@ -260,5 +261,7 @@ class NavigationStateRestorationTest {
             is ScreenKey.ChooseBoardedBus -> ScreenKey.ChooseBoardedBus.serializer()
             is ScreenKey.ReminderEdit -> ScreenKey.ReminderEdit.serializer()
             ScreenKey.AmapKey -> ScreenKey.AmapKey.serializer()
+            ScreenKey.DataSource -> ScreenKey.DataSource.serializer()
+            ScreenKey.DataSourceImport -> ScreenKey.DataSourceImport.serializer()
         }.descriptor.serialName
 }

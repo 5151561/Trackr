@@ -138,7 +138,6 @@ fun MeScreen(
     var showTransitCodeDialog by rememberSaveable { mutableStateOf(false) }
     var showAlertThresholdDialog by rememberSaveable { mutableStateOf(false) }
     var showRailModeDialog by rememberSaveable { mutableStateOf(false) }
-    var showDataSourceDialog by rememberSaveable { mutableStateOf(false) }
     var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
     // 状态栏胶囊「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
     var showLiveUpdateGuide by rememberSaveable { mutableStateOf(false) }
@@ -209,7 +208,9 @@ fun MeScreen(
                     SettingRow(
                         title = stringResource(MeRes.string.me_data_source),
                         value = customSourceLabel(state.customSource),
-                        onClick = { showDataSourceDialog = true }
+                        valueColor = if (state.customSource.isConfigured) null else TrackrTheme.colors.warn,
+                        onClick = { onEvent(MeEvent.OpenDataSource) },
+                        modifier = Modifier.testTag("row_data_source")
                     )
                     GroupDivider()
                     SwitchRow(
@@ -420,17 +421,6 @@ fun MeScreen(
                 showRailModeDialog = false
             },
             onDismiss = { showRailModeDialog = false }
-        )
-    }
-
-    if (showDataSourceDialog) {
-        CustomSourceDialog(
-            current = state.customSource,
-            onSave = {
-                onEvent(MeEvent.SetCustomSource(it))
-                showDataSourceDialog = false
-            },
-            onDismiss = { showDataSourceDialog = false }
         )
     }
 

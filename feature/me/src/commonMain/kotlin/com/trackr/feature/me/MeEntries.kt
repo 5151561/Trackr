@@ -21,6 +21,14 @@ import com.trackr.ui.screens.me.AboutViewModel
 import com.trackr.ui.screens.me.AmapKeyEvent
 import com.trackr.ui.screens.me.AmapKeyScreen
 import com.trackr.ui.screens.me.AmapKeyViewModel
+import com.trackr.ui.screens.me.DataSourceEvent
+import com.trackr.ui.screens.me.DataSourceScreen
+import com.trackr.ui.screens.me.DataSourceViewModel
+import com.trackr.ui.screens.me.JsonFilePickResult
+import com.trackr.ui.screens.me.RuleImportEvent
+import com.trackr.ui.screens.me.RuleImportScreen
+import com.trackr.ui.screens.me.RuleImportViewModel
+import com.trackr.ui.screens.me.rememberJsonFilePicker
 import com.trackr.ui.screens.me.MeEvent
 import com.trackr.ui.screens.me.MeScreen
 import com.trackr.ui.screens.me.MeViewModel
@@ -33,7 +41,7 @@ import org.koin.core.parameter.parametersOf
 
 /**
  * 「我的」页签的导航 entry（第 25 步：页面都在 commonMain，Android 和 iOS 同一份）：
- * 我的（根页）、定时提醒编辑、高德 Key、关于。
+ * 我的（根页）、定时提醒编辑、高德 Key、数据源（和它下面的导入规则）、关于。
  */
 fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.More> {
@@ -49,6 +57,14 @@ fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
 
     entry<ScreenKey.AmapKey> {
         AmapKeyRoute(viewModel = koinViewModel(), navigator = navigator)
+    }
+
+    entry<ScreenKey.DataSource> {
+        DataSourceRoute(viewModel = koinViewModel(), navigator = navigator)
+    }
+
+    entry<ScreenKey.DataSourceImport> {
+        RuleImportRoute(viewModel = koinViewModel(), navigator = navigator)
     }
 
     entry<ScreenKey.ThemeSettings> {
@@ -89,6 +105,7 @@ private fun MeRoute(viewModel: MeViewModel, navigator: TrackrNavigator) {
             when (event) {
                 is MeEvent.OpenReminder -> whenResumed { navigator.open(ScreenKey.ReminderEdit(event.id)) }
                 MeEvent.OpenAmapKey -> whenResumed { navigator.open(ScreenKey.AmapKey) }
+                MeEvent.OpenDataSource -> whenResumed { navigator.open(ScreenKey.DataSource) }
                 MeEvent.OpenAbout -> whenResumed { navigator.open(ScreenKey.About) }
                 MeEvent.OpenThemeSettings -> whenResumed { navigator.open(ScreenKey.ThemeSettings) }
                 MeEvent.RequestBackgroundLocation -> bgLocationRequester?.request()
@@ -160,6 +177,55 @@ private fun AmapKeyRoute(viewModel: AmapKeyViewModel, navigator: TrackrNavigator
         state = state,
         onEvent = { event ->
             if (event == AmapKeyEvent.Back) back() else viewModel.onEvent(event)
+        }
+    )
+}
+
+@Composable
+private fun DataSourceRoute(viewModel: DataSourceViewModel, navigator: TrackrNavigator) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val back = dropUnlessResumed { navigator.popChildPage() }
+    val addRule = dropUnlessResumed { navigator.open(ScreenKey.DataSourceImport) }
+
+    DataSourceScreen(
+        state = state,
+        onEvent = { event ->
+            when (event) {
+                DataSourceEvent.Back -> back()
+                DataSourceEvent.AddRule -> addRule()
+                else -> viewModel.onEvent(event)
+            }
+        }
+    )
+}
+
+@Composable
+private fun RuleImportRoute(viewModel: RuleImportViewModel, navigator: TrackrNavigator) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val back = dropUnlessResumed { navigator.popChildPage() }
+    val filePicker = rememberJsonFilePicker { result ->
+        viewModel.onEvent(
+            when (result) {
+                is JsonFilePickResult.Content -> RuleImportEvent.FileLoaded(result.text, result.displayName)
+                is JsonFilePickResult.Error -> RuleImportEvent.FileFailed(result.message)
+            }
+        )
+    }
+
+    // 导入完回「数据源」页（提示在那边显示）
+    LaunchedEffect(state.closed) {
+        if (state.closed) navigator.popChildPage()
+    }
+
+    RuleImportScreen(
+        state = state,
+        canPickFile = filePicker != null,
+        onEvent = { event ->
+            when (event) {
+                RuleImportEvent.Back -> back()
+                RuleImportEvent.PickFile -> filePicker?.invoke()
+                else -> viewModel.onEvent(event)
+            }
         }
     )
 }

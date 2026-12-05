@@ -122,6 +122,7 @@ class UiModeSwitchNavigationTest {
         "路线规划页签" to { open(ScreenKey.Search); selectTab(ScreenKey.RoutePlan); open(line49) },
         "我的 · 关于" to { open(line49); selectTab(ScreenKey.More); open(ScreenKey.About) },
         "我的 · 编辑提醒" to { selectTab(ScreenKey.More); open(ScreenKey.ReminderEdit("r1")) },
+        "我的 · 数据源" to { selectTab(ScreenKey.More); open(ScreenKey.DataSource) },
     )
 
     private val elderPlaces: List<Pair<String, ElderNavigator.() -> Unit>> = listOf(
@@ -131,6 +132,7 @@ class UiModeSwitchNavigationTest {
         "路线详情" to { open(ScreenKey.RouteDetail("g1")) },
         "设置 · 关于" to { open(ScreenKey.More); open(ScreenKey.About) },
         "设置 · 高德 Key" to { open(ScreenKey.More); open(ScreenKey.AmapKey) },
+        "设置 · 导入数据源规则" to { open(ScreenKey.More); open(ScreenKey.DataSource); open(ScreenKey.DataSourceImport) },
     )
 
     @Test

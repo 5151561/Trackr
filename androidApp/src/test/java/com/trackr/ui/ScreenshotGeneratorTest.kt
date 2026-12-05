@@ -941,6 +941,94 @@ class ScreenshotGeneratorTest {
         saveScreenshot(if (custom) "theme_settings_custom_dark.png" else if (dark) "theme_settings_dark.png" else "theme_settings_light.png")
     }
 
+    /** 「数据源」子页：在用一份规则、存了三份、自建服务填过地址 */
+    @Test
+    fun generateDataSourceLightScreenshot() = dataSourceScreenshot(dark = false)
+
+    @Test
+    fun generateDataSourceDarkScreenshot() = dataSourceScreenshot(dark = true)
+
+    @Test
+    fun generateDataSourceEmptyScreenshot() = dataSourceScreenshot(dark = false, empty = true)
+
+    private fun dataSourceScreenshot(dark: Boolean, empty: Boolean = false) {
+        val state = if (empty) {
+            com.trackr.ui.screens.me.DataSourceUiState()
+        } else {
+            com.trackr.ui.screens.me.DataSourceUiState(
+                active = com.trackr.ui.screens.me.ActiveSourceUi(
+                    isRule = true,
+                    title = "上海公交（社区维护）",
+                    detail = "bus.example-shanghai.org、geo.example-shanghai.org"
+                ),
+                rules = listOf(
+                    com.trackr.ui.screens.me.SavedRuleUi("a", "上海公交（社区维护）", "bus.example-shanghai.org、geo.example-shanghai.org", active = true, token = "t"),
+                    com.trackr.ui.screens.me.SavedRuleUi("b", "莆田实时公交", "api.putian-bus.example.net", active = false, token = ""),
+                    com.trackr.ui.screens.me.SavedRuleUi("c", "测试规则", "localhost-proxy.example.com", active = false, token = "")
+                ),
+                baseUrlInput = "https://my-server.example.com/trackr"
+            )
+        }
+        composeTestRule.setContent {
+            TrackrTheme(darkTheme = dark) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    com.trackr.ui.screens.me.DataSourceScreen(state = state.copy(canSaveProtocol = !empty), onEvent = {})
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        saveScreenshot(
+            when {
+                empty -> "data_source_empty.png"
+                dark -> "data_source_dark.png"
+                else -> "data_source_light.png"
+            }
+        )
+    }
+
+    /** 「导入规则」子页：校验通过（一个域名会收到定位） / 校验失败 */
+    @Test
+    fun generateRuleImportValidScreenshot() = ruleImportScreenshot(valid = true)
+
+    @Test
+    fun generateRuleImportErrorScreenshot() = ruleImportScreenshot(valid = false)
+
+    private fun ruleImportScreenshot(valid: Boolean) {
+        val json = """{"schemaVersion": 1, "name": "上海公交（社区维护）", "baseUrl": "https://bus.example-shanghai.org/api", "endpoints": { ... } }"""
+        val state = if (valid) {
+            com.trackr.ui.screens.me.RuleImportUiState(
+                ruleJson = json,
+                fileName = "shanghai-bus.json",
+                summary = com.trackr.ui.screens.me.RuleSummaryUi(
+                    name = "上海公交（社区维护）",
+                    hosts = listOf(
+                        com.trackr.ui.screens.me.RuleHostUi("bus.example-shanghai.org", false, "城市列表、搜索、线路详情、站点"),
+                        com.trackr.ui.screens.me.RuleHostUi("geo.example-shanghai.org", true, "附近站、定位选城")
+                    ),
+                    capabilities = listOf("查线路和到站", "附近站", "定位选城", "时刻表")
+                )
+            )
+        } else {
+            com.trackr.ui.screens.me.RuleImportUiState(
+                ruleJson = json.replace("https://", "http://"),
+                errors = listOf(
+                    "endpoints.search.request.url：必须使用 https:// 协议",
+                    "endpoints.line.request.url：必须使用 https:// 协议",
+                    "endpoints.stop.request.url：必须使用 https:// 协议"
+                )
+            )
+        }
+        composeTestRule.setContent {
+            TrackrTheme(darkTheme = false) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    com.trackr.ui.screens.me.RuleImportScreen(state = state, onEvent = {}, canPickFile = true)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        saveScreenshot(if (valid) "rule_import_valid.png" else "rule_import_error.png")
+    }
+
     private fun meScreenshotState(): MeUiState {
         val initialReminders = listOf(
             ScheduledReminder(

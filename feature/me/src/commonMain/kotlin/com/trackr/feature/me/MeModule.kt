@@ -5,9 +5,13 @@ import com.trackr.core.domain.platform.AppVersionInfo
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.ui.screens.me.AboutViewModel
 import com.trackr.ui.screens.me.AmapKeyViewModel
+import com.trackr.ui.screens.me.DataSourceSwitcher
+import com.trackr.ui.screens.me.DataSourceViewModel
+import com.trackr.ui.screens.me.RuleImportViewModel
 import com.trackr.ui.screens.me.MeNotices
 import com.trackr.ui.screens.me.MeViewModel
 import com.trackr.ui.screens.me.ReminderEditViewModel
+import org.koin.dsl.onClose
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
@@ -30,11 +34,20 @@ val meModule = module {
             versionName = getOrNull<AppVersionInfo>()?.name,
             notificationHealthAccess = getOrNull(),
             boardingTrace = getOrNull(),
-            locationSource = getOrNull(),
+            locationSource = getOrNull()
+        )
+    }
+    // 换数据源后对城市要等网络，不跟页面走（页面关了也要做完）
+    single {
+        DataSourceSwitcher(
+            settings = get(),
+            notices = get(),
             realtime = getOrNull(),
             userLocationStore = getOrNull()
         )
-    }
+    } onClose { it?.close() }
+    viewModel { DataSourceViewModel(switcher = get(), notices = get()) }
+    viewModel { RuleImportViewModel(switcher = get(), notices = get()) }
     viewModel { (key: ScreenKey.ReminderEdit) ->
         ReminderEditViewModel(
             reminderId = key.reminderId,

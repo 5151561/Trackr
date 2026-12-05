@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** 数据源对话框的保存规则：只动当前页签的字段，另一种模式的配置原样保留 */
+/** 数据源配置的纯函数：只动这一步要改的字段，另一种模式的配置原样保留 */
 class DataSourceSaveTest {
 
     private val ruleJson = """
@@ -138,5 +138,59 @@ class DataSourceSaveTest {
         val saved = saveProtocolSource(ruleInUse, baseUrl = "", token = "")
         assertEquals("t", saved.token)
         assertTrue(saved.isConfigured)
+    }
+
+    @Test
+    fun `删掉在用的规则就断开，剩下的留着；删别的只少一条`() {
+        val two = approvedRuleSource(ruleInUse, token = "t2", ruleJson = otherRuleJson, inspection = otherInspection)
+
+        val other = removeSavedRule(two, inspection.digest)
+        assertTrue(other.isConfigured)
+        assertEquals(otherInspection.digest, other.ruleDigest)
+        assertEquals(listOf(otherInspection.digest), other.ruleLibrary.map { it.ruleDigest })
+
+        val active = removeSavedRule(two, otherInspection.digest)
+        assertFalse(active.isConfigured)
+        assertEquals("", active.token)
+        assertEquals(listOf(inspection.digest), active.ruleLibrary.map { it.ruleDigest })
+    }
+
+    @Test
+    fun `协议在用时删掉留着副本的规则，列表里不会再冒出来`() {
+        // 规则在用时切到协议：当前配置里还留着规则的副本字段
+        val toProtocol = saveProtocolSource(ruleInUse.copy(savedRules = emptyList()), "https://new.example.org", "p")
+        assertEquals(listOf(inspection.digest), toProtocol.ruleLibrary.map { it.ruleDigest })
+
+        val removed = removeSavedRule(toProtocol, inspection.digest)
+        assertTrue(removed.ruleLibrary.isEmpty())
+        assertEquals("p", removed.token)
+        assertTrue(removed.isConfigured)
+    }
+
+    @Test
+    fun `改令牌只改那一份，在用的那份当前令牌一起换`() {
+        val two = approvedRuleSource(ruleInUse, token = "t2", ruleJson = otherRuleJson, inspection = otherInspection)
+
+        val inactive = setSavedRuleToken(two, inspection.digest, " new ")
+        assertEquals("t2", inactive.token)
+        assertEquals("new", inactive.ruleLibrary.first { it.ruleDigest == inspection.digest }.token)
+
+        val active = setSavedRuleToken(two, otherInspection.digest, "x")
+        assertEquals("x", active.token)
+        assertEquals("x", active.ruleLibrary.first { it.ruleDigest == otherInspection.digest }.token)
+        assertEquals("t", active.ruleLibrary.first { it.ruleDigest == inspection.digest }.token)
+    }
+
+    @Test
+    fun `停用：规则模式留着列表和协议地址，协议模式清掉地址`() {
+        val noRule = disconnectSource(ruleInUse)
+        assertFalse(noRule.isConfigured)
+        assertEquals("https://v1.example.org", noRule.baseUrl)
+        assertEquals(1, noRule.ruleLibrary.size)
+
+        val noProtocol = disconnectSource(protocolInUse)
+        assertFalse(noProtocol.isConfigured)
+        assertEquals("", noProtocol.baseUrl)
+        assertEquals("", noProtocol.token)
     }
 }
