@@ -6,6 +6,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasText
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
+import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStation
@@ -392,6 +394,49 @@ class BusHomeScreenTest {
         composeTestRule.onNodeWithText("收起").assertIsDisplayed()
         composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToNode(hasText("站6上车"))
         composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow(items[5].key)).assertIsDisplayed()
+    }
+
+    @Test
+    fun cityLines_belowNearby_collapsedToThree_andExpandsOnToggle() {
+        val lines = (1..5).map { i ->
+            CityLineUi(
+                key = "C$i",
+                lineName = "C$i 路",
+                startStop = "起点$i",
+                endStop = "终点$i",
+                isBidirectional = true,
+                open = LineTarget(
+                    cityId = "051",
+                    lineId = "c$i",
+                    targetOrder = 1,
+                    stopId = "",
+                    source = DataSourceType.CUSTOM,
+                    lineName = "C$i 路"
+                )
+            )
+        }
+        setContent(stateOf(withFavorites = false).copy(cityLines = lines))
+
+        // 排在「附近」下面
+        val list = composeTestRule.onNodeWithTag(BusHomeTags.LIST)
+        list.performScrollToNode(hasText("C1 路"))
+        val nearbyTop = composeTestRule.onNodeWithTag(BusHomeTags.NEARBY_HEADER).getUnclippedBoundsInRoot().top
+        val cityLinesTop = composeTestRule.onNodeWithText("本城线路", substring = true).getUnclippedBoundsInRoot().top
+        assertTrue(cityLinesTop > nearbyTop)
+
+        // 默认只显示 3 条 + 展开按钮
+        list.performScrollToNode(hasText("展开全部（还有 2 条）"))
+        composeTestRule.onNodeWithText("C3 路").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithText("C4 路").fetchSemanticsNodes().size)
+
+        // 展开后 5 条都在，按钮变成「收起」
+        composeTestRule.onNodeWithTag(BusHomeTags.CITY_LINES_EXPAND_TOGGLE).performClick()
+        list.performScrollToNode(hasText("C5 路"))
+        composeTestRule.onNodeWithText("C5 路").assertIsDisplayed()
+        list.performScrollToNode(hasText("收起"))
+        composeTestRule.onNodeWithText("收起").assertIsDisplayed()
+        // 点开本城线路不发页面事件（界面自己记着）
+        assertTrue(events.none { it is BusHomeEvent.ToggleFavoritesExpanded })
     }
 
     @Test

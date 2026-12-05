@@ -32,6 +32,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,6 +77,7 @@ internal object BusHomeTags {
     const val FAVORITES_CITY_FILTER_ALL = "bus_home_fav_city_all"
     const val FAVORITES_CITY_FILTER_CURRENT = "bus_home_fav_city_current"
     const val FAVORITES_EXPAND_TOGGLE = "bus_home_fav_expand_toggle"
+    const val CITY_LINES_EXPAND_TOGGLE = "bus_home_city_lines_expand_toggle"
     const val FAVORITES_SHOW_ALL_CITIES = "bus_home_fav_show_all_cities"
     const val NEARBY_HEADER = "bus_home_nearby_header"
     fun favoriteRow(key: String) = "bus_home_fav_$key"
@@ -87,7 +92,8 @@ internal object BusHomeTags {
 }
 
 /**
- * v3 公交首页（无状态）：顶栏城市名、搜索、追踪卡、收藏（车和路线一个列表 + 分组 chips）、附近 6 个站，
+ * v3 公交首页（无状态）：顶栏城市名、搜索、追踪卡、收藏（车和路线一个列表 + 分组 chips）、附近 6 个站、
+ * 本城线路（数据源支持时才有，默认折叠成 3 条），
  * 右下角「乘车码」悬浮按钮（往下滑缩小、往上滑展开）。下拉刷新。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,6 +104,8 @@ fun BusHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val fabState = rememberTransitCodeFabState()
+    // 「本城线路」展开没有：纯界面状态，换城市后回到折叠
+    var cityLinesExpanded by rememberSaveable(state.currentCity.cityId) { mutableStateOf(false) }
     // 底栏（页签）收起时，「乘车码」跟着一起往下走；底栏是根布局画的，这里只读它滑下去的距离
     val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
     // 标题栏和「我的」页一样，用 Material3 原生的滚动折叠：往下滑收成一条，往上滑展开
@@ -191,9 +199,14 @@ fun BusHomeScreen(
 
                 favoritesSection(state = state, onEvent = onEvent)
 
-                cityLinesSection(state = state, onEvent = onEvent)
-
                 nearbySection(state = state, onEvent = onEvent)
+
+                cityLinesSection(
+                    state = state,
+                    expanded = cityLinesExpanded,
+                    onToggleExpanded = { cityLinesExpanded = !cityLinesExpanded },
+                    onEvent = onEvent
+                )
             }
         }
     }

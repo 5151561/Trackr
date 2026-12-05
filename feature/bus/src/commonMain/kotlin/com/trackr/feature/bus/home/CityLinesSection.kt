@@ -31,11 +31,21 @@ import com.trackr.feature.bus.resources.bus_city_lines_title
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
+/** 「本城线路」折叠时显示几条；超过才出现底部「展开全部 / 收起」 */
+internal const val COLLAPSED_CITY_LINES_LIMIT = 3
+
 /**
  * 「本城线路」：当数据源支持 `listAllLines` 能力（适合线路不多的城市）时，
- * 首页直接铺开，不用先搜；不支持时这块不出现。
+ * 排在「附近」下面，默认只显示前 [COLLAPSED_CITY_LINES_LIMIT] 条，点底部按钮展开全部；不支持时这块不出现。
+ *
+ * @param expanded 展开了没有（界面状态，由页面记着，换城市后回到折叠）
  */
-internal fun LazyListScope.cityLinesSection(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
+internal fun LazyListScope.cityLinesSection(
+    state: BusHomeUiState,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onEvent: (BusHomeEvent) -> Unit
+) {
     if (state.cityLines.isEmpty() && !state.isLoadingCityLines) return
 
     item(key = "city_lines_header", contentType = "section_header") {
@@ -57,12 +67,29 @@ internal fun LazyListScope.cityLinesSection(state: BusHomeUiState, onEvent: (Bus
         return
     }
 
+    val canCollapse = state.cityLines.size > COLLAPSED_CITY_LINES_LIMIT
+    val visibleLines = if (canCollapse && !expanded) {
+        state.cityLines.take(COLLAPSED_CITY_LINES_LIMIT)
+    } else {
+        state.cityLines
+    }
     items(
-        items = state.cityLines,
+        items = visibleLines,
         key = { it.key },
         contentType = { "city_line" }
     ) { line ->
         CityLineRow(line = line, onClick = { onEvent(BusHomeEvent.OpenLine(line.open)) })
+    }
+
+    if (canCollapse) {
+        item(key = "city_lines_expand_toggle", contentType = "fav_expand_toggle") {
+            SectionExpandToggle(
+                expanded = expanded,
+                hiddenCount = state.cityLines.size - COLLAPSED_CITY_LINES_LIMIT,
+                tag = BusHomeTags.CITY_LINES_EXPAND_TOGGLE,
+                onClick = onToggleExpanded
+            )
+        }
     }
 }
 

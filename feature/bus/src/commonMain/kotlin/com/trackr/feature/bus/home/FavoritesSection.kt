@@ -169,9 +169,10 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
 
         if (canCollapse) {
             item(key = "fav_expand_toggle", contentType = "fav_expand_toggle") {
-                FavoritesExpandToggle(
+                SectionExpandToggle(
                     expanded = state.isFavoritesExpanded,
                     hiddenCount = totalCount - COLLAPSED_FAVORITES_LIMIT,
+                    tag = BusHomeTags.FAVORITES_EXPAND_TOGGLE,
                     onClick = { onEvent(BusHomeEvent.ToggleFavoritesExpanded) }
                 )
             }
@@ -241,11 +242,12 @@ private fun CityFilterOption(label: String, selected: Boolean, tag: String, onCl
     )
 }
 
-/** 收藏栏底部「展开全部（还有 N 条） ⌄」/「收起 ⌃」轻按钮 */
+/** 收藏栏、本城线路底部「展开全部（还有 N 条） ⌄」/「收起 ⌃」轻按钮 */
 @Composable
-private fun FavoritesExpandToggle(
+internal fun SectionExpandToggle(
     expanded: Boolean,
     hiddenCount: Int,
+    tag: String,
     onClick: () -> Unit
 ) {
     Box(
@@ -257,7 +259,7 @@ private fun FavoritesExpandToggle(
         TextButton(
             onClick = onClick,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            modifier = Modifier.testTag(BusHomeTags.FAVORITES_EXPAND_TOGGLE)
+            modifier = Modifier.testTag(tag)
         ) {
             Text(
                 text = if (expanded) {
