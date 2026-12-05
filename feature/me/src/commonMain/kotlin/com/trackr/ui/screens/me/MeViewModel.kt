@@ -3,15 +3,20 @@ package com.trackr.ui.screens.me
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
+import com.trackr.core.data.repository.UserLocationStore
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.model.CustomSourceConfig
+import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
+import com.trackr.core.model.TransitCity
 import com.trackr.core.model.UiMode
+import com.trackr.core.model.findSameCity
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.ui.platform.LiveUpdateAccess
 import com.trackr.ui.platform.LiveUpdateStatus
@@ -111,7 +116,11 @@ class MeViewModel(
     private val versionName: String? = null,
     private val notificationHealthAccess: NotificationHealthAccess? = null,
     private val boardingTrace: BoardingTraceLog? = null,
-    private val locationSource: LocationSource? = null
+    private val locationSource: LocationSource? = null,
+    /** 换数据源后拉新城市表、把已选城市对过去用；没有就不对（测试） */
+    private val realtime: RealtimeRepository? = null,
+    /** 用户还没选过城市时，换数据源后按最近一次定位选城市（和首页自动切城市一致） */
+    private val userLocationStore: UserLocationStore? = null
 ) : ViewModel() {
 
     private val liveUpdateStatus = MutableStateFlow(liveUpdateAccess?.status())
@@ -183,9 +192,47 @@ class MeViewModel(
         }
     }
 
+    /**
+     * 保存数据源。换成了另一个数据源（另一份规则 / 另一个服务）时，各数据源的城市 id 写法不同，
+     * 已选城市原样带过去会什么都查不到：按新城市表把它换成同一个城市，对不上就提示用户重选。
+     */
+    private fun setCustomSource(config: CustomSourceConfig) {
+        val before = settings.customSource.value
+        settings.setCustomSource(config)
+        val repo = realtime ?: return
+        if (!config.isConfigured || sourceIdentity(before) == sourceIdentity(config)) return
+        viewModelScope.launch {
+            val cities = repo.getSupportedCities(forceRefresh = true).getOrNull().orEmpty()
+            // 等城市表回来时用户又改了数据源：交给那一次去对
+            if (sourceIdentity(settings.customSource.value) != sourceIdentity(config) || cities.isEmpty()) return@launch
+            val current = settings.selectedCity.value
+            // 还没选过城市（用的是默认城市）：首页只在这时按定位自动切城市，而 selectCity 会把它标成选过；
+            // 所以先按定位找所在城市，找不到再按默认城市对，免得新用户导入规则后被钉在默认城市上
+            val located = if (!settings.hasSavedCity.value) locatedCity(repo, cities) else null
+            val matched = located ?: cities.findSameCity(current)
+            when {
+                matched == null -> notices.post("新数据源里没有「${current.cityName}」，请在首页重新选择城市")
+                matched != current -> settings.selectCity(matched)
+            }
+        }
+    }
+
+    /** 最近一次定位所在的城市（新数据源城市表里的那一条）；没有定位或解析不出返回 null */
+    private suspend fun locatedCity(repo: RealtimeRepository, cities: List<TransitCity>): TransitCity? {
+        val (lat, lng) = userLocationStore?.userLocation?.value ?: return null
+        val resolved = repo.resolveCityByLocation(lat, lng).getOrNull() ?: return null
+        return cities.findSameCity(resolved)
+    }
+
+    /** 数据源的身份：模式 + 规则摘要或服务地址；只改令牌不算换数据源 */
+    private fun sourceIdentity(config: CustomSourceConfig): String = when (config.mode) {
+        CustomSourceMode.PROTOCOL_V1 -> "v1:${config.normalizedBaseUrl}"
+        CustomSourceMode.LOCAL_RULE -> "rule:${config.ruleDigest}"
+    }
+
     fun onEvent(event: MeEvent) {
         when (event) {
-            is MeEvent.SetCustomSource -> settings.setCustomSource(event.config)
+            is MeEvent.SetCustomSource -> setCustomSource(event.config)
             is MeEvent.SetTransitCode -> viewModelScope.launch {
                 settings.setPreferredTransitCodeProvider(event.provider)
             }

@@ -45,7 +45,7 @@ class DataSourceSaveTest {
 
     @Test
     fun `协议在用时规则页签留空保存，协议照旧接入`() {
-        val saved = clearRuleSource(protocolInUse, token = "t")
+        val saved = clearRuleSource(protocolInUse)
         assertEquals(CustomSourceMode.PROTOCOL_V1, saved.mode)
         assertEquals("https://v1.example.org", saved.baseUrl)
         assertTrue(saved.isConfigured)
@@ -61,7 +61,7 @@ class DataSourceSaveTest {
 
     @Test
     fun `在用模式的页签清空保存等于断开，另一模式的配置仍保留`() {
-        val noRule = clearRuleSource(ruleInUse, token = "t")
+        val noRule = clearRuleSource(ruleInUse)
         assertEquals(CustomSourceMode.LOCAL_RULE, noRule.mode)
         assertFalse(noRule.isConfigured)
         assertEquals("https://v1.example.org", noRule.baseUrl)
@@ -83,5 +83,60 @@ class DataSourceSaveTest {
         assertEquals(ruleJson, toRule.ruleJson)
         assertEquals("https://v1.example.org", toRule.baseUrl)
         assertTrue(toRule.isConfigured)
+    }
+
+    private val otherRuleJson = ruleJson.replace("示例规则", "另一份规则").replace("api.example.org", "bus.example.net")
+    private val otherInspection = assertIs<RuleValidationResult.Valid>(RuleValidator.inspect(otherRuleJson)).inspection
+
+    @Test
+    fun `旧版本只存了一份规则，读出来就是规则列表的第一条`() {
+        val legacy = ruleInUse.copy(savedRules = emptyList())
+        val library = legacy.ruleLibrary
+        assertEquals(1, library.size)
+        assertEquals(inspection.digest, library.single().ruleDigest)
+        assertEquals("t", library.single().token)
+    }
+
+    @Test
+    fun `导入第二份规则后两份都在列表里，切回第一份用它自己的令牌`() {
+        val second = approvedRuleSource(ruleInUse, token = "t2", ruleJson = otherRuleJson, inspection = otherInspection)
+        assertEquals(otherInspection.digest, second.ruleDigest)
+        assertEquals("t2", second.token)
+        assertEquals(listOf(inspection.digest, otherInspection.digest), second.savedRules.map { it.ruleDigest })
+
+        val first = second.ruleLibrary.first { it.ruleDigest == inspection.digest }
+        val back = activateSavedRule(second, first)
+        assertEquals(CustomSourceMode.LOCAL_RULE, back.mode)
+        assertEquals(ruleJson, back.ruleJson)
+        assertEquals(inspection.approvedHostsCsv, back.approvedHostsCsv)
+        assertEquals("t", back.token)
+        assertTrue(back.isConfigured)
+        assertEquals(2, back.savedRules.size)
+    }
+
+    @Test
+    fun `同一份规则重复导入只替换那一条，不用再确认`() {
+        assertTrue(isRuleApproved(ruleInUse.ruleLibrary, inspection))
+        assertFalse(isRuleApproved(ruleInUse.ruleLibrary, otherInspection))
+        val again = approvedRuleSource(ruleInUse, token = "new", ruleJson = ruleJson, inspection = inspection)
+        assertEquals(1, again.savedRules.size)
+        assertEquals("new", again.savedRules.single().token)
+    }
+
+    @Test
+    fun `删掉在用的规则后保存就断开，剩下的规则还在`() {
+        val two = approvedRuleSource(ruleInUse, token = "t2", ruleJson = otherRuleJson, inspection = otherInspection)
+        val remaining = two.ruleLibrary.filterNot { it.ruleDigest == otherInspection.digest }
+        val saved = clearRuleSource(two, remaining)
+        assertFalse(saved.isConfigured)
+        assertEquals("", saved.token)
+        assertEquals(listOf(inspection.digest), saved.ruleLibrary.map { it.ruleDigest })
+    }
+
+    @Test
+    fun `协议页签留空保存不会把规则的令牌改掉`() {
+        val saved = saveProtocolSource(ruleInUse, baseUrl = "", token = "")
+        assertEquals("t", saved.token)
+        assertTrue(saved.isConfigured)
     }
 }

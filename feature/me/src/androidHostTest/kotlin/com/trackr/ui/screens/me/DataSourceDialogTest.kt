@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performTextReplacement
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
+import com.trackr.core.network.provider.rule.RuleValidationResult
+import com.trackr.core.network.provider.rule.RuleValidator
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -127,5 +129,41 @@ class DataSourceDialogTest {
         // baseUrl 是 http 时每个引用它的端点各报一条，取第一条
         rule.onAllNodesWithText("必须使用 https:// 协议", substring = true).onFirst().performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("保存").assertIsNotEnabled()
+    }
+
+    @Test
+    fun savedRules_tapAnotherRuleAndSave_switchesWithoutReconfirming() {
+        val first = (RuleValidator.inspect(validRuleJson) as RuleValidationResult.Valid).inspection
+        val otherJson = validRuleJson.replace("示例公交规则", "第二份规则").replace("bus.example.org", "bus.example.net")
+        val second = (RuleValidator.inspect(otherJson) as RuleValidationResult.Valid).inspection
+        val current = approvedRuleSource(
+            approvedRuleSource(CustomSourceConfig(), token = "t2", ruleJson = otherJson, inspection = second),
+            token = "t1",
+            ruleJson = validRuleJson,
+            inspection = first
+        )
+        var saved: CustomSourceConfig? = null
+        rule.setContent {
+            TrackrTheme {
+                CustomSourceDialog(
+                    current = current,
+                    onSave = { saved = it },
+                    onDismiss = {},
+                    validationDispatcher = Dispatchers.Unconfined
+                )
+            }
+        }
+
+        // 打开时在用的是第一份，两份都列出来
+        rule.onNodeWithText("示例公交规则").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("saved_rule_${second.digest}").performScrollTo().performClick()
+        rule.onNodeWithText("保存").assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        val result = saved!!
+        assertEquals(second.digest, result.ruleDigest)
+        assertEquals("t2", result.token)
+        assertTrue(result.isConfigured)
+        assertEquals(2, result.savedRules.size)
     }
 }

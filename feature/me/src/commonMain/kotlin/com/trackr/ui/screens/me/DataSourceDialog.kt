@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
+import com.trackr.core.model.SavedRule
 import com.trackr.core.network.provider.rule.RuleInspection
 import com.trackr.core.network.provider.rule.RuleValidationResult
 import com.trackr.core.network.provider.rule.RuleValidator
@@ -60,43 +62,76 @@ internal fun customSourceLabel(config: CustomSourceConfig): String {
 }
 
 /**
- * 保存「标准协议」页签：只改协议地址和令牌，本地规则字段原样保留。
- * 地址留空时不切换模式：正在用协议模式就等于断开，只是切过来看一眼就不影响当前在用的规则。
+ * 保存「标准协议」页签：只改协议地址和令牌，本地规则（含已导入的规则列表）原样保留。
+ * 地址留空时不切换模式：正在用协议模式就等于断开，只是切过来看一眼就不影响当前在用的规则（连规则的令牌也不动）。
  */
 internal fun saveProtocolSource(current: CustomSourceConfig, baseUrl: String, token: String): CustomSourceConfig {
+    if (baseUrl.isBlank() && current.mode == CustomSourceMode.LOCAL_RULE) return current.copy(baseUrl = baseUrl)
     val edited = current.copy(baseUrl = baseUrl, token = token)
     return if (baseUrl.isBlank()) edited else edited.copy(mode = CustomSourceMode.PROTOCOL_V1)
 }
 
 /**
- * 「本地规则」页签留空保存：清掉规则字段，协议地址原样保留，也不切换模式
- * （正在用规则模式就等于断开，只是切过来看一眼就不影响当前在用的协议服务）。
+ * 「本地规则」页签什么都没选就保存：不用规则了。已导入的规则列表留着（[library]：去掉删掉的那些），
+ * 协议地址原样保留，也不切换模式（正在用规则模式就等于断开，只是切过来看一眼就不影响当前在用的协议服务）。
  */
-internal fun clearRuleSource(current: CustomSourceConfig, token: String): CustomSourceConfig =
+internal fun clearRuleSource(
+    current: CustomSourceConfig,
+    library: List<SavedRule> = current.ruleLibrary
+): CustomSourceConfig =
     current.copy(
-        token = token,
+        // 规则的令牌跟着规则走；协议在用时令牌是协议的，不动
+        token = if (current.mode == CustomSourceMode.LOCAL_RULE) "" else current.token,
         ruleJson = "",
         ruleName = "",
         ruleDigest = "",
         approvedHostsCsv = "",
-        privacyConfirmed = false
+        privacyConfirmed = false,
+        savedRules = library
     )
 
-/** 用户确认过域名后启用规则：切到规则模式，协议地址原样保留 */
+/** 切到已导入的某份规则（导入时已确认过域名）：切到规则模式，协议地址原样保留 */
+internal fun activateSavedRule(
+    current: CustomSourceConfig,
+    rule: SavedRule,
+    library: List<SavedRule> = current.ruleLibrary
+): CustomSourceConfig {
+    val updated = library.map { if (it.ruleDigest == rule.ruleDigest) rule else it }
+        .let { if (it.any { r -> r.ruleDigest == rule.ruleDigest }) it else it + rule }
+    return current.copy(
+        mode = CustomSourceMode.LOCAL_RULE,
+        token = rule.token,
+        ruleJson = rule.ruleJson,
+        ruleName = rule.ruleName,
+        ruleDigest = rule.ruleDigest,
+        approvedHostsCsv = rule.approvedHostsCsv,
+        privacyConfirmed = true,
+        savedRules = updated
+    )
+}
+
+/** 用户确认过域名后启用新导入的规则：加进规则列表（同一份规则重复导入只替换那一条）并切过去 */
 internal fun approvedRuleSource(
     current: CustomSourceConfig,
     token: String,
     ruleJson: String,
-    inspection: RuleInspection
-): CustomSourceConfig = current.copy(
-    mode = CustomSourceMode.LOCAL_RULE,
-    token = token,
-    ruleJson = ruleJson.trim(),
-    ruleName = inspection.ruleName,
-    ruleDigest = inspection.digest,
-    approvedHostsCsv = inspection.approvedHostsCsv,
-    privacyConfirmed = true
+    inspection: RuleInspection,
+    library: List<SavedRule> = current.ruleLibrary
+): CustomSourceConfig = activateSavedRule(
+    current = current,
+    rule = SavedRule(
+        ruleJson = ruleJson.trim(),
+        ruleName = inspection.ruleName,
+        ruleDigest = inspection.digest,
+        approvedHostsCsv = inspection.approvedHostsCsv,
+        token = token.trim()
+    ),
+    library = library
 )
+
+/** 这份规则（按摘要和域名）在列表里已经确认过：再导入同一份不用再确认一遍 */
+internal fun isRuleApproved(library: List<SavedRule>, inspection: RuleInspection): Boolean =
+    library.any { it.ruleDigest == inspection.digest && it.approvedHostsCsv == inspection.approvedHostsCsv }
 
 /**
  * 规则原文最长 256 KB，按 UTF-16 写进 Bundle 会翻倍，打开文件选择器时 Activity 保存状态可能超出 Binder 上限而崩溃。
@@ -119,6 +154,7 @@ private class RuleCheck(val json: String, val result: RuleValidationResult)
  * 「我的 → 数据源」：支持两种用户自行接入模式：
  * 1. 标准协议（v1）：填写自己部署的、实现了 Trackr 数据源协议（docs/provider-api.md）的服务地址；
  * 2. 本地规则：直接导入或粘贴声明式 JSON 规则（docs/rule-schema-v1.md），导入前列出所有目标域名并做定位隐私二次确认。
+ *    可以导入多份（最多 [CustomSourceConfig.MAX_SAVED_RULES] 份），在「已导入的规则」里选一份保存就切过去，各份规则的令牌分开存。
  */
 @Composable
 internal fun CustomSourceDialog(
@@ -129,10 +165,26 @@ internal fun CustomSourceDialog(
 ) {
     var mode by rememberSaveable { mutableStateOf(current.mode) }
     var baseUrl by rememberSaveable { mutableStateOf(current.baseUrl) }
-    var token by rememberSaveable { mutableStateOf(current.token) }
-    var ruleJson by rememberSaveable(saver = RuleTextSaver) { mutableStateOf(current.ruleJson) }
+    // 协议和规则的令牌分开填：规则的令牌跟着规则存，切规则时换成那份规则自己的
+    var token by rememberSaveable {
+        mutableStateOf(if (current.mode == CustomSourceMode.PROTOCOL_V1) current.token else "")
+    }
+    var ruleJson by rememberSaveable(saver = RuleTextSaver) { mutableStateOf("") }
     var importFeedback by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingInspection by remember { mutableStateOf<RuleInspection?>(null) }
+
+    // 已导入的规则：删掉的先记摘要，点「保存」才真的删
+    val fullLibrary = remember(current) { current.ruleLibrary }
+    var removedDigests by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val library = fullLibrary.filterNot { it.ruleDigest in removedDigests }
+    var selectedDigest by rememberSaveable {
+        mutableStateOf(current.ruleDigest.takeIf { current.mode == CustomSourceMode.LOCAL_RULE && current.isConfigured })
+    }
+    val selectedRule = library.firstOrNull { it.ruleDigest == selectedDigest }
+    // 列表空时直接显示导入框；有规则时点「添加规则」才显示
+    var addingRule by rememberSaveable { mutableStateOf(fullLibrary.isEmpty()) }
+    val showEditor = addingRule || library.isEmpty()
+    var ruleToken by rememberSaveable { mutableStateOf(selectedRule?.token.orEmpty()) }
 
     val filePicker = rememberJsonFilePicker { result ->
         when (result) {
@@ -169,10 +221,32 @@ internal fun CustomSourceDialog(
     val ruleValidating = ruleJson.isNotBlank() && ruleValidation == null
     val validInspection = (ruleValidation as? RuleValidationResult.Valid)?.inspection
     val ruleErrors = (ruleValidation as? RuleValidationResult.Invalid)?.errors.orEmpty()
+    // 列表满了只能替换已有的同一份规则
+    val libraryFull = validInspection != null &&
+        library.none { it.ruleDigest == validInspection.digest } &&
+        library.size >= CustomSourceConfig.MAX_SAVED_RULES
+    val newRuleApproved = validInspection != null && isRuleApproved(library, validInspection)
 
     val canSubmit = when (mode) {
         CustomSourceMode.PROTOCOL_V1 -> baseUrl.isBlank() || protocolCandidate.isConfigured
-        CustomSourceMode.LOCAL_RULE -> ruleJson.isBlank() || validInspection != null
+        CustomSourceMode.LOCAL_RULE -> ruleJson.isBlank() || (validInspection != null && !libraryFull)
+    }
+
+    fun saveRuleTab() {
+        val inspection = validInspection
+        when {
+            ruleJson.isNotBlank() && inspection != null -> {
+                if (newRuleApproved) {
+                    onSave(approvedRuleSource(current, ruleToken, ruleJson, inspection, library))
+                } else {
+                    pendingInspection = inspection
+                }
+            }
+            ruleJson.isNotBlank() -> Unit
+            selectedRule != null ->
+                onSave(activateSavedRule(current, selectedRule.copy(token = ruleToken.trim()), library))
+            else -> onSave(clearRuleSource(current, library))
+        }
     }
 
     AlertDialog(
@@ -224,98 +298,88 @@ internal fun CustomSourceDialog(
 
                     CustomSourceMode.LOCAL_RULE -> {
                         Text(
-                            text = "导入或粘贴本地声明式 JSON 规则（Schema v1），无需自建中转服务。仅支持 HTTPS，保存前会列出全部访问域名供你确认。",
+                            text = "导入或粘贴本地声明式 JSON 规则（Schema v1），无需自建中转服务。仅支持 HTTPS，保存前会列出全部访问域名供你确认。" +
+                                "可以导入多份规则，点一份再保存就切过去。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (filePicker != null) {
-                                OutlinedButton(onClick = filePicker) {
-                                    Text("导入 .json 文件")
-                                }
-                            }
-                            if (ruleJson.isNotBlank()) {
-                                TextButton(
-                                    onClick = {
+                        if (library.isNotEmpty()) {
+                            SavedRuleList(
+                                rules = library,
+                                selectedDigest = selectedDigest.takeIf { ruleJson.isBlank() },
+                                onSelect = { rule ->
+                                    // 再点一次已选的 = 不用规则
+                                    if (selectedDigest == rule.ruleDigest && ruleJson.isBlank()) {
+                                        selectedDigest = null
+                                        ruleToken = ""
+                                    } else {
+                                        selectedDigest = rule.ruleDigest
+                                        ruleToken = rule.token
                                         ruleJson = ""
                                         importFeedback = null
+                                        addingRule = false
                                     }
-                                ) {
-                                    Text("清空")
+                                },
+                                onDelete = { rule ->
+                                    removedDigests = removedDigests + rule.ruleDigest
+                                    if (selectedDigest == rule.ruleDigest) {
+                                        selectedDigest = null
+                                        ruleToken = ""
+                                    }
                                 }
-                            }
-                        }
-                        if (!importFeedback.isNullOrBlank()) {
-                            Text(
-                                text = importFeedback!!,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        OutlinedTextField(
-                            value = ruleJson,
-                            onValueChange = {
-                                ruleJson = it
-                                importFeedback = null
-                            },
-                            label = { Text("JSON 规则内容") },
-                            placeholder = { Text("{\"schemaVersion\": 1, \"name\": \"...\", ...}") },
-                            minLines = 4,
-                            maxLines = 8,
-                            isError = ruleErrors.isNotEmpty(),
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_rule_json")
-                        )
-                        if (ruleValidating) {
-                            Text(
-                                text = "正在校验规则…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (ruleErrors.isNotEmpty()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        if (!showEditor) {
+                            OutlinedButton(
+                                onClick = {
+                                    addingRule = true
+                                    ruleToken = ""
+                                },
+                                enabled = library.size < CustomSourceConfig.MAX_SAVED_RULES
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    ruleErrors.take(4).forEach { err ->
-                                        Text(
-                                            text = "• $err",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
+                                Text(
+                                    if (library.size < CustomSourceConfig.MAX_SAVED_RULES) {
+                                        "添加规则"
+                                    } else {
+                                        "最多 ${CustomSourceConfig.MAX_SAVED_RULES} 份规则"
                                     }
-                                    if (ruleErrors.size > 4) {
-                                        Text(
-                                            text = "另有 ${ruleErrors.size - 4} 项错误…",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                    }
-                                }
+                                )
                             }
-                        } else if (validInspection != null) {
-                            RuleSummaryCard(validInspection)
+                        } else {
+                            RuleEditor(
+                                ruleJson = ruleJson,
+                                onRuleJsonChange = {
+                                    ruleJson = it
+                                    importFeedback = null
+                                },
+                                onPickFile = filePicker,
+                                onClear = {
+                                    ruleJson = ""
+                                    importFeedback = null
+                                    if (library.isNotEmpty()) {
+                                        addingRule = false
+                                        ruleToken = selectedRule?.token.orEmpty()
+                                    }
+                                },
+                                canCancel = library.isNotEmpty(),
+                                importFeedback = importFeedback,
+                                validating = ruleValidating,
+                                errors = ruleErrors,
+                                inspection = validInspection,
+                                libraryFull = libraryFull
+                            )
                         }
-                        OutlinedTextField(
-                            value = token,
-                            onValueChange = { token = it },
-                            label = { Text("访问令牌（可选，对应 {{token}}）") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (showEditor || selectedRule != null) {
+                            OutlinedTextField(
+                                value = ruleToken,
+                                onValueChange = { ruleToken = it },
+                                label = { Text("访问令牌（可选，对应 {{token}}）") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -325,32 +389,13 @@ internal fun CustomSourceDialog(
                 onClick = {
                     when (mode) {
                         CustomSourceMode.PROTOCOL_V1 -> onSave(saveProtocolSource(current, baseUrl, token))
-                        CustomSourceMode.LOCAL_RULE -> {
-                            val inspection = validInspection
-                            if (ruleJson.isBlank()) {
-                                onSave(clearRuleSource(current, token))
-                            } else if (inspection != null) {
-                                val alreadyApproved = current.mode == CustomSourceMode.LOCAL_RULE &&
-                                    current.privacyConfirmed &&
-                                    current.ruleDigest == inspection.digest &&
-                                    current.approvedHostsCsv == inspection.approvedHostsCsv
-                                if (alreadyApproved) {
-                                    onSave(approvedRuleSource(current, token, ruleJson, inspection))
-                                } else {
-                                    pendingInspection = inspection
-                                }
-                            }
-                        }
+                        CustomSourceMode.LOCAL_RULE -> saveRuleTab()
                     }
                 },
                 enabled = canSubmit
             ) {
                 val actionLabel = if (
-                    mode == CustomSourceMode.LOCAL_RULE &&
-                    validInspection != null &&
-                    !(current.mode == CustomSourceMode.LOCAL_RULE &&
-                        current.privacyConfirmed &&
-                        current.ruleDigest == validInspection.digest)
+                    mode == CustomSourceMode.LOCAL_RULE && validInspection != null && !newRuleApproved
                 ) {
                     "下一步"
                 } else {
@@ -370,10 +415,161 @@ internal fun CustomSourceDialog(
             inspection = toConfirm,
             onConfirm = {
                 pendingInspection = null
-                onSave(approvedRuleSource(current, token, ruleJson, toConfirm))
+                onSave(approvedRuleSource(current, ruleToken, ruleJson, toConfirm, library))
             },
             onDismiss = { pendingInspection = null }
         )
+    }
+}
+
+/** 已导入的规则：点一行选它（保存后切过去），右边删除 */
+@Composable
+private fun SavedRuleList(
+    rules: List<SavedRule>,
+    selectedDigest: String?,
+    onSelect: (SavedRule) -> Unit,
+    onDelete: (SavedRule) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "已导入的规则",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        rules.forEach { rule ->
+            val selected = rule.ruleDigest == selectedDigest
+            Surface(
+                onClick = { onSelect(rule) },
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("saved_rule_${rule.ruleDigest}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = selected, onClick = { onSelect(rule) })
+                    Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(
+                            text = rule.ruleName.ifBlank { rule.approvedHosts.firstOrNull().orEmpty() },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                        Text(
+                            text = rule.approvedHosts.joinToString(", "),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    TextButton(onClick = { onDelete(rule) }) { Text("删除") }
+                }
+            }
+        }
+    }
+}
+
+/** 新规则的导入 / 粘贴框和校验结果 */
+@Composable
+private fun RuleEditor(
+    ruleJson: String,
+    onRuleJsonChange: (String) -> Unit,
+    onPickFile: (() -> Unit)?,
+    onClear: () -> Unit,
+    canCancel: Boolean,
+    importFeedback: String?,
+    validating: Boolean,
+    errors: List<String>,
+    inspection: RuleInspection?,
+    libraryFull: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onPickFile != null) {
+            OutlinedButton(onClick = onPickFile) {
+                Text("导入 .json 文件")
+            }
+        }
+        if (ruleJson.isNotBlank() || canCancel) {
+            TextButton(onClick = onClear) {
+                Text(if (canCancel) "取消添加" else "清空")
+            }
+        }
+    }
+    if (!importFeedback.isNullOrBlank()) {
+        Text(
+            text = importFeedback,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    OutlinedTextField(
+        value = ruleJson,
+        onValueChange = onRuleJsonChange,
+        label = { Text("JSON 规则内容") },
+        placeholder = { Text("{\"schemaVersion\": 1, \"name\": \"...\", ...}") },
+        minLines = 4,
+        maxLines = 8,
+        isError = errors.isNotEmpty(),
+        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("input_rule_json")
+    )
+    if (validating) {
+        Text(
+            text = "正在校验规则…",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else if (errors.isNotEmpty()) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                errors.take(4).forEach { err ->
+                    Text(
+                        text = "• $err",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+                if (errors.size > 4) {
+                    Text(
+                        text = "另有 ${errors.size - 4} 项错误…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+        }
+    } else if (inspection != null) {
+        RuleSummaryCard(inspection)
+        if (libraryFull) {
+            Text(
+                text = "最多存 ${CustomSourceConfig.MAX_SAVED_RULES} 份规则，请先删掉一份",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
 

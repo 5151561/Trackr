@@ -92,6 +92,8 @@ internal object CustomSourceModeSerializer : KSerializer<CustomSourceMode> {
  * @param ruleDigest 本地规则模式：规则内容稳定摘要，用于缓存失效与重确认判定
  * @param approvedHostsCsv 本地规则模式：导入时静态提取并经用户二次确认的 HTTPS 域名白名单（逗号分隔）
  * @param privacyConfirmed 本地规则模式：用户是否已确认当前规则的域名列表与定位发送提示
+ * @param savedRules 导入过的全部本地规则（含当前在用的那份），「我的 → 数据源」里可以切换；
+ *   上面几个 rule 字段是当前在用那份的副本，Provider 只读它们。旧版本存的配置没有这个字段，读的时候用 [ruleLibrary]
  */
 @Serializable
 data class CustomSourceConfig(
@@ -102,8 +104,36 @@ data class CustomSourceConfig(
     val ruleName: String = "",
     val ruleDigest: String = "",
     val approvedHostsCsv: String = "",
-    val privacyConfirmed: Boolean = false
+    val privacyConfirmed: Boolean = false,
+    val savedRules: List<SavedRule> = emptyList()
 ) {
+    /**
+     * 导入过的规则列表：[savedRules] 里没有当前在用的规则（旧版本只存了一份）时补在最前面。
+     * 规则 token 只跟着规则走：在用的是规则时取当前 [token]，否则那份规则没有 token。
+     */
+    val ruleLibrary: List<SavedRule>
+        get() {
+            if (ruleJson.isBlank() || ruleDigest.isBlank() || !privacyConfirmed) return savedRules
+            if (savedRules.any { it.ruleDigest == ruleDigest }) return savedRules
+            val active = SavedRule(
+                ruleJson = ruleJson,
+                ruleName = ruleName,
+                ruleDigest = ruleDigest,
+                approvedHostsCsv = approvedHostsCsv,
+                token = if (mode == CustomSourceMode.LOCAL_RULE) token else ""
+            )
+            return listOf(active) + savedRules
+        }
+
+    /** 当前在用的是不是这份规则 */
+    fun isActiveRule(rule: SavedRule): Boolean =
+        mode == CustomSourceMode.LOCAL_RULE && isConfigured && ruleDigest == rule.ruleDigest
+
+    companion object {
+        /** 最多存几份规则（每份最大 256 KB，都写在设置文件里） */
+        const val MAX_SAVED_RULES = 10
+    }
+
     /** 去掉首尾空白和末尾斜杠后的地址 */
     val normalizedBaseUrl: String
         get() = baseUrl.trim().trimEnd('/')
@@ -125,6 +155,25 @@ data class CustomSourceConfig(
             CustomSourceMode.LOCAL_RULE ->
                 ruleJson.isNotBlank() && privacyConfirmed && approvedHosts.isNotEmpty()
         }
+}
+
+/**
+ * 一份导入过、并经用户确认过访问域名的本地规则。
+ *
+ * @param ruleDigest 规则内容摘要，用作这份规则的 id（同一份规则重复导入只留一条）
+ * @param token 这份规则的 `{{token}}`；每份规则各存各的，切换规则不会把 A 的令牌发给 B 的域名
+ */
+@Serializable
+data class SavedRule(
+    val ruleJson: String,
+    val ruleName: String = "",
+    val ruleDigest: String,
+    val approvedHostsCsv: String,
+    val token: String = ""
+) {
+    /** 确认过的域名（小写、去重） */
+    val approvedHosts: List<String>
+        get() = approvedHostsCsv.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
 }
 
 /**

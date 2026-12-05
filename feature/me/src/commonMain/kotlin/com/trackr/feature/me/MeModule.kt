@@ -30,7 +30,9 @@ val meModule = module {
             versionName = getOrNull<AppVersionInfo>()?.name,
             notificationHealthAccess = getOrNull(),
             boardingTrace = getOrNull(),
-            locationSource = getOrNull()
+            locationSource = getOrNull(),
+            realtime = getOrNull(),
+            userLocationStore = getOrNull()
         )
     }
     viewModel { (key: ScreenKey.ReminderEdit) ->
