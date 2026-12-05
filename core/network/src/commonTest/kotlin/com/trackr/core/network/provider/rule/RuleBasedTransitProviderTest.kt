@@ -22,7 +22,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -526,5 +528,79 @@ class RuleBasedTransitProviderTest {
         assertTrue(delegating.cacheKey.startsWith("rule:"))
         assertEquals(2, delegating.getSupportedCities().size)
         assertFalse(delegating.stopDetailIncludesBuses())
+    }
+
+    /** 线路详情：主请求给站表，busesRequest 给车；[extract] 为 true 时车辆请求要用主请求响应里的 detail.code */
+    private fun twoRequestLineRule(extract: Boolean): String {
+        val extractVars = if (extract) """"extractVars": { "code": "$.code" },""" else ""
+        val busesUrl = if (extract) "{{baseUrl}}/rt?code={{detail.code|url}}" else "{{baseUrl}}/rt?lineId={{lineId|url}}"
+        return """
+            {
+              "schemaVersion": 1,
+              "name": "两段请求",
+              "baseUrl": "https://two.example.org",
+              "endpoints": {
+                "cities": { "static": ["310100"] },
+                "search": {
+                  "request": { "url": "{{baseUrl}}/all" },
+                  "lines": { "itemsPath": "$.lines[*]", "lineId": "$.id", "name": "$.name" }
+                },
+                "line": {
+                  "request": { "url": "{{baseUrl}}/line?id={{lineId|url}}" },
+                  $extractVars
+                  "stops": { "itemsPath": "$.stops[*]", "name": "$.name" },
+                  "busesRequest": {
+                    "request": { "url": "$busesUrl" },
+                    "buses": { "itemsPath": "$.buses[*]", "busId": "$.vid", "order": "$.order" }
+                  }
+                },
+                "stop": {
+                  "request": { "url": "{{baseUrl}}/stop" },
+                  "stops": { "itemsPath": "$", "name": "$.name" }
+                }
+              }
+            }
+        """.trimIndent()
+    }
+
+    /**
+     * /line 在回应前等 /rt 到达：两段同时发时 /rt 会先到，串行时等不到（超时后照常回应，记成没并发）。
+     * @return (detail, /line 回应前 /rt 有没有到)
+     */
+    private suspend fun fetchTwoRequestLine(extract: Boolean): Pair<com.trackr.core.model.BusLineDetail, Boolean> {
+        val rtArrived = CompletableDeferred<Unit>()
+        var overlapped = false
+        val client = ruleHttpClient { req ->
+            when (req.encodedPath) {
+                "/line" -> {
+                    overlapped = withTimeoutOrNull(1_000) { rtArrived.await() } != null
+                    MockReply("""{"code":"C9","stops":[{"name":"A"},{"name":"B"},{"name":"C"}]}""")
+                }
+                "/rt" -> {
+                    rtArrived.complete(Unit)
+                    if (extract) assertEquals("C9", req.queryParameter("code"))
+                    MockReply("""{"buses":[{"vid":"v1","order":2}]}""")
+                }
+                else -> MockReply("{}", 404)
+            }
+        }
+        val provider = RuleBasedTransitProvider(client) { approvedConfig(twoRequestLineRule(extract)) }
+        return provider.getLineDetail(shanghai, LineDetailRequest("L1")) to overlapped
+    }
+
+    @Test
+    fun `busesRequest 不依赖主请求响应时两段同时发`() = runTest {
+        val (detail, overlapped) = fetchTwoRequestLine(extract = false)
+        assertTrue(overlapped, "没有 extractVars 时车辆请求应和主请求同时发出")
+        assertEquals(listOf("A", "B", "C"), detail.stops.map { it.name })
+        assertEquals(listOf("v1"), detail.buses.map { it.busId })
+        assertEquals(2, detail.buses.single().order)
+    }
+
+    @Test
+    fun `busesRequest 引用 detail 变量时等主请求回来再发`() = runTest {
+        val (detail, overlapped) = fetchTwoRequestLine(extract = true)
+        assertFalse(overlapped)
+        assertEquals(listOf("v1"), detail.buses.map { it.busId })
     }
 }

@@ -14,6 +14,8 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -91,7 +93,9 @@ class RuleCheckRunner {
         if (fixturesFile == null) out.appendLine("（没给 -Pfixtures：所有请求都会回 404，只能看请求长什么样）")
 
         var requestNo = 0
-        val engine = MockEngine { data ->
+        // 线路详情的主请求和车辆请求可能同时发：一次只应答一个，请求编号和输出不会交错
+        val logLock = Mutex()
+        val engine = MockEngine { data -> logLock.withLock {
             requestNo++
             val body = when (val c = data.body) {
                 is TextContent -> c.text
@@ -120,7 +124,7 @@ class RuleCheckRunner {
                 }
             )
             respond(text, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json; charset=utf-8"))
-        }
+        } }
         val config = CustomSourceConfig(
             mode = CustomSourceMode.LOCAL_RULE,
             token = token,

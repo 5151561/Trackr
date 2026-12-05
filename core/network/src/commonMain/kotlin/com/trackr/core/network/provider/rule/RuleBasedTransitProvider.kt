@@ -369,7 +369,7 @@ class RuleBasedTransitProvider(
         )
     }
 
-    override suspend fun getLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
+    override suspend fun getLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail = coroutineScope {
         val (cfg, inspection) = requireRule()
         val doc = inspection.document
         val endpoint = doc.endpoints.line
@@ -381,6 +381,10 @@ class RuleBasedTransitProvider(
             put("directionHint", request.directionHint.toString())
             putCoords("userLat", "userLng", request.wgsLat, request.wgsLng, doc.coordSystem.request)
         }
+        // 车辆请求用不到主请求响应（没有 extractVars，就没有 detail.* 可引用）时两个请求同时发，首屏少等一个往返
+        val earlyBusesRoot = endpoint.busesRequest
+            ?.takeIf { endpoint.extractVars.isEmpty() }
+            ?.let { br -> async { executeRuleRequest(cfg, doc, br.request, vars) } }
         val root = executeRuleRequest(cfg, doc, endpoint.request, vars)
         // 主请求响应里提取给 busesRequest 用的 detail.*（映射模板里也能用 req.detail.*）
         val extracted = HashMap<String, String?>(endpoint.extractVars.size)
@@ -422,7 +426,7 @@ class RuleBasedTransitProvider(
         val buses = when {
             endpoint.busesRequest != null -> {
                 val br = endpoint.busesRequest
-                val busesRoot = executeRuleRequest(cfg, doc, br.request, requestVars)
+                val busesRoot = earlyBusesRoot?.await() ?: executeRuleRequest(cfg, doc, br.request, requestVars)
                 val busesScope = scope.enter(busesRoot, br.vars)
                 // 运营状态 / 说明写在车辆请求里时，以车辆请求的响应为准
                 if (br.operatingState != null) {
@@ -458,7 +462,7 @@ class RuleBasedTransitProvider(
         val operatingState = parseOperatingState(stateReader.readString(stateRule, "RUNNING"))
         val targetOrder = rootReader.readInt(endpoint.targetOrder, request.targetOrder ?: 0)
 
-        return BusLineDetail(
+        BusLineDetail(
             line = lineDir,
             reverseDirection = reverseDir,
             stops = stops,
