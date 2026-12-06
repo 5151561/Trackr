@@ -2,6 +2,7 @@ package com.trackr
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +22,8 @@ import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.deeplink.DeepLinkIntents
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.ui.screens.linedetail.LineDetailViewModel
+import kotlinx.coroutines.Dispatchers
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -78,6 +81,7 @@ class MainActivityDeepLinkTest {
 
     @Before
     fun setUp() {
+        MainActivity.ruleFileReadDispatcher = Dispatchers.Unconfined
         shadowOf(ApplicationProvider.getApplicationContext<TrackrApp>()).grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -124,6 +128,7 @@ class MainActivityDeepLinkTest {
 
     @After
     fun tearDown() {
+        MainActivity.ruleFileReadDispatcher = Dispatchers.IO
         homeViewModels.forEach { it.pausePolling() }
         controller?.pause()?.stop()?.destroy()
     }
@@ -216,6 +221,24 @@ class MainActivityDeepLinkTest {
         assertTrue(openedLines.isEmpty())
         assertNull(shadowOf(activity).nextStartedActivity)
         composeTestRule.onNodeWithText("编辑").assertExists()
+    }
+
+    @Test
+    fun openJsonFile_coldStart_opensRuleImportWithLoadedFile() {
+        val tempFile = File.createTempFile("sample-bus-", ".json")
+        try {
+            tempFile.writeText("""{"schemaVersion":1,"name":"外部规则"}""")
+            val fileIntent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(Uri.fromFile(tempFile), "application/json")
+            val activity = launch(fileIntent)
+
+            assertNull("文件 URI 已从 Intent 里清掉", activity.intent.data)
+            assertNull("TrackrRoot 落完就清掉", activity.pendingDeepLink)
+            composeTestRule.onNodeWithText("导入规则").assertExists()
+            composeTestRule.onNodeWithText("已载入：${tempFile.name}").assertExists()
+        } finally {
+            tempFile.delete()
+        }
     }
 
     private companion object {

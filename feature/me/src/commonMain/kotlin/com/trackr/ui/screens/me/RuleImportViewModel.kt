@@ -2,6 +2,8 @@ package com.trackr.ui.screens.me
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackr.core.data.repository.PendingRuleImport
+import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.network.provider.rule.RuleInspection
 import com.trackr.core.network.provider.rule.RuleValidationResult
@@ -92,7 +94,9 @@ class RuleImportViewModel(
     private val switcher: DataSourceSwitcher,
     private val notices: MeNotices,
     /** 解析 + SHA-256 最多 256 KB，放到后台线程；测试传当前调度器 */
-    private val validationDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val validationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** 外部「用 Trackr 打开」.json 文件的一次性暂存槽；测试可不传 */
+    private val pendingImport: PendingRuleImportHolder? = null
 ) : ViewModel() {
 
     private val input = MutableStateFlow(ImportInput())
@@ -103,6 +107,33 @@ class RuleImportViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RuleImportUiState())
 
     init {
+        if (pendingImport != null) {
+            viewModelScope.launch {
+                pendingImport.pending.collect { incoming ->
+                    if (incoming == null) return@collect
+                    when (val consumed = pendingImport.consume() ?: return@collect) {
+                        is PendingRuleImport.Content -> input.update {
+                            it.copy(
+                                ruleJson = consumed.text,
+                                fileName = consumed.displayName ?: "规则文件",
+                                fileError = null,
+                                confirming = false,
+                                closed = false
+                            )
+                        }
+                        is PendingRuleImport.Error -> input.update {
+                            it.copy(
+                                ruleJson = "",
+                                fileName = null,
+                                fileError = consumed.message,
+                                confirming = false,
+                                closed = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             input.map { it.ruleJson }.distinctUntilChanged().collectLatest { json ->
                 if (json.isBlank()) {

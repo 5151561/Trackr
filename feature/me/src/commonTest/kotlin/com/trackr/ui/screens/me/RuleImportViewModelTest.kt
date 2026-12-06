@@ -1,5 +1,7 @@
 package com.trackr.ui.screens.me
 
+import com.trackr.core.data.repository.PendingRuleImport
+import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.SavedRule
@@ -39,7 +41,8 @@ class RuleImportViewModelTest {
         main.reset()
     }
 
-    private fun viewModel() = RuleImportViewModel(DataSourceSwitcher(settings, notices), notices, main.dispatcher)
+    private fun viewModel(pendingImport: PendingRuleImportHolder? = null) =
+        RuleImportViewModel(DataSourceSwitcher(settings, notices), notices, main.dispatcher, pendingImport)
 
     @Test
     fun newRule_needsHostConfirmationBeforeSaving() = runTest(main.dispatcher) {
@@ -165,6 +168,61 @@ class RuleImportViewModelTest {
         testScheduler.advanceUntilIdle()
         assertNull(vm.uiState.value.fileName)
         assertNull(vm.uiState.value.summary)
+        assertEquals("", vm.uiState.value.ruleJson)
+    }
+
+    @Test
+    fun pendingImport_loadsContentAndConsumesOnce() = runTest(main.dispatcher) {
+        val holder = PendingRuleImportHolder()
+        holder.offer(PendingRuleImport.Content(SAMPLE_RULE_JSON, "shared.json"))
+
+        val vm = viewModel(pendingImport = holder)
+        testScheduler.advanceUntilIdle()
+
+        assertNull(holder.pending.value)
+        assertEquals("shared.json", vm.uiState.value.fileName)
+        assertEquals("示例规则", vm.uiState.value.summary?.name)
+
+        // 第二次进入页面不再重复填入
+        val vm2 = viewModel(pendingImport = holder)
+        testScheduler.advanceUntilIdle()
+        assertEquals("", vm2.uiState.value.ruleJson)
+        assertNull(vm2.uiState.value.fileName)
+    }
+
+    @Test
+    fun pendingImport_arrivingWhileOpen_replacesRuleAndClearsConfirming() = runTest(main.dispatcher) {
+        val holder = PendingRuleImportHolder()
+        val vm = viewModel(pendingImport = holder)
+        vm.onEvent(RuleImportEvent.EditJson(SAMPLE_RULE_JSON))
+        testScheduler.advanceUntilIdle()
+        vm.onEvent(RuleImportEvent.Submit)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.uiState.value.confirming)
+
+        holder.offer(
+            PendingRuleImport.Content(
+                SAMPLE_RULE_JSON.replace("示例规则", "新打开的规则"),
+                "new.json"
+            )
+        )
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.confirming)
+        assertEquals("new.json", vm.uiState.value.fileName)
+        assertEquals("新打开的规则", vm.uiState.value.summary?.name)
+    }
+
+    @Test
+    fun pendingImport_error_setsFileError() = runTest(main.dispatcher) {
+        val holder = PendingRuleImportHolder()
+        holder.offer(PendingRuleImport.Error("规则文件超过 256 KB 上限"))
+
+        val vm = viewModel(pendingImport = holder)
+        testScheduler.advanceUntilIdle()
+
+        assertNull(holder.pending.value)
+        assertEquals("规则文件超过 256 KB 上限", vm.uiState.value.fileError)
         assertEquals("", vm.uiState.value.ruleJson)
     }
 }

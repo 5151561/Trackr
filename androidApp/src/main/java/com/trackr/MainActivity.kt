@@ -10,13 +10,21 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.trackr.app.TrackrRoot
-import com.trackr.core.navigation.deeplink.DeepLink
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.domain.platform.MapSdkInitializer
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.navigation.deeplink.DeepLink
 import com.trackr.deeplink.DeepLinkIntents
+import com.trackr.deeplink.RuleFileIntents
 import com.trackr.util.TransitCodeHelper
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 
 /**
@@ -31,6 +39,8 @@ class MainActivity : ComponentActivity() {
     @get:VisibleForTesting
     internal var pendingDeepLink by mutableStateOf<DeepLink?>(null)
         private set
+
+    private var ruleFileReadJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,12 +80,42 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?, navigate: Boolean) {
         when (val link = DeepLinkIntents.parse(intent)) {
-            null -> return
+            null -> {
+                handleRuleFileIntent(intent, navigate)
+                return
+            }
             // 不入栈，只有新点击才拉起支付宝 / 云闪付乘车码。
             is DeepLink.TransitCode -> if (navigate) TransitCodeHelper.openTransitCode(this, link.provider)
             else -> if (navigate) pendingDeepLink = link
         }
         // 一次性消费：清掉 Intent 里的链接，杜绝重放
         DeepLinkIntents.consume(intent)
+    }
+
+    private fun handleRuleFileIntent(intent: Intent?, navigate: Boolean) {
+        val uri = RuleFileIntents.extractUri(intent) ?: return
+        // 一次性消费：清掉 Intent 里的文件 URI，防止配置变更或重复回调时再次导入
+        RuleFileIntents.consume(intent)
+        if (!navigate) return
+        val holder = get<PendingRuleImportHolder>()
+        ruleFileReadJob?.cancel()
+        val dispatcher = ruleFileReadDispatcher
+        if (dispatcher == Dispatchers.Unconfined) {
+            holder.offer(RuleFileIntents.readJson(this, uri))
+            pendingDeepLink = RuleFileIntents.importDeepLink()
+        } else {
+            ruleFileReadJob = lifecycleScope.launch {
+                val result = withContext(dispatcher) {
+                    RuleFileIntents.readJson(this@MainActivity, uri)
+                }
+                holder.offer(result)
+                pendingDeepLink = RuleFileIntents.importDeepLink()
+            }
+        }
+    }
+
+    companion object {
+        @VisibleForTesting
+        internal var ruleFileReadDispatcher: CoroutineDispatcher = Dispatchers.IO
     }
 }

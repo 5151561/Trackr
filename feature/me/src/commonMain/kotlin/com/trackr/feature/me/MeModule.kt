@@ -1,6 +1,7 @@
 package com.trackr.feature.me
 
 import com.trackr.ui.screens.me.ThemeSettingsViewModel
+import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.domain.platform.AppVersionInfo
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.ui.screens.me.AboutViewModel
@@ -46,8 +47,9 @@ val meModule = module {
             userLocationStore = getOrNull()
         )
     } onClose { it?.close() }
+    single { PendingRuleImportHolder() }
     viewModel { DataSourceViewModel(switcher = get(), notices = get()) }
-    viewModel { RuleImportViewModel(switcher = get(), notices = get()) }
+    viewModel { RuleImportViewModel(switcher = get(), notices = get(), pendingImport = get()) }
     viewModel { (key: ScreenKey.ReminderEdit) ->
         ReminderEditViewModel(
             reminderId = key.reminderId,
