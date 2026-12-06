@@ -64,7 +64,12 @@ class RouteEditViewModel(
     private var searchJob: Job? = null
     private var stopDetailJob: Job? = null
     private var alightJob: Job? = null
+    private var reverseJob: Job? = null
     private var nearbyStopsCache: List<NearbyStop> = emptyList()
+    /** 从选站列表中记住的同站其他站台（避免某些数据源 getStopDetail 按 stopId 只返回单侧站台时丢失另一方向） */
+    private val siblingPlatformsByLegKey = mutableMapOf<String, List<NearbyStop>>()
+    /** 已拉取过的线路详情缓存，供「换向」直接读取 reverseDirection */
+    private val lineDetailsCache = mutableMapOf<String, BusLineDetail>()
 
     init {
         viewModelScope.launch {
@@ -155,6 +160,7 @@ class RouteEditViewModel(
             is RouteEditEvent.ToggleCandidateLine -> toggleCandidateLine(event.lineId)
             RouteEditEvent.ConfirmLinePicker -> confirmLinePicker()
             is RouteEditEvent.RemoveCandidateLine -> removeCandidateLine(event.legIndex, event.lineId)
+            is RouteEditEvent.ReverseLegDirection -> reverseLegDirection(event.legIndex)
             is RouteEditEvent.OpenAlightPicker -> openAlightPicker(event.legIndex)
             is RouteEditEvent.PickAlightStop -> pickAlightStop(event.legIndex, event.option)
             is RouteEditEvent.ClearAlightStop -> clearAlightStop(event.legIndex)
@@ -269,6 +275,21 @@ class RouteEditViewModel(
     }
 
     private fun pickBoardStop(legIndex: Int, stop: DraftStop) {
+        val currentPicker = _uiState.value.sheet as? RouteEditSheet.StopPicker
+        val legKey = _uiState.value.legs.getOrNull(legIndex)?.key
+        if (legKey != null && currentPicker != null) {
+            val pool = currentPicker.searchResults + currentPicker.nearbyStops
+            val targetCore = RouteProjectionMath.coreStopName(stop.name)
+            val siblings = pool.filter { candidate ->
+                (!stop.namesakeStId.isNullOrBlank() && candidate.namesakeStId == stop.namesakeStId) ||
+                    (targetCore.isNotBlank() && RouteProjectionMath.coreStopName(candidate.name) == targetCore)
+            }.distinctBy { "${it.physicalStId.orEmpty()}|${it.stopId}" }
+            if (siblings.size > 1) {
+                siblingPlatformsByLegKey[legKey] = siblings
+            } else {
+                siblingPlatformsByLegKey.remove(legKey)
+            }
+        }
         _uiState.update { state ->
             val updatedLegs = state.legs.mapIndexed { idx, leg ->
                 if (idx != legIndex) leg
@@ -300,6 +321,7 @@ class RouteEditViewModel(
         }
         stopDetailJob = viewModelScope.launch(ioDispatcher) {
             val city = settings.selectedCity.value
+            val loc = userLocationStore.userLocation.value
             val result = realtime.getStopDetail(
                 city = city,
                 stopId = from.stopId.ifBlank { null },
@@ -307,15 +329,22 @@ class RouteEditViewModel(
                 physicalStId = from.physicalStId,
                 namesakeStId = from.namesakeStId,
                 stationLat = from.wgsLat.takeIf { it > 0.0 },
-                stationLng = from.wgsLng.takeIf { it > 0.0 }
+                stationLng = from.wgsLng.takeIf { it > 0.0 },
+                userLat = loc?.first,
+                userLng = loc?.second
             )
             result.fold(
                 onSuccess = { rawStops ->
-                    val platforms = rawStops.filterNot { it.isPureSubwayStation }.ifEmpty { rawStops }
-                    // 默认选中包含已选线路或 stopId 匹配的站台
+                    val filtered = rawStops.filterNot { it.isPureSubwayStation }.ifEmpty { rawStops }
+                    val siblings = siblingPlatformsByLegKey[leg.key].orEmpty()
+                    val platforms = mergePlatforms(filtered, siblings)
+                    // 默认选中包含已选线路或 physicalStId / stopId 匹配的站台
                     val defaultIdx = platforms.indexOfFirst { p ->
                         existingIds.isNotEmpty() && p.lines.any { it.line.lineId in existingIds }
                     }.takeIf { it >= 0 }
+                        ?: platforms.indexOfFirst {
+                            !from.physicalStId.isNullOrBlank() && it.physicalStId == from.physicalStId
+                        }.takeIf { it >= 0 }
                         ?: platforms.indexOfFirst { from.stopId.isNotBlank() && it.stopId == from.stopId }.takeIf { it >= 0 }
                         ?: 0
                     val firstPlatform = platforms.getOrNull(defaultIdx)
@@ -337,12 +366,15 @@ class RouteEditViewModel(
                             state.copy(legs = updatedLegs)
                         }
                     }
+                    val labels = platformLabels(platforms)
                     _uiState.update { state ->
                         val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
                         state.copy(
                             sheet = cur.copy(
                                 isLoading = false,
+                                isSwitchingPlatform = false,
                                 platforms = platforms,
+                                platformLabels = labels,
                                 selectedPlatformIndex = defaultIdx,
                                 error = if (platforms.isEmpty() || platforms.all { it.lines.isEmpty() }) {
                                     "该站点暂无可选公交线路，请换个站点试试"
@@ -358,6 +390,7 @@ class RouteEditViewModel(
                         state.copy(
                             sheet = cur.copy(
                                 isLoading = false,
+                                isSwitchingPlatform = false,
                                 error = error.message ?: "获取站点线路失败，请重试"
                             )
                         )
@@ -370,8 +403,12 @@ class RouteEditViewModel(
     private fun selectPlatform(platformIndex: Int) {
         val picker = _uiState.value.sheet as? RouteEditSheet.LinePicker ?: return
         if (platformIndex !in picker.platforms.indices) return
+        val changed = platformIndex != picker.selectedPlatformIndex
         val platform = picker.platforms[platformIndex]
-        val platformLineIds = platform.lines.map { it.line.lineId }.toSet()
+        val platformLineIds = platform.lines.map { it.line.lineId }.filter { it.isNotBlank() }.toSet()
+        val lacksLines = platform.lines.isEmpty() || platform.lines.all { it.line.lineId.isBlank() }
+        val needsFetch = changed || lacksLines
+
         _uiState.update { state ->
             val updatedLegs = state.legs.mapIndexed { idx, leg ->
                 if (idx != picker.legIndex) leg
@@ -389,8 +426,81 @@ class RouteEditViewModel(
                 legs = updatedLegs,
                 sheet = picker.copy(
                     selectedPlatformIndex = platformIndex,
-                    selectedLineIds = picker.selectedLineIds.intersect(platformLineIds)
+                    selectedLineIds = if (changed) emptySet() else picker.selectedLineIds.intersect(platformLineIds),
+                    isSwitchingPlatform = needsFetch && lacksLines,
+                    error = null
                 )
+            )
+        }
+
+        if (!needsFetch) return
+
+        // 其他物理站台的线路可能未随首次请求返回（或仅为空壳），切换后以该站台为主查询立即刷新
+        stopDetailJob?.cancel()
+        stopDetailJob = viewModelScope.launch(ioDispatcher) {
+            val city = settings.selectedCity.value
+            val loc = userLocationStore.userLocation.value
+            val result = realtime.getStopDetail(
+                city = city,
+                stopId = platform.stopId.ifBlank { null },
+                stopName = platform.name.ifBlank { picker.stopName }.ifBlank { null },
+                physicalStId = platform.physicalStId,
+                namesakeStId = platform.namesakeStId,
+                stationLat = platform.wgsLat.takeIf { it > 0.0 },
+                stationLng = platform.wgsLng.takeIf { it > 0.0 },
+                userLat = loc?.first,
+                userLng = loc?.second
+            )
+            result.fold(
+                onSuccess = { rawStops ->
+                    val incoming = rawStops.filterNot { it.isPureSubwayStation }.ifEmpty { rawStops }
+                    _uiState.update { state ->
+                        val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                        val merged = mergePlatforms(cur.platforms, incoming)
+                        val resolvedIndex = merged.indexOfFirst { samePlatform(it, platform) }
+                            .takeIf { it >= 0 }
+                            ?: cur.selectedPlatformIndex.coerceIn(0, (merged.size - 1).coerceAtLeast(0))
+                        val resolvedPlatform = merged.getOrNull(resolvedIndex)
+                        val updatedLegs = if (resolvedPlatform != null) {
+                            state.legs.mapIndexed { idx, leg ->
+                                if (idx != cur.legIndex) leg
+                                else leg.copy(
+                                    fromStop = leg.fromStop?.copy(
+                                        stopId = resolvedPlatform.stopId.ifBlank { leg.fromStop.stopId },
+                                        physicalStId = resolvedPlatform.physicalStId ?: leg.fromStop.physicalStId,
+                                        namesakeStId = resolvedPlatform.namesakeStId ?: leg.fromStop.namesakeStId,
+                                        wgsLat = resolvedPlatform.wgsLat.takeIf { it > 0.0 } ?: leg.fromStop.wgsLat,
+                                        wgsLng = resolvedPlatform.wgsLng.takeIf { it > 0.0 } ?: leg.fromStop.wgsLng
+                                    )
+                                )
+                            }
+                        } else state.legs
+                        val activeLines = resolvedPlatform?.lines.orEmpty()
+                        state.copy(
+                            legs = updatedLegs,
+                            sheet = cur.copy(
+                                isSwitchingPlatform = false,
+                                platforms = merged,
+                                platformLabels = platformLabels(merged),
+                                selectedPlatformIndex = resolvedIndex,
+                                error = if (activeLines.isEmpty()) "该方向站台暂无可选公交线路" else null
+                            )
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _uiState.update { state ->
+                        val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                        val curLines = cur.platforms.getOrNull(cur.selectedPlatformIndex)?.lines.orEmpty()
+                        state.copy(
+                            sheet = cur.copy(
+                                isSwitchingPlatform = false,
+                                error = if (curLines.isEmpty()) error.message ?: "获取该方向线路失败，请重试" else null
+                            )
+                        )
+                    }
+                }
             )
         }
     }
@@ -460,12 +570,14 @@ class RouteEditViewModel(
         }
         alightJob?.cancel()
         val isLastLeg = legIndex == legs.lastIndex
+        val initialDirectionSummary = buildDirectionSummary(leg.candidateLines)
         _uiState.update {
             it.copy(
                 sheet = RouteEditSheet.AlightPicker(
                     legIndex = legIndex,
                     isLastLeg = isLastLeg,
                     isLoading = true,
+                    directionSummary = initialDirectionSummary,
                     currentStopName = leg.toStop?.name.orEmpty()
                 )
             )
@@ -475,36 +587,220 @@ class RouteEditViewModel(
             val details = fetchLineDetails(city, leg.candidateLines)
             val fromName = leg.fromStop?.name.orEmpty()
             val options = computeCommonDownstreamStops(leg.candidateLines, details, fromName)
-            // 同时根据线路详情修正每条线的精确 fromStopOrder
+            // 同时根据线路详情修正每条线的精确 fromStopOrder 与起终点方向名
             val resolvedFromOrders = resolveFromOrders(leg.candidateLines, details, fromName)
-            if (resolvedFromOrders.isNotEmpty()) {
+            val enrichedCandidates = leg.candidateLines.map { c ->
+                val detail = details[c.lineId]
+                val order = resolvedFromOrders[c.lineId] ?: c.fromStopOrder
+                c.copy(
+                    fromStopOrder = order,
+                    startStopName = c.startStopName.ifBlank {
+                        detail?.line?.startStop.orEmpty().ifBlank { detail?.stops?.firstOrNull()?.name.orEmpty() }
+                    },
+                    endStopName = c.endStopName.ifBlank {
+                        detail?.line?.endStop.orEmpty().ifBlank { detail?.stops?.lastOrNull()?.name.orEmpty() }
+                    }
+                )
+            }
+            if (enrichedCandidates != leg.candidateLines) {
                 _uiState.update { state ->
                     val updatedLegs = state.legs.mapIndexed { idx, l ->
-                        if (idx != legIndex) l
-                        else l.copy(
-                            candidateLines = l.candidateLines.map { c ->
-                                val order = resolvedFromOrders[c.lineId] ?: c.fromStopOrder
-                                c.copy(fromStopOrder = order)
-                            }
-                        )
+                        if (idx != legIndex) l else l.copy(candidateLines = enrichedCandidates)
                     }
                     state.copy(legs = updatedLegs)
                 }
             }
+            val canReverse = enrichedCandidates.any {
+                details[it.lineId]?.reverseDirection?.lineId?.isNotBlank() == true
+            }
+            val dirSummary = buildDirectionSummary(enrichedCandidates)
             _uiState.update { state ->
                 val cur = state.sheet as? RouteEditSheet.AlightPicker ?: return@update state
                 val errorMsg = when {
                     details.isEmpty() -> "未能获取线路站点信息，请稍后重试"
-                    options.isEmpty() -> "所选线路在该站后没有共同途经站点，请调整候选线或仅在最后一程选择「不设下车站」"
+                    options.isEmpty() -> "所选线路在该站后没有共同途经站点，可尝试「换向」、调整候选线，或仅在最后一程选择「不设下车站」"
                     else -> null
                 }
                 state.copy(
                     sheet = cur.copy(
                         isLoading = false,
+                        isReversing = false,
+                        directionSummary = dirSummary,
+                        canReverseDirection = canReverse,
                         options = options,
                         error = errorMsg
                     )
                 )
+            }
+        }
+    }
+
+    /**
+     * 将第 [legIndex] 程的全部候选线切换为反方向（依赖各线路详情里的 reverseDirection）。
+     * 若当前正打开该程的下车站选单，换向后原地刷新共同下游站点；否则在卡片上原地更新并提示重选下车站。
+     */
+    private fun reverseLegDirection(legIndex: Int) {
+        val stateBefore = _uiState.value
+        val leg = stateBefore.legs.getOrNull(legIndex) ?: return
+        if (leg.candidateLines.isEmpty() || stateBefore.reversingLegIndex != null) return
+        alightJob?.cancel()
+        reverseJob?.cancel()
+
+        _uiState.update { state ->
+            val sheet = state.sheet as? RouteEditSheet.AlightPicker
+            val updatedSheet = if (sheet != null && sheet.legIndex == legIndex) {
+                sheet.copy(isReversing = true, error = null)
+            } else {
+                state.sheet
+            }
+            state.copy(reversingLegIndex = legIndex, sheet = updatedSheet)
+        }
+
+        reverseJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                val city = settings.selectedCity.value
+                val cached = leg.candidateLines.mapNotNull { c ->
+                    lineDetailsCache[c.lineId]?.let { c.lineId to it }
+                }.toMap()
+                val missing = leg.candidateLines.filter { it.lineId !in cached }
+                val fetched = if (missing.isNotEmpty()) fetchLineDetails(city, missing) else emptyMap()
+                val currentDetails = cached + fetched
+
+                var reversedCount = 0
+                val provisionalReversed = leg.candidateLines.map { c ->
+                    val rev = currentDetails[c.lineId]?.reverseDirection?.takeIf { it.lineId.isNotBlank() }
+                    if (rev != null) {
+                        reversedCount++
+                        c.copy(
+                            lineId = rev.lineId,
+                            lineName = rev.name.ifBlank { c.lineName },
+                            direction = rev.direction,
+                            fromStopOrder = 0,
+                            toStopOrder = 0,
+                            startStopName = rev.startStop.ifBlank { c.endStopName },
+                            endStopName = rev.endStop.ifBlank { c.startStopName },
+                            mygolbsCityCode = rev.mygolbsCityCode.ifBlank { c.mygolbsCityCode }
+                        )
+                    } else {
+                        c.copy(toStopOrder = 0)
+                    }
+                }
+
+                if (reversedCount == 0) {
+                    _uiState.update { state ->
+                        val sheet = state.sheet as? RouteEditSheet.AlightPicker
+                        val updatedSheet = if (sheet != null && sheet.legIndex == legIndex) {
+                            sheet.copy(isReversing = false, canReverseDirection = false)
+                        } else {
+                            state.sheet
+                        }
+                        state.copy(
+                            reversingLegIndex = null,
+                            sheet = updatedSheet,
+                            message = "当前线路为单向线或数据源未提供反方向"
+                        )
+                    }
+                    return@launch
+                }
+
+                val reversedDetails = fetchLineDetails(city, provisionalReversed)
+                val fromName = leg.fromStop?.name.orEmpty()
+                val resolvedFromOrders = resolveFromOrders(provisionalReversed, reversedDetails, fromName)
+                val finalCandidates = provisionalReversed.map { c ->
+                    val detail = reversedDetails[c.lineId]
+                    val order = resolvedFromOrders[c.lineId] ?: c.fromStopOrder.coerceAtLeast(1)
+                    c.copy(
+                        fromStopOrder = order,
+                        startStopName = detail?.line?.startStop?.takeIf { it.isNotBlank() }
+                            ?: detail?.stops?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                            ?: c.startStopName,
+                        endStopName = detail?.line?.endStop?.takeIf { it.isNotBlank() }
+                            ?: detail?.stops?.lastOrNull()?.name?.takeIf { it.isNotBlank() }
+                            ?: c.endStopName
+                    )
+                }
+
+                // 若反向线路站表里有同名上车站，同步更新上车站的物理站台/坐标（避免仍指向马路对面）
+                val matchedFromBusStop = finalCandidates.firstNotNullOfOrNull { c ->
+                    val order = resolvedFromOrders[c.lineId] ?: return@firstNotNullOfOrNull null
+                    reversedDetails[c.lineId]?.stops?.firstOrNull { it.order == order }
+                }
+                val updatedFromStop = leg.fromStop?.let { curFrom ->
+                    if (matchedFromBusStop != null &&
+                        RouteProjectionMath.coreStopName(matchedFromBusStop.name) == RouteProjectionMath.coreStopName(curFrom.name)
+                    ) {
+                        curFrom.copy(
+                            stopId = matchedFromBusStop.stopId.ifBlank { curFrom.stopId },
+                            physicalStId = matchedFromBusStop.physicalStId ?: curFrom.physicalStId,
+                            namesakeStId = matchedFromBusStop.namesakeStId ?: curFrom.namesakeStId,
+                            wgsLat = matchedFromBusStop.wgsLat.takeIf { it > 0.0 } ?: curFrom.wgsLat,
+                            wgsLng = matchedFromBusStop.wgsLng.takeIf { it > 0.0 } ?: curFrom.wgsLng
+                        )
+                    } else {
+                        curFrom
+                    }
+                }
+
+                val options = computeCommonDownstreamStops(finalCandidates, reversedDetails, fromName)
+                val canReverseAgain = finalCandidates.any {
+                    reversedDetails[it.lineId]?.reverseDirection?.lineId?.isNotBlank() == true
+                }
+                val dirSummary = buildDirectionSummary(finalCandidates)
+
+                _uiState.update { state ->
+                    val updatedLegs = state.legs.mapIndexed { idx, l ->
+                        if (idx != legIndex) l
+                        else l.copy(fromStop = updatedFromStop, candidateLines = finalCandidates, toStop = null)
+                    }
+                    val sheet = state.sheet as? RouteEditSheet.AlightPicker
+                    if (sheet != null && sheet.legIndex == legIndex) {
+                        val errorMsg = when {
+                            reversedDetails.isEmpty() -> "未能获取反方向线路站点信息，请稍后重试"
+                            options.isEmpty() -> "反方向在该站后没有共同途经站点，可再次换向、调整候选线，或仅在最后一程选择「不设下车站」"
+                            else -> null
+                        }
+                        state.copy(
+                            legs = updatedLegs,
+                            reversingLegIndex = null,
+                            sheet = sheet.copy(
+                                isLoading = false,
+                                isReversing = false,
+                                directionSummary = dirSummary,
+                                canReverseDirection = canReverseAgain,
+                                options = options,
+                                currentStopName = "",
+                                error = errorMsg
+                            )
+                        )
+                    } else {
+                        val hint = if (dirSummary.isNotBlank()) {
+                            "已换向（$dirSummary），请重新选择下车站"
+                        } else {
+                            "已切换方向，请重新选择下车站"
+                        }
+                        state.copy(
+                            legs = updatedLegs,
+                            reversingLegIndex = null,
+                            message = hint
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _uiState.update { state ->
+                    val sheet = state.sheet as? RouteEditSheet.AlightPicker
+                    val updatedSheet = if (sheet != null && sheet.legIndex == legIndex) {
+                        sheet.copy(isReversing = false)
+                    } else {
+                        state.sheet
+                    }
+                    state.copy(
+                        reversingLegIndex = null,
+                        sheet = updatedSheet,
+                        message = e.message ?: "换向失败，请稍后重试"
+                    )
+                }
             }
         }
     }
@@ -514,7 +810,7 @@ class RouteEditViewModel(
         candidates: List<CandidateLine>
     ): Map<String, BusLineDetail> = coroutineScope {
         val gate = Semaphore(MAX_CONCURRENT_DETAILS)
-        candidates.map { c ->
+        val fetched = candidates.map { c ->
             async {
                 gate.withPermit {
                     runCatching {
@@ -530,6 +826,8 @@ class RouteEditViewModel(
                 }
             }
         }.awaitAll().filterNotNull().toMap()
+        lineDetailsCache.putAll(fetched)
+        fetched
     }
 
     private fun pickAlightStop(legIndex: Int, option: CommonDownstreamStop) {
@@ -671,6 +969,78 @@ class RouteEditViewModel(
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 250L
         private const val MAX_CONCURRENT_DETAILS = 4
+
+        internal fun samePlatform(a: NearbyStop, b: NearbyStop): Boolean {
+            if (!a.physicalStId.isNullOrBlank() && a.physicalStId == b.physicalStId) return true
+            if (a.stopId.isNotBlank() && a.stopId == b.stopId) return true
+            return false
+        }
+
+        /**
+         * 合并同一站点的多站台列表：保留已有站台已加载出的线路，避免切换站台后旧站台被空壳覆盖，
+         * 同时把新返回的站台补充进来。
+         */
+        internal fun mergePlatforms(
+            existing: List<NearbyStop>,
+            incoming: List<NearbyStop>
+        ): List<NearbyStop> {
+            if (existing.isEmpty()) return incoming
+            if (incoming.isEmpty()) return existing
+            val merged = existing.toMutableList()
+            for (inc in incoming) {
+                val idx = merged.indexOfFirst { samePlatform(it, inc) }
+                if (idx >= 0) {
+                    val prev = merged[idx]
+                    val lines = if (inc.lines.isNotEmpty()) inc.lines else prev.lines
+                    merged[idx] = inc.copy(
+                        stopId = inc.stopId.ifBlank { prev.stopId },
+                        name = inc.name.ifBlank { prev.name },
+                        physicalStId = inc.physicalStId ?: prev.physicalStId,
+                        namesakeStId = inc.namesakeStId ?: prev.namesakeStId,
+                        wgsLat = inc.wgsLat.takeIf { it > 0.0 } ?: prev.wgsLat,
+                        wgsLng = inc.wgsLng.takeIf { it > 0.0 } ?: prev.wgsLng,
+                        lines = lines
+                    )
+                } else {
+                    merged += inc
+                }
+            }
+            return merged
+        }
+
+        /**
+         * 计算各物理站台的方向名：已加载出线路的站台取终点站出现最多的那个（「往 X」），
+         * 尚未加载出线路的空壳站台或发生重名时退回「站台 N」。
+         */
+        internal fun platformLabels(stops: List<NearbyStop>): List<String> {
+            if (stops.isEmpty()) return emptyList()
+            val rawLabels = stops.map { stop ->
+                val ends = stop.lines
+                    .filter { it.line.lineId.isNotBlank() }
+                    .map { it.line.endStop.trim() }
+                    .filter { it.isNotEmpty() }
+                if (ends.isEmpty()) {
+                    null
+                } else {
+                    val counts = ends.groupingBy { it }.eachCount()
+                    val top = counts.values.max()
+                    "往 ${ends.first { counts[it] == top }}"
+                }
+            }
+            val nonNullCounts = rawLabels.filterNotNull().groupingBy { it }.eachCount()
+            return rawLabels.mapIndexed { idx, label ->
+                if (label != null && (nonNullCounts[label] ?: 0) == 1) label else "站台 ${idx + 1}"
+            }
+        }
+
+        internal fun buildDirectionSummary(candidates: List<CandidateLine>): String {
+            val ends = candidates.map { it.endStopName.trim() }.filter { it.isNotEmpty() }.distinct()
+            return when {
+                ends.isEmpty() -> ""
+                ends.size == 1 -> "往 ${ends[0]}"
+                else -> "往 ${ends[0]} 等"
+            }
+        }
 
         internal fun buildAutoRouteName(legs: List<TransitLeg>): String {
             val first = legs.firstOrNull() ?: return "自定义路线"

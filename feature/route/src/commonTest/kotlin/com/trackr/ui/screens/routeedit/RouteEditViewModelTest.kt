@@ -9,6 +9,7 @@ import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.testing.FakeFavoritesRepository
 import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeSettingsRepository
@@ -225,5 +226,197 @@ class RouteEditViewModelTest {
         assertEquals("custom_1", vm.uiState.value.savedGroupId)
         assertEquals("新通勤路线", groupRepository.getGroupById("custom_1")?.name)
         assertFalse(groupRepository.getGroupById("custom_1")?.isTemporary ?: true)
+    }
+
+    @Test
+    fun selectPlatform_fetchesLinesForEmptyShellPlatformAndPreservesPreviousPlatformLines() = runTest(main.dispatcher) {
+        val northLine = BusLineDirection(lineId = "L7_N", name = "7路", startStop = "南站", endStop = "北站", direction = 0)
+        val southLine = BusLineDirection(lineId = "L7_S", name = "7路", startStop = "北站", endStop = "南站", direction = 1)
+        val northPlatform = NearbyStop(
+            stopId = "st_a_n",
+            name = "A站",
+            physicalStId = "phy_n",
+            namesakeStId = "ns_a",
+            wgsLat = 22.54,
+            wgsLng = 114.05,
+            lines = listOf(NearbyStopLineStatus(northLine, targetOrder = 2, targetStopId = "st_a_n", targetStopName = "A站"))
+        )
+        val southShell = NearbyStop(
+            stopId = "st_a_s",
+            name = "A站",
+            physicalStId = "phy_s",
+            namesakeStId = "ns_a",
+            wgsLat = 22.5405,
+            wgsLng = 114.0505,
+            lines = emptyList()
+        )
+        val southPopulated = southShell.copy(
+            lines = listOf(NearbyStopLineStatus(southLine, targetOrder = 4, targetStopId = "st_a_s", targetStopName = "A站"))
+        )
+
+        val vm = createViewModel()
+        // 首次查询返回北向（有线路）+ 南向（空壳）
+        realtime.stopDetailResult = Result.success(listOf(northPlatform, southShell))
+        vm.onEvent(RouteEditEvent.PickBoardStop(0, DraftStop("st_a_n", "A站", physicalStId = "phy_n", namesakeStId = "ns_a")))
+        advanceUntilIdle()
+
+        val initialPicker = assertIs<RouteEditSheet.LinePicker>(vm.uiState.value.sheet)
+        assertEquals(2, initialPicker.platforms.size)
+        assertEquals(listOf("往 北站", "站台 2"), initialPicker.platformLabels)
+        assertEquals(0, initialPicker.selectedPlatformIndex)
+
+        // 切换到南向站台：应重新请求该站台详情，补齐南向线路，同时保留北向线路与方向名
+        realtime.stopDetailResult = Result.success(listOf(northPlatform.copy(lines = emptyList()), southPopulated))
+        vm.onEvent(RouteEditEvent.SelectPlatform(1))
+        advanceUntilIdle()
+
+        val switchedPicker = assertIs<RouteEditSheet.LinePicker>(vm.uiState.value.sheet)
+        assertEquals(1, switchedPicker.selectedPlatformIndex)
+        assertFalse(switchedPicker.isSwitchingPlatform)
+        assertEquals(listOf("往 北站", "往 南站"), switchedPicker.platformLabels)
+        assertEquals(listOf("L7_N"), switchedPicker.platforms[0].lines.map { it.line.lineId })
+        assertEquals(listOf("L7_S"), switchedPicker.platforms[1].lines.map { it.line.lineId })
+        assertEquals("st_a_s", vm.uiState.value.legs[0].fromStop?.stopId)
+    }
+
+    @Test
+    fun reverseLegDirection_inAlightPicker_switchesToReverseDirectionAndRecomputesDownstreamStops() = runTest(main.dispatcher) {
+        val northDir = BusLineDirection(lineId = "L7_N", name = "7路", startStop = "南站", endStop = "北站", direction = 0)
+        val southDir = BusLineDirection(lineId = "L7_S", name = "7路", startStop = "北站", endStop = "南站", direction = 1)
+        val stopA = NearbyStop(
+            stopId = "st_a_n",
+            name = "A站",
+            lines = listOf(NearbyStopLineStatus(northDir, targetOrder = 2, targetStopId = "st_a_n", targetStopName = "A站"))
+        )
+        realtime.lineDetailsMap["L7_N"] = BusLineDetail(
+            line = northDir,
+            reverseDirection = southDir,
+            stops = listOf(
+                BusStop("st_s", "南站", 1),
+                BusStop("st_a_n", "A站", 2, physicalStId = "phy_n"),
+                BusStop("st_n1", "北1站", 3),
+                BusStop("st_n", "北站", 4)
+            ),
+            buses = emptyList()
+        )
+        realtime.lineDetailsMap["L7_S"] = BusLineDetail(
+            line = southDir,
+            reverseDirection = northDir,
+            stops = listOf(
+                BusStop("st_n", "北站", 1),
+                BusStop("st_n1", "北1站", 2),
+                BusStop("st_a_s", "A站", 3, physicalStId = "phy_s", wgsLat = 22.541, wgsLng = 114.051),
+                BusStop("st_s1", "南1站", 4),
+                BusStop("st_s", "南站", 5)
+            ),
+            buses = emptyList()
+        )
+
+        val vm = createViewModel()
+        realtime.stopDetailResult = Result.success(listOf(stopA))
+        vm.onEvent(RouteEditEvent.PickBoardStop(0, DraftStop("st_a_n", "A站")))
+        advanceUntilIdle()
+        vm.onEvent(RouteEditEvent.ToggleCandidateLine("L7_N"))
+        vm.onEvent(RouteEditEvent.ConfirmLinePicker)
+        advanceUntilIdle()
+
+        val before = assertIs<RouteEditSheet.AlightPicker>(vm.uiState.value.sheet)
+        assertTrue(before.canReverseDirection)
+        assertEquals("往 北站", before.directionSummary)
+        assertEquals(listOf("北1站", "北站"), before.options.map { it.stop.name })
+
+        // 在下车站选单里直接点「换向」
+        vm.onEvent(RouteEditEvent.ReverseLegDirection(0))
+        advanceUntilIdle()
+
+        val after = assertIs<RouteEditSheet.AlightPicker>(vm.uiState.value.sheet)
+        assertTrue(after.canReverseDirection)
+        assertEquals("往 南站", after.directionSummary)
+        assertEquals(listOf("南1站", "南站"), after.options.map { it.stop.name })
+
+        val leg = vm.uiState.value.legs[0]
+        assertEquals(listOf("L7_S"), leg.candidateLines.map { it.lineId })
+        assertEquals(3, leg.candidateLines.single().fromStopOrder)
+        assertEquals("南站", leg.candidateLines.single().endStopName)
+        assertEquals("st_a_s", leg.fromStop?.stopId)
+    }
+
+    @Test
+    fun reverseLegDirection_onLegCard_reversesCandidateLinesAndClearsAlightStop() = runTest(main.dispatcher) {
+        val northDir = BusLineDirection(lineId = "L7_N", name = "7路", startStop = "南站", endStop = "北站", direction = 0)
+        val southDir = BusLineDirection(lineId = "L7_S", name = "7路", startStop = "北站", endStop = "南站", direction = 1)
+        realtime.lineDetailsMap["L7_N"] = BusLineDetail(
+            line = northDir,
+            reverseDirection = southDir,
+            stops = listOf(BusStop("st_a_n", "A站", 2), BusStop("st_n1", "北1站", 3)),
+            buses = emptyList()
+        )
+        realtime.lineDetailsMap["L7_S"] = BusLineDetail(
+            line = southDir,
+            reverseDirection = northDir,
+            stops = listOf(BusStop("st_a_s", "A站", 3), BusStop("st_s1", "南1站", 4)),
+            buses = emptyList()
+        )
+        val existing = TransitGroup(
+            id = "custom_rev",
+            name = "测试",
+            legs = listOf(
+                TransitLeg(
+                    legIndex = 0,
+                    fromStopName = "A站",
+                    fromStopId = "st_a_n",
+                    toStopName = "北1站",
+                    toStopId = "st_n1",
+                    candidateLines = listOf(
+                        CandidateLine(cityId = "0755", lineId = "L7_N", lineName = "7路", fromStopOrder = 2, toStopOrder = 3, endStopName = "北站")
+                    )
+                )
+            )
+        )
+        groupRepository.addGroup(existing)
+
+        val vm = createViewModel(editingGroupId = "custom_rev")
+        vm.onEvent(RouteEditEvent.ReverseLegDirection(0))
+        advanceUntilIdle()
+
+        val leg = vm.uiState.value.legs[0]
+        assertEquals(listOf("L7_S"), leg.candidateLines.map { it.lineId })
+        assertEquals(3, leg.candidateLines.single().fromStopOrder)
+        assertEquals(0, leg.candidateLines.single().toStopOrder)
+        assertEquals(null, leg.toStop)
+        assertTrue(vm.uiState.value.message.orEmpty().contains("往 南站"))
+    }
+
+    @Test
+    fun pickBoardStop_preservesSiblingPlatformsFromSearchWhenStopDetailReturnsSinglePlatform() = runTest(main.dispatcher) {
+        val northLine = BusLineDirection(lineId = "L7_N", name = "7路", startStop = "南站", endStop = "北站", direction = 0)
+        val southLine = BusLineDirection(lineId = "L7_S", name = "7路", startStop = "北站", endStop = "南站", direction = 1)
+        val stopNorth = NearbyStop(
+            stopId = "st_a_n",
+            name = "A站",
+            physicalStId = "phy_n",
+            lines = listOf(NearbyStopLineStatus(northLine, targetOrder = 2, targetStopId = "st_a_n", targetStopName = "A站"))
+        )
+        val stopSouth = NearbyStop(
+            stopId = "st_a_s",
+            name = "A站",
+            physicalStId = "phy_s",
+            lines = listOf(NearbyStopLineStatus(southLine, targetOrder = 4, targetStopId = "st_a_s", targetStopName = "A站"))
+        )
+
+        val vm = createViewModel()
+        realtime.searchResult = Result.success(TransitSearchResult(keyword = "A站", stops = listOf(stopNorth, stopSouth)))
+        vm.onEvent(RouteEditEvent.OpenStopPicker(0))
+        vm.onEvent(RouteEditEvent.UpdateStopQuery("A站"))
+        advanceUntilIdle()
+
+        // 即使 getStopDetail 只返回被点中的单侧站台，也应把搜索到的同站另一侧站台保留进站台切换栏
+        realtime.stopDetailResult = Result.success(listOf(stopNorth))
+        vm.onEvent(RouteEditEvent.PickBoardStop(0, DraftStop("st_a_n", "A站", physicalStId = "phy_n")))
+        advanceUntilIdle()
+
+        val picker = assertIs<RouteEditSheet.LinePicker>(vm.uiState.value.sheet)
+        assertEquals(2, picker.platforms.size)
+        assertEquals(listOf("往 北站", "往 南站"), picker.platformLabels)
     }
 }

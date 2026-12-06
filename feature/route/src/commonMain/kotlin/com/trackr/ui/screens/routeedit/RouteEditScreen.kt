@@ -75,6 +75,7 @@ import com.trackr.core.designsystem.resources.ic_place
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.resources.ic_star
+import com.trackr.core.designsystem.resources.ic_swap
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrNavigator
@@ -237,9 +238,11 @@ fun RouteEditScreen(
                     index = index,
                     total = state.legs.size,
                     leg = leg,
+                    isReversing = state.reversingLegIndex == index,
                     onPickBoardStop = { onEvent(RouteEditEvent.OpenStopPicker(index)) },
                     onPickLines = { onEvent(RouteEditEvent.OpenLinePicker(index)) },
                     onRemoveLine = { lineId -> onEvent(RouteEditEvent.RemoveCandidateLine(index, lineId)) },
+                    onReverseDirection = { onEvent(RouteEditEvent.ReverseLegDirection(index)) },
                     onPickAlightStop = { onEvent(RouteEditEvent.OpenAlightPicker(index)) },
                     onMoveUp = { onEvent(RouteEditEvent.MoveLegUp(index)) },
                     onMoveDown = { onEvent(RouteEditEvent.MoveLegDown(index)) },
@@ -266,6 +269,7 @@ fun RouteEditScreen(
         is RouteEditSheet.AlightPicker -> AlightPickerSheet(
             sheet = sheet,
             onPick = { option -> onEvent(RouteEditEvent.PickAlightStop(sheet.legIndex, option)) },
+            onReverseDirection = { onEvent(RouteEditEvent.ReverseLegDirection(sheet.legIndex)) },
             onClear = { onEvent(RouteEditEvent.ClearAlightStop(sheet.legIndex)) },
             onDismiss = { onEvent(RouteEditEvent.DismissSheet) }
         )
@@ -278,9 +282,11 @@ private fun DraftLegCard(
     index: Int,
     total: Int,
     leg: DraftLeg,
+    isReversing: Boolean,
     onPickBoardStop: () -> Unit,
     onPickLines: () -> Unit,
     onRemoveLine: (String) -> Unit,
+    onReverseDirection: () -> Unit,
     onPickAlightStop: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -370,9 +376,25 @@ private fun DraftLegCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
+                    if (leg.candidateLines.isNotEmpty()) {
+                        TextButton(
+                            onClick = onReverseDirection,
+                            enabled = !isReversing,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.testTag("btn_reverse_direction_$index")
+                        ) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_swap),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isReversing) "换向中…" else "换向")
+                        }
+                    }
                     TextButton(
                         onClick = onPickLines,
-                        enabled = leg.fromStop != null,
+                        enabled = leg.fromStop != null && !isReversing,
                         contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier.testTag("btn_pick_lines_$index")
                     ) {
@@ -391,10 +413,22 @@ private fun DraftLegCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         leg.candidateLines.forEach { candidate ->
+                            val chipLabel = if (candidate.endStopName.isNotBlank()) {
+                                "${candidate.lineName} · 往 ${candidate.endStopName}"
+                            } else {
+                                candidate.lineName
+                            }
                             InputChip(
                                 selected = true,
                                 onClick = onPickLines,
-                                label = { Text(candidate.lineName, fontWeight = FontWeight.SemiBold) },
+                                label = {
+                                    Text(
+                                        text = chipLabel,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 trailingIcon = {
                                     Icon(
                                         imageVector = vectorResource(Res.drawable.ic_close),
@@ -542,9 +576,14 @@ private fun StopPickerSheet(
                         }
                     } else {
                         items(sheet.searchResults, key = { "${it.stopId}_${it.name}_${it.physicalStId}" }) { stop ->
+                            val dir = stopDirectionSummary(stop)
+                            val linesText = stop.lines.take(4).joinToString("、") { it.line.name }
                             StopOptionRow(
                                 name = stop.name,
-                                subtitle = stop.lines.take(4).joinToString("、") { it.line.name }.ifBlank { "公交站" },
+                                subtitle = listOf(dir, linesText)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                                    .ifBlank { "公交站" },
                                 icon = Res.drawable.ic_place,
                                 onClick = { onPick(stop.toDraftStop()) }
                             )
@@ -591,12 +630,13 @@ private fun StopPickerSheet(
                         }
                         items(sheet.nearbyStops, key = { "near_${it.stopId}_${it.physicalStId}" }) { stop ->
                             val dist = stop.distanceMeters?.let { "距你约 ${it} 米" }.orEmpty()
+                            val dir = stopDirectionSummary(stop)
+                            val linesText = stop.lines.take(3).joinToString("、") { it.line.name }
                             StopOptionRow(
                                 name = stop.name,
-                                subtitle = listOfNotNull(
-                                    dist.takeIf { it.isNotBlank() },
-                                    stop.lines.take(3).joinToString("、") { it.line.name }.takeIf { it.isNotBlank() }
-                                ).joinToString(" · "),
+                                subtitle = listOf(dist, dir, linesText)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
                                 icon = Res.drawable.ic_my_location,
                                 onClick = { onPick(stop.toDraftStop()) }
                             )
@@ -685,31 +725,44 @@ private fun LinePickerSheet(
                 )
                 Button(
                     onClick = onConfirm,
-                    enabled = sheet.selectedLineIds.isNotEmpty() && !sheet.isLoading
+                    enabled = sheet.selectedLineIds.isNotEmpty() && !sheet.isLoading && !sheet.isSwitchingPlatform
                 ) {
                     Text("确定（${sheet.selectedLineIds.size}）")
                 }
             }
 
             if (sheet.platforms.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    sheet.platforms.forEachIndexed { idx, platform ->
-                        val label = platform.lines.firstOrNull()?.line?.endStop
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { "站台 ${idx + 1}（往 $it 等）" }
-                            ?: "站台 ${idx + 1}"
-                        FilterChip(
-                            selected = idx == sheet.selectedPlatformIndex,
-                            onClick = { onSelectPlatform(idx) },
-                            label = { Text(label) }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "方向 / 站台",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sheet.platforms.forEachIndexed { idx, _ ->
+                            val label = sheet.platformLabels.getOrNull(idx)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "站台 ${idx + 1}"
+                            FilterChip(
+                                selected = idx == sheet.selectedPlatformIndex,
+                                onClick = { onSelectPlatform(idx) },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("platform_chip_$idx")
+                            )
+                        }
                     }
                 }
+            } else if (!sheet.isLoading && sheet.error == null && sheet.platforms.size == 1) {
+                Text(
+                    text = "若方向相反，选完线路后可在下一步或卡片上点「换向」",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             when {
@@ -718,6 +771,17 @@ private fun LinePickerSheet(
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) { CircularProgressIndicator() }
+                }
+                sheet.isSwitchingPlatform -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("正在加载该方向线路…", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 sheet.error != null -> {
                     Text(
@@ -783,6 +847,7 @@ private fun LinePickerSheet(
 private fun AlightPickerSheet(
     sheet: RouteEditSheet.AlightPicker,
     onPick: (CommonDownstreamStop) -> Unit,
+    onReverseDirection: () -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -814,8 +879,50 @@ private fun AlightPickerSheet(
                 }
             }
 
+            if (sheet.directionSummary.isNotBlank() || sheet.canReverseDirection) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (sheet.directionSummary.isNotBlank()) {
+                            "当前方向：${sheet.directionSummary}"
+                        } else {
+                            "可切换线路方向"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (sheet.canReverseDirection) {
+                        OutlinedButton(
+                            onClick = onReverseDirection,
+                            enabled = !sheet.isLoading && !sheet.isReversing,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("btn_alight_reverse_direction")
+                        ) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_swap),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (sheet.isReversing) "换向中…" else "换向",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+
             when {
-                sheet.isLoading -> {
+                sheet.isLoading || sheet.isReversing -> {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -823,7 +930,14 @@ private fun AlightPickerSheet(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("正在计算所选线路的共同下游站点…", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (sheet.isReversing) {
+                                "正在切换方向并计算共同下游站点…"
+                            } else {
+                                "正在计算所选线路的共同下游站点…"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
                 sheet.error != null -> {
@@ -882,6 +996,18 @@ private fun AlightPickerSheet(
                 }
             }
         }
+    }
+}
+
+private fun stopDirectionSummary(stop: NearbyStop): String {
+    val ends = stop.lines
+        .map { it.line.endStop.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    return when {
+        ends.isEmpty() -> ""
+        ends.size == 1 -> "往 ${ends[0]}"
+        else -> "往 ${ends[0]} 等"
     }
 }
 

@@ -45,12 +45,14 @@ sealed interface RouteEditSheet {
         val error: String? = null
     ) : RouteEditSheet
 
-    /** 勾选经停上车站的 1..N 条候选线（支持同名多站台切换） */
+    /** 勾选经停上车站的 1..N 条候选线（支持同名多站台/方向切换） */
     data class LinePicker(
         val legIndex: Int,
         val stopName: String,
         val isLoading: Boolean = true,
+        val isSwitchingPlatform: Boolean = false,
         val platforms: List<NearbyStop> = emptyList(),
+        val platformLabels: List<String> = emptyList(),
         val selectedPlatformIndex: Int = 0,
         val selectedLineIds: Set<String> = emptySet(),
         val error: String? = null
@@ -61,6 +63,9 @@ sealed interface RouteEditSheet {
         val legIndex: Int,
         val isLastLeg: Boolean,
         val isLoading: Boolean = true,
+        val isReversing: Boolean = false,
+        val directionSummary: String = "",
+        val canReverseDirection: Boolean = false,
         val options: List<CommonDownstreamStop> = emptyList(),
         val currentStopName: String = "",
         val error: String? = null
@@ -74,6 +79,7 @@ data class RouteEditUiState(
     val selectedFavoriteGroupId: String? = null,
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
     val legs: List<DraftLeg> = emptyList(),
+    val reversingLegIndex: Int? = null,
     val sheet: RouteEditSheet? = null,
     val isSaving: Boolean = false,
     val message: String? = null,
@@ -99,6 +105,7 @@ sealed interface RouteEditEvent {
     data class ToggleCandidateLine(val lineId: String) : RouteEditEvent
     data object ConfirmLinePicker : RouteEditEvent
     data class RemoveCandidateLine(val legIndex: Int, val lineId: String) : RouteEditEvent
+    data class ReverseLegDirection(val legIndex: Int) : RouteEditEvent
 
     data class OpenAlightPicker(val legIndex: Int) : RouteEditEvent
     data class PickAlightStop(val legIndex: Int, val option: CommonDownstreamStop) : RouteEditEvent
