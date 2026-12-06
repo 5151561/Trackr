@@ -487,4 +487,28 @@ class BusHomeScreenTest {
         assertEquals(listOf<BusHomeEvent>(BusHomeEvent.SetFavoritesCurrentCityOnly(false)), events)
     }
 
+    @Test
+    fun nearby_emptyLines_hidesPlaceholderAndOpensStop() {
+        val emptyStop = NearbyStop(
+            stopId = "s_empty",
+            name = "安柄村",
+            distanceMeters = 2100,
+            lines = emptyList()
+        )
+        val state = BusHomeMapper.derive(
+            BusHomeUiState(),
+            BusHomeUiState(
+                currentCity = shenzhen,
+                nearbyStops = listOf(emptyStop)
+            )
+        )
+        setContent(state)
+
+        composeTestRule.onNodeWithText("安柄村").assertIsDisplayed().performClick()
+        assertEquals(0, composeTestRule.onAllNodesWithText("正在查车…").fetchSemanticsNodes().size)
+        val openStop = events.single() as BusHomeEvent.OpenStop
+        assertEquals("s_empty", openStop.target.stopId)
+        assertEquals("安柄村", openStop.target.stopName)
+    }
+
 }

@@ -33,7 +33,6 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_nearby_empty
-import com.trackr.feature.bus.resources.bus_nearby_loading
 import com.trackr.feature.bus.resources.bus_nearby_stop_detail
 import com.trackr.feature.bus.resources.bus_nearby_title
 import com.trackr.ui.components.arrival.LineBadge
@@ -115,7 +114,12 @@ private fun NearbyStopCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenStop)
-                    .padding(start = dimens.cardPadding, end = dimens.spaceS, top = dimens.spaceM, bottom = dimens.spaceS),
+                    .padding(
+                        start = dimens.cardPadding,
+                        end = dimens.spaceS,
+                        top = dimens.spaceM,
+                        bottom = if (stop.lines.isEmpty()) dimens.spaceM else dimens.spaceS
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -136,14 +140,7 @@ private fun NearbyStopCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (stop.lines.isEmpty()) {
-                Text(
-                    text = stringResource(BusRes.string.bus_nearby_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = dimens.cardPadding, bottom = dimens.spaceM)
-                )
-            } else {
+            if (stop.lines.isNotEmpty()) {
                 stop.lines.forEach { line ->
                     NearbyLineRow(line = line, onClick = { onOpenLine(line) })
                 }
