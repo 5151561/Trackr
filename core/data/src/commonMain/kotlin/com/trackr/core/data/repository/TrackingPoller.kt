@@ -70,7 +70,7 @@ class TrackingPoller(
                 tracking.stop(sessionId)
                 return
             }
-            val target = session.watchTarget
+            val target = TrackingEngine.watchTargetForPoll(session)
             val plan = TrackingEngine.watchPollPlan(session)
             val result: Result<(TrackingSession) -> TrackingEngine.Result> = try {
                 if (target != null && plan != null) {
@@ -230,7 +230,7 @@ class TrackingPoller(
     private suspend fun awaitNextRound(session: TrackingSession, interval: Long, followFixes: Boolean): LineDetailUpdate? {
         val startedAt = monotonicClock.elapsedMillis()
         fun waited() = monotonicClock.elapsedMillis() - startedAt
-        val sharedWakes: Flow<Wake> = if (session.watchTarget == null) {
+        val sharedWakes: Flow<Wake> = if (session.watchTarget == null && !session.isMultiLineWaiting) {
             realtime.lineDetailUpdates
                 .filter { matchesRequest(it, session) && waited() >= MIN_SHARED_GAP_MS }
                 .map { Wake.Shared(it) }

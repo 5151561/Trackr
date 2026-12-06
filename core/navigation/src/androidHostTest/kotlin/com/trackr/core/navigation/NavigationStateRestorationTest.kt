@@ -55,7 +55,7 @@ class NavigationStateRestorationTest {
     private val oneOfEachKey: List<ScreenKey> = listOf(
         ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.FavoritesGroup, ScreenKey.Search,
         line49, stop, ScreenKey.More, ScreenKey.About,
-        ScreenKey.RouteDetail(groupId = "g1"), ScreenKey.FavoritesEdit,
+        ScreenKey.RouteDetail(groupId = "g1"), ScreenKey.RouteEdit(groupId = "g1"), ScreenKey.FavoritesEdit,
         ScreenKey.ChooseBoardedBus(sessionId = "s-1"),
         ScreenKey.ReminderEdit(reminderId = "r1"), ScreenKey.AmapKey, ScreenKey.ThemeSettings,
         ScreenKey.DataSource, ScreenKey.DataSourceImport,
@@ -257,6 +257,7 @@ class NavigationStateRestorationTest {
             ScreenKey.About -> ScreenKey.About.serializer()
             ScreenKey.ThemeSettings -> ScreenKey.ThemeSettings.serializer()
             is ScreenKey.RouteDetail -> ScreenKey.RouteDetail.serializer()
+            is ScreenKey.RouteEdit -> ScreenKey.RouteEdit.serializer()
             ScreenKey.FavoritesEdit -> ScreenKey.FavoritesEdit.serializer()
             is ScreenKey.ChooseBoardedBus -> ScreenKey.ChooseBoardedBus.serializer()
             is ScreenKey.ReminderEdit -> ScreenKey.ReminderEdit.serializer()

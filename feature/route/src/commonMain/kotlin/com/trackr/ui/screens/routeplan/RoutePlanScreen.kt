@@ -261,6 +261,13 @@ private fun BottomSheetCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { onEvent(RoutePlanEvent.CreateCustomRoute) },
+                            modifier = Modifier.testTag("btn_route_plan_create_custom")
+                        ) {
+                            Text("自建多段路线")
+                        }
                     }
                 }
             }

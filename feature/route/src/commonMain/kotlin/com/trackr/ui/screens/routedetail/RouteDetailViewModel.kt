@@ -130,6 +130,12 @@ class RouteDetailViewModel(
     private val groupSessionId: String?
         get() = groupSessionOf(trackingRepository.sessions.value)?.sessionId
 
+    /** 找到对应某条路线（普通路线或收藏的一起等）的原始活跃追踪会话 */
+    fun activeTrackingSessionForGroup(
+        group: TransitGroup?,
+        sessions: List<TrackingSession> = trackingRepository.sessions.value
+    ): TrackingSession? = group?.let { matchingSessionFor(it, sessions) }
+
     /** 找到对应某条路线（普通路线或收藏的一起等）的活跃追踪会话 */
     fun activeSessionForGroup(group: TransitGroup?, sessions: List<TrackingSession> = trackingRepository.sessions.value): GroupTrackingSessionState? {
         if (group == null) return null
@@ -170,6 +176,27 @@ class RouteDetailViewModel(
     val candidateRealtimeMap: StateFlow<Map<String, CandidateLineRealtimeInfo>> = _candidateRealtimeMap.asStateFlow()
 
     private val _userSelectedLines = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** 用户取消勾选的候选线（key = "${groupId}_${legIndex}" -> 被取消的 lineId 集合）；默认空 = 该程全部候选线一起等 */
+    private val _excludedLinesByLeg = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
+    /** 每程参与一起等的候选线集合（key = "${groupId}_${legIndex}" -> 勾选的 lineId 集合；默认全选） */
+    val selectedLineIdsByLeg: StateFlow<Map<String, Set<String>>> = combine(
+        groups,
+        _excludedLinesByLeg
+    ) { groupList, excludedMap ->
+        buildMap {
+            for (group in groupList) {
+                for (leg in group.legs) {
+                    val legKey = "${group.id}_${leg.legIndex}"
+                    val allIds = leg.candidateLines.map { it.lineId }.toSet()
+                    val excluded = excludedMap[legKey].orEmpty()
+                    val active = allIds - excluded
+                    put(legKey, active.ifEmpty { allIds })
+                }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val selectedLineKeys: StateFlow<Map<String, String>> = combine(
         groups,
@@ -238,6 +265,32 @@ class RouteDetailViewModel(
 
     fun selectCandidateLine(groupId: String, legIndex: Int, lineId: String) {
         _userSelectedLines.value = _userSelectedLines.value + ("${groupId}_${legIndex}" to lineId)
+    }
+
+    /** 切换某一程某条候选线是否参与一起等（至少保留 1 条） */
+    fun toggleCandidateLine(groupId: String, legIndex: Int, lineId: String) {
+        val group = groups.value.firstOrNull { it.id == groupId } ?: return
+        val leg = group.legs.firstOrNull { it.legIndex == legIndex } ?: return
+        val legKey = "${groupId}_${legIndex}"
+        val allIds = leg.candidateLines.map { it.lineId }.toSet()
+        if (lineId !in allIds) return
+        val currentExcluded = _excludedLinesByLeg.value[legKey].orEmpty()
+        val isCurrentlySelected = lineId !in currentExcluded
+        if (isCurrentlySelected) {
+            val remaining = allIds - currentExcluded - lineId
+            if (remaining.isEmpty()) {
+                _trackingMessage.value = "每一程至少保留 1 条候选线路"
+                return
+            }
+            _excludedLinesByLeg.value = _excludedLinesByLeg.value + (legKey to (currentExcluded + lineId))
+        } else {
+            val nextExcluded = currentExcluded - lineId
+            _excludedLinesByLeg.value = if (nextExcluded.isEmpty()) {
+                _excludedLinesByLeg.value - legKey
+            } else {
+                _excludedLinesByLeg.value + (legKey to nextExcluded)
+            }
+        }
     }
 
     /**
@@ -415,12 +468,20 @@ class RouteDetailViewModel(
             val alignedGroup = ensureGroupAligned(group)
 
             // 若对齐后仍存在合成/无效站序的要追踪线路，则不启动，给出提示
-            val selectedIds = resolveSelectedLineIds(alignedGroup)
+            val selectedMulti = resolveSelectedLineIdsByLeg(alignedGroup)
             val startLeg = alignedGroup.legs.getOrNull(startingLegIndex.coerceIn(0, alignedGroup.legs.lastIndex))
-            val startLine = startLeg?.let { leg ->
-                leg.candidateLines.firstOrNull { it.lineId == selectedIds[leg.legIndex] } ?: leg.primaryLine
+            val startActiveIds = startLeg?.let { selectedMulti[it.legIndex] }.orEmpty().toSet()
+            val startCandidates = startLeg?.candidateLines.orEmpty()
+                .filter { startActiveIds.isEmpty() || it.lineId in startActiveIds }
+                .ifEmpty { startLeg?.candidateLines.orEmpty() }
+            val hasValidStartLine = startCandidates.any { line ->
+                if (startLeg != null && WatchTogetherRoute.isWatchLeg(startLeg)) {
+                    !line.lineId.startsWith("line_") && line.fromStopOrder > 0
+                } else {
+                    !isSyntheticLine(line)
+                }
             }
-            if (startLine == null || isSyntheticLine(startLine)) {
+            if (startCandidates.isEmpty() || !hasValidStartLine) {
                 _trackingMessage.value = "未能对齐【${group.name}】的真实线路站序，暂无法开启追踪，请稍后重试或检查候选线路。"
                 return@launch
             }
@@ -429,7 +490,7 @@ class RouteDetailViewModel(
                 TrackingTarget.Route(
                     group = alignedGroup,
                     startLeg = startingLegIndex,
-                    selectedLineIds = selectedIds,
+                    selectedLinesByLeg = selectedMulti,
                     alertThresholdStops = alertThreshold
                 )
             )
@@ -513,6 +574,25 @@ class RouteDetailViewModel(
             runCatching { groupRepository.updateGroup(aligned) }
         }
         return aligned
+    }
+
+    /** 从 selectedLineIdsByLeg 解析每程参与一起等的候选线列表（legIndex -> lineIds） */
+    private fun resolveSelectedLineIdsByLeg(group: TransitGroup): Map<Int, List<String>> {
+        val multi = selectedLineIdsByLeg.value
+        val result = mutableMapOf<Int, List<String>>()
+        for (leg in group.legs) {
+            val legKey = "${group.id}_${leg.legIndex}"
+            val allowed = multi[legKey]
+            val picked = if (!allowed.isNullOrEmpty()) {
+                leg.candidateLines.filter { it.lineId in allowed }.map { it.lineId }
+            } else {
+                leg.candidateLines.map { it.lineId }
+            }
+            if (picked.isNotEmpty()) {
+                result[leg.legIndex] = picked
+            }
+        }
+        return result
     }
 
     /** 从 selectedLineKeys 解析每程选中的 lineId（legIndex -> lineId） */

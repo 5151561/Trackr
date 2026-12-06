@@ -1,16 +1,19 @@
 package com.trackr.core.domain.tracking
 
 import com.trackr.core.domain.arrival.ArrivalRules
+import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BoardChoice
 import com.trackr.core.model.BoardOption
 import com.trackr.core.model.BusStop
+import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.LegPhase
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.TrackingLegParams
 import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
+import com.trackr.core.model.TransitLeg
 import com.trackr.core.model.UserFix
 import com.trackr.core.model.WatchLine
 import com.trackr.core.model.WatchedLine
@@ -101,6 +104,59 @@ internal object WatchTogetherTracker {
     /** 没有 ETA 的车按每站这么多秒估，用来和有 ETA 的线排先后 */
     private const val SECONDS_PER_STOP_GUESS = 120
 
+    /** 统一封装独立「一起等」与「多段路线中的多线等车程段」 */
+    private data class WatchContext(
+        val watchTarget: TrackingTarget.WatchTogether,
+        val routeTarget: TrackingTarget.Route? = null,
+        val routeLeg: TransitLeg? = null,
+        val routeLegIndex: Int = 0
+    ) {
+        val isRoute: Boolean get() = routeTarget != null && routeLeg != null
+        val hasDropStop: Boolean
+            get() = routeLeg != null && !WatchTogetherRoute.isWatchLeg(routeLeg)
+        val totalLegs: Int get() = routeTarget?.group?.legs?.size ?: 1
+        val groupId: String? get() = routeTarget?.group?.id
+        val groupName: String? get() = routeTarget?.group?.name
+    }
+
+    private fun contextOf(session: TrackingSession): WatchContext? {
+        session.watchTarget?.let { return WatchContext(watchTarget = it) }
+        val route = session.target as? TrackingTarget.Route ?: return null
+        if (!session.isMultiLineWaiting) return null
+        val legIndex = session.state.currentLegIndex
+        val leg = route.group.legs.getOrNull(legIndex) ?: return null
+        val first = leg.candidateLines.firstOrNull()
+        val (wgsLat, wgsLng) = if (leg.fromStopLat > 0.0 && leg.fromStopLng > 0.0) {
+            CoordTransform.gcj02ToWgs84(leg.fromStopLat, leg.fromStopLng)
+        } else {
+            0.0 to 0.0
+        }
+        val watchTarget = TrackingTarget.WatchTogether(
+            cityId = first?.cityId ?: session.state.cityId,
+            stopId = leg.fromStopId,
+            stopName = leg.fromStopName,
+            lines = session.watchedLines.map { it.line },
+            cityName = first?.cityName.orEmpty(),
+            stopLat = wgsLat,
+            stopLng = wgsLng,
+            mygolbsCityCode = leg.candidateLines.firstNotNullOfOrNull { it.mygolbsCityCode?.takeIf { c -> c.isNotBlank() } }.orEmpty(),
+            alertThresholdStops = session.state.alertThresholdStops,
+            routeGroupId = route.group.id
+        )
+        return WatchContext(
+            watchTarget = watchTarget,
+            routeTarget = route,
+            routeLeg = leg,
+            routeLegIndex = legIndex
+        )
+    }
+
+    /** 供轮询器使用：独立一起等、或路线多线等车阶段返回对应的站点轮询目标，其余为 null */
+    fun watchTargetForPoll(session: TrackingSession): TrackingTarget.WatchTogether? {
+        if (session.state.legPhase != LegPhase.WAITING_BOARD) return null
+        return contextOf(session)?.watchTarget
+    }
+
     // ---------------------------------------------------------------- 开始
 
     fun begin(sessionId: String, generation: Int, target: TrackingTarget.WatchTogether, nowMillis: Long): TrackingSession? {
@@ -138,6 +194,75 @@ internal object WatchTogetherTracker {
         )
     }
 
+    /** 多段路线某一程的多线等车起步（保留 [TrackingTarget.Route]，上车后锁定所乘线追至本程下车站） */
+    fun beginForRouteLeg(
+        sessionId: String,
+        generation: Int,
+        target: TrackingTarget.Route,
+        legIndex: Int,
+        candidates: List<CandidateLine>,
+        nowMillis: Long
+    ): TrackingSession? {
+        val leg = target.group.legs.getOrNull(legIndex) ?: return null
+        val validCandidates = candidates
+            .filter { it.lineId.isNotBlank() && it.fromStopOrder > 0 }
+            .distinctBy { it.lineId }
+        val first = validCandidates.firstOrNull() ?: return null
+        val watchLines = validCandidates.map { line ->
+            WatchLine(
+                lineId = line.lineId,
+                lineName = line.lineName,
+                stopOrder = line.fromStopOrder,
+                endStopName = line.endStopName,
+                direction = line.direction,
+                source = line.source,
+                stopIdOnLine = leg.fromStopId
+            )
+        }
+        val firstWatch = watchLines.first()
+        val hasDrop = !WatchTogetherRoute.isWatchLeg(leg)
+        val dropOrder = if (hasDrop && first.toStopOrder > first.fromStopOrder) first.toStopOrder else first.fromStopOrder
+        return TrackingSession(
+            sessionId = sessionId,
+            generation = generation,
+            target = target,
+            leg = TrackingLegParams(
+                cityId = first.cityId,
+                lineId = first.lineId,
+                lineName = first.lineName,
+                targetStopId = if (hasDrop) leg.toStopId else leg.fromStopId,
+                targetOrder = dropOrder,
+                source = first.source,
+                mygolbsCityCode = first.mygolbsCityCode.orEmpty(),
+                direction = first.direction
+            ),
+            state = TrackingSessionState(
+                isActive = true,
+                cityId = first.cityId,
+                lineId = first.lineId,
+                lineName = first.lineName,
+                endStopName = first.endStopName,
+                targetStopId = if (hasDrop) leg.toStopId else leg.fromStopId,
+                targetStopName = if (hasDrop) leg.toStopName else leg.fromStopName,
+                targetOrder = dropOrder,
+                totalStops = dropOrder.coerceAtLeast(firstWatch.stopOrder),
+                startTrackingOrder = (firstWatch.stopOrder - 1).coerceAtLeast(1),
+                alertThresholdStops = target.alertThresholdStops,
+                groupId = target.group.id,
+                groupName = target.group.name,
+                currentLegIndex = legIndex,
+                totalLegs = target.group.legs.size,
+                legPhase = LegPhase.WAITING_BOARD,
+                boardStopOrder = firstWatch.stopOrder,
+                boardStopName = leg.fromStopName,
+                statusSummary = "正在连接实时公交数据，一起等 ${watchLines.size} 条线…",
+                updatedAtMillis = nowMillis,
+                startedAtMillis = nowMillis
+            ),
+            watchedLines = watchLines.map { WatchedLine(line = it) }
+        )
+    }
+
     private fun legOf(target: TrackingTarget.WatchTogether, line: WatchLine, targetOrder: Int = line.stopOrder) =
         TrackingLegParams(
             cityId = target.cityId,
@@ -153,8 +278,9 @@ internal object WatchTogetherTracker {
     // ---------------------------------------------------------------- 请求计划
 
     fun plan(session: TrackingSession): WatchPollPlan? {
-        val target = session.watchTarget ?: return null
+        val ctx = contextOf(session) ?: return null
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return null
+        val target = ctx.watchTarget
         val focus: Set<String> = session.boardChoice?.options?.map { it.lineId }?.toSet()
             ?: session.watchedLines.filter { it.candidateBusId != null }.map { it.line.lineId }.toSet()
         if (focus.isNotEmpty()) {
@@ -172,7 +298,7 @@ internal object WatchTogetherTracker {
      * @param locationEnabled 这次会话能用定位判上车
      * @param fix 判上车用的定位，已按 ≤30 秒、≤50 m 过滤（[TrackingEngine.usableBoardingFix]），没有为 null
      * @param stopAfterBoarding 「上车后自动结束追踪」（issue #32）：定位判出上了哪辆之后直接结束这次追踪，
-     *   不再跟着那辆车坐到终点。手动「我上车了」不受它影响（那是用户明确要看这趟车）
+     *   不再跟着那辆车坐到终点。路线有明确下车站时不受它影响（需要继续追踪到下车站）；手动「我上车了」也不受它影响。
      */
     fun reduce(
         session: TrackingSession,
@@ -183,15 +309,18 @@ internal object WatchTogetherTracker {
         stopAfterBoarding: Boolean = false,
         coarseFix: UserFix? = null
     ): TrackingEngine.Result {
-        val rawTarget = session.watchTarget ?: return TrackingEngine.Result(session)
+        val ctx = contextOf(session) ?: return TrackingEngine.Result(session)
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return TrackingEngine.Result(session)
 
+        val rawTarget = ctx.watchTarget
         val (stopLat, stopLng) = boardStopCoords(rawTarget, poll, session)
         val target = if (rawTarget.stopLat <= 0.0 && stopLat > 0.0 && stopLng > 0.0) {
             rawTarget.copy(stopLat = stopLat, stopLng = stopLng)
         } else {
             rawTarget
         }
+        val effectiveCtx = ctx.copy(watchTarget = target)
+        val allowAutoStop = stopAfterBoarding && !effectiveCtx.hasDropStop
         val input = if (locationEnabled && stopLat > 0.0 && stopLng > 0.0) {
             val userPos = fix?.let {
                 BoardingDetector.UserPosition(it.lat, it.lng, requireNotNull(it.accuracyMeters), it.elapsedMillis)
@@ -247,7 +376,11 @@ internal object WatchTogetherTracker {
         val newlyArrived = lines.filter { it.isArrived && it.busId != null && it.arrivedAlertedBusId != it.busId }
         if (newlyArrived.isNotEmpty()) {
             val first = newlyArrived.first()
-            effects += TrackingEngine.Effect.Alert(TrackingEngine.AlertKind.ARRIVED, alertState(session.state, target, first))
+            effects += TrackingEngine.Effect.Alert(
+                TrackingEngine.AlertKind.ARRIVED,
+                alertState(session.state, target, first),
+                forceStandalone = effectiveCtx.isRoute
+            )
             val ids = newlyArrived.map { it.line.lineId }.toSet()
             lines = lines.map { wl ->
                 if (wl.line.lineId in ids) wl.copy(arrivedAlertedBusId = wl.busId, approachAlertedBusId = wl.busId) else wl
@@ -266,15 +399,14 @@ internal object WatchTogetherTracker {
         val pick = when {
             boarded.size == 1 -> boarded.single()
             boarded.size >= 2 -> BoardingRule.distinguish(boarded, fix)
-                // 开着「上车后自动结束追踪」时，只要确认上了其中任意一辆就结束全部线路追踪，不用再问「上了哪辆？」（issue #79）
-                ?: if (stopAfterBoarding) boarded.first() else null
+                // 开着「上车后自动结束追踪」且无下车站时，确认上了任意一辆即可结束，不用再问「上了哪辆？」（issue #79）
+                ?: if (allowAutoStop) boarded.first() else null
             else -> choicePick
         }
         if (pick != null) {
             val lp = poll.lines[pick.line.lineId]
-            val boardedSession = board(session, target, pick, lp?.stops.orEmpty(), nowMillis, byLocation = true)
-            // 上了哪一辆就只坐哪一辆，其他的不用再等：开关开着时这一趟到此为止（issue #32）
-            val finalEffects = if (stopAfterBoarding) {
+            val boardedSession = board(session, effectiveCtx, pick, lp?.stops.orEmpty(), nowMillis, byLocation = true)
+            val finalEffects = if (allowAutoStop) {
                 effects + TrackingEngine.Effect.Finished.Boarded(boardedSession.state)
             } else {
                 effects
@@ -288,7 +420,9 @@ internal object WatchTogetherTracker {
             lines = lines.map { if (it.line.lineId in ids) clearCandidate(it) else it }
         }
 
-        val updated = waitingSession(session, target, lines, choice, nowMillis).copy(target = target)
+        val updated = waitingSession(session, effectiveCtx, lines, choice, nowMillis).let { s ->
+            if (effectiveCtx.isRoute) s else s.copy(target = target)
+        }
         return TrackingEngine.Result(updated, effects)
     }
 
@@ -492,11 +626,12 @@ internal object WatchTogetherTracker {
     /** 等车阶段的会话：排第一的线写进 leg / state */
     private fun waitingSession(
         session: TrackingSession,
-        target: TrackingTarget.WatchTogether,
+        ctx: WatchContext,
         lines: List<WatchedLine>,
         choice: BoardChoice?,
         nowMillis: Long
     ): TrackingSession {
+        val target = ctx.watchTarget
         val primary = lines.firstOrNull() ?: return session
         val previous = session.state
         val a = primary.line.stopOrder
@@ -506,14 +641,24 @@ internal object WatchTogetherTracker {
             primary.line.lineId != previous.lineId -> (a - 1).coerceAtLeast(1)
             else -> previous.startTrackingOrder
         }
+        val routeLeg = ctx.routeLeg
+        val primaryCandidate = routeLeg?.candidateLines?.firstOrNull { it.lineId == primary.line.lineId }
+        val hasDrop = ctx.hasDropStop && routeLeg != null
+        val targetStopId = if (hasDrop) routeLeg!!.toStopId else target.stopId
+        val targetStopName = if (hasDrop) routeLeg!!.toStopName else target.stopName
+        val targetOrder = if (hasDrop && primaryCandidate != null && primaryCandidate.toStopOrder > a) {
+            primaryCandidate.toStopOrder
+        } else {
+            a
+        }
         val state = previous.copy(
             lineId = primary.line.lineId,
             lineName = primary.line.lineName,
             endStopName = primary.line.endStopName,
-            targetStopId = target.stopId,
-            targetStopName = target.stopName,
-            targetOrder = a,
-            totalStops = a,
+            targetStopId = targetStopId,
+            targetStopName = targetStopName,
+            targetOrder = targetOrder,
+            totalStops = targetOrder.coerceAtLeast(a),
             boardStopOrder = a,
             boardStopName = target.stopName,
             startTrackingOrder = startOrder,
@@ -534,7 +679,7 @@ internal object WatchTogetherTracker {
             updatedAtMillis = nowMillis
         )
         return session.copy(
-            leg = legOf(target, primary.line),
+            leg = legOf(target, primary.line, targetOrder = targetOrder),
             state = state,
             watchedLines = lines,
             boardChoice = choice
@@ -577,7 +722,7 @@ internal object WatchTogetherTracker {
      */
     private fun board(
         session: TrackingSession,
-        target: TrackingTarget.WatchTogether,
+        ctx: WatchContext,
         pick: BoardingRule.Option?,
         stops: List<BusStop>,
         nowMillis: Long,
@@ -585,45 +730,88 @@ internal object WatchTogetherTracker {
         line: WatchLine = requireNotNull(pick).line,
         fallbackOrder: Int = 0
     ): TrackingSession {
+        val target = ctx.watchTarget
         val a = line.stopOrder
-        val terminal = stops.maxByOrNull { it.order }?.takeIf { it.order > a }
-        val targetOrder = terminal?.order ?: 0
         val busId = pick?.busId?.takeIf { it.isNotBlank() }
         val order = pick?.bus?.order ?: fallbackOrder
-        val summary = when {
-            busId == null -> "已确认上车，正在识别所乘车辆…"
-            byLocation -> "已上 ${line.lineName}，只追这一辆"
-            else -> "已确认上车 ${line.lineName}，只追这一辆"
+        val routeLeg = ctx.routeLeg
+        val candidate = routeLeg?.candidateLines?.firstOrNull { it.lineId == line.lineId }
+        val hasDrop = ctx.hasDropStop && routeLeg != null && candidate != null && candidate.toStopOrder > a
+
+        val targetOrder: Int
+        val targetStopId: String
+        val targetStopName: String
+        val stopsRemaining: Int
+        val summary: String
+        if (hasDrop) {
+            targetOrder = candidate!!.toStopOrder
+            targetStopId = routeLeg!!.toStopId
+            targetStopName = routeLeg.toStopName
+            stopsRemaining = if (order > 0) (targetOrder - order).coerceAtLeast(0) else (targetOrder - a).coerceAtLeast(0)
+            summary = when {
+                busId == null -> "已确认上车，正在识别所乘车辆…"
+                byLocation -> "已上 ${line.lineName}，距下车站 $targetStopName 还有 $stopsRemaining 站"
+                else -> "已手动确认上车 ${line.lineName}，开始追踪下车站 $targetStopName"
+            }
+        } else {
+            val terminal = stops.maxByOrNull { it.order }?.takeIf { it.order > a }
+            targetOrder = terminal?.order ?: 0
+            targetStopId = terminal?.stopId.orEmpty()
+            targetStopName = terminal?.name ?: line.endStopName
+            stopsRemaining = if (targetOrder > 0 && order > 0) (targetOrder - order).coerceAtLeast(0) else -1
+            summary = when {
+                busId == null -> "已确认上车，正在识别所乘车辆…"
+                byLocation -> "已上 ${line.lineName}，只追这一辆"
+                else -> "已确认上车 ${line.lineName}，只追这一辆"
+            }
         }
+
         val state = TrackingSessionState(
             isActive = true,
             cityId = target.cityId,
             lineId = line.lineId,
             lineName = line.lineName,
             endStopName = line.endStopName,
-            targetStopId = terminal?.stopId.orEmpty(),
-            targetStopName = terminal?.name ?: line.endStopName,
+            targetStopId = targetStopId,
+            targetStopName = targetStopName,
             targetOrder = targetOrder,
             totalStops = targetOrder.coerceAtLeast(a),
             startTrackingOrder = a,
             currentBusId = busId,
             currentBusOrder = order,
             currentBusProgress = pick?.bus?.segmentProgress ?: 0f,
-            stopsRemaining = if (targetOrder > 0 && order > 0) (targetOrder - order).coerceAtLeast(0) else -1,
+            stopsRemaining = stopsRemaining,
             etaSeconds = -1,
             alertThresholdStops = session.state.alertThresholdStops,
-            currentLegIndex = 0,
-            totalLegs = 1,
+            groupId = ctx.groupId,
+            groupName = ctx.groupName,
+            currentLegIndex = ctx.routeLegIndex,
+            totalLegs = ctx.totalLegs,
             statusSummary = summary,
             updatedAtMillis = nowMillis,
+            startedAtMillis = session.state.startedAtMillis,
             legPhase = LegPhase.ON_BOARD,
             boardStopOrder = a,
             boardStopName = target.stopName,
             lockedBusId = busId
         )
+        val legParams = if (hasDrop) {
+            TrackingLegParams(
+                cityId = candidate!!.cityId,
+                lineId = candidate.lineId,
+                lineName = candidate.lineName,
+                targetStopId = targetStopId,
+                targetOrder = targetOrder,
+                source = candidate.source,
+                mygolbsCityCode = candidate.mygolbsCityCode.orEmpty(),
+                direction = candidate.direction
+            )
+        } else {
+            legOf(target, line, targetOrder = targetOrder.takeIf { it > 0 } ?: a)
+        }
         return session.copy(
             generation = session.generation + 1,
-            leg = legOf(target, line),
+            leg = legParams,
             state = state,
             watchedLines = emptyList(),
             boardChoice = null
@@ -647,7 +835,8 @@ internal object WatchTogetherTracker {
         fix: UserFix?,
         nowMillis: Long
     ): TrackingSession? {
-        val target = session.watchTarget ?: return null
+        val ctx = contextOf(session) ?: return null
+        val target = ctx.watchTarget
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return null
 
         val pending = session.watchedLines.filter { it.candidateBusId != null }.map { wl ->
@@ -684,9 +873,9 @@ internal object WatchTogetherTracker {
         if (pick == null) {
             // 一辆都没有：按排第一的线上车，后续轮询补锁
             val primary = session.watchedLines.firstOrNull()?.line ?: target.lines.first()
-            return board(session, target, null, emptyList(), nowMillis, byLocation = false, line = primary)
+            return board(session, ctx, null, emptyList(), nowMillis, byLocation = false, line = primary)
         }
-        return board(session, target, pick, emptyList(), nowMillis, byLocation = false)
+        return board(session, ctx, pick, emptyList(), nowMillis, byLocation = false)
     }
 
     /**
@@ -694,13 +883,14 @@ internal object WatchTogetherTracker {
      * @return 新会话；返回 null 表示这份会话该结束（一条都不剩，或去掉的是已经上车正在追的那条）
      */
     fun removeLine(session: TrackingSession, lineId: String, nowMillis: Long): TrackingSession? {
-        val target = session.watchTarget ?: return null
+        val ctx = contextOf(session) ?: return null
+        val target = ctx.watchTarget
         if (target.lines.none { it.lineId == lineId }) return session
         val lines = target.lines.filterNot { it.lineId == lineId }
         if (session.state.legPhase != LegPhase.WAITING_BOARD) {
             // 乘车中：去掉别的线只是不再列它；去掉正坐着的那条就是结束这一次追踪
             if (session.state.lineId == lineId) return null
-            return session.copy(target = target.copy(lines = lines))
+            return if (ctx.isRoute) session else session.copy(target = target.copy(lines = lines))
         }
         if (lines.isEmpty()) return null
         val choice = session.boardChoice?.let { current ->
@@ -709,8 +899,11 @@ internal object WatchTogetherTracker {
         }
         val watched = session.watchedLines.filterNot { it.line.lineId == lineId }
         val remaining = target.copy(lines = lines)
-        // waitingSession 只重写 leg / state / watchedLines，目标里的线要自己换掉
-        return waitingSession(session, remaining, watched, choice, nowMillis).copy(target = remaining)
+        val remainingCtx = ctx.copy(watchTarget = remaining)
+        // waitingSession 只重写 leg / state / watchedLines，独立一起等时同步更新 target
+        return waitingSession(session, remainingCtx, watched, choice, nowMillis).let { s ->
+            if (ctx.isRoute) s else s.copy(target = remaining)
+        }
     }
 
     /** 车到上车站的距离（站），同 [GroupLegTracker.pickBoardedBus] 的口径 */
@@ -730,18 +923,19 @@ internal object WatchTogetherTracker {
      * 没有待选、或 [busId] 不在选项里时返回 null。
      */
     fun chooseBoardedBus(session: TrackingSession, busId: String?, nowMillis: Long): TrackingSession? {
-        val target = session.watchTarget ?: return null
+        val ctx = contextOf(session) ?: return null
+        val target = ctx.watchTarget
         val choice = session.boardChoice ?: return null
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return null
         if (busId == null) {
             val lines = session.watchedLines
-            return waitingSession(session, target, lines, null, nowMillis)
+            return waitingSession(session, ctx, lines, null, nowMillis)
         }
         val option = choice.options.firstOrNull { it.busId == busId } ?: return null
         val line = target.lines.firstOrNull { it.lineId == option.lineId } ?: return null
         return board(
             session,
-            target,
+            ctx,
             BoardingRule.Option(line, option.busId, null),
             emptyList(),
             nowMillis,

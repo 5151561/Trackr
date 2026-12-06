@@ -314,6 +314,7 @@ class BusHomeViewModel(
             is BusHomeEvent.OpenStop,
             is BusHomeEvent.OpenRoute,
             BusHomeEvent.EditFavorites,
+            BusHomeEvent.CreateRoute,
             BusHomeEvent.OpenSettings -> Unit
         }
     }

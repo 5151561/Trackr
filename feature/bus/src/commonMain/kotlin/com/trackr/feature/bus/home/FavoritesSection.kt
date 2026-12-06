@@ -88,24 +88,26 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
     item(key = "fav_header", contentType = "section_header") {
         SectionHeader(
             title = stringResource(BusRes.string.bus_favorites_title),
-            trailing = if (hasAny || showCityFilter) {
-                {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showCityFilter) {
-                            FavoritesCityFilterToggle(
-                                currentCityOnly = state.favoritesCurrentCityOnly,
-                                onChange = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it)) }
-                            )
-                        }
-                        if (hasAny) {
-                            TextButton(
-                                onClick = { onEvent(BusHomeEvent.EditFavorites) },
-                                modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES)
-                            ) { Text(stringResource(Res.string.action_edit)) }
-                        }
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showCityFilter) {
+                        FavoritesCityFilterToggle(
+                            currentCityOnly = state.favoritesCurrentCityOnly,
+                            onChange = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it)) }
+                        )
+                    }
+                    TextButton(
+                        onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                        modifier = Modifier.testTag("btn_home_create_route")
+                    ) { Text("新建路线") }
+                    if (hasAny) {
+                        TextButton(
+                            onClick = { onEvent(BusHomeEvent.EditFavorites) },
+                            modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES)
+                        ) { Text(stringResource(Res.string.action_edit)) }
                     }
                 }
-            } else null
+            }
         )
     }
 

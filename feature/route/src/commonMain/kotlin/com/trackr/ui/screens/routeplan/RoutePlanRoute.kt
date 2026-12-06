@@ -28,6 +28,8 @@ fun RoutePlanRoute(
     onNavigateToFavorites: () -> Unit,
     /** 点线路胶囊：线路详情定位到上车站 */
     onNavigateToLineDetail: (line: CandidateLine, targetOrder: Int) -> Unit,
+    /** 自建多段路线 */
+    onCreateCustomRoute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val planState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -76,6 +78,7 @@ fun RoutePlanRoute(
                 is RoutePlanEvent.StartTracking -> routeDetailViewModel.startGroupTracking(event.scheme.group)
                 RoutePlanEvent.ConfirmBoarded -> routeDetailViewModel.confirmBoarded()
                 RoutePlanEvent.StopTracking -> routeDetailViewModel.stopGroupTracking()
+                RoutePlanEvent.CreateCustomRoute -> onCreateCustomRoute()
                 else -> viewModel.onEvent(event)
             }
         },

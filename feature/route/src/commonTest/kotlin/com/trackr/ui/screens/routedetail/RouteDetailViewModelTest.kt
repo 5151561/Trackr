@@ -258,9 +258,9 @@ class RouteDetailViewModelTest {
         viewModel.refreshRealtimeEta().join()
         testScheduler.advanceUntilIdle()
 
-        // 默认选最快的 320 路；用户在卡片上改选 M194 路
-        assertEquals("b320", viewModel.selectedLineKeys.value["tg_pick_0"])
-        viewModel.selectCandidateLine("tg_pick", 0, "m194")
+        // 默认全部候选线一起等；用户取消勾选 320 路后只追 M194 路
+        assertEquals(setOf("b320", "m194"), viewModel.selectedLineIdsByLeg.value["tg_pick_0"])
+        viewModel.toggleCandidateLine("tg_pick", 0, "b320")
         testScheduler.runCurrent()
 
         viewModel.startGroupTracking(group).join()
@@ -269,7 +269,7 @@ class RouteDetailViewModelTest {
         val target = assertIs<TrackingTarget.Route>(trackingController.started.single())
         assertEquals("tg_pick", target.group.id)
         assertEquals(0, target.startLeg)
-        assertEquals(mapOf(0 to "m194"), target.selectedLineIds)
+        assertEquals(mapOf(0 to listOf("m194")), target.selectedLinesByLeg)
         assertNull(viewModel.trackingMessage.value)
         assertEquals("tg_pick", viewModel.activeGroupSession.value?.groupId)
     }

@@ -2162,8 +2162,11 @@ class TrackingEngineTest {
 
     private val group = TransitGroup(id = "g1", name = "上班", legs = listOf(leg0, leg1), createdAt = 0L, updatedAt = 0L)
 
-    private fun routeTarget(startLeg: Int = 0, selected: Map<Int, String> = emptyMap(), legs: List<TransitLeg> = group.legs) =
-        TrackingTarget.Route(group = group.copy(legs = legs), startLeg = startLeg, selectedLineIds = selected)
+    private fun routeTarget(
+        startLeg: Int = 0,
+        selected: Map<Int, String> = mapOf(0 to "L1", 1 to "L2"),
+        legs: List<TransitLeg> = group.legs
+    ) = TrackingTarget.Route(group = group.copy(legs = legs), startLeg = startLeg, selectedLineIds = selected)
 
     private fun singleTarget(targetOrder: Int = 10, threshold: Int = 2) = TrackingTarget.SingleLine(
         cityId = "sh",
@@ -2180,7 +2183,11 @@ class TrackingEngineTest {
         direction = 1
     )
 
-    private fun beginRoute(startLeg: Int = 0, selected: Map<Int, String> = emptyMap(), generation: Int = 3): TrackingSession =
+    private fun beginRoute(
+        startLeg: Int = 0,
+        selected: Map<Int, String> = mapOf(0 to "L1", 1 to "L2"),
+        generation: Int = 3
+    ): TrackingSession =
         assertNotNull(TrackingEngine.begin("s1", generation, routeTarget(startLeg, selected), NOW_MILLIS))
 
     private fun beginSingle(targetOrder: Int = 10, threshold: Int = 2): TrackingSession =
@@ -3421,15 +3428,20 @@ class TrackingEngineTest {
                 CandidateLine(cityId = "sz", lineId = "L22", lineName = "22路", fromStopOrder = 3, toStopOrder = 0)
             )
         )
-        val route = routeTarget(legs = listOf(leg0, watchLeg))
+        val route = routeTarget(selected = mapOf(0 to "L1"), legs = listOf(leg0, watchLeg))
         val started = assertNotNull(TrackingEngine.begin("s1", 1, route, NOW_MILLIS))
         assertEquals("8路、15路、22路", TrackingEngine.nextLegLineName(started))
 
         val switched = assertNotNull(TrackingEngine.nextLeg(started, NOW_MILLIS + 1_000))
-        val target = assertIs<TrackingTarget.WatchTogether>(switched.target)
-        assertEquals("站点x", target.stopName)
-        assertEquals(listOf("L8", "L15", "L22"), target.lines.map { it.lineId })
-        assertEquals(3, switched.watchedLines.size)
+        // 统一模型：多段路线中的无下车站末程留在 TrackingTarget.Route 内，以多线等车运行
+        assertIs<TrackingTarget.Route>(switched.target)
+        assertTrue(switched.isMultiLineWaiting)
+        assertEquals(1, switched.state.currentLegIndex)
+        assertEquals("站点x", switched.state.boardStopName)
+        assertEquals(listOf("L8", "L15", "L22"), switched.watchedLines.map { it.line.lineId })
+        val pollTarget = assertNotNull(TrackingEngine.watchTargetForPoll(switched))
+        assertEquals("站点x", pollTarget.stopName)
+        assertEquals(listOf("L8", "L15", "L22"), pollTarget.lines.map { it.lineId })
     }
 
     @Test
@@ -3439,5 +3451,112 @@ class TrackingEngineTest {
         val session = assertNotNull(TrackingEngine.begin("s1", 1, oneLeg, NOW_MILLIS))
         assertIs<TrackingTarget.Route>(session.target)
         assertTrue(session.watchedLines.isEmpty())
+    }
+
+    @Test
+    fun route_multiLineLegWithDropStop_boardsChosenLineAndTracksToDropStop() {
+        val legA = TransitLeg(
+            legIndex = 0,
+            fromStopName = "A站",
+            fromStopId = "st_a",
+            toStopName = "X站",
+            toStopId = "st_x",
+            candidateLines = listOf(
+                CandidateLine(cityId = "sz", lineId = "L7", lineName = "7路", fromStopOrder = 2, toStopOrder = 5, endStopName = "东站")
+            )
+        )
+        val legB = TransitLeg(
+            legIndex = 1,
+            fromStopName = "X站",
+            fromStopId = "st_x",
+            toStopName = "C站",
+            toStopId = "st_c",
+            candidateLines = listOf(
+                CandidateLine(cityId = "sz", lineId = "L8", lineName = "8路", fromStopOrder = 4, toStopOrder = 10, endStopName = "西站"),
+                CandidateLine(cityId = "sz", lineId = "L15", lineName = "15路", fromStopOrder = 9, toStopOrder = 16, endStopName = "南站"),
+                CandidateLine(cityId = "sz", lineId = "L22", lineName = "22路", fromStopOrder = 2, toStopOrder = 7, endStopName = "北站")
+            )
+        )
+        val multiGroup = TransitGroup(id = "g_multi", name = "A到C", legs = listOf(legA, legB), createdAt = 0L, updatedAt = 0L)
+        val target = TrackingTarget.Route(group = multiGroup, startLeg = 0)
+
+        // 第 1 程：单线 7 路
+        val s0 = assertNotNull(TrackingEngine.begin("s1", 1, target, NOW_MILLIS))
+        assertFalse(s0.isMultiLineWaiting)
+        assertEquals("8路、15路、22路", TrackingEngine.nextLegLineName(s0))
+
+        // 手动切到第 2 程：默认 8 / 15 / 22 全部一起等
+        val s1 = assertNotNull(TrackingEngine.nextLeg(s0, NOW_MILLIS + 1_000))
+        assertIs<TrackingTarget.Route>(s1.target)
+        assertTrue(s1.isMultiLineWaiting)
+        assertEquals(1, s1.state.currentLegIndex)
+        assertEquals(2, s1.state.totalLegs)
+        assertEquals(listOf("L8", "L15", "L22"), s1.watchedLines.map { it.line.lineId })
+        assertNotNull(TrackingEngine.watchPollPlan(s1))
+        assertNotNull(TrackingEngine.watchTargetForPoll(s1))
+
+        // 8 路与 15 路同时到 X 站，手动点「我上车了」且无定位 -> 触发 BoardChoice
+        val lineBuses = mapOf(
+            "L8" to listOf(LiveBus(busId = "B8", plateOrFleetNo = "B8", order = 4, isArrived = true, etaSeconds = 10)),
+            "L15" to listOf(LiveBus(busId = "B15", plateOrFleetNo = "B15", order = 9, isArrived = true, etaSeconds = 15)),
+            "L22" to emptyList()
+        )
+        val ambiguous = assertNotNull(TrackingEngine.confirmBoarded(s1, emptyList(), NOW_MILLIS + 2_000, lineBuses))
+        assertNotNull(ambiguous.boardChoice)
+        assertEquals(listOf("L8", "L15"), ambiguous.boardChoice?.options?.map { it.lineId })
+
+        // 用户选了 15 路 -> 留在 TrackingTarget.Route，进入 ON_BOARD，目标为 15 路的 C 站（order=16）
+        val onBoard = assertNotNull(TrackingEngine.chooseBoardedBus(ambiguous, "B15", NOW_MILLIS + 3_000))
+        assertIs<TrackingTarget.Route>(onBoard.target)
+        assertEquals(LegPhase.ON_BOARD, onBoard.state.legPhase)
+        assertFalse(onBoard.isMultiLineWaiting)
+        assertEquals("L15", onBoard.state.lineId)
+        assertEquals("B15", onBoard.state.lockedBusId)
+        assertEquals("C站", onBoard.state.targetStopName)
+        assertEquals(16, onBoard.state.targetOrder)
+        assertEquals(1, onBoard.state.currentLegIndex)
+        assertEquals(2, onBoard.state.totalLegs)
+
+        // 15 路到达 C 站（order=16）-> 整条路线完成
+        val detail15 = BusLineDetail(
+            line = BusLineDirection(lineId = "L15", name = "15路", direction = 0, startStop = "始发", endStop = "南站"),
+            stops = (1..18).map { BusStop(stopId = "S$it", name = if (it == 16) "C站" else "站$it", order = it) },
+            buses = listOf(LiveBus(busId = "B15", plateOrFleetNo = "B15", order = 16, isArrived = true, etaSeconds = 10))
+        )
+        val finished = TrackingEngine.reducePoll(
+            session = onBoard,
+            detail = detail15,
+            locationEnabled = false,
+            serviceFix = null,
+            dropFix = null,
+            nowMillis = NOW_MILLIS + 60_000,
+            nowElapsedMillis = 60_000L,
+            stopAfterBoarding = true
+        )
+        assertTrue(finished.effects.any { it is TrackingEngine.Effect.Finished.Completed })
+    }
+
+    @Test
+    fun route_selectedLinesByLeg_filtersCandidates() {
+        val multiLeg = TransitLeg(
+            legIndex = 0,
+            fromStopName = "X站",
+            fromStopId = "st_x",
+            toStopName = "C站",
+            toStopId = "st_c",
+            candidateLines = listOf(
+                CandidateLine(cityId = "sz", lineId = "L8", lineName = "8路", fromStopOrder = 4, toStopOrder = 10),
+                CandidateLine(cityId = "sz", lineId = "L15", lineName = "15路", fromStopOrder = 9, toStopOrder = 16),
+                CandidateLine(cityId = "sz", lineId = "L22", lineName = "22路", fromStopOrder = 2, toStopOrder = 7)
+            )
+        )
+        val multiGroup = TransitGroup(id = "g_sel", name = "X到C", legs = listOf(multiLeg), createdAt = 0L, updatedAt = 0L)
+        val target = TrackingTarget.Route(
+            group = multiGroup,
+            selectedLinesByLeg = mapOf(0 to listOf("L8", "L22"))
+        )
+        val started = assertNotNull(TrackingEngine.begin("s1", 1, target, NOW_MILLIS))
+        assertTrue(started.isMultiLineWaiting)
+        assertEquals(listOf("L8", "L22"), started.watchedLines.map { it.line.lineId })
     }
 }

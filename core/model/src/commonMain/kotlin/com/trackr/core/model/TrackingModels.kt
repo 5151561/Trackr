@@ -44,8 +44,9 @@ sealed interface TrackingTarget {
     ) : TrackingTarget
 
     /**
-     * 路线（分组换乘）：从第 [startLeg] 程开始，每程用 [selectedLineIds]（legIndex -> lineId）里选中的候选线，
-     * 找不到时用该程第一条候选线。[group] 是开始时的整条路线（临时方案不在收藏里，只能存在这里）。
+     * 路线（分组换乘）：从第 [startLeg] 程开始，每程用 [selectedLinesByLeg]（legIndex -> lineIds）里勾上的候选线一起等，
+     * 没传时兼容旧会话的 [selectedLineIds]（单线），再否则默认该程全部候选线一起等。
+     * [group] 是开始时的整条路线（临时方案不在收藏里，只能存在这里）。
      */
     @Serializable
     @SerialName("route")
@@ -53,6 +54,7 @@ sealed interface TrackingTarget {
         val group: TransitGroup,
         val startLeg: Int = 0,
         val selectedLineIds: Map<Int, String> = emptyMap(),
+        val selectedLinesByLeg: Map<Int, List<String>> = emptyMap(),
         /** 每一程车离上车站 / 下车站还有几站时提醒（第 25 步起取「我的」里的全局设置；旧会话没有这个字段 = 2） */
         val alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
     ) : TrackingTarget
@@ -207,6 +209,10 @@ data class TrackingSession(
     /** 路线追踪时的整条路线；单线路为 null */
     val group: TransitGroup?
         get() = (target as? TrackingTarget.Route)?.group
+
+    /** 当前是否处于多线一起等等车阶段（独立一起等、或路线某一程同时等 2 条以上候选线 / 无下车站） */
+    val isMultiLineWaiting: Boolean
+        get() = state.legPhase == LegPhase.WAITING_BOARD && watchedLines.isNotEmpty()
 
     /** 收藏页 / 规划页用的换乘组视图；单线路为 null */
     fun toGroupSessionState(): GroupTrackingSessionState? {

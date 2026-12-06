@@ -72,5 +72,6 @@ sealed interface RoutePlanEvent {
     data class StartTracking(val scheme: AmapTransitSchemeResult) : RoutePlanEvent
     data object ConfirmBoarded : RoutePlanEvent
     data object StopTracking : RoutePlanEvent
+    data object CreateCustomRoute : RoutePlanEvent
     data class MessageShown(val id: Long) : RoutePlanEvent
 }

@@ -17,10 +17,13 @@ import com.trackr.data.remote.amap.AndroidMapSdkInitializer
 import com.trackr.ui.navigation.LocalAppViewModelStoreOwner
 import com.trackr.ui.screens.routedetail.RouteDetailRoute
 import com.trackr.ui.screens.routedetail.RouteDetailViewModel
+import com.trackr.ui.screens.routeedit.RouteEditRoute
+import com.trackr.ui.screens.routeedit.RouteEditViewModel
 import com.trackr.ui.screens.routeplan.RoutePlanRoute
 import com.trackr.ui.screens.routeplan.RoutePlanViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
 actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
@@ -43,6 +46,9 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     navigator.open(line.toLineDetailKey())
                 }
+            },
+            onCreateCustomRoute = dropUnlessResumed {
+                navigator.open(ScreenKey.RouteEdit(null))
             }
         )
     }
@@ -52,6 +58,15 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
         val appOwner = LocalAppViewModelStoreOwner.current
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)
         RouteDetailRoute(groupId = key.groupId, viewModel = routeDetailViewModel, navigator = navigator)
+    }
+
+    // 自建 / 编辑多段路线
+    entry<ScreenKey.RouteEdit> { key ->
+        val editViewModel: RouteEditViewModel = koinViewModel(
+            key = "route_edit_${key.groupId ?: "new"}",
+            parameters = { parametersOf(key.groupId.orEmpty()) }
+        )
+        RouteEditRoute(viewModel = editViewModel, navigator = navigator)
     }
 }
 

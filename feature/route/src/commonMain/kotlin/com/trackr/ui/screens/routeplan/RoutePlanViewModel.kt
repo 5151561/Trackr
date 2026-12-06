@@ -311,7 +311,8 @@ class RoutePlanViewModel(
             is RoutePlanEvent.OpenLine,
             is RoutePlanEvent.StartTracking,
             RoutePlanEvent.ConfirmBoarded,
-            RoutePlanEvent.StopTracking -> Unit
+            RoutePlanEvent.StopTracking,
+            RoutePlanEvent.CreateCustomRoute -> Unit
         }
     }
 

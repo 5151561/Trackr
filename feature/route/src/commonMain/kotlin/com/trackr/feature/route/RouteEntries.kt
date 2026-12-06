@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.ui.screens.routedetail.RouteDetailViewModel
+import com.trackr.ui.screens.routeedit.RouteEditViewModel
 import com.trackr.ui.screens.routeplan.RoutePlanViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -41,6 +42,17 @@ val routeModule = module {
             trackingRepository = get(),
             trackingController = get(),
             reminderRepository = get()
+        )
+    }
+    viewModel { params ->
+        val rawId: String = params.getOrNull<String>().orEmpty()
+        RouteEditViewModel(
+            editingGroupId = rawId.ifBlank { null },
+            groupRepository = get(),
+            favoritesRepository = get(),
+            realtime = get(),
+            settings = get(),
+            userLocationStore = get()
         )
     }
 }

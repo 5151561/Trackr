@@ -191,17 +191,20 @@ internal fun boardChoiceUiOf(
 internal fun boardChoiceUiOf(session: TrackingSession): BoardChoiceUi? {
     val choice = session.boardChoice ?: return null
     if (choice.options.isEmpty()) return null
-    val target = session.watchTarget ?: return null
+    val stopName = session.watchTarget?.stopName
+        ?: session.state.boardStopName.ifBlank { session.state.targetStopName }
+    if (stopName.isBlank()) return null
     val count = choice.options.size
     val countText = if (count == 2) "两辆车" else "$count 辆车"
     return BoardChoiceUi(
         sessionId = session.sessionId,
-        subtitle = "${countText}都在 ${target.stopName}",
+        subtitle = "${countText}都在 $stopName",
         options = choice.options.map { option ->
             BoardOptionUi(
                 busId = option.busId,
                 lineName = option.lineName,
-                endStop = target.lines.firstOrNull { it.lineId == option.lineId }?.endStopName.orEmpty(),
+                endStop = session.watchTarget?.lines?.firstOrNull { it.lineId == option.lineId }?.endStopName
+                    ?: session.watchedLines.firstOrNull { it.line.lineId == option.lineId }?.line?.endStopName.orEmpty(),
                 plate = option.plate
             )
         }

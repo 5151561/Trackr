@@ -91,6 +91,7 @@ import com.trackr.core.model.GroupTrackingSessionState
 import com.trackr.core.model.LegPhase
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.feature.route.toLineDetailKey
 import com.trackr.feature.route.resources.Res as RouteRes
@@ -155,6 +156,8 @@ sealed interface RouteDetailEvent {
     data object Delete : RouteDetailEvent
     data class Rename(val name: String) : RouteDetailEvent
     data class MoveToGroup(val favoriteGroupId: String?) : RouteDetailEvent
+    data object EditRoute : RouteDetailEvent
+    data class OpenChooseBoardedBus(val sessionId: String) : RouteDetailEvent
     data class SaveReminder(
         val hour: Int,
         val minute: Int,
@@ -180,7 +183,9 @@ fun RouteDetailScreen(
     onEvent: (RouteDetailEvent) -> Unit,
     modifier: Modifier = Modifier,
     alightStopPicker: AlightStopPickerState? = null,
-    supportsAutoStartReminders: Boolean = true
+    supportsAutoStartReminders: Boolean = true,
+    selectedLineIdsByLeg: Map<String, Set<String>> = emptyMap(),
+    boardChoiceSessionId: String? = null
 ) {
     var showMore by remember { mutableStateOf(false) }
     var showAddLineForLeg by remember { mutableStateOf<Int?>(null) }
@@ -238,6 +243,10 @@ fun RouteDetailScreen(
                                 )
                             }
                             DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("编辑路线") },
+                                    onClick = { showMore = false; onEvent(RouteDetailEvent.EditRoute) }
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(RouteRes.string.route_detail_rename)) },
                                     onClick = { showMore = false; showRename = true }
@@ -313,18 +322,24 @@ fun RouteDetailScreen(
 
             if (session != null) {
                 item(key = "tracking", contentType = "route_tracking") {
-                    TrackingCard(session = session)
+                    TrackingCard(
+                        session = session,
+                        boardChoiceSessionId = boardChoiceSessionId,
+                        onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) }
+                    )
                 }
             }
 
             group.legs.forEachIndexed { index, leg ->
                 item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
+                    val legKey = "${group.id}_${leg.legIndex}"
                     LegBlock(
                         group = group,
                         leg = leg,
                         index = index,
                         isWatchLeg = WatchTogetherRoute.isWatchLeg(leg),
-                        selectedLineId = selectedLineKeys["${group.id}_${leg.legIndex}"],
+                        selectedLineId = selectedLineKeys[legKey],
+                        selectedLineIds = selectedLineIdsByLeg[legKey],
                         infoOf = { candidate ->
                             candidateRealtimeMap["${group.id}_${leg.legIndex}_${candidate.lineId}"]
                                 ?: candidateRealtimeMap["${candidate.lineId}_${candidate.toStopOrder}"]
@@ -538,7 +553,11 @@ private fun BottomBar(
 }
 
 @Composable
-private fun TrackingCard(session: GroupTrackingSessionState) {
+private fun TrackingCard(
+    session: GroupTrackingSessionState,
+    boardChoiceSessionId: String? = null,
+    onChooseBoardedBus: (String) -> Unit = {}
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -580,6 +599,15 @@ private fun TrackingCard(session: GroupTrackingSessionState) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
+            if (boardChoiceSessionId != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { onChooseBoardedBus(boardChoiceSessionId) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("多辆车同时到站，选择上了哪辆")
+                }
+            }
         }
     }
 }
@@ -591,6 +619,7 @@ private fun LegBlock(
     index: Int,
     isWatchLeg: Boolean,
     selectedLineId: String?,
+    selectedLineIds: Set<String>? = null,
     infoOf: (CandidateLine) -> CandidateLineRealtimeInfo?,
     fallbackEtaOf: (CandidateLine) -> String?,
     onSelect: (String) -> Unit,
@@ -626,7 +655,11 @@ private fun LegBlock(
 
                 leg.candidateLines.forEach { candidate ->
                     val info = infoOf(candidate)
-                    val selected = isWatchLeg || candidate.lineId == selectedLineId
+                    val selected = when {
+                        isWatchLeg -> true
+                        selectedLineIds != null -> candidate.lineId in selectedLineIds
+                        else -> candidate.lineId == selectedLineId
+                    }
                     CandidateRow(
                         candidate = candidate,
                         info = info,
@@ -1110,12 +1143,15 @@ fun RouteDetailRoute(
     val summaries by viewModel.legRealtimeSummary.collectAsStateWithLifecycle()
     val candidateRealtime by viewModel.candidateRealtimeMap.collectAsStateWithLifecycle()
     val selectedLines by viewModel.selectedLineKeys.collectAsStateWithLifecycle()
+    val selectedLinesMulti by viewModel.selectedLineIdsByLeg.collectAsStateWithLifecycle()
     val favoriteGroups by viewModel.favoriteGroups.collectAsStateWithLifecycle()
     val message by viewModel.trackingMessage.collectAsStateWithLifecycle()
     val alightStopPicker by viewModel.alightStopPicker.collectAsStateWithLifecycle()
 
     val group = groups.firstOrNull { it.id == groupId }
     val session = remember(group, sessions) { viewModel.activeSessionForGroup(group, sessions) }
+    val rawSession = remember(group, sessions) { viewModel.activeTrackingSessionForGroup(group, sessions) }
+    val boardChoiceSessionId = rawSession?.takeIf { it.boardChoice != null }?.sessionId
     val back = dropUnlessResumed { navigator.popChildPage() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val openLine: (CandidateLine) -> Unit = { candidate ->
@@ -1141,7 +1177,17 @@ fun RouteDetailRoute(
                 RouteDetailEvent.NextLeg -> viewModel.switchToNextLeg(group)
                 RouteDetailEvent.StopTracking -> viewModel.stopGroupTracking(group)
                 is RouteDetailEvent.SelectLine -> group?.let {
-                    viewModel.selectCandidateLine(it.id, event.legIndex, event.lineId)
+                    viewModel.toggleCandidateLine(it.id, event.legIndex, event.lineId)
+                }
+                RouteDetailEvent.EditRoute -> group?.let {
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navigator.open(ScreenKey.RouteEdit(it.id))
+                    }
+                }
+                is RouteDetailEvent.OpenChooseBoardedBus -> {
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navigator.open(ScreenKey.ChooseBoardedBus(event.sessionId))
+                    }
                 }
                 is RouteDetailEvent.AddLine -> group?.let {
                     val leg = it.legs.getOrNull(event.legIndex)
@@ -1196,6 +1242,8 @@ fun RouteDetailRoute(
         },
         modifier = modifier,
         alightStopPicker = alightStopPicker,
-        supportsAutoStartReminders = viewModel.supportsAutoStartReminders
+        supportsAutoStartReminders = viewModel.supportsAutoStartReminders,
+        selectedLineIdsByLeg = selectedLinesMulti,
+        boardChoiceSessionId = boardChoiceSessionId
     )
 }

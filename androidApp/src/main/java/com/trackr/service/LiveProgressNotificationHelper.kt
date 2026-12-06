@@ -57,9 +57,9 @@ class LiveProgressNotifier(
         val sessionId: String = ""
     ) {
         companion object {
-            /** 会话是一起等（等车或已上车）时给出，否则 null */
+            /** 会话是一起等、或路线处于多线等车阶段时给出，否则 null */
             fun of(session: TrackingSession?): WatchNotice? =
-                session?.takeIf { it.watchTarget != null }
+                session?.takeIf { it.watchTarget != null || it.isMultiLineWaiting }
                     ?.let { WatchNotice(it.watchedLines, it.boardChoice, it.sessionId) }
         }
     }
@@ -551,7 +551,11 @@ class LiveProgressNotifier(
             }
             return NotificationTexts(title, content, "一起等 · 乘车", shortText)
         }
-        val subText = "一起等 ${watch.lines.size.coerceAtLeast(1)} 条"
+        val subText = if (state.totalLegs > 1) {
+            "第 ${state.currentLegIndex + 1}/${state.totalLegs} 程 · 一起等 ${watch.lines.size.coerceAtLeast(1)} 条"
+        } else {
+            "一起等 ${watch.lines.size.coerceAtLeast(1)} 条"
+        }
         val choice = watch.boardChoice
         if (choice != null) {
             val names = choice.options.joinToString("、") { it.lineName }

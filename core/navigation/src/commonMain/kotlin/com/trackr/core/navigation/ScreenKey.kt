@@ -82,6 +82,10 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data class RouteDetail(val groupId: String) : ScreenKey
 
+    /** 新建或编辑自定义多段路线（groupId = null 表示新建） */
+    @Serializable
+    data class RouteEdit(val groupId: String? = null) : ScreenKey
+
     /** 编辑收藏（§3.1 公交页签子页，第 22 步做页面；第 17 步只占位） */
     @Serializable
     data object FavoritesEdit : ScreenKey

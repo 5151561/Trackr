@@ -89,15 +89,22 @@ internal object BusHomeMapper {
             group != null -> {
                 val routeName = routeTitle(group)
                 val legText = if (group.legs.size > 1) "第 ${state.currentLegIndex + 1} 程，共 ${group.legs.size} 程" else ""
-                val phaseText = when (state.legPhase) {
-                    LegPhase.ON_BOARD -> "已上 ${state.lineName} · 到 ${state.targetStopName}下车"
+                val watchSummary = if (session.isMultiLineWaiting) {
+                    "一起等 ${watched.size} 条"
+                } else ""
+                val phaseText = when {
+                    state.legPhase == LegPhase.ON_BOARD -> "已上 ${state.lineName} · 到 ${state.targetStopName}下车"
+                    session.isMultiLineWaiting -> {
+                        val names = watched.joinToString("、") { it.line.lineName }
+                        "${state.boardStopName.ifBlank { state.targetStopName }}上车 · $names"
+                    }
                     else -> "${state.lineName} · ${state.boardStopName.ifBlank { state.targetStopName }}上车"
                 }
                 listOf(
                     TrackingCardUi(
                         key = key,
                         sessionId = session.sessionId,
-                        title = joinDot("路线 $routeName", legText),
+                        title = joinDot("路线 $routeName", joinDot(legText, watchSummary)),
                         arrival = ArrivalUi.of(display),
                         detail = joinDot(phaseText, loadingDetail),
                         open = open,

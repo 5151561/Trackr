@@ -181,7 +181,12 @@ object TrackingEngine {
     ): TrackingSession? {
         val group = target.group
         val leg = group.legs.getOrNull(legIndex) ?: return null
-        val line = resolveLineForLeg(leg, legIndex, target.selectedLineIds) ?: return null
+        val lines = resolveLinesForLeg(leg, legIndex, target)
+        if (lines.isEmpty()) return null
+        if (lines.size > 1 || WatchTogetherRoute.isWatchLeg(leg)) {
+            return WatchTogetherTracker.beginForRouteLeg(sessionId, generation, target, legIndex, lines, nowMillis)
+        }
+        val line = lines.single()
         val boardOrder = line.fromStopOrder
         val targetOrder = line.toStopOrder
         return TrackingSession(
@@ -226,7 +231,23 @@ object TrackingEngine {
         )
     }
 
-    /** 选择某一程要追踪的线路：优先用户选中项，回落首个候选线路 */
+    /** 选择某一程要追踪的候选线路列表：优先多选 [TrackingTarget.Route.selectedLinesByLeg]，其次兼容旧单选，默认全部候选线 */
+    fun resolveLinesForLeg(leg: TransitLeg, legIndex: Int, target: TrackingTarget.Route): List<CandidateLine> {
+        val multi = target.selectedLinesByLeg[legIndex]
+        if (!multi.isNullOrEmpty()) {
+            val allowed = multi.toSet()
+            val matched = leg.candidateLines.filter { it.lineId in allowed }
+            if (matched.isNotEmpty()) return matched
+        }
+        val single = target.selectedLineIds[legIndex]
+        if (!single.isNullOrBlank()) {
+            val matched = leg.candidateLines.firstOrNull { it.lineId == single }
+            if (matched != null) return listOf(matched)
+        }
+        return leg.candidateLines
+    }
+
+    /** 选择某一程要追踪的主线路：优先用户选中项，回落首个候选线路 */
     fun resolveLineForLeg(leg: TransitLeg, legIndex: Int, selected: Map<Int, String>): CandidateLine? {
         val chosenId = selected[legIndex]
         return leg.candidateLines.firstOrNull { it.lineId == chosenId } ?: leg.primaryLine
@@ -234,7 +255,7 @@ object TrackingEngine {
 
     /**
      * 手动切到下一程（通知「下一程」按钮）：代际号 +1，下一程从等车开始，不发换乘提醒。
-     * 支持多程路线（含下一程为一起等）以及带下车后衔接目标（[TrackingTarget.SingleLine.nextTarget]）的单车追踪；
+     * 支持多程路线（含下一程单线 / 多线一起等 / 无下车站）以及带下车后衔接目标（[TrackingTarget.SingleLine.nextTarget]）的单车追踪；
      * 没有下一程时返回 null（什么都不做）。
      */
     fun nextLeg(session: TrackingSession, nowMillis: Long): TrackingSession? = when (val target = session.target) {
@@ -244,17 +265,8 @@ object TrackingEngine {
         }
         is TrackingTarget.Route -> {
             val nextIndex = session.state.currentLegIndex + 1
-            val nextLeg = target.group.legs.getOrNull(nextIndex) ?: return null
-            val watchNext = WatchTogetherRoute.watchTargetOfLeg(
-                leg = nextLeg,
-                routeGroupId = target.group.id,
-                alertThresholdStops = target.alertThresholdStops
-            )
-            if (watchNext != null) {
-                WatchTogetherTracker.begin(session.sessionId, session.generation + 1, watchNext, nowMillis)
-            } else {
-                routeLegSession(session.sessionId, session.generation + 1, target, nextIndex, nowMillis)
-            }
+            if (nextIndex > target.group.legs.lastIndex) null
+            else routeLegSession(session.sessionId, session.generation + 1, target, nextIndex, nowMillis)
         }
         is TrackingTarget.WatchTogether -> null
     }
@@ -266,11 +278,8 @@ object TrackingEngine {
             is TrackingTarget.Route -> {
                 val nextIndex = legIndex + 1
                 val nextLeg = target.group.legs.getOrNull(nextIndex) ?: return null
-                if (WatchTogetherRoute.isWatchLeg(nextLeg)) {
-                    nextLeg.candidateLines.joinToString("、") { it.lineName }
-                } else {
-                    resolveLineForLeg(nextLeg, nextIndex, target.selectedLineIds)?.lineName
-                }
+                val nextLines = resolveLinesForLeg(nextLeg, nextIndex, target)
+                nextLines.takeIf { it.isNotEmpty() }?.joinToString("、") { it.lineName }
             }
             is TrackingTarget.WatchTogether -> null
         }
@@ -298,10 +307,14 @@ object TrackingEngine {
     // ---------------------------------------------------------------- 一起等（第 15 步）
 
     /**
-     * 一起等这一轮要请求什么；不是一起等、或已上车（上车后按 [TrackingSession.leg] 请求那一条线）时为 null。
+     * 一起等 / 路线多线等车这一轮要请求什么；不是多线等车、或已上车（上车后按 [TrackingSession.leg] 请求那一条线）时为 null。
      * 等车：1 次站点请求，条数不影响请求数（Q8）；待确认 / 「上了哪辆？」：只请求在站车所在的线（Q16）。
      */
     fun watchPollPlan(session: TrackingSession): WatchPollPlan? = WatchTogetherTracker.plan(session)
+
+    /** 供轮询器使用：独立一起等、或路线多线等车阶段返回对应的站点轮询目标 */
+    fun watchTargetForPoll(session: TrackingSession): TrackingTarget.WatchTogether? =
+        WatchTogetherTracker.watchTargetForPoll(session)
 
     /**
      * 处理一轮一起等的数据（等车阶段）。已上车时原样返回（上车前发出的请求，结果过期了）。
@@ -338,7 +351,7 @@ object TrackingEngine {
      * @return 新会话；null 表示这份会话该结束（一条不剩，或去掉的是正在追的那条）
      */
     fun removeWatchLine(session: TrackingSession, lineId: String, nowMillis: Long): TrackingSession? =
-        if (session.watchTarget == null) null else WatchTogetherTracker.removeLine(session, lineId, nowMillis)
+        if (session.watchTarget == null && !session.isMultiLineWaiting) null else WatchTogetherTracker.removeLine(session, lineId, nowMillis)
 
     // ---------------------------------------------------------------- 轮询
 
@@ -368,6 +381,14 @@ object TrackingEngine {
         val boardingFix = bestBoardingFix(serviceFix, dropFix, nowElapsedMillis)
         val coarseFix = bestFix(serviceFix, dropFix, nowElapsedMillis, BOARDING_COARSE_FIX_MAX_ACCURACY_METERS)
         if (session.watchTarget != null) {
+            return reduceWatchOnBoard(session, detail, locationEnabled, boardingFix, nowMillis, nowElapsedMillis)
+        }
+        if (session.isMultiLineWaiting) {
+            return Result(session)
+        }
+        val routeTarget = session.target as? TrackingTarget.Route
+        val routeCurrentLeg = routeTarget?.group?.legs?.getOrNull(previous.currentLegIndex)
+        if (routeTarget != null && previous.legPhase == LegPhase.ON_BOARD && routeCurrentLeg != null && WatchTogetherRoute.isWatchLeg(routeCurrentLeg)) {
             return reduceWatchOnBoard(session, detail, locationEnabled, boardingFix, nowMillis, nowElapsedMillis)
         }
         if (previous.legPhase == LegPhase.SINGLE) {
@@ -464,30 +485,17 @@ object TrackingEngine {
 
         val nextIndex = legIndex + 1
         val nextLeg = target.group.legs.getOrNull(nextIndex)
-        val watchNext = nextLeg?.let {
-            WatchTogetherRoute.watchTargetOfLeg(
-                leg = it,
-                routeGroupId = target.group.id,
-                alertThresholdStops = target.alertThresholdStops
-            )
-        }
-        if (watchNext != null) {
-            val nextLabel = nextLeg.candidateLines.joinToString("、") { it.lineName }
-            effects += Effect.TransferAlert(currentLeg?.toStopName.orEmpty(), nextLabel)
-            val next = WatchTogetherTracker.begin(session.sessionId, session.generation + 1, watchNext, nowMillis)
-                ?: return Result(updated, effects + Effect.Finished.Completed)
-            return Result(next, effects)
-        }
-        val nextLine = nextLeg?.let { resolveLineForLeg(it, nextIndex, target.selectedLineIds) }
-        if (nextLeg == null || nextLine == null) {
+        val nextLines = nextLeg?.let { resolveLinesForLeg(it, nextIndex, target) }.orEmpty()
+        if (nextLeg == null || nextLines.isEmpty()) {
             // 最后一程到了（或下一程没有可坐的线）：结束
             val finished = updated.copy(
                 state = state.copy(statusSummary = "已顺利到达终点站 ${currentLeg?.toStopName.orEmpty()}！")
             )
             return Result(finished, effects + Effect.Finished.Completed)
         }
-        // 非最后一程只发换乘提醒（提醒内部会先取消到站 / 临近通知），然后直接切到下一程
-        effects += Effect.TransferAlert(currentLeg?.toStopName.orEmpty(), nextLine.lineName)
+        // 非最后一程只发换乘提醒（提醒内部会先取消到站 / 临近通知），然后直接切到下一程（支持单线或多线一起等）
+        val nextLabel = nextLines.joinToString("、") { it.lineName }
+        effects += Effect.TransferAlert(currentLeg?.toStopName.orEmpty(), nextLabel)
         val next = routeLegSession(session.sessionId, session.generation + 1, target, nextIndex, nowMillis)
             ?: return Result(updated, effects + Effect.Finished.Completed)
         return Result(next, effects)
@@ -651,7 +659,7 @@ object TrackingEngine {
         fix: UserFix? = null,
         nowElapsedMillis: Long = 0L
     ): TrackingSession? {
-        if (session.watchTarget != null) {
+        if (session.watchTarget != null || session.isMultiLineWaiting) {
             return WatchTogetherTracker.confirmBoarded(session, lineBuses, usableBoardingFix(fix, nowElapsedMillis), nowMillis)
         }
         if (session.state.legPhase != LegPhase.WAITING_BOARD) return null

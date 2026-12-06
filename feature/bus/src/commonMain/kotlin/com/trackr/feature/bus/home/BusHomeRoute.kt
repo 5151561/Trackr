@@ -45,8 +45,9 @@ fun BusHomeRoute(
                 BusHomeEvent.OpenSearch -> if (canNavigate) navigator.open(ScreenKey.Search)
                 is BusHomeEvent.OpenLine -> if (canNavigate) navigator.open(event.target.toKey())
                 is BusHomeEvent.OpenStop -> if (canNavigate) navigator.open(event.target.toKey())
-                // 「编辑」进编辑收藏页；路线卡进新的路线详情（第 22 步）
+                // 「编辑」进编辑收藏页；「新建路线」进自定义多段路线编辑页；路线卡进路线详情
                 BusHomeEvent.EditFavorites -> if (canNavigate) navigator.open(ScreenKey.FavoritesEdit)
+                BusHomeEvent.CreateRoute -> if (canNavigate) navigator.open(ScreenKey.RouteEdit(null))
                 is BusHomeEvent.OpenRoute -> if (canNavigate) navigator.open(ScreenKey.RouteDetail(event.routeId))
                 BusHomeEvent.OpenSettings -> if (canNavigate) navigator.open(ScreenKey.More)
                 else -> viewModel.onEvent(event)
