@@ -19,4 +19,10 @@ class RuleGuardDnsTest {
         assertFailsWith<UnknownHostException> { RuleGuardDns.lookup("127.0.0.1") }
         assertFailsWith<UnknownHostException> { RuleGuardDns.lookup("::1") }
     }
+
+    @Test
+    fun `代理 Fake-IP 段在运行时 DNS 放行`() {
+        val addrs = RuleGuardDns.lookup("198.18.1.17")
+        assertTrue(addrs.isNotEmpty())
+    }
 }

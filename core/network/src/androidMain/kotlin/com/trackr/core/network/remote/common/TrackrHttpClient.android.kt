@@ -41,11 +41,11 @@ internal actual fun platformRuleHttpClient(configure: HttpClientConfig<*>.() -> 
         configure()
     }
 
-/** 规则数据源专用 DNS：只要解析结果里有一个是禁止访问的地址，整个主机都拒绝 */
+/** 规则数据源专用 DNS：只要解析结果里有一个是禁止访问的地址，整个主机都拒绝（放行代理 Fake-IP 198.18.0.0/15） */
 internal object RuleGuardDns : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
         val all = Dns.SYSTEM.lookup(hostname)
-        if (all.any { RuleAddressPolicy.isForbiddenAddress(it.address) }) {
+        if (all.any { RuleAddressPolicy.isForbiddenAddress(it.address, allowFakeIp = true) }) {
             throw UnknownHostException("安全拦截：$hostname 解析到本地或内网地址")
         }
         return all

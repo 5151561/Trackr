@@ -42,4 +42,17 @@ class RuleAddressPolicyTest {
         assertTrue(RuleAddressPolicy.looksLikeNumericHost("0x7f.0.0.1"))
         assertFalse(RuleAddressPolicy.looksLikeNumericHost("1api.example.org"))
     }
+
+    @Test
+    fun `运行时 DNS 放行 Fake-IP 段但不放行内网与回环`() {
+        assertFalse(RuleAddressPolicy.isForbiddenAddress(v4(198, 18, 1, 17), allowFakeIp = true))
+        assertFalse(RuleAddressPolicy.isForbiddenAddress(v4(198, 19, 255, 254), allowFakeIp = true))
+        assertFalse(RuleAddressPolicy.isForbiddenAddress(v6("::ffff:198.18.1.17"), allowFakeIp = true))
+        // 默认（导入期静态校验）仍然拒绝
+        assertTrue(RuleAddressPolicy.isForbiddenAddress(v4(198, 18, 1, 17)))
+        // 私网、回环、链路本地在 allowFakeIp=true 时仍然拒绝
+        listOf(v4(127, 0, 0, 1), v4(10, 0, 0, 1), v4(192, 168, 1, 1), v4(169, 254, 169, 254))
+            .forEach { assertTrue(RuleAddressPolicy.isForbiddenAddress(it, allowFakeIp = true)) }
+        assertTrue(RuleAddressPolicy.isForbiddenAddress(v6("fc00::1"), allowFakeIp = true))
+    }
 }

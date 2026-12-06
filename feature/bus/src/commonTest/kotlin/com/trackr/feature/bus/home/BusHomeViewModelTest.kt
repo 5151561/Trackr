@@ -889,9 +889,16 @@ class BusHomeViewModelTest {
         // 长辈首页没有下拉刷新，换成点「重新定位」的说法
         assertEquals(BusHomeViewModel.NEARBY_FAILED_ELDER, message.elderText)
         assertFalse(message.elderText.orEmpty().contains("下拉"))
+        assertEquals("附近站加载失败：no network", viewModel.uiState.value.nearbyError)
 
         viewModel.onEvent(BusHomeEvent.MessageShown(message.id))
         assertTrue(viewModel.uiState.value.userMessages.isEmpty())
+
+        // 恢复正常后再刷新，错误提示清空
+        fakeRepository.nearbyStopsResult = Result.success(emptyList())
+        viewModel.onEvent(BusHomeEvent.Refresh)
+        testScheduler.runCurrent()
+        assertEquals(null, viewModel.uiState.value.nearbyError)
     }
 
     @Test

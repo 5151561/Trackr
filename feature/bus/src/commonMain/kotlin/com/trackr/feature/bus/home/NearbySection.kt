@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
+import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
@@ -67,6 +68,11 @@ internal fun LazyListScope.nearbySection(state: BusHomeUiState, onEvent: (BusHom
         state.nearbyCards.isEmpty() && state.isBusy -> item(key = "nearby_loading", contentType = "loading") {
             Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(strokeWidth = 3.dp)
+            }
+        }
+        state.nearbyCards.isEmpty() && state.nearbyError != null -> item(key = "nearby_error", contentType = "empty_hint") {
+            EmptyHint(text = state.nearbyError) {
+                TextButton(onClick = { onEvent(BusHomeEvent.Refresh) }) { Text(stringResource(Res.string.action_retry)) }
             }
         }
         state.nearbyCards.isEmpty() -> item(key = "nearby_empty", contentType = "empty_hint") {

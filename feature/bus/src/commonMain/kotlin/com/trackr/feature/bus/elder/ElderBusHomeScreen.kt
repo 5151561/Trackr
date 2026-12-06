@@ -554,7 +554,7 @@ private fun LazyListScope.elderNearby(state: BusHomeUiState, onEvent: (BusHomeEv
         stops.isEmpty() -> item(key = "nearby_empty", contentType = "empty_hint") {
             Column(verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceS)) {
                 Text(
-                    text = stringResource(BusRes.string.bus_nearby_empty),
+                    text = state.nearbyError ?: stringResource(BusRes.string.bus_nearby_empty),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -47,6 +47,8 @@ data class BusHomeUiState(
     val locationIssue: LocationIssue? = null,
     val nearbyStops: List<NearbyStop> = emptyList(),
     val isLoadingNearby: Boolean = false,
+    /** 最近一次附近站加载失败的原因（附近站为空时显示，避免静默呈现「附近暂无站点」） */
+    val nearbyError: String? = null,
     /** 收藏的车（站 + 线），小组件 / 快捷方式也用这份 */
     val favorites: List<FavoriteStationLine> = emptyList(),
     /** 收藏的车的实时到站，key 是 [FavoriteStationLine.id] */

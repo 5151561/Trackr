@@ -39,7 +39,7 @@ internal suspend fun assertRuleHostResolvesPublic(host: String) {
     val clean = host.trim().removePrefix("[").removeSuffix("]")
     if (clean.isEmpty()) return
     val addresses = withContext(Dispatchers.IO) { resolveHostAddresses(clean) }
-    if (addresses.any { RuleAddressPolicy.isForbiddenAddress(it) }) {
+    if (addresses.any { RuleAddressPolicy.isForbiddenAddress(it, allowFakeIp = true) }) {
         throw IOException("安全拦截：$clean 解析到本地或内网地址")
     }
 }

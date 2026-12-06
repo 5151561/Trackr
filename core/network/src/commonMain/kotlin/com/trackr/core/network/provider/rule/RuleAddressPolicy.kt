@@ -10,16 +10,22 @@ package com.trackr.core.network.provider.rule
  */
 internal object RuleAddressPolicy {
 
-    /** 4 字节 IPv4 或 16 字节 IPv6 地址是否禁止访问；长度不对一律视为禁止 */
-    fun isForbiddenAddress(addr: ByteArray): Boolean = when (addr.size) {
-        4 -> isForbiddenIpv4(addr)
-        16 -> isForbiddenIpv6(addr)
+    /**
+     * 4 字节 IPv4 或 16 字节 IPv6 地址是否禁止访问；长度不对一律视为禁止。
+     *
+     * @param allowFakeIp 运行时 DNS 复核传 true：放行 `198.18.0.0/15`（RFC 2544 基准测试段，
+     *   Clash / Mihomo / Surge / sing-box 等代理软件的 Fake-IP 均落在这一段，且真实内网不会用它）。
+     *   导入期静态校验字面量主机时传 false，仍禁止规则直接写死 `198.18.x.x`。
+     */
+    fun isForbiddenAddress(addr: ByteArray, allowFakeIp: Boolean = false): Boolean = when (addr.size) {
+        4 -> isForbiddenIpv4(addr, allowFakeIp)
+        16 -> isForbiddenIpv6(addr, allowFakeIp)
         else -> true
     }
 
     private fun u(b: Byte): Int = b.toInt() and 0xFF
 
-    private fun isForbiddenIpv4(a: ByteArray): Boolean {
+    private fun isForbiddenIpv4(a: ByteArray, allowFakeIp: Boolean): Boolean {
         val o0 = u(a[0])
         val o1 = u(a[1])
         val o2 = u(a[2])
@@ -32,35 +38,35 @@ internal object RuleAddressPolicy {
             o0 == 172 && o1 in 16..31 -> true // 172.16.0.0/12
             o0 == 192 && o1 == 0 && o2 == 0 -> true // 192.0.0.0/24 协议保留
             o0 == 192 && o1 == 168 -> true // 192.168.0.0/16
-            o0 == 198 && o1 in 18..19 -> true // 198.18.0.0/15 基准测试
+            o0 == 198 && o1 in 18..19 -> !allowFakeIp // 198.18.0.0/15 基准测试 / 代理 Fake-IP
             o0 >= 224 -> true // 组播与保留段
             else -> false
         }
     }
 
-    private fun isForbiddenIpv6(a: ByteArray): Boolean {
+    private fun isForbiddenIpv6(a: ByteArray, allowFakeIp: Boolean): Boolean {
         val first12Zero = (0 until 12).all { a[it] == 0.toByte() }
         if (first12Zero) {
             // :: 与 ::1，以及已废弃的 IPv4 兼容地址 ::a.b.c.d
             return if ((12 until 15).all { a[it] == 0.toByte() } && u(a[15]) <= 1) {
                 true
             } else {
-                isForbiddenIpv4(a.copyOfRange(12, 16))
+                isForbiddenIpv4(a.copyOfRange(12, 16), allowFakeIp)
             }
         }
         // ::ffff:a.b.c.d（IPv4 映射）
         if ((0 until 10).all { a[it] == 0.toByte() } && u(a[10]) == 0xFF && u(a[11]) == 0xFF) {
-            return isForbiddenIpv4(a.copyOfRange(12, 16))
+            return isForbiddenIpv4(a.copyOfRange(12, 16), allowFakeIp)
         }
         // 64:ff9b::/96（NAT64，内嵌 IPv4）
         if (u(a[0]) == 0x00 && u(a[1]) == 0x64 && u(a[2]) == 0xFF && u(a[3]) == 0x9B &&
             (4 until 12).all { a[it] == 0.toByte() }
         ) {
-            return isForbiddenIpv4(a.copyOfRange(12, 16))
+            return isForbiddenIpv4(a.copyOfRange(12, 16), allowFakeIp)
         }
         // 2002::/16（6to4，内嵌 IPv4）
         if (u(a[0]) == 0x20 && u(a[1]) == 0x02) {
-            return isForbiddenIpv4(a.copyOfRange(2, 6))
+            return isForbiddenIpv4(a.copyOfRange(2, 6), allowFakeIp)
         }
         val b0 = u(a[0])
         val b1 = u(a[1])
