@@ -39,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** v3 公交首页（无状态 Screen）：标题是城市名、没有乘车码卡、悬浮按钮、收藏合一 + chips、一起等折叠、附近站 */
 @RunWith(RobolectricTestRunner::class)
@@ -206,6 +207,16 @@ class BusHomeScreenTest {
     }
 
     @Test
+    fun searchEntry_hasSpacingBelowTopBar() {
+        setContent(stateOf())
+
+        val cityBounds = composeTestRule.onNodeWithTag(BusHomeTags.CITY_TITLE).getUnclippedBoundsInRoot()
+        val searchBounds = composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).getUnclippedBoundsInRoot()
+        val gap = searchBounds.top - cityBounds.bottom
+        assertTrue("搜索框与顶栏间距不足：$gap", gap >= 12.dp)
+    }
+
+    @Test
     fun transitCodeButton_hiddenWhenTurnedOff() {
         setContent(stateOf().copy(showTransitCodeButton = false))
 
@@ -270,6 +281,7 @@ class BusHomeScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun watchTogether_oneCardPerLine_eachOpensItsOwnLine() {
         setContent(stateOf(session = watchSession(lineCount = 3)))
 
@@ -284,6 +296,7 @@ class BusHomeScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun watchTogether_stopOnlyRemovesThatLine() {
         setContent(stateOf(session = watchSession(lineCount = 3)))
 

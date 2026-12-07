@@ -169,7 +169,7 @@ fun BusHomeScreen(
                 contentPadding = PaddingValues(
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     end = innerPadding.calculateEndPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding(),
+                    top = innerPadding.calculateTopPadding() + TrackrTheme.dimens.spaceM,
                     // 留出底栏和悬浮按钮的高度，最后一个站不被挡住（按钮关掉了就不用留）
                     bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current +
                         if (state.showTransitCodeButton) FAB_CLEARANCE else 0.dp

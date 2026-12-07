@@ -150,7 +150,7 @@ fun ElderBusHomeScreen(
             contentPadding = PaddingValues(
                 start = dimens.screenPadding,
                 end = dimens.screenPadding,
-                top = innerPadding.calculateTopPadding(),
+                top = innerPadding.calculateTopPadding() + dimens.spaceS,
                 bottom = innerPadding.calculateBottomPadding() + dimens.spaceL
             ),
             verticalArrangement = Arrangement.spacedBy(dimens.spaceM)
