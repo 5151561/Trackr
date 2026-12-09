@@ -3,6 +3,7 @@
 package com.trackr.core.designsystem.component
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +27,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +39,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.*
 import com.trackr.core.designsystem.theme.TrackrTheme
@@ -86,13 +94,14 @@ fun ColorPickerDialog(rgb: Int, onDismiss: () -> Unit, onColor: (Int) -> Unit) {
         updateFromRgb(value)
     }
 
+    val scroll = rememberScrollState()
     AlertDialog(
         modifier = Modifier.testTag("color_picker"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.color_picker_pick_color)) },
         text = {
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
+                Modifier.keepScrollAcrossMeasurePasses(scroll).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceM),
             ) {
                 SaturationValuePalette(hue, saturation, brightness) { s, v -> updateFromHsv(hue, s, v) }
@@ -242,6 +251,50 @@ private fun SaturationValuePalette(hue: Float, saturation: Float, brightness: Fl
                 },
         )
     }
+}
+
+/**
+ * 键盘弹出、内容要滚动时，输入一个字符内容不再跳回顶部（#80）。
+ *
+ * 弹窗是包内容高度的窗口。输入框文字一变，整个窗口重新布局，Android 先按整屏高度量一遍，再按键盘上方
+ * 实际剩下的高度量一遍。第一遍里内容全放得下，[ScrollState.maxValue] 变成 0，滚动位置被清零；
+ * 第二遍高度回来了，位置回不来。这里记下被清掉的位置，视口一恢复就在同一轮测量里放回去。
+ * 要放在 `verticalScroll` 前面。
+ */
+private fun Modifier.keepScrollAcrossMeasurePasses(state: ScrollState): Modifier = this then KeepScrollElement(state)
+
+private data class KeepScrollElement(val state: ScrollState) : ModifierNodeElement<KeepScrollNode>() {
+    override fun create() = KeepScrollNode(state)
+    override fun update(node: KeepScrollNode) { node.state = state }
+}
+
+private class KeepScrollNode(var state: ScrollState) : Modifier.Node(), LayoutModifierNode {
+    /** 被测量清掉、还没放回去的位置；没有是 -1。 */
+    private var lost = -1
+    /** 上次测量结束时的位置，用来看两次测量之间位置有没有被别人动过。 */
+    private var seen = -1
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val before = position()
+        // 两次测量之间位置变了（手动滚动、滚到焦点处），记下的旧位置作废
+        if (before != seen) lost = -1
+        val placeable = measurable.measure(constraints)
+        var after = position()
+        if (after < before) lost = maxOf(lost, before)
+        if (lost > after) {
+            // 这些读写不能被本次测量记成依赖，否则每滚动一下都会重新测量
+            Snapshot.withoutReadObservation {
+                val target = minOf(lost, state.maxValue)
+                if (target > after) state.dispatchRawDelta((target - after).toFloat())
+            }
+            after = position()
+            if (after >= lost) lost = -1
+        }
+        seen = after
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    private fun position(): Int = Snapshot.withoutReadObservation { state.value }
 }
 
 private fun parseRgbChannel(text: String): Int? = text.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toIntOrNull()?.takeIf { it in 0..255 }

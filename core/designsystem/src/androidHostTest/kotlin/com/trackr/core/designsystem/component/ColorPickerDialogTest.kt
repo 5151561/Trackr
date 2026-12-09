@@ -1,5 +1,6 @@
 package com.trackr.core.designsystem.component
 
+import android.view.View.MeasureSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
@@ -84,6 +86,36 @@ class ColorPickerDialogTest {
         rule.onNodeWithTag("color_picker_cancel").performClick()
         assertTrue(dismissed)
         assertNull(applied)
+    }
+
+    /** #80：键盘把弹窗挤矮、内容要滚动时，敲一个字符窗口会重新布局，内容不能跳回顶部 */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h420dp")
+    fun windowRelayoutKeepsScrolledHexFieldInPlace() {
+        show()
+        rule.onNodeWithTag("color_picker_hex").performScrollTo().performClick()
+        rule.waitForIdle()
+        fun hexTop() = rule.onNodeWithTag("color_picker_hex").fetchSemanticsNode().positionInRoot.y
+        fun scrolled() = rule.onNode(hasScrollAction()).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        val top = hexTop()
+        val offset = scrolled()
+        assertTrue("弹窗内容应当已经滚动", offset > 0f)
+
+        // 弹窗是包内容高度的窗口，重新布局时系统先按整屏高度量一遍，再按键盘上方的实际高度量一遍。
+        // Robolectric 里没有键盘，这里照真机的顺序量两遍。
+        val decor = ShadowDialog.getLatestDialog().window!!.decorView
+        rule.runOnUiThread {
+            val width = MeasureSpec.makeMeasureSpec(decor.width, MeasureSpec.EXACTLY)
+            val height = decor.height
+            decor.measure(width, MeasureSpec.makeMeasureSpec(height * 4, MeasureSpec.AT_MOST))
+            assertTrue("第一遍应当放得下全部内容", decor.measuredHeight > height)
+            decor.measure(width, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
+            decor.layout(decor.left, decor.top, decor.right, decor.top + decor.measuredHeight)
+        }
+
+        assertEquals(offset, scrolled())
+        assertEquals(top, hexTop())
     }
 
     @Test
