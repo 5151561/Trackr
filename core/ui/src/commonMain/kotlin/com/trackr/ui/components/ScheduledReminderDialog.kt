@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,11 +43,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_cancel
+import com.trackr.core.designsystem.resources.action_confirm
+import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_reminder_auto_track
 import com.trackr.core.ui.resources.ui_reminder_auto_track_desc
+import com.trackr.core.ui.resources.ui_reminder_end_time_desc
+import com.trackr.core.ui.resources.ui_reminder_end_time_label
+import com.trackr.core.ui.resources.ui_reminder_end_time_picker_title
+import com.trackr.core.ui.resources.ui_reminder_end_time_toggle
 import com.trackr.core.ui.resources.ui_reminder_everyday
 import com.trackr.core.ui.resources.ui_reminder_line_subtitle
 import com.trackr.core.ui.resources.ui_reminder_once
@@ -65,7 +73,7 @@ fun ScheduledReminderDialog(
     initialReminder: ScheduledReminder? = null,
     supportsAutoStart: Boolean = true,
     onDismissRequest: () -> Unit,
-    onConfirm: (hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean) -> Unit
+    onConfirm: (hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean, endHour: Int?, endMinute: Int?) -> Unit
 ) {
     ScheduledReminderDialog(
         subtitle = stringResource(UiRes.string.ui_reminder_line_subtitle, lineName, endStopName, targetStopName),
@@ -84,7 +92,7 @@ fun ScheduledReminderDialog(
     initialReminder: ScheduledReminder? = null,
     supportsAutoStart: Boolean = true,
     onDismissRequest: () -> Unit,
-    onConfirm: (hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean) -> Unit
+    onConfirm: (hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean, endHour: Int?, endMinute: Int?) -> Unit
 ) {
     val initialHour = initialReminder?.hour ?: 8
     val initialMinute = initialReminder?.minute ?: 0
@@ -100,6 +108,16 @@ fun ScheduledReminderDialog(
     var autoStartTracking by remember {
         mutableStateOf(initialReminder?.autoStartLiveTracking ?: false)
     }
+    var endTimeEnabled by remember {
+        mutableStateOf(initialReminder?.hasEndTime == true)
+    }
+    var endHour by remember {
+        mutableStateOf(initialReminder?.endHour ?: ((initialHour + 1) % 24))
+    }
+    var endMinute by remember {
+        mutableStateOf(initialReminder?.endMinute ?: initialMinute)
+    }
+    var showEndTimePicker by remember { mutableStateOf(false) }
 
     val dayLabels = listOf(
         1 to "一",
@@ -238,31 +256,111 @@ fun ScheduledReminderDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { autoStartTracking = !autoStartTracking }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(UiRes.string.ui_reminder_auto_track),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = stringResource(UiRes.string.ui_reminder_auto_track_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { autoStartTracking = !autoStartTracking }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(UiRes.string.ui_reminder_auto_track),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(UiRes.string.ui_reminder_auto_track_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = autoStartTracking,
+                                onCheckedChange = { autoStartTracking = it }
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Switch(
-                            checked = autoStartTracking,
-                            onCheckedChange = { autoStartTracking = it }
-                        )
+
+                        if (autoStartTracking) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val next = !endTimeEnabled
+                                        if (next && !endTimeEnabled) {
+                                            endHour = (timePickerState.hour + 1) % 24
+                                            endMinute = timePickerState.minute
+                                        }
+                                        endTimeEnabled = next
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(UiRes.string.ui_reminder_end_time_toggle),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = stringResource(UiRes.string.ui_reminder_end_time_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = endTimeEnabled,
+                                    onCheckedChange = { next ->
+                                        if (next && !endTimeEnabled) {
+                                            endHour = (timePickerState.hour + 1) % 24
+                                            endMinute = timePickerState.minute
+                                        }
+                                        endTimeEnabled = next
+                                    }
+                                )
+                            }
+
+                            if (endTimeEnabled) {
+                                val formattedEnd = "${endHour.toString().padStart(2, '0')}:${endMinute.toString().padStart(2, '0')}"
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showEndTimePicker = true }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(UiRes.string.ui_reminder_end_time_label),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = formattedEnd,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -270,11 +368,16 @@ fun ScheduledReminderDialog(
         confirmButton = {
             TextButton(
                 onClick = {
+                    val autoStart = autoStartTracking && supportsAutoStart
+                    val finalEndHour = if (autoStart && endTimeEnabled) endHour else null
+                    val finalEndMinute = if (autoStart && endTimeEnabled) endMinute else null
                     onConfirm(
                         timePickerState.hour,
                         timePickerState.minute,
                         selectedDays,
-                        autoStartTracking && supportsAutoStart
+                        autoStart,
+                        finalEndHour,
+                        finalEndMinute
                     )
                 }
             ) {
@@ -287,4 +390,31 @@ fun ScheduledReminderDialog(
             }
         }
     )
+
+    if (showEndTimePicker) {
+        val endPickerState = rememberTimePickerState(
+            initialHour = endHour,
+            initialMinute = endMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showEndTimePicker = false },
+            title = { Text(stringResource(UiRes.string.ui_reminder_end_time_picker_title)) },
+            text = { TimePicker(state = endPickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    endHour = endPickerState.hour
+                    endMinute = endPickerState.minute
+                    showEndTimePicker = false
+                }) {
+                    Text(stringResource(Res.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndTimePicker = false }) {
+                    Text(stringResource(Res.string.action_cancel))
+                }
+            }
+        )
+    }
 }

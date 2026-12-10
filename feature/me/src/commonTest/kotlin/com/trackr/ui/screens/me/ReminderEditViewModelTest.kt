@@ -191,4 +191,22 @@ class ReminderEditViewModelTest {
 
         assertEquals(1, notices.messages.value.size)
     }
+
+    @Test
+    fun endTime_toggleAndEdit_andClearingAutoStartClearsEndTime() = runTest(main.dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.onEvent(ReminderEditEvent.SetAutoStart(true))
+        viewModel.onEvent(ReminderEditEvent.SetEndTimeEnabled(true))
+        val afterEnable = viewModel.uiState.value.draft!!
+        assertEquals((existing.hour + 1) % 24, afterEnable.endHour)
+        assertEquals(existing.minute, afterEnable.endMinute)
+
+        viewModel.onEvent(ReminderEditEvent.SetEndTime(9, 15))
+        assertEquals(9, viewModel.uiState.value.draft?.endHour)
+        assertEquals(15, viewModel.uiState.value.draft?.endMinute)
+
+        viewModel.onEvent(ReminderEditEvent.SetAutoStart(false))
+        assertNull(viewModel.uiState.value.draft?.endHour)
+        assertNull(viewModel.uiState.value.draft?.endMinute)
+    }
 }

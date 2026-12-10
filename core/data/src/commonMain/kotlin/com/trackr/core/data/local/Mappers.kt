@@ -285,7 +285,9 @@ fun ScheduledReminder.toEntity(position: Int, lastScheduledTriggerAt: Long? = nu
     mygolbsCityCode = mygolbsCityCode,
     autoStartLiveTracking = autoStartLiveTracking,
     lastScheduledTriggerAt = lastScheduledTriggerAt,
-    routeGroupId = routeGroupId
+    routeGroupId = routeGroupId,
+    endHour = endHour,
+    endMinute = endMinute
 )
 
 fun ReminderEntity.toModel() = ScheduledReminder(
@@ -308,5 +310,7 @@ fun ReminderEntity.toModel() = ScheduledReminder(
     dataSourceType = dataSourceOf(dataSourceType),
     mygolbsCityCode = mygolbsCityCode,
     autoStartLiveTracking = autoStartLiveTracking,
-    routeGroupId = routeGroupId
+    routeGroupId = routeGroupId,
+    endHour = endHour,
+    endMinute = endMinute
 )

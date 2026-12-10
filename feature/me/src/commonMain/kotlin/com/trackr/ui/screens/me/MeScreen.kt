@@ -753,6 +753,9 @@ private fun ReminderItem(
                     if (reminder.autoStartLiveTracking) {
                         if (isNotEmpty()) append(" · ")
                         append("到点自动追踪")
+                        if (reminder.hasEndTime) {
+                            append(" · ${reminder.formatEndTime()} 结束")
+                        }
                     }
                 },
                 style = MaterialTheme.typography.bodySmall,

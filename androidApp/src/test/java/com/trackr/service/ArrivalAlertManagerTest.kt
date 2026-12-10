@@ -195,6 +195,19 @@ class ArrivalAlertManagerTest {
     }
 
     @Test
+    fun testTrackingExpired_scheduledEndTime_saysAutoStopped() {
+        alertNotifier.triggerTrackingExpired(
+            app,
+            activeTrackingState(stopsRemaining = 3),
+            reason = TrackingEngine.ExpirationReason.SCHEDULED_END_TIME
+        )
+
+        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_EXPIRED)
+        val text = posted?.extras?.getCharSequence("android.text")?.toString().orEmpty()
+        assertTrue("定时结束文案应说明到达结束时间，实际：$text", text.contains("定时结束时间") && text.contains("788"))
+    }
+
+    @Test
     fun testMissedBusAlert_clearsStaleArrivedNotificationAndSaysNextBus() {
         alertNotifier.triggerArrivedAlert(
             app,

@@ -61,6 +61,8 @@ import com.trackr.core.designsystem.resources.ic_warning
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_reminder_after
+import com.trackr.feature.me.resources.me_reminder_auto_end
+import com.trackr.feature.me.resources.me_reminder_auto_end_desc
 import com.trackr.feature.me.resources.me_reminder_auto_start
 import com.trackr.feature.me.resources.me_reminder_auto_start_desc
 import com.trackr.feature.me.resources.me_reminder_board_at
@@ -69,6 +71,8 @@ import com.trackr.feature.me.resources.me_reminder_delete
 import com.trackr.feature.me.resources.me_reminder_delete_body
 import com.trackr.feature.me.resources.me_reminder_delete_title
 import com.trackr.feature.me.resources.me_reminder_edit_title
+import com.trackr.feature.me.resources.me_reminder_end_time
+import com.trackr.feature.me.resources.me_reminder_end_time_same_hint
 import com.trackr.feature.me.resources.me_reminder_go_settings
 import com.trackr.feature.me.resources.me_reminder_gone
 import com.trackr.feature.me.resources.me_reminder_gone_hint
@@ -78,6 +82,7 @@ import com.trackr.feature.me.resources.me_reminder_loading
 import com.trackr.feature.me.resources.me_reminder_no_alarm_permission
 import com.trackr.feature.me.resources.me_reminder_repeat
 import com.trackr.feature.me.resources.me_reminder_route
+import com.trackr.feature.me.resources.me_reminder_set_end_time
 import com.trackr.feature.me.resources.me_reminder_set_time
 import com.trackr.feature.me.resources.me_reminder_this
 import com.trackr.feature.me.resources.me_reminder_time_hint
@@ -99,6 +104,7 @@ fun ReminderEditScreen(
     modifier: Modifier = Modifier
 ) {
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
 
     Scaffold(
@@ -224,6 +230,81 @@ fun ReminderEditScreen(
                         )
                     }
 
+                    if (draft.autoStartLiveTracking) {
+                        val endTimeOn = draft.endHour != null && draft.endMinute != null
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(MeRes.string.me_reminder_auto_end),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(MeRes.string.me_reminder_auto_end_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = endTimeOn,
+                                onCheckedChange = { onEvent(ReminderEditEvent.SetEndTimeEnabled(it)) },
+                                modifier = Modifier.testTag("switch_reminder_end_time")
+                            )
+                        }
+
+                        if (endTimeOn) {
+                            val formattedEnd = draft.formatEndTime().orEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showEndTimePicker = true }
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .testTag("row_reminder_end_time"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(MeRes.string.me_reminder_end_time),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!draft.hasEndTime) {
+                                        Text(
+                                            text = stringResource(MeRes.string.me_reminder_end_time_same_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = formattedEnd,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                                    contentDescription = stringResource(MeRes.string.me_reminder_set_end_time),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
                     if (state.showExactAlarmHint) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -310,6 +391,7 @@ fun ReminderEditScreen(
 
     if (showTimePicker && draft != null) {
         TimePickerDialog(
+            title = stringResource(MeRes.string.me_reminder_set_time),
             initialHour = draft.hour,
             initialMinute = draft.minute,
             onConfirm = { hour, minute ->
@@ -317,6 +399,19 @@ fun ReminderEditScreen(
                 showTimePicker = false
             },
             onDismiss = { showTimePicker = false }
+        )
+    }
+
+    if (showEndTimePicker && draft != null) {
+        TimePickerDialog(
+            title = stringResource(MeRes.string.me_reminder_set_end_time),
+            initialHour = draft.endHour ?: ((draft.hour + 1) % 24),
+            initialMinute = draft.endMinute ?: draft.minute,
+            onConfirm = { hour, minute ->
+                onEvent(ReminderEditEvent.SetEndTime(hour, minute))
+                showEndTimePicker = false
+            },
+            onDismiss = { showEndTimePicker = false }
         )
     }
 
@@ -570,6 +665,7 @@ private fun ExactAlarmHint(onOpenSettings: () -> Unit) {
 
 @Composable
 private fun TimePickerDialog(
+    title: String,
     initialHour: Int,
     initialMinute: Int,
     onConfirm: (Int, Int) -> Unit,
@@ -582,7 +678,7 @@ private fun TimePickerDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MeRes.string.me_reminder_set_time)) },
+        title = { Text(title) },
         text = { TimePicker(state = pickerState) },
         confirmButton = {
             TextButton(onClick = { onConfirm(pickerState.hour, pickerState.minute) }) {

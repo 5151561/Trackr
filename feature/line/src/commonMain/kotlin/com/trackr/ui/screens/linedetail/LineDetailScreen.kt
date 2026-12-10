@@ -165,7 +165,9 @@ sealed interface LineDetailEvent {
         val hour: Int,
         val minute: Int,
         val daysOfWeek: Set<Int>,
-        val autoStartTracking: Boolean
+        val autoStartTracking: Boolean,
+        val endHour: Int? = null,
+        val endMinute: Int? = null
     ) : LineDetailEvent
     /** 底栏主按钮：追踪这班车 / 结束追踪 */
     data object ToggleTracking : LineDetailEvent
@@ -490,8 +492,8 @@ fun LineDetailScreen(
             endStopName = static.line.endStop,
             targetStopName = selectedStop.name,
             onDismissRequest = { onEvent(LineDetailEvent.DismissReminder) },
-            onConfirm = { hour, minute, daysOfWeek, autoStartTracking ->
-                onEvent(LineDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking))
+            onConfirm = { hour, minute, daysOfWeek, autoStartTracking, endHour, endMinute ->
+                onEvent(LineDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking, endHour, endMinute))
             }
         )
     }

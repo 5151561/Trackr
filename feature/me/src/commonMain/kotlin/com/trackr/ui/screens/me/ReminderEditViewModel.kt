@@ -37,6 +37,8 @@ sealed interface ReminderEditEvent {
     /** 点一个星期几（1 = 周一 … 7 = 周日） */
     data class ToggleDay(val day: Int) : ReminderEditEvent
     data class SetAutoStart(val enabled: Boolean) : ReminderEditEvent
+    data class SetEndTimeEnabled(val enabled: Boolean) : ReminderEditEvent
+    data class SetEndTime(val hour: Int, val minute: Int) : ReminderEditEvent
     data object OpenExactAlarmSettings : ReminderEditEvent
     data object Save : ReminderEditEvent
     data object AskDelete : ReminderEditEvent
@@ -78,7 +80,28 @@ class ReminderEditViewModel(
                 if (event.day !in 1..7) it
                 else it.copy(daysOfWeek = if (event.day in it.daysOfWeek) it.daysOfWeek - event.day else it.daysOfWeek + event.day)
             }
-            is ReminderEditEvent.SetAutoStart -> editDraft { it.copy(autoStartLiveTracking = event.enabled) }
+            is ReminderEditEvent.SetAutoStart -> editDraft {
+                if (event.enabled) {
+                    it.copy(autoStartLiveTracking = true)
+                } else {
+                    it.copy(autoStartLiveTracking = false, endHour = null, endMinute = null)
+                }
+            }
+            is ReminderEditEvent.SetEndTimeEnabled -> editDraft {
+                if (event.enabled) {
+                    val defaultHour = it.endHour ?: ((it.hour + 1) % 24)
+                    val defaultMinute = it.endMinute ?: it.minute
+                    it.copy(endHour = defaultHour, endMinute = defaultMinute)
+                } else {
+                    it.copy(endHour = null, endMinute = null)
+                }
+            }
+            is ReminderEditEvent.SetEndTime -> editDraft {
+                it.copy(
+                    endHour = event.hour.coerceIn(0, 23),
+                    endMinute = event.minute.coerceIn(0, 59)
+                )
+            }
             ReminderEditEvent.OpenExactAlarmSettings -> {
                 if (!alarms.openExactAlarmSettings()) {
                     addMessage("打不开系统设置。请到系统设置里给追客开「闹钟和提醒」")

@@ -15,6 +15,7 @@ import com.trackr.core.data.repository.WatchTogetherPoller
 import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.platform.ReminderAlarms
 import com.trackr.core.domain.platform.TrackingController
+import com.trackr.core.domain.tracking.ScheduledReminderEndTime
 import com.trackr.core.domain.tracking.WatchPollPlan
 import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.AlertThreshold
@@ -99,15 +100,21 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
         }
 
         // 3. 如果配置了到点自动追踪，仅在精确闹钟（享有后台启动前台服务豁免）触发时直接拉起前台服务；
+        //    若已超过设定的结束时间（例如系统休眠延迟触发），不再自动拉起追踪；
         //    非精确闹钟或启动被系统拒绝时降级为带「开始追踪」按钮的普通提醒通知（通知按钮点击享有豁免）
         var autoStartFallback = false
         if (reminder.autoStartLiveTracking) {
-            if (shouldAutoStartTracking(reminder, reminderScheduler.canScheduleExact()) &&
-                tryStartTracking(reminder, routeGroup)
-            ) {
-                return
+            val nowMillis = System.currentTimeMillis()
+            val pastScheduledEnd = reminder.hasEndTime &&
+                ScheduledReminderEndTime.calculateEndAtMillis(reminder, nowMillis) == null
+            if (!pastScheduledEnd) {
+                if (shouldAutoStartTracking(reminder, reminderScheduler.canScheduleExact()) &&
+                    tryStartTracking(reminder, routeGroup, nowMillis = nowMillis)
+                ) {
+                    return
+                }
+                autoStartFallback = true
             }
-            autoStartFallback = true
         }
 
         // 4. 否则拉取单次实时公交数据并弹出通知卡片
@@ -348,9 +355,10 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
     internal fun tryStartTracking(
         reminder: ScheduledReminder,
         routeGroup: TransitGroup? = null,
+        nowMillis: Long = System.currentTimeMillis(),
         starter: (TrackingTarget) -> Boolean = trackingController::start
     ): Boolean {
-        val target = trackingTargetFor(reminder, routeGroup, currentAlertThreshold()) ?: return false
+        val target = trackingTargetFor(reminder, routeGroup, currentAlertThreshold(), nowMillis) ?: return false
         return try {
             starter(target).also { started ->
                 if (!started) Log.w(TAG, "Cannot start tracking service for ${reminder.id}")
@@ -401,12 +409,24 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
         internal fun trackingTargetFor(
             reminder: ScheduledReminder,
             routeGroup: TransitGroup? = null,
-            alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
+            alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS,
+            nowMillis: Long = System.currentTimeMillis()
         ): TrackingTarget? {
+            val autoStopAtMillis = if (reminder.hasEndTime) {
+                ScheduledReminderEndTime.calculateEndAtMillis(reminder, nowMillis)
+            } else {
+                null
+            }
             if (reminder.isRouteReminder) {
                 val group = routeGroup ?: return null
                 return WatchTogetherRoute.watchTargetOf(group, alertThresholdStops)
-                    ?: TrackingTarget.Route(group = group, startLeg = 0, alertThresholdStops = alertThresholdStops)
+                    ?.copy(autoStopAtMillis = autoStopAtMillis)
+                    ?: TrackingTarget.Route(
+                        group = group,
+                        startLeg = 0,
+                        alertThresholdStops = alertThresholdStops,
+                        autoStopAtMillis = autoStopAtMillis
+                    )
             }
             return TrackingTarget.SingleLine(
                 cityId = reminder.cityId,
@@ -421,7 +441,8 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
                 alertThresholdStops = alertThresholdStops,
                 source = reminder.dataSourceType,
                 mygolbsCityCode = reminder.mygolbsCityCode.orEmpty(),
-                direction = reminder.direction
+                direction = reminder.direction,
+                autoStopAtMillis = autoStopAtMillis
             )
         }
 

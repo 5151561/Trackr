@@ -386,4 +386,37 @@ class ScheduledReminderReceiverTest {
         assertNull(postedReminderNotification(reminder.id))
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
+
+    @Test
+    fun trackingTargetFor_attachesAutoStopAtMillis_whenEndTimeSet() {
+        val reminder = ScheduledReminder(
+            id = "rem-end",
+            hour = 7,
+            minute = 30,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            cityId = "051",
+            cityName = "莆田",
+            lineId = "7",
+            lineName = "7路",
+            direction = 0,
+            endStopName = "火车站",
+            targetStopId = "s2",
+            targetStopName = "站点x",
+            targetOrder = 5,
+            autoStartLiveTracking = true,
+            endHour = 8,
+            endMinute = 30
+        )
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 7, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val expectedEnd = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 8, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val target = ScheduledReminderReceiver.trackingTargetFor(reminder, nowMillis = cal.timeInMillis)
+        assertEquals(expectedEnd, target?.autoStopAtMillis)
+    }
 }

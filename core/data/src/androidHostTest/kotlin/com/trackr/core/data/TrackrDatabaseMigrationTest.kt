@@ -388,4 +388,39 @@ class TrackrDatabaseMigrationTest {
         assertEquals(2, reopened.size)
         assertEquals("watch_051_st_x_8-15-22", reopened.first { it.id == "rem-watch" }.routeGroupId)
     }
+
+    // ---- 5 -> 6：定时提醒自动结束时间（issue #82） ----
+
+    @Test
+    fun migrate5To6_addsEndTimeColumns_keepsExistingReminders() = runBlocking {
+        createDatabase(5) {
+            insertOrThrow("reminder", null, ContentValues().apply {
+                put("id", "rem-v5"); put("position", 0); put("enabled", true); put("hour", 7); put("minute", 30)
+                put("daysOfWeek", "1,2,3,4,5"); put("cityId", "051"); put("cityName", "莆田")
+                put("lineId", "7"); put("lineName", "7路"); put("direction", 0)
+                put("endStopName", "火车站"); put("targetStopId", "s2"); put("targetStopName", "站点x")
+                put("targetOrder", 5); put("totalStops", 20); put("dataSourceType", "CUSTOM")
+                putNull("mygolbsCityCode"); put("autoStartLiveTracking", true)
+                put("lastScheduledTriggerAt", 1_900_000_000_000L)
+                putNull("routeGroupId")
+            })
+        }
+        val database = openMigrated()
+        assertEquals(TrackrDatabase.VERSION, database.openHelper.readableDatabase.version)
+
+        val store = RoomReminderStore(database)
+        val loaded = store.load()
+        assertEquals(1, loaded.size)
+        assertEquals("rem-v5", loaded.single().id)
+        assertEquals(null, loaded.single().endHour)
+        assertEquals(null, loaded.single().endMinute)
+
+        val withEndTime = loaded.single().copy(endHour = 8, endMinute = 30)
+        store.save(listOf(withEndTime))
+        db?.close()
+        db = null
+        val reopened = RoomReminderStore(openMigrated()).load().single()
+        assertEquals(8, reopened.endHour)
+        assertEquals(30, reopened.endMinute)
+    }
 }

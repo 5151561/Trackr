@@ -127,7 +127,11 @@ class BusTrackingService : LifecycleService() {
         TrackingPoller(trackingRepository, repository, settings, clock, monotonicClock,
             locationEnabled = { locationTrackingAllowed && locationSource.hasPrecisePermission() },
             serviceFix = { serviceFix }, onEffect = ::runEffect,
-            onExpired = { arrivalAlerts.triggerTrackingExpired(this, it.state) }, requestDispatcher = Dispatchers.IO,
+            onExpired = { session ->
+                val reason = TrackingEngine.expirationReason(session, clock.now().toEpochMilliseconds())
+                    ?: TrackingEngine.ExpirationReason.DURATION_LIMIT
+                arrivalAlerts.triggerTrackingExpired(this, session.state, reason)
+            }, requestDispatcher = Dispatchers.IO,
             boardingTrace = boardingTrace, locationDiagnostics = ::locationDiagnostics)
     }
 

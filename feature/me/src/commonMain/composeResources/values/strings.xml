@@ -107,6 +107,11 @@
     <string name="me_reminder_after">到点以后</string>
     <string name="me_reminder_auto_start">自动开始追踪</string>
     <string name="me_reminder_auto_start_desc">到点直接开始追踪；关着就只发一条提醒</string>
+    <string name="me_reminder_auto_end">到点自动结束</string>
+    <string name="me_reminder_auto_end_desc">未检测到上车时自动停止追踪；已上车会继续跟到下车</string>
+    <string name="me_reminder_end_time">结束时间</string>
+    <string name="me_reminder_set_end_time">设定结束时间</string>
+    <string name="me_reminder_end_time_same_hint">结束时间与开始时间相同，不会生效</string>
     <string name="me_reminder_this">这条提醒</string>
     <string name="me_reminder_towards">开往 %1$s</string>
     <string name="me_reminder_board_at">%1$s（第 %2$s 站）上车</string>

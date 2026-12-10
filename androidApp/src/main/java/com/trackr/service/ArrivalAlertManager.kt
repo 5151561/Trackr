@@ -75,12 +75,22 @@ class ArrivalAlertNotifier(
             .build()
     }
 
-    fun triggerTrackingExpired(context: Context, state: TrackingSessionState) {
+    fun triggerTrackingExpired(
+        context: Context,
+        state: TrackingSessionState,
+        reason: TrackingEngine.ExpirationReason = TrackingEngine.ExpirationReason.DURATION_LIMIT
+    ) {
         ensureNotificationChannel(context)
+        val content = when (reason) {
+            TrackingEngine.ExpirationReason.SCHEDULED_END_TIME ->
+                "已到定时结束时间，未检测到上车，${state.lineName} 已自动停止追踪。"
+            TrackingEngine.ExpirationReason.DURATION_LIMIT ->
+                "${state.lineName} 追踪已超过 ${maxTrackingDurationText()}，已停止追踪。"
+        }
         val notification = alertNotification(
             context = context,
             title = "追踪已停止",
-            content = "${state.lineName} 追踪已超过 ${maxTrackingDurationText()}，已停止追踪。",
+            content = content,
             category = NotificationCompat.CATEGORY_STATUS,
             requestCode = NOTIFICATION_ID_EXPIRED,
             timeoutMillis = TIMEOUT_STATUS_MILLIS

@@ -17,5 +17,9 @@
     <string name="ui_reminder_once">仅一次</string>
     <string name="ui_reminder_auto_track">到点自动开始追踪</string>
     <string name="ui_reminder_auto_track_desc">不用手动点，到点就在通知栏显示车还有几站</string>
+    <string name="ui_reminder_end_time_toggle">到点自动结束</string>
+    <string name="ui_reminder_end_time_desc">未检测到上车时，到结束时间自动停止追踪</string>
+    <string name="ui_reminder_end_time_label">结束时间</string>
+    <string name="ui_reminder_end_time_picker_title">设定结束时间</string>
     <string name="ui_reminder_save">保存提醒</string>
 </resources>

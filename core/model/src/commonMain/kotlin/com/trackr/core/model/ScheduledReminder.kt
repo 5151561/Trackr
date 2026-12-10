@@ -25,7 +25,9 @@ data class ScheduledReminder(
     val dataSourceType: DataSourceType = DataSourceType.CUSTOM,
     val mygolbsCityCode: String? = null,
     val autoStartLiveTracking: Boolean = false,            // 到点是否直接开始追踪（前台服务）
-    val routeGroupId: String? = null                       // 非空 = 路线 / 一起等收藏定时提醒（对应 TransitGroup.id）
+    val routeGroupId: String? = null,                      // 非空 = 路线 / 一起等收藏定时提醒（对应 TransitGroup.id）
+    val endHour: Int? = null,                              // 自动结束小时 (0..23)，null = 不设结束时间（沿用 3 小时兜底）
+    val endMinute: Int? = null                             // 自动结束分钟 (0..59)
 ) {
     val isOneTime: Boolean
         get() = daysOfWeek.isEmpty()
@@ -33,8 +35,23 @@ data class ScheduledReminder(
     val isRouteReminder: Boolean
         get() = !routeGroupId.isNullOrBlank()
 
+    /** 是否设置了有效的自动结束时间（与开始时间相同视为未设置） */
+    val hasEndTime: Boolean
+        get() = endHour != null && endMinute != null && (endHour != hour || endMinute != minute)
+
     fun formatTime(): String {
         return "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+    }
+
+    fun formatEndTime(): String? {
+        val h = endHour ?: return null
+        val m = endMinute ?: return null
+        return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
+    }
+
+    fun formatTimeRange(): String {
+        val end = if (hasEndTime) formatEndTime() else null
+        return if (end != null) "${formatTime()} - $end" else formatTime()
     }
 
     fun formatRepeatSummary(): String {

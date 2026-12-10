@@ -10,6 +10,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface TrackingTarget {
 
+    /** 定时提醒设定的自动结束时刻（墙钟毫秒）；仅在未上车等车阶段生效，null = 不设（沿用 3 小时兜底） */
+    val autoStopAtMillis: Long?
+
     /** 单线路：等某条线的车到某一站 */
     @Serializable
     @SerialName("single")
@@ -40,7 +43,8 @@ sealed interface TrackingTarget {
          */
         val nextTarget: TrackingTarget? = null,
         /** [nextTarget] 的展示名（通知、首页卡写给人看） */
-        val nextTargetName: String = ""
+        val nextTargetName: String = "",
+        override val autoStopAtMillis: Long? = null
     ) : TrackingTarget
 
     /**
@@ -56,7 +60,8 @@ sealed interface TrackingTarget {
         val selectedLineIds: Map<Int, String> = emptyMap(),
         val selectedLinesByLeg: Map<Int, List<String>> = emptyMap(),
         /** 每一程车离上车站 / 下车站还有几站时提醒（第 25 步起取「我的」里的全局设置；旧会话没有这个字段 = 2） */
-        val alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS
+        val alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS,
+        override val autoStopAtMillis: Long? = null
     ) : TrackingTarget
 
     /**
@@ -81,7 +86,8 @@ sealed interface TrackingTarget {
         val mygolbsCityCode: String = "",
         val alertThresholdStops: Int = 2,
         /** 从收藏的一起等路线启动时记录对应的路线 id，方便路线详情页认出这份追踪会话 */
-        val routeGroupId: String = ""
+        val routeGroupId: String = "",
+        override val autoStopAtMillis: Long? = null
     ) : TrackingTarget
 }
 

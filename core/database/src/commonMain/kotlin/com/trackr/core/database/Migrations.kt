@@ -88,5 +88,15 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
     }
 }
 
+/**
+ * 5 -> 6（issue #82，定时提醒自动结束时间）：`reminder` 加两列可空的 `endHour`、`endMinute`，老提醒都是 null（不设结束时间）。
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `reminder` ADD COLUMN `endHour` INTEGER")
+        connection.execSQL("ALTER TABLE `reminder` ADD COLUMN `endMinute` INTEGER")
+    }
+}
+
 /** 全部迁移，按版本顺序。建库的地方统一加（[buildTrackrDatabase]） */
-val TRACKR_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val TRACKR_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

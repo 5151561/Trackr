@@ -188,7 +188,8 @@ class TrackingPoller(
             val next = current() ?: return
             // 轮询跟着定位档位走：车的数据和人的定位一样新，判上车 / 下车才对得上
             val tier = TrackingEngine.locationTier(next.state, locationEnabled(), settings.autoStopAfterBoarding.value)
-            val interval = TrackingEngine.pollingIntervalMillis(next.state, failures, operating, tier)
+            val baseInterval = TrackingEngine.pollingIntervalMillis(next.state, failures, operating, tier)
+            val interval = capIntervalToAutoStop(next.state, baseInterval, clock.now().toEpochMilliseconds())
             // 取定位时定位一来就轮询（失败退避期间不跟，免得越失败打得越勤）
             val followFixes = tier != LocationCadence.Tier.OFF && failures == 0
             shared = awaitNextRound(next, interval, followFixes)
@@ -318,6 +319,14 @@ class TrackingPoller(
     private fun cityFor(id: String, code: String, name: String = ""): TransitCity =
         settings.selectedCity.value.takeIf { it.cityId == id }
             ?: TransitCity(cityId = id, cityName = name, mygolbsCityCode = code.takeIf { it.isNotEmpty() })
+
+    /** 若设了定时结束时间且处于等车阶段，不让单轮休眠越过结束时刻太久 */
+    private fun capIntervalToAutoStop(state: TrackingSessionState, intervalMs: Long, nowMillis: Long): Long {
+        val autoStopAt = state.autoStopAtMillis ?: return intervalMs
+        if (state.legPhase != LegPhase.SINGLE && state.legPhase != LegPhase.WAITING_BOARD) return intervalMs
+        val remaining = (autoStopAt - nowMillis).coerceAtLeast(0L)
+        return remaining.coerceAtMost(intervalMs)
+    }
 
     private companion object {
         /** 同名站相距不超过这么远才算同一站；对向站一般隔着马路，比这远 */

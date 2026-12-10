@@ -209,7 +209,11 @@ data class ReminderEntity(
     val autoStartLiveTracking: Boolean,
     val lastScheduledTriggerAt: Long?,
     /** 非空 = 路线 / 一起等定时提醒，指向 `route.id`（库版本 5，issue #79） */
-    val routeGroupId: String? = null
+    val routeGroupId: String? = null,
+    /** 自动结束小时 (0..23)，null = 不设结束时间（库版本 6，issue #82） */
+    val endHour: Int? = null,
+    /** 自动结束分钟 (0..59)（库版本 6，issue #82） */
+    val endMinute: Int? = null
 )
 
 /** 搜索历史，position = 0 是最近一次 */

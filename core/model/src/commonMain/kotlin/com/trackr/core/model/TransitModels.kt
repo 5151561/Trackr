@@ -545,6 +545,8 @@ data class TrackingSessionState(
     val updatedAtMillis: Long = defaultNowMillis(),
     /** 整次追踪开始时间；用于限制网络异常或停运时的最长追踪时长。 */
     val startedAtMillis: Long = updatedAtMillis,
+    /** 定时提醒设定的自动结束时刻（墙钟毫秒，issue #82）；仅在未上车等车阶段生效，null = 不设 */
+    val autoStopAtMillis: Long? = null,
     // 分组换乘两阶段追踪字段
     val legPhase: LegPhase = LegPhase.SINGLE,
     /** 上车站站序（WAITING_BOARD 阶段目标；ON_BOARD 阶段锁定车辆的 fromStopOrder） */

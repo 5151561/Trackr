@@ -69,6 +69,14 @@ object TrackingEngine {
     /** 提醒类型：即将到站 / 到站 / 没赶上（车已经开走了） */
     enum class AlertKind { APPROACHING, ARRIVED, MISSED }
 
+    /** 追踪自动过期的原因 */
+    enum class ExpirationReason {
+        /** 超过最长追踪时长（3 小时）或系统时钟被往回调 */
+        DURATION_LIMIT,
+        /** 到达定时提醒设定的结束时间，且尚未上车（issue #82） */
+        SCHEDULED_END_TIME
+    }
+
     /** 一次 reduce 产出的副作用，调用方按顺序执行 */
     sealed interface Effect {
         /** 发到站 / 临近提醒；[state] 是提醒用的状态（站名、剩余站数已按提醒对象改写） */
@@ -149,7 +157,8 @@ object TrackingEngine {
                     pinnedPlate = target.pinnedPlate,
                     statusSummary = "正在连接实时公交数据…",
                     updatedAtMillis = nowMillis,
-                    startedAtMillis = nowMillis
+                    startedAtMillis = nowMillis,
+                    autoStopAtMillis = target.autoStopAtMillis
                 )
             )
 
@@ -158,7 +167,12 @@ object TrackingEngine {
                 // 第 21 步：站点页收藏的「1 程、没有下车站」的路线按一起等追（否则上车即到「终点」）
                 val watch = WatchTogetherRoute.watchTargetOf(group, target.alertThresholdStops)
                 if (watch != null) {
-                    WatchTogetherTracker.begin(sessionId, generation, watch, nowMillis)
+                    WatchTogetherTracker.begin(
+                        sessionId = sessionId,
+                        generation = generation,
+                        target = watch.copy(autoStopAtMillis = target.autoStopAtMillis),
+                        nowMillis = nowMillis
+                    )
                 } else if (group.legs.isEmpty()) {
                     null
                 } else {
@@ -226,7 +240,8 @@ object TrackingEngine {
                 boardStopName = leg.fromStopName,
                 statusSummary = "正在连接实时公交数据，等待上车站车辆…",
                 updatedAtMillis = nowMillis,
-                startedAtMillis = nowMillis
+                startedAtMillis = nowMillis,
+                autoStopAtMillis = if (legIndex == target.startLeg) target.autoStopAtMillis else null
             )
         )
     }
@@ -714,16 +729,30 @@ object TrackingEngine {
     }
 
     /**
-     * 这次追踪是否该停了。
+     * 判断这次追踪是否已过期及其原因；未过期返回 null。
      *
-     * 用墙钟差值判断，所以系统时间被往回调时差值会变成负数：如果只判断「≥ 上限」，
-     * 这一次追踪就永远不会过期（轮询一直跑下去）。差值为负就当作用户改了系统时间，
-     * 同样判为过期，让服务停下来，避免无限追踪。
+     * 1. 硬上限（[MAX_TRACKING_DURATION_MILLIS]）：用墙钟差值判断，系统时间被往回调（差值 < 0）同样判为过期，避免无限追踪。
+     * 2. 定时结束时间（[TrackingSessionState.autoStopAtMillis]，issue #82）：仅在尚未上车的等车阶段
+     *    （`SINGLE` / `WAITING_BOARD`）生效；多程路线一旦进入 `ON_BOARD`（已上车），到点后不中断，继续跟到下车/终点。
      */
-    fun isTrackingExpired(session: TrackingSession, nowMillis: Long): Boolean {
+    fun expirationReason(session: TrackingSession, nowMillis: Long): ExpirationReason? {
         val elapsed = nowMillis - session.state.startedAtMillis
-        return elapsed < 0 || elapsed >= MAX_TRACKING_DURATION_MILLIS
+        if (elapsed < 0 || elapsed >= MAX_TRACKING_DURATION_MILLIS) {
+            return ExpirationReason.DURATION_LIMIT
+        }
+        val autoStopAt = session.state.autoStopAtMillis
+        if (autoStopAt != null && isWaitingBeforeBoard(session.state) && nowMillis >= autoStopAt) {
+            return ExpirationReason.SCHEDULED_END_TIME
+        }
+        return null
     }
+
+    /** 这次追踪是否该停了（达到最长追踪时长或定时结束时间）。 */
+    fun isTrackingExpired(session: TrackingSession, nowMillis: Long): Boolean =
+        expirationReason(session, nowMillis) != null
+
+    private fun isWaitingBeforeBoard(state: TrackingSessionState): Boolean =
+        state.legPhase == LegPhase.SINGLE || state.legPhase == LegPhase.WAITING_BOARD
 
     /**
      * 本阶段的定位档位；不能用定位时恒为 OFF。

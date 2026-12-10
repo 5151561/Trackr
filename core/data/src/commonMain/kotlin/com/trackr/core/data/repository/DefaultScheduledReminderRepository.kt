@@ -24,7 +24,11 @@ class DefaultScheduledReminderRepository private constructor(
     override val reminders: StateFlow<List<ScheduledReminder>> = _reminders.asStateFlow()
 
     override suspend fun saveReminder(reminder: ScheduledReminder) = withContext(ioDispatcher) {
-        val reminder = if (supportsAutoStart) reminder else reminder.copy(autoStartLiveTracking = false)
+        val reminder = if (supportsAutoStart) {
+            if (reminder.autoStartLiveTracking) reminder else reminder.copy(endHour = null, endMinute = null)
+        } else {
+            reminder.copy(autoStartLiveTracking = false, endHour = null, endMinute = null)
+        }
         mutex.withLock {
             if (reminder.enabled) check(alarms.requestPermission()) { "请在系统设置中允许通知后再保存提醒" }
             val current = _reminders.value.toMutableList()

@@ -162,7 +162,9 @@ sealed interface RouteDetailEvent {
         val hour: Int,
         val minute: Int,
         val daysOfWeek: Set<Int>,
-        val autoStartTracking: Boolean
+        val autoStartTracking: Boolean,
+        val endHour: Int? = null,
+        val endMinute: Int? = null
     ) : RouteDetailEvent
 }
 
@@ -473,9 +475,9 @@ fun RouteDetailScreen(
             subtitle = subtitle,
             supportsAutoStart = supportsAutoStartReminders,
             onDismissRequest = { showReminder = false },
-            onConfirm = { hour, minute, daysOfWeek, autoStartTracking ->
+            onConfirm = { hour, minute, daysOfWeek, autoStartTracking, endHour, endMinute ->
                 showReminder = false
-                onEvent(RouteDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking))
+                onEvent(RouteDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking, endHour, endMinute))
             }
         )
     }
@@ -1235,7 +1237,9 @@ fun RouteDetailRoute(
                         hour = event.hour,
                         minute = event.minute,
                         daysOfWeek = event.daysOfWeek,
-                        autoStartTracking = event.autoStartTracking
+                        autoStartTracking = event.autoStartTracking,
+                        endHour = event.endHour,
+                        endMinute = event.endMinute
                     )
                 }
             }

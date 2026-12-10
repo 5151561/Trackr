@@ -58,7 +58,9 @@ fun LineDetailRoute(
                     hour = event.hour,
                     minute = event.minute,
                     daysOfWeek = event.daysOfWeek,
-                    autoStartTracking = event.autoStartTracking
+                    autoStartTracking = event.autoStartTracking,
+                    endHour = event.endHour,
+                    endMinute = event.endMinute
                 )
                 LineDetailEvent.ToggleTracking -> {
                     if (state.isTrackingThisStop) {

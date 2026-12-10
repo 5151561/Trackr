@@ -188,7 +188,8 @@ internal object WatchTogetherTracker {
                 totalLegs = 1,
                 statusSummary = "正在连接实时公交数据，一起等 ${lines.size} 条线…",
                 updatedAtMillis = nowMillis,
-                startedAtMillis = nowMillis
+                startedAtMillis = nowMillis,
+                autoStopAtMillis = target.autoStopAtMillis
             ),
             watchedLines = lines.map { WatchedLine(line = it) }
         )
@@ -257,7 +258,8 @@ internal object WatchTogetherTracker {
                 boardStopName = leg.fromStopName,
                 statusSummary = "正在连接实时公交数据，一起等 ${watchLines.size} 条线…",
                 updatedAtMillis = nowMillis,
-                startedAtMillis = nowMillis
+                startedAtMillis = nowMillis,
+                autoStopAtMillis = if (legIndex == target.startLeg) target.autoStopAtMillis else null
             ),
             watchedLines = watchLines.map { WatchedLine(line = it) }
         )
