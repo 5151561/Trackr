@@ -25,6 +25,7 @@ object ElderRoutes {
      */
     fun isSupported(key: ScreenKey): Boolean = when (key) {
         ScreenKey.RoutePlan,
+        ScreenKey.Reminders,
         ScreenKey.FavoritesEdit,
         is ScreenKey.ReminderEdit,
         ScreenKey.FavoritesGroup -> false

@@ -92,6 +92,7 @@ private class MeasuringTabBar(var onContentHeight: ((Double) -> Unit)?) : UITabB
 private fun ScreenKey.symbol(): String = when (this) {
     ScreenKey.Home -> "bus"
     ScreenKey.RoutePlan -> "point.topleft.down.to.point.bottomright.curvepath"
+    ScreenKey.Reminders -> "alarm"
     ScreenKey.More -> "person.crop.circle"
     else -> error("$this 不是顶层页签")
 }

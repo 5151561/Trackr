@@ -36,6 +36,9 @@ import com.trackr.ui.screens.me.rememberBackgroundLocationRequester
 import com.trackr.ui.screens.me.ReminderEditEvent
 import com.trackr.ui.screens.me.ReminderEditScreen
 import com.trackr.ui.screens.me.ReminderEditViewModel
+import com.trackr.ui.screens.me.RemindersEvent
+import com.trackr.ui.screens.me.RemindersScreen
+import com.trackr.ui.screens.me.RemindersViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -44,6 +47,10 @@ import org.koin.core.parameter.parametersOf
  * 我的（根页）、定时提醒编辑、高德 Key、数据源（和它下面的导入规则）、关于。
  */
 fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
+    entry<ScreenKey.Reminders> {
+        RemindersRoute(viewModel = koinViewModel(), navigator = navigator)
+    }
+
     entry<ScreenKey.More> {
         MeRoute(viewModel = koinViewModel(), navigator = navigator)
     }
@@ -103,12 +110,37 @@ private fun MeRoute(viewModel: MeViewModel, navigator: TrackrNavigator) {
         state = if (bgLocationRequester == null) state.copy(backgroundLocationGranted = null) else state,
         onEvent = { event ->
             when (event) {
-                is MeEvent.OpenReminder -> whenResumed { navigator.open(ScreenKey.ReminderEdit(event.id)) }
                 MeEvent.OpenAmapKey -> whenResumed { navigator.open(ScreenKey.AmapKey) }
                 MeEvent.OpenDataSource -> whenResumed { navigator.open(ScreenKey.DataSource) }
                 MeEvent.OpenAbout -> whenResumed { navigator.open(ScreenKey.About) }
                 MeEvent.OpenThemeSettings -> whenResumed { navigator.open(ScreenKey.ThemeSettings) }
                 MeEvent.RequestBackgroundLocation -> bgLocationRequester?.request()
+                else -> viewModel.onEvent(event)
+            }
+        }
+    )
+}
+
+@Composable
+private fun RemindersRoute(viewModel: RemindersViewModel, navigator: TrackrNavigator) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // 从系统「闹钟和提醒」设置页回来或切回前台时重查权限与下次触发时间
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onScreenResumed()
+        onPauseOrDispose { }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val whenResumed: (() -> Unit) -> Unit = { block ->
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) block()
+    }
+
+    RemindersScreen(
+        state = state,
+        onEvent = { event ->
+            when (event) {
+                is RemindersEvent.OpenReminder -> whenResumed { navigator.open(ScreenKey.ReminderEdit(event.id)) }
                 else -> viewModel.onEvent(event)
             }
         }

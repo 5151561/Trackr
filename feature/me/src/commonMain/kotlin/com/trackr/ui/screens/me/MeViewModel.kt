@@ -7,12 +7,10 @@ import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.model.CustomSourceConfig
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
-import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.ui.platform.LiveUpdateAccess
 import com.trackr.ui.platform.LiveUpdateStatus
 import com.trackr.ui.platform.NotificationHealth
@@ -50,8 +48,6 @@ data class MeUiState(
     val canExportBoardingTrace: Boolean = false,
     val voiceAlerts: Boolean = false,
     val alertThresholdStops: Int = 2,
-    val reminders: List<ScheduledReminder> = emptyList(),
-    val remindersSubtitle: String? = null,
     val isLiveNotificationEnabled: Boolean = true,
     val showOnLockScreen: Boolean = true,
     val liveUpdate: LiveUpdateStatus? = null,
@@ -76,7 +72,6 @@ sealed interface MeEvent {
     data object ExportBoardingTrace : MeEvent
     data class SetVoiceAlerts(val enabled: Boolean) : MeEvent
     data class SetAlertThresholdStops(val stops: Int) : MeEvent
-    data class ToggleReminder(val id: String, val enabled: Boolean) : MeEvent
     data class SetLiveNotificationEnabled(val enabled: Boolean) : MeEvent
     data class SetShowOnLockScreen(val enabled: Boolean) : MeEvent
     data object OpenLiveUpdateSettings : MeEvent
@@ -88,7 +83,6 @@ sealed interface MeEvent {
     data class SetThemeMode(val mode: ThemeMode) : MeEvent
     data class MessageShown(val id: Long) : MeEvent
 
-    data class OpenReminder(val id: String) : MeEvent
     data object OpenAmapKey : MeEvent
     data object OpenDataSource : MeEvent
     data object OpenAbout : MeEvent
@@ -103,7 +97,6 @@ val ALERT_THRESHOLD_CHOICES: List<Int> = listOf(1, 2, 3)
 
 class MeViewModel(
     private val settings: SettingsRepository,
-    private val reminderRepository: IScheduledReminderRepository,
     private val amapKeys: AmapKeyRepository,
     private val notices: MeNotices,
     private val liveUpdateAccess: LiveUpdateAccess? = null,
@@ -146,12 +139,11 @@ class MeViewModel(
 
     val uiState: StateFlow<MeUiState> = combine(
         settingsPart,
-        reminderRepository.reminders,
         platformStatus,
         mapKeyStatus,
         notices.messages
-    ) { part, reminders, platform, keyStatus, messages ->
-        buildState(part, reminders, platform, keyStatus, messages)
+    ) { part, platform, keyStatus, messages ->
+        buildState(part, platform, keyStatus, messages)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -169,7 +161,6 @@ class MeViewModel(
                 settings.themeMode.value,
                 settings.voiceAlerts.value
             ),
-            reminderRepository.reminders.value,
             PlatformStatus(liveUpdateStatus.value, notificationHealthStatus.value, backgroundLocationGranted.value),
             amapKeyStatusText(amapKeys.hasMapKey.value, amapKeys.canShowMap.value),
             notices.messages.value
@@ -194,14 +185,6 @@ class MeViewModel(
                 if (boardingTrace?.share() != true) notices.post(NO_BOARDING_TRACE_MESSAGE)
             }
             is MeEvent.SetVoiceAlerts -> settings.setVoiceAlerts(event.enabled)
-            is MeEvent.ToggleReminder -> viewModelScope.launch {
-                try {
-                    reminderRepository.toggleReminder(event.id, event.enabled)
-                } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    notices.post(error.message ?: "提醒更新失败，请重试")
-                }
-            }
             is MeEvent.SetLiveNotificationEnabled -> settings.setLiveNotificationEnabled(event.enabled)
             is MeEvent.SetShowOnLockScreen -> settings.setShowOnLockScreen(event.enabled)
             MeEvent.OpenLiveUpdateSettings -> liveUpdateAccess?.openSettings()
@@ -212,7 +195,6 @@ class MeViewModel(
             is MeEvent.SetThemeMode -> settings.setThemeMode(event.mode)
             is MeEvent.MessageShown -> notices.consume(event.id)
             // 导航与系统权限申请由 Route 处理
-            is MeEvent.OpenReminder,
             MeEvent.OpenAmapKey,
             MeEvent.OpenDataSource,
             MeEvent.OpenAbout,
@@ -230,7 +212,6 @@ class MeViewModel(
 
     private fun buildState(
         part: SettingsPart,
-        reminders: List<ScheduledReminder>,
         platform: PlatformStatus,
         keyStatus: String,
         messages: List<UserMessage>
@@ -243,8 +224,6 @@ class MeViewModel(
         canExportBoardingTrace = boardingTrace != null,
         voiceAlerts = part.voiceAlerts,
         alertThresholdStops = part.alertThresholdStops,
-        reminders = reminders,
-        remindersSubtitle = remindersRowSubtitle(reminders),
         isLiveNotificationEnabled = part.liveNotification,
         showOnLockScreen = part.showOnLockScreen,
         elderMode = part.elderMode,

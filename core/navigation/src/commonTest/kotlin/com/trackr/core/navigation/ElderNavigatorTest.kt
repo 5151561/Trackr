@@ -65,7 +65,7 @@ class ElderNavigatorTest {
 
     @Test
     fun unsupportedKeys_fallBackToHome_withNotice() {
-        listOf(ScreenKey.RoutePlan, ScreenKey.FavoritesEdit, ScreenKey.ReminderEdit("r1"), ScreenKey.FavoritesGroup).forEach { key ->
+        listOf(ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.FavoritesEdit, ScreenKey.ReminderEdit("r1"), ScreenKey.FavoritesGroup).forEach { key ->
             val stack = newStack()
             val nav = ElderNavigator(stack)
             nav.open(ScreenKey.More)
@@ -187,6 +187,7 @@ class ElderNavigatorTest {
         assertTrue(ElderRoutes.isSupported(ScreenKey.More))
         assertTrue(ElderRoutes.isSupported(ScreenKey.About))
         assertFalse(ElderRoutes.isSupported(ScreenKey.RoutePlan))
+        assertFalse(ElderRoutes.isSupported(ScreenKey.Reminders))
         assertFalse(ElderRoutes.isSupported(ScreenKey.FavoritesEdit))
         assertFalse(ElderRoutes.isSupported(ScreenKey.ReminderEdit("r1")))
         assertEquals(ScreenKey.Home, ElderRoutes.map(ScreenKey.RoutePlan))

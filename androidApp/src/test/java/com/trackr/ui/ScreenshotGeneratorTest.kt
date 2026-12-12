@@ -1030,43 +1030,8 @@ class ScreenshotGeneratorTest {
     }
 
     private fun meScreenshotState(): MeUiState {
-        val initialReminders = listOf(
-            ScheduledReminder(
-                id = "rem_morning",
-                enabled = true,
-                hour = 8,
-                minute = 15,
-                cityId = "034",
-                cityName = "上海",
-                lineId = "sh_71",
-                lineName = "71路中运量",
-                direction = 0,
-                endStopName = "申昆路枢纽站",
-                targetStopId = "s5",
-                targetStopName = "陕西北路",
-                targetOrder = 5,
-                autoStartLiveTracking = true
-            ),
-            ScheduledReminder(
-                id = "rem_evening",
-                enabled = true,
-                hour = 18,
-                minute = 30,
-                cityId = "034",
-                cityName = "上海",
-                lineId = "sh_20",
-                lineName = "20路 [百年电车]",
-                direction = 0,
-                endStopName = "中山公园",
-                targetStopId = "s_ja",
-                targetStopName = "静安寺",
-                targetOrder = 7,
-                autoStartLiveTracking = false
-            )
-        )
         val vm = MeViewModel(
             settings = FakeTransitRepository(initialCity = shanghai),
-            reminderRepository = FakeScheduledReminderRepository(initialReminders = initialReminders),
             amapKeys = FakeAmapKeyRepository(),
             notices = MeNotices(),
             liveUpdateAccess = object : LiveUpdateAccess {

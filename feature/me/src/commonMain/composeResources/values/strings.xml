@@ -112,10 +112,12 @@
     <string name="me_reminder_end_time">结束时间</string>
     <string name="me_reminder_set_end_time">设定结束时间</string>
     <string name="me_reminder_end_time_same_hint">结束时间与开始时间相同，不会生效</string>
-    <string name="me_reminder_this">这条提醒</string>
+    <string name="me_reminder_this">线路与站点</string>
     <string name="me_reminder_towards">开往 %1$s</string>
     <string name="me_reminder_board_at">%1$s（第 %2$s 站）上车</string>
+    <string name="me_reminder_board_tag">第 %1$s 站上车</string>
     <string name="me_reminder_watch_at">%1$s 候车</string>
+    <string name="me_reminder_watch_tag">候车</string>
     <string name="me_reminder_line">线路</string>
     <string name="me_reminder_route">路线</string>
     <string name="me_reminder_hint">提醒到点会发通知。没车时不代表不用出门，出门前看一眼首页的实时到站。</string>
@@ -123,12 +125,39 @@
     <string name="me_reminder_delete_body">「%1$s」删掉就不会再提醒了。</string>
     <string name="me_reminder_loading">正在读取提醒...</string>
     <string name="me_reminder_gone">这条提醒已经不在了</string>
-    <string name="me_reminder_gone_hint">可能已经在别处删掉了，回「我的」看看现在的提醒。</string>
+    <string name="me_reminder_gone_hint">可能已经在别处删掉了，回「定时」看看现在的提醒。</string>
     <string name="me_reminder_time_hint">%1$s · 点一下改时间</string>
     <string name="me_reminder_change_time">改时间</string>
     <string name="me_reminder_no_alarm_permission">没开「闹钟和提醒」权限，到点只发通知，不会自动开始追踪。</string>
     <string name="me_reminder_go_settings">去设置</string>
     <string name="me_reminder_set_time">设定时间</string>
+
+    <!-- 「定时」一级页签 -->
+    <string name="reminders_title">定时</string>
+    <string name="reminders_active_count">%1$d 个启用</string>
+    <string name="reminders_none_active">暂未开启</string>
+    <string name="reminders_next_label">下次提醒</string>
+    <string name="reminders_next_today">今天 %1$s</string>
+    <string name="reminders_next_tomorrow">明天 %1$s</string>
+    <string name="reminders_next_weekday">周%1$s %2$s</string>
+    <string name="reminders_countdown_hours_mins">%1$d 小时 %2$d 分钟后</string>
+    <string name="reminders_countdown_mins">%1$d 分钟后</string>
+    <string name="reminders_countdown_soon">即将触发</string>
+    <string name="reminders_countdown_days">%1$d 天后</string>
+    <string name="reminders_auto_track_chip">自动追踪</string>
+    <string name="reminders_auto_track_end_chip">自动追踪 · %1$s 结束</string>
+    <string name="reminders_notify_only_chip">仅通知</string>
+    <string name="reminders_section_all">全部定时</string>
+    <string name="reminders_fab_add">新建定时</string>
+    <string name="reminders_empty_title">还没有定时提醒</string>
+    <string name="reminders_empty_body">设好每天出门时间，到点提醒你或自动开始追踪车辆。</string>
+    <string name="reminders_empty_from_favorites">从常用收藏快速添加</string>
+    <string name="reminders_picker_title">从收藏新建定时</string>
+    <string name="reminders_picker_subtitle">选一条常坐的线路或路线</string>
+    <string name="reminders_picker_empty">还没有收藏的线路或路线，可在线路页或路线详情页点时钟图标新建。</string>
+    <string name="reminders_exact_alarm_title">需要「闹钟和提醒」权限</string>
+    <string name="reminders_exact_alarm_body">未开启时，到点只发通知，无法自动开始追踪。</string>
+    <string name="reminders_ios_notify_hint">到点会发送系统通知，点开通知即可进入追踪。</string>
 
     <!-- 各家系统叫法不同（小米焦点通知 / 超级岛、OPPO 流体云、Android 实时活动），界面统一叫「实时活动通知」 -->
     <string name="me_live_update_name">实时活动通知</string>

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -33,16 +32,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberBottomSheetState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_chevron_right
-import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.RailMode
@@ -71,7 +64,6 @@ import com.trackr.feature.me.resources.theme_title
 import com.trackr.feature.me.resources.me_theme_system
 import com.trackr.feature.me.resources.me_theme_light
 import com.trackr.feature.me.resources.me_theme_dark
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_about_app
@@ -107,11 +99,6 @@ import com.trackr.feature.me.resources.me_notify_broken_channel
 import com.trackr.feature.me.resources.me_notify_broken_live
 import com.trackr.feature.me.resources.me_notify_broken_permission
 import com.trackr.feature.me.resources.me_notify_fix
-import com.trackr.feature.me.resources.me_reminders
-import com.trackr.feature.me.resources.me_reminders_count
-import com.trackr.feature.me.resources.me_reminders_empty
-import com.trackr.feature.me.resources.me_reminders_empty_hint
-import com.trackr.feature.me.resources.me_reminders_none
 import com.trackr.feature.me.resources.me_live_update_desc
 import com.trackr.feature.me.resources.me_live_update_name
 import com.trackr.feature.me.resources.me_status_chip_off
@@ -138,7 +125,6 @@ fun MeScreen(
     var showTransitCodeDialog by rememberSaveable { mutableStateOf(false) }
     var showAlertThresholdDialog by rememberSaveable { mutableStateOf(false) }
     var showRailModeDialog by rememberSaveable { mutableStateOf(false) }
-    var showRemindersSheet by rememberSaveable { mutableStateOf(false) }
     // 状态栏胶囊「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
     var showLiveUpdateGuide by rememberSaveable { mutableStateOf(false) }
 
@@ -268,13 +254,6 @@ fun MeScreen(
                         subtitle = stringResource(MeRes.string.me_voice_alerts_desc),
                         checked = state.voiceAlerts,
                         onCheckedChange = { onEvent(MeEvent.SetVoiceAlerts(it)) }
-                    )
-                    GroupDivider()
-                    SettingRow(
-                        title = stringResource(MeRes.string.me_reminders),
-                        subtitle = state.remindersSubtitle,
-                        value = if (state.reminders.isEmpty()) stringResource(MeRes.string.me_reminders_none) else stringResource(MeRes.string.me_reminders_count, state.reminders.size),
-                        onClick = { showRemindersSheet = true }
                     )
                 }
             }
@@ -424,17 +403,6 @@ fun MeScreen(
         )
     }
 
-    if (showRemindersSheet) {
-        RemindersSheet(
-            reminders = state.reminders,
-            onDismiss = { showRemindersSheet = false },
-            onToggle = { id, enabled -> onEvent(MeEvent.ToggleReminder(id, enabled)) },
-            onOpen = { id ->
-                showRemindersSheet = false
-                onEvent(MeEvent.OpenReminder(id))
-            }
-        )
-    }
 }
 
 private fun transitCodeLabel(provider: TransitCodeProvider): String = when (provider) {
@@ -614,155 +582,4 @@ private fun <T> ChoiceDialog(
     )
 }
 
-/** 定时提醒列表：开关在这里，改和删在编辑页 */
-@Composable
-private fun RemindersSheet(
-    reminders: List<ScheduledReminder>,
-    onDismiss: () -> Unit,
-    onToggle: (id: String, enabled: Boolean) -> Unit,
-    onOpen: (id: String) -> Unit
-) {
-    // 跳过半展开：锚点只有收起 / 完全展开
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(MeRes.string.me_reminders),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = stringResource(MeRes.string.me_reminders_count, reminders.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
 
-        if (reminders.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_clock),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp)
-                )
-                Text(
-                    text = stringResource(MeRes.string.me_reminders_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-                Text(
-                    text = stringResource(MeRes.string.me_reminders_empty_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
-            ) {
-                items(
-                    items = reminders,
-                    key = { it.id },
-                    contentType = { "reminder" }
-                ) { reminder ->
-                    ReminderItem(
-                        reminder = reminder,
-                        onToggle = { onToggle(reminder.id, it) },
-                        onClick = { onOpen(reminder.id) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 一条提醒：时间、重复标签、线路、上车站；关着的变淡 */
-@Composable
-private fun ReminderItem(
-    reminder: ScheduledReminder,
-    onToggle: (Boolean) -> Unit,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("reminder_${reminder.id}")
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .alpha(if (reminder.enabled) 1f else 0.5f)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = reminder.formatTime(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Text(
-                        text = shortRepeatText(reminder.daysOfWeek),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Text(
-                text = if (reminder.isRouteReminder) {
-                    if (reminder.endStopName.isNotBlank() && !reminder.lineName.contains(reminder.endStopName)) {
-                        "${reminder.lineName} · ${reminder.endStopName}"
-                    } else {
-                        reminder.lineName
-                    }
-                } else {
-                    "${reminder.lineName} → ${reminder.endStopName}"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            Text(
-                text = buildString {
-                    if (reminder.targetStopName.isNotBlank()) {
-                        append(if (reminder.isRouteReminder) "${reminder.targetStopName} 候车" else "${reminder.targetStopName} 上车")
-                    }
-                    if (reminder.autoStartLiveTracking) {
-                        if (isNotEmpty()) append(" · ")
-                        append("到点自动追踪")
-                        if (reminder.hasEndTime) {
-                            append(" · ${reminder.formatEndTime()} 结束")
-                        }
-                    }
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = reminder.enabled, onCheckedChange = onToggle)
-    }
-}

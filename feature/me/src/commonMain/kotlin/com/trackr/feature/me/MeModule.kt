@@ -12,6 +12,7 @@ import com.trackr.ui.screens.me.RuleImportViewModel
 import com.trackr.ui.screens.me.MeNotices
 import com.trackr.ui.screens.me.MeViewModel
 import com.trackr.ui.screens.me.ReminderEditViewModel
+import com.trackr.ui.screens.me.RemindersViewModel
 import org.koin.dsl.onClose
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -23,12 +24,20 @@ import org.koin.dsl.module
  * 版本号 `AppVersionInfo`、判上车判定记录 `BoardingTraceLog`。iOS 没绑定时对应那一行不显示。
  */
 val meModule = module {
-    // 编辑页保存 / 删除后的提示交给「我的」页显示
+    // 编辑页保存 / 删除后的提示交给「定时」或「我的」页显示
     single { MeNotices() }
+    viewModel {
+        RemindersViewModel(
+            reminderRepository = get(),
+            favoritesRepository = get(),
+            settings = get(),
+            alarms = get(),
+            notices = get()
+        )
+    }
     viewModel {
         MeViewModel(
             settings = get(),
-            reminderRepository = get(),
             amapKeys = get(),
             notices = get(),
             liveUpdateAccess = getOrNull(),

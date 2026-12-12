@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,7 @@ internal actual fun PlatformHost(enabled: Boolean, content: @Composable () -> Un
 internal actual fun bottomTabIcon(key: ScreenKey): ImageVector = when (key) {
     ScreenKey.Home -> Icons.Default.DirectionsBus
     ScreenKey.RoutePlan -> Icons.AutoMirrored.Filled.AltRoute
+    ScreenKey.Reminders -> Icons.Default.Alarm
     ScreenKey.More -> Icons.Default.Person
     else -> error("$key 不是顶层页签")
 }

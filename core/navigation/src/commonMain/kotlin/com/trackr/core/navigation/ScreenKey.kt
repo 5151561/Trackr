@@ -19,6 +19,10 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object RoutePlan : ScreenKey
 
+    /** 顶层页签「定时」：管理、开关、新建定时提醒 */
+    @Serializable
+    data object Reminders : ScreenKey
+
     @Serializable
     data object FavoritesGroup : ScreenKey
 

@@ -3,8 +3,8 @@ package com.trackr.core.navigation
 import androidx.navigation3.runtime.NavKey
 
 /**
- * 顶层页签（每个页签一条返回栈），3 个：公交、路线、我的。
- * Key 沿用旧名（[ScreenKey.Home] / [ScreenKey.RoutePlan] / [ScreenKey.More]），底栏文字在 `:composeApp` 的 `TrackrRoot` 里。
+ * 顶层页签（每个页签一条返回栈），4 个：公交、路线、定时、我的。
+ * Key 沿用旧名（[ScreenKey.Home] / [ScreenKey.RoutePlan] / [ScreenKey.Reminders] / [ScreenKey.More]），底栏文字在 `:composeApp` 的 `TrackrRoot` 里。
  * 「收藏」不是页签：编辑收藏是首页栈的子页（[ScreenKey.FavoritesEdit]）；[ScreenKey.FavoritesGroup] 的页面已删，只剩 Key。
  */
 object TopLevel {
@@ -15,6 +15,7 @@ object TopLevel {
     val tabs: List<ScreenKey> = listOf(
         ScreenKey.Home,
         ScreenKey.RoutePlan,
+        ScreenKey.Reminders,
         ScreenKey.More,
     )
 

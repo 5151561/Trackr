@@ -14,7 +14,6 @@ import com.trackr.core.testing.FakeAmapKeyRepository
 import com.trackr.core.testing.FakeLocationSource
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.ui.platform.LiveUpdateAccess
 import com.trackr.ui.platform.LiveUpdateStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,7 +32,6 @@ class MeViewModelTest {
     private val main = MainDispatcherHolder()
 
     private lateinit var settings: FakeSettingsRepository
-    private lateinit var reminders: FakeScheduledReminderRepository
     private lateinit var amapKeys: FakeAmapKeyRepository
     private lateinit var notices: MeNotices
     private lateinit var liveUpdate: FakeLiveUpdateAccess
@@ -42,7 +40,6 @@ class MeViewModelTest {
     fun setup() {
         main.install()
         settings = FakeSettingsRepository()
-        reminders = FakeScheduledReminderRepository()
         amapKeys = FakeAmapKeyRepository()
         notices = MeNotices()
         liveUpdate = FakeLiveUpdateAccess()
@@ -60,7 +57,6 @@ class MeViewModelTest {
         locationSource: LocationSource? = null
     ) = MeViewModel(
         settings = settings,
-        reminderRepository = reminders,
         amapKeys = amapKeys,
         notices = notices,
         liveUpdateAccess = liveUpdateAccess,
@@ -111,8 +107,6 @@ class MeViewModelTest {
         assertEquals(settings.customSource.value, state.customSource)
         assertEquals(TransitCodeProvider.ASK_ALWAYS, state.preferredTransitCode)
         assertEquals(2, state.alertThresholdStops)
-        assertTrue(state.reminders.isEmpty())
-        assertNull(state.remindersSubtitle)
         assertTrue(state.isLiveNotificationEnabled)
         assertTrue(state.showOnLockScreen)
         // 首页「乘车码」按钮默认显示
@@ -297,27 +291,6 @@ class MeViewModelTest {
         viewModel.onEvent(MeEvent.SetAlertThresholdStops(1))
         testScheduler.advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.alertThresholdStops)
-    }
-
-    @Test
-    fun reminders_rowShowsEarliestEnabled_andToggleWritesRepository() = runTest(main.dispatcher) {
-        reminders.saveReminder(reminder("late", hour = 18, minute = 30, lineName = "20路"))
-        reminders.saveReminder(reminder("early", hour = 7, minute = 50, lineName = "325"))
-        val viewModel = createViewModel()
-        testScheduler.advanceUntilIdle()
-
-        assertEquals(2, viewModel.uiState.value.reminders.size)
-        assertEquals("工作日 07:50 · 325", viewModel.uiState.value.remindersSubtitle)
-
-        // 关掉早的那条：副标题换成下一条开着的
-        viewModel.onEvent(MeEvent.ToggleReminder("early", false))
-        testScheduler.advanceUntilIdle()
-        assertFalse(reminders.getReminderById("early")!!.enabled)
-        assertEquals("工作日 18:30 · 20路", viewModel.uiState.value.remindersSubtitle)
-
-        viewModel.onEvent(MeEvent.ToggleReminder("late", false))
-        testScheduler.advanceUntilIdle()
-        assertEquals("2 个都关着", viewModel.uiState.value.remindersSubtitle)
     }
 
     @Test

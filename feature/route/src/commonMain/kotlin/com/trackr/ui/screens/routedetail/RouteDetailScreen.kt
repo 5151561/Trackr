@@ -134,6 +134,7 @@ import com.trackr.feature.route.resources.route_detail_watch_ride
 import com.trackr.feature.route.resources.route_minutes
 import com.trackr.feature.route.resources.route_selected
 import com.trackr.feature.route.resources.route_unselected
+import com.trackr.ui.components.ReminderDialogTarget
 import com.trackr.ui.components.ScheduledReminderDialog
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -463,16 +464,23 @@ fun RouteDetailScreen(
 
     if (showReminder && group != null) {
         val firstLeg = group.legs.firstOrNull()
-        val subtitle = buildString {
-            append(group.name)
-            val stopName = firstLeg?.fromStopName.orEmpty()
-            if (stopName.isNotBlank() && !group.name.contains(stopName)) {
-                append(" · ")
-                append(stopName)
-            }
+        val direction = if (isWatchRoute) {
+            firstLeg?.candidateLines.orEmpty().joinToString("、") { it.lineName }
+                .takeIf { it.isNotBlank() && !group.name.contains(it) }
+                .orEmpty()
+        } else {
+            group.destinationStopName
+                .takeIf { it.isNotBlank() && !group.name.contains(it) }
+                ?.let { "去往 $it" }
+                .orEmpty()
         }
         ScheduledReminderDialog(
-            subtitle = subtitle,
+            target = ReminderDialogTarget(
+                badge = group.name,
+                direction = direction,
+                stopName = firstLeg?.fromStopName.orEmpty(),
+                stopAction = "候车"
+            ),
             supportsAutoStart = supportsAutoStartReminders,
             onDismissRequest = { showReminder = false },
             onConfirm = { hour, minute, daysOfWeek, autoStartTracking, endHour, endMinute ->
