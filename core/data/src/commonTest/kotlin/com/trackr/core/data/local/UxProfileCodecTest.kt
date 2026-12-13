@@ -1,0 +1,109 @@
+package com.trackr.core.data.local
+
+import com.trackr.core.model.CardLayoutStyle
+import com.trackr.core.model.IconPackStyle
+import com.trackr.core.model.RouteRailStyle
+import com.trackr.core.model.TabBarStyle
+import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class UxProfileCodecTest {
+
+    @Test
+    fun roundTrip_presetsAndCustomOverrides() {
+        val cases = listOf(
+            UxProfile.MaterialDefault,
+            UxProfile.NothingOs,
+            UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                cardLayoutOverride = CardLayoutStyle.StandardList,
+                tabBarOverride = TabBarStyle.FloatingCapsule,
+                routeRailOverride = RouteRailStyle.DottedMatrix,
+                iconPackOverride = IconPackStyle.PixelDotMatrix,
+            ),
+        )
+        for (profile in cases) {
+            val encoded = UxProfileCodec.encode(profile)
+            assertEquals(profile, UxProfileCodec.decode(encoded))
+        }
+    }
+
+    @Test
+    fun decode_unknownOverrideFallsBackPerFieldWithoutLosingValidFields() {
+        val raw = """
+            {
+              "base_style": "nothing",
+              "tab_bar": "floating_capsule",
+              "icon_pack": "future_3d_pack",
+              "future_extra_key": 42
+            }
+        """.trimIndent()
+
+        val decoded = UxProfileCodec.decode(raw)
+        assertEquals(
+            UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                cardLayoutOverride = null,
+                tabBarOverride = TabBarStyle.FloatingCapsule,
+                routeRailOverride = null,
+                iconPackOverride = null,
+            ),
+            decoded,
+        )
+    }
+
+    @Test
+    fun decode_unknownBaseStyleFallsBackToMaterialWhilePreservingOverrides() {
+        val raw = """
+            {
+              "base_style": "future_eink",
+              "card_layout": "bento_tiles",
+              "route_rail": "dotted_matrix"
+            }
+        """.trimIndent()
+
+        val decoded = UxProfileCodec.decode(raw)
+        assertEquals(
+            UxProfile(
+                baseStyle = VisualStyle.Material,
+                cardLayoutOverride = CardLayoutStyle.BentoTiles,
+                tabBarOverride = null,
+                routeRailOverride = RouteRailStyle.DottedMatrix,
+                iconPackOverride = null,
+            ),
+            decoded,
+        )
+    }
+
+    @Test
+    fun decode_nullBlankMalformedOrNonObjectFallsBackToMaterialDefault() {
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode(null))
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode(""))
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode("   "))
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode("{broken json"))
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode("[]"))
+        assertEquals(UxProfile.MaterialDefault, UxProfileCodec.decode("\"nothing\""))
+    }
+
+    @Test
+    fun withBaseStyleAndResetOverrides_clearOverrides() {
+        val customized = UxProfile(
+            baseStyle = VisualStyle.Material,
+            tabBarOverride = TabBarStyle.FloatingCapsule,
+            iconPackOverride = IconPackStyle.PixelDotMatrix,
+        )
+        assertTrue(customized.hasOverrides)
+
+        val switched = customized.withBaseStyle(VisualStyle.Nothing)
+        assertEquals(UxProfile.NothingOs, switched)
+        assertFalse(switched.hasOverrides)
+
+        val reset = customized.resetOverrides()
+        assertEquals(UxProfile.MaterialDefault, reset)
+        assertFalse(reset.hasOverrides)
+    }
+}

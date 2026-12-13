@@ -1,11 +1,12 @@
 package com.trackr.app
 
 import com.trackr.core.model.ThemeColors
+import com.trackr.core.model.ThemeMode
+import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.SettingsRepository
-import com.trackr.core.model.UiMode
-import com.trackr.core.model.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -22,6 +23,7 @@ data class AppShellState(
     val fontScalePromptDismissed: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
     val themeColors: ThemeColors = ThemeColors(),
+    val uxProfile: UxProfile = UxProfile.MaterialDefault,
 )
 
 /**
@@ -32,12 +34,24 @@ data class AppShellState(
  */
 class AppShellViewModel(private val settings: SettingsRepository) : ViewModel() {
 
-    val shell: StateFlow<AppShellState> = combine(settings.uiMode, settings.fontScalePromptDismissed, settings.themeMode, settings.themeColors) { mode, dismissed, theme, colors ->
-        AppShellState(mode, dismissed, theme, colors)
+    val shell: StateFlow<AppShellState> = combine(
+        settings.uiMode,
+        settings.fontScalePromptDismissed,
+        settings.themeMode,
+        settings.themeColors,
+        settings.uxProfile,
+    ) { mode, dismissed, theme, colors, uxProfile ->
+        AppShellState(mode, dismissed, theme, colors, uxProfile)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = AppShellState(settings.uiMode.value, settings.fontScalePromptDismissed.value, settings.themeMode.value, settings.themeColors.value)
+        initialValue = AppShellState(
+            uiMode = settings.uiMode.value,
+            fontScalePromptDismissed = settings.fontScalePromptDismissed.value,
+            themeMode = settings.themeMode.value,
+            themeColors = settings.themeColors.value,
+            uxProfile = settings.uxProfile.value,
+        )
     )
 
     /** 提示里点「打开长辈版」：切过去，提示也算点过 */

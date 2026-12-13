@@ -19,6 +19,14 @@ data class TrackrTypography(
     val eta: TextStyle,
     /** 列表主行：15sp SemiBold。 */
     val item: TextStyle,
+    /** 紧凑英文/数字徽标（如 LIVE、LEG 01、3 STOPS）：11sp 等宽数字。 */
+    val monoLabel: TextStyle = TextStyle(
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.8.sp,
+        fontFeatureSettings = "tnum",
+    ),
 )
 
 internal val StandardTrackrTypography = TrackrTypography(
@@ -51,3 +59,9 @@ val Typography.item: TextStyle
     @Composable
     @ReadOnlyComposable
     get() = LocalTrackrTypography.current.item
+
+/** 英文/数字徽标与状态微标签。 */
+val Typography.monoLabel: TextStyle
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalTrackrTypography.current.monoLabel

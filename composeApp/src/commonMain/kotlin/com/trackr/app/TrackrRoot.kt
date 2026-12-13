@@ -44,6 +44,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
 import com.trackr.core.navigation.Navigator
 import com.trackr.core.navigation.ScreenKey
@@ -63,6 +64,7 @@ import com.trackr.ui.navigation.rememberVisibleTabs
 import com.trackr.ui.bottombar.LocalBottomBarCollapseOffset
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.app.navigation.AppTabBar
+import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.ui.screens.routedetail.RouteDetailViewModel
 import com.trackr.ui.screens.routeplan.RoutePlanViewModel
@@ -86,7 +88,12 @@ fun TrackrRoot(
     // 界面模式在 NavDisplay 之上读（§8.2）：决定主题和导航结构（标准版 / 长辈版，§8.4）
     val shellViewModel = koinViewModel<AppShellViewModel>()
     val shell by shellViewModel.shell.collectAsStateWithLifecycle()
-    TrackrTheme(uiMode = shell.uiMode, themeMode = shell.themeMode, themeColors = shell.themeColors) {
+    TrackrTheme(
+        uiMode = shell.uiMode,
+        themeMode = shell.themeMode,
+        themeColors = shell.themeColors,
+        uxProfile = shell.uxProfile,
+    ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             // 原来在 NavDisplay 外取、跨页共享的 ViewModel（首页、搜索、规划 / 收藏）仍挂在这一层
             val appViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
@@ -194,7 +201,12 @@ private fun TrackrNavApp(
         onDeepLinkConsumed()
     }
 
-    val tabBar = koinInject<AppTabBar>()
+    val platformTabBar = koinInject<AppTabBar>()
+    val floatingCapsuleTabBar = remember { FloatingCapsuleTabBar() }
+    val tabBar: AppTabBar = when (TrackrTheme.tabBar) {
+        TabBarStyle.ClassicDocked -> platformTabBar
+        TabBarStyle.FloatingCapsule -> floatingCapsuleTabBar
+    }
     val isTopLevel = navigationState.isAtTabRoot
 
     // 控制滑动时底部导航栏平滑收起与展开
@@ -241,6 +253,10 @@ private fun TrackrNavApp(
     // 页面里贴底的悬浮元素（首页「乘车码」）要跟着底栏一起收起：给它一个「底栏已经滑下去多少」的距离。
     // 高度含系统导航栏内边距，收起后按钮仍停在系统栏上方，所以只按净高度挪。
     var navBarHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tabBar) {
+        navBarHeightPx = 0
+        isNavigationBarVisible = true
+    }
     val density = LocalDensity.current
     val systemNavBarInsetPx = WindowInsets.navigationBars.getBottom(density)
     val bottomBarCollapseOffset: () -> Float = {

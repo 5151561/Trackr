@@ -23,6 +23,10 @@ data class TrackrColors(
     val warnContainer: Color,
     /** 已过站、步行段、次要说明。 */
     val walk: Color,
+    /** 反色主卡片（如 Nothing 风格 `inverseSurface`）上的高对比强调色（即将到站 / 结束操作，对比度 ≥ 4.5:1）。 */
+    val inverseAccent: Color = Color(0xFFFF5C63),
+    /** 反色主卡片上的高对比警告色（末班已过 / 暂无数据，对比度 ≥ 4.5:1）。 */
+    val inverseWarn: Color = Color(0xFFFFB55C),
 )
 
 val LocalTrackrColors = staticCompositionLocalOf { LightTrackrColors }

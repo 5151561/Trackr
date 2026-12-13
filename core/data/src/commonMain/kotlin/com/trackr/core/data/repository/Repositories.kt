@@ -25,6 +25,7 @@ import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UserFix
+import com.trackr.core.model.UxProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -108,6 +109,7 @@ interface SettingsRepository {
 
     val themeMode: StateFlow<ThemeMode>
     val themeColors: StateFlow<ThemeColors>
+    val uxProfile: StateFlow<UxProfile>
 
     /** 系统字体放大时的「试试长辈版」提示已经点过（打开或先不用），之后不再提示 */
     val fontScalePromptDismissed: StateFlow<Boolean>
@@ -126,6 +128,7 @@ interface SettingsRepository {
     fun setRailMode(mode: RailMode)
     fun setThemeMode(mode: ThemeMode)
     fun setThemeColors(colors: ThemeColors)
+    fun setUxProfile(profile: UxProfile)
     fun dismissFontScalePrompt()
     suspend fun selectCity(city: TransitCity)
     suspend fun setPreferredTransitCodeProvider(provider: TransitCodeProvider)

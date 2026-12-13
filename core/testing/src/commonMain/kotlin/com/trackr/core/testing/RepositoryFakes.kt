@@ -29,6 +29,7 @@ import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UserFix
+import com.trackr.core.model.UxProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -110,6 +111,13 @@ class FakeSettingsRepository(
 
     override fun setThemeColors(colors: ThemeColors) {
         _themeColors.value = colors.normalized()
+    }
+
+    private val _uxProfile = MutableStateFlow(UxProfile.MaterialDefault)
+    override val uxProfile: StateFlow<UxProfile> = _uxProfile.asStateFlow()
+
+    override fun setUxProfile(profile: UxProfile) {
+        _uxProfile.value = profile
     }
 
     private val _themeMode = MutableStateFlow(ThemeMode.System)

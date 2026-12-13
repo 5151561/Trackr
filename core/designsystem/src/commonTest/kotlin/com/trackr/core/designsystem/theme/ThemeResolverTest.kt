@@ -1,0 +1,89 @@
+package com.trackr.core.designsystem.theme
+
+import com.trackr.core.designsystem.theme.specs.HeroStyle
+import com.trackr.core.model.CardLayoutStyle
+import com.trackr.core.model.IconPackStyle
+import com.trackr.core.model.RouteRailStyle
+import com.trackr.core.model.TabBarStyle
+import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ThemeResolverTest {
+
+    @Test
+    fun materialDefault_resolvesStandardPackAndDynamicColor() {
+        val resolved = ThemeResolver.resolve(UiMode.Standard, UxProfile.MaterialDefault)
+
+        assertEquals(UiMode.Standard, resolved.uiMode)
+        assertEquals(VisualStyle.Material, resolved.baseStyle)
+        assertTrue(resolved.supportsDynamicColor)
+        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
+        assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
+        assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+        assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
+        assertEquals(IconPackStyle.LineVector, resolved.iconPack)
+        assertTrue(resolved.specs.controls.useNativeMaterialSwitch)
+    }
+
+    @Test
+    fun nothingDefault_resolvesNothingPackWithoutDynamicColor() {
+        val resolved = ThemeResolver.resolve(UiMode.Standard, UxProfile.NothingOs)
+
+        assertEquals(UiMode.Standard, resolved.uiMode)
+        assertEquals(VisualStyle.Nothing, resolved.baseStyle)
+        assertFalse(resolved.supportsDynamicColor)
+        assertEquals(CardLayoutStyle.BentoTiles, resolved.specs.layout.cardLayout)
+        assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
+        assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
+        assertEquals(TabBarStyle.FloatingCapsule, resolved.tabBar)
+        assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
+        assertFalse(resolved.specs.controls.useNativeMaterialSwitch)
+        assertTrue(resolved.specs.controls.switchAccentDot)
+    }
+
+    @Test
+    fun partialOverrides_applyOnlySpecifiedSlots() {
+        val profile = UxProfile(
+            baseStyle = VisualStyle.Nothing,
+            tabBarOverride = TabBarStyle.ClassicDocked,
+            cardLayoutOverride = CardLayoutStyle.StandardList,
+        )
+        val resolved = ThemeResolver.resolve(UiMode.Standard, profile)
+
+        assertEquals(VisualStyle.Nothing, resolved.baseStyle)
+        assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
+        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
+        // 未覆写的槽位保持 Nothing 默认
+        assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
+        assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
+        assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
+    }
+
+    @Test
+    fun elderMode_overridesNothingAndAllCustomOverrides() {
+        val heavilyCustomizedNothing = UxProfile(
+            baseStyle = VisualStyle.Nothing,
+            cardLayoutOverride = CardLayoutStyle.BentoTiles,
+            tabBarOverride = TabBarStyle.FloatingCapsule,
+            routeRailOverride = RouteRailStyle.DottedMatrix,
+            iconPackOverride = IconPackStyle.PixelDotMatrix,
+        )
+
+        val resolved = ThemeResolver.resolve(UiMode.Elder, heavilyCustomizedNothing)
+
+        assertEquals(UiMode.Elder, resolved.uiMode)
+        assertEquals(VisualStyle.Material, resolved.baseStyle)
+        assertFalse(resolved.supportsDynamicColor)
+        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
+        assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
+        assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+        assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
+        assertEquals(IconPackStyle.LineVector, resolved.iconPack)
+        assertEquals(ElderDimens, resolved.tokens.dimens)
+    }
+}

@@ -57,9 +57,13 @@ fun ThemeSettingsScreen(
 ) {
     val dimens = TrackrTheme.dimens
     val colors = state.colors
+    val resolved = remember(state.elderMode, state.uxProfile) {
+        ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile)
+    }
     val nativeSystem = colors.source == ThemeColorSource.System && colors.followSystem && systemColors != null
     val seed = themeSeedColor(colors, systemColors)
     val enabled = !state.elderMode
+    val dynamicColorEnabled = enabled && resolved.supportsDynamicColor
     val styleName = stringResource(styleLabel(colors.style))
     val seedName = when (colors.source) {
         ThemeColorSource.System -> stringResource(if (nativeSystem) Res.string.theme_follow else systemSeedLabel(colors.systemSeed))
@@ -87,8 +91,17 @@ fun ThemeSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(dimens.spaceXl),
         ) {
             item("preview") {
+                val previewSubtitle = if (resolved.supportsDynamicColor) {
+                    if (nativeSystem) seedName else "$seedName · $styleName"
+                } else {
+                    "${stringResource(visualStyleLabel(resolved.baseStyle))} · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
-                    Text(if (nativeSystem) seedName else "$seedName · $styleName", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = previewSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("theme_preview_subtitle"),
+                    )
                     ThemePreview()
                 }
             }
@@ -106,83 +119,131 @@ fun ThemeSettingsScreen(
                     }
                 }
             }
+            item("visual_style") {
+                ThemeSection(stringResource(Res.string.theme_pack)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        VisualStyle.entries.forEachIndexed { index, style ->
+                            SegmentedButton(
+                                selected = state.uxProfile.baseStyle == style,
+                                onClick = { onEvent(ThemeSettingsEvent.SetVisualStyle(style)) },
+                                enabled = enabled,
+                                shape = SegmentedButtonDefaults.itemShape(index, VisualStyle.entries.size),
+                                modifier = Modifier.testTag("theme_visual_${style.name}"),
+                            ) { Text(stringResource(visualStyleLabel(style))) }
+                        }
+                    }
+                }
+            }
+            item("tab_bar") {
+                ThemeSection(stringResource(Res.string.theme_tab_bar)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        TabBarStyle.entries.forEachIndexed { index, tabBar ->
+                            SegmentedButton(
+                                selected = resolved.tabBar == tabBar,
+                                onClick = { onEvent(ThemeSettingsEvent.SetTabBarStyle(tabBar)) },
+                                enabled = enabled,
+                                shape = SegmentedButtonDefaults.itemShape(index, TabBarStyle.entries.size),
+                                modifier = Modifier.testTag("theme_tab_bar_${tabBar.name}"),
+                            ) { Text(stringResource(tabBarStyleLabel(tabBar))) }
+                        }
+                    }
+                    if (state.uxProfile.hasOverrides && enabled) {
+                        TextButton(
+                            onClick = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) },
+                            modifier = Modifier.testTag("theme_reset_overrides"),
+                        ) { Text(stringResource(Res.string.theme_reset_overrides)) }
+                    }
+                }
+            }
             if (state.elderMode) item("elder_notice") {
                 Text(stringResource(Res.string.theme_elder), style = MaterialTheme.typography.bodyMedium)
             }
-            item("colors") {
-                ThemeSection(stringResource(Res.string.theme_colors), if (nativeSystem) null else rgbHex(seed.toArgb() and 0xFFFFFF)) {
-                    PrimaryTabRow(selectedTabIndex = colors.source.ordinal) {
-                        ThemeColorSource.entries.forEach { source ->
-                            Tab(
-                                selected = colors.source == source,
-                                onClick = { onEvent(ThemeSettingsEvent.SetSource(source)) },
-                                enabled = enabled,
-                                modifier = Modifier.testTag("theme_source_${source.name}"),
-                                text = { Text(stringResource(sourceLabel(source))) },
-                            )
-                        }
-                    }
-                    when (colors.source) {
-                        ThemeColorSource.Preset -> SeedChoices(
-                            choices = ThemeSeed.entries.toList(),
-                            color = { Color(0xFF000000L or it.rgb.toLong()) },
-                            label = { stringResource(seedLabel(it)) },
-                            isSelected = { it == colors.preset },
-                            enabled = enabled,
-                            onSelect = { onEvent(ThemeSettingsEvent.SetPreset(it)) },
+            if (!state.elderMode && !resolved.supportsDynamicColor) {
+                item("fixed_palette_notice") {
+                    Card(modifier = Modifier.testTag("theme_fixed_palette_notice")) {
+                        Text(
+                            text = stringResource(Res.string.theme_fixed_palette_notice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth().padding(dimens.cardPadding),
                         )
-                        ThemeColorSource.System -> if (systemColors == null) {
-                            Text(stringResource(Res.string.theme_system_unavailable), style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            OutlinedCard(
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                ListItem(
-                                    selected = colors.followSystem,
-                                    onClick = { onEvent(ThemeSettingsEvent.FollowSystem) },
-                                    enabled = enabled,
-                                    modifier = Modifier.semantics { role = Role.RadioButton },
-                                    leadingContent = { RadioButton(selected = colors.followSystem, onClick = null, enabled = enabled) },
-                                    colors = ListItemDefaults.colors(containerColor = if (colors.followSystem) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
-                                ) { Text(stringResource(Res.string.theme_follow)) }
+                    }
+                }
+            } else {
+                item("colors") {
+                    ThemeSection(stringResource(Res.string.theme_colors), if (nativeSystem) null else rgbHex(seed.toArgb() and 0xFFFFFF)) {
+                        PrimaryTabRow(selectedTabIndex = colors.source.ordinal) {
+                            ThemeColorSource.entries.forEach { source ->
+                                Tab(
+                                    selected = colors.source == source,
+                                    onClick = { onEvent(ThemeSettingsEvent.SetSource(source)) },
+                                    enabled = dynamicColorEnabled,
+                                    modifier = Modifier.testTag("theme_source_${source.name}"),
+                                    text = { Text(stringResource(sourceLabel(source))) },
+                                )
                             }
-                            SeedChoices(
-                                choices = SystemThemeSeed.entries.toList(),
-                                color = systemColors::seed,
-                                label = { stringResource(systemSeedLabel(it)) },
-                                isSelected = { !colors.followSystem && it == colors.systemSeed },
-                                enabled = enabled,
-                                onSelect = { onEvent(ThemeSettingsEvent.SetSystemSeed(it)) },
+                        }
+                        when (colors.source) {
+                            ThemeColorSource.Preset -> SeedChoices(
+                                choices = ThemeSeed.entries.toList(),
+                                color = { Color(0xFF000000L or it.rgb.toLong()) },
+                                label = { stringResource(seedLabel(it)) },
+                                isSelected = { it == colors.preset },
+                                enabled = dynamicColorEnabled,
+                                onSelect = { onEvent(ThemeSettingsEvent.SetPreset(it)) },
                             )
-                        }
-                        ThemeColorSource.Custom -> CustomColorField(colors.customRgb, enabled) {
-                            onEvent(ThemeSettingsEvent.SetCustomColor(it))
+                            ThemeColorSource.System -> if (systemColors == null) {
+                                Text(stringResource(Res.string.theme_system_unavailable), style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ListItem(
+                                        selected = colors.followSystem,
+                                        onClick = { onEvent(ThemeSettingsEvent.FollowSystem) },
+                                        enabled = dynamicColorEnabled,
+                                        modifier = Modifier.semantics { role = Role.RadioButton },
+                                        leadingContent = { RadioButton(selected = colors.followSystem, onClick = null, enabled = dynamicColorEnabled) },
+                                        colors = ListItemDefaults.colors(containerColor = if (colors.followSystem) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
+                                    ) { Text(stringResource(Res.string.theme_follow)) }
+                                }
+                                SeedChoices(
+                                    choices = SystemThemeSeed.entries.toList(),
+                                    color = systemColors::seed,
+                                    label = { stringResource(systemSeedLabel(it)) },
+                                    isSelected = { !colors.followSystem && it == colors.systemSeed },
+                                    enabled = dynamicColorEnabled,
+                                    onSelect = { onEvent(ThemeSettingsEvent.SetSystemSeed(it)) },
+                                )
+                            }
+                            ThemeColorSource.Custom -> CustomColorField(colors.customRgb, dynamicColorEnabled) {
+                                onEvent(ThemeSettingsEvent.SetCustomColor(it))
+                            }
                         }
                     }
                 }
-            }
-            if (nativeSystem) item("system_style") {
-                Card(
-                    modifier = Modifier.testTag("theme_system_managed"),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(dimens.spaceXs)) {
-                        Text(stringResource(Res.string.theme_style_managed), style = MaterialTheme.typography.titleSmall)
+                if (nativeSystem) item("system_style") {
+                    Card(
+                        modifier = Modifier.testTag("theme_system_managed"),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(dimens.spaceXs)) {
+                            Text(stringResource(Res.string.theme_style_managed), style = MaterialTheme.typography.titleSmall)
+                        }
                     }
-                }
-            } else item("style") {
-                ThemeSection(stringResource(Res.string.theme_style), styleName) {
-                    BoxWithConstraints {
-                        val columns = if (maxWidth >= 300.dp && !state.elderMode) 3 else 2
-                        val styles = ThemeColorStyle.entries.toList()
-                        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(dimens.spaceS)) {
-                            styles.chunked(columns).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceS)) {
-                                    row.forEach { style ->
-                                        StyleChoice(style, seed, style == colors.style, enabled, Modifier.weight(1f)) {
-                                            onEvent(ThemeSettingsEvent.SetStyle(style))
+                } else item("style") {
+                    ThemeSection(stringResource(Res.string.theme_style), styleName) {
+                        BoxWithConstraints {
+                            val columns = if (maxWidth >= 300.dp && !state.elderMode) 3 else 2
+                            val styles = ThemeColorStyle.entries.toList()
+                            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(dimens.spaceS)) {
+                                styles.chunked(columns).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(dimens.spaceS)) {
+                                        row.forEach { style ->
+                                            StyleChoice(style, seed, style == colors.style, dynamicColorEnabled, Modifier.weight(1f)) {
+                                                onEvent(ThemeSettingsEvent.SetStyle(style))
+                                            }
                                         }
+                                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
@@ -303,9 +364,61 @@ private fun ThemePreview() {
                 }
             }
         }
-        NavigationBar(containerColor = scheme.surfaceContainerLow, windowInsets = WindowInsets(0.dp)) {
-            listOf(DsRes.drawable.ic_bus to Res.string.theme_preview_bus, DsRes.drawable.ic_route to Res.string.theme_preview_route, DsRes.drawable.ic_person to Res.string.theme_preview_me).forEachIndexed { i, (icon, label) ->
-                NavigationBarItem(selected = i == 0, enabled = false, onClick = {}, icon = { Icon(vectorResource(icon), null) }, label = { Text(stringResource(label)) }, colors = NavigationBarItemDefaults.colors(disabledIconColor = scheme.onSurfaceVariant, disabledTextColor = scheme.onSurfaceVariant))
+        if (TrackrTheme.tabBar == TabBarStyle.FloatingCapsule) {
+            val icons = TrackrTheme.icons
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dims.spaceM, vertical = dims.spaceM)
+                    .testTag("theme_preview_floating_tab_bar"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    color = scheme.inverseSurface,
+                    contentColor = scheme.inverseOnSurface,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = dims.spaceS),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tabs = listOf(
+                            Res.string.theme_preview_bus to 0,
+                            Res.string.theme_preview_route to 1,
+                            Res.string.theme_preview_me to 2,
+                        )
+                        tabs.forEach { (label, idx) ->
+                            val selected = idx == 0
+                            val tint = if (selected) scheme.inverseOnSurface else scheme.inverseOnSurface.copy(alpha = 0.56f)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                when (idx) {
+                                    0 -> icons.Bus(contentDescription = null, tint = tint, size = 18.dp)
+                                    1 -> icons.Route(contentDescription = null, tint = tint, size = 18.dp)
+                                    else -> icons.Me(contentDescription = null, tint = tint, size = 18.dp)
+                                }
+                                Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = tint)
+                                if (selected) {
+                                    Box(
+                                        Modifier
+                                            .size(4.dp)
+                                            .background(scheme.secondary, androidx.compose.foundation.shape.CircleShape),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            NavigationBar(containerColor = scheme.surfaceContainerLow, windowInsets = WindowInsets(0.dp)) {
+                listOf(DsRes.drawable.ic_bus to Res.string.theme_preview_bus, DsRes.drawable.ic_route to Res.string.theme_preview_route, DsRes.drawable.ic_person to Res.string.theme_preview_me).forEachIndexed { i, (icon, label) ->
+                    NavigationBarItem(selected = i == 0, enabled = false, onClick = {}, icon = { Icon(vectorResource(icon), null) }, label = { Text(stringResource(label)) }, colors = NavigationBarItemDefaults.colors(disabledIconColor = scheme.onSurfaceVariant, disabledTextColor = scheme.onSurfaceVariant))
+                }
             }
         }
     }
@@ -375,4 +488,12 @@ private fun styleLabel(style: ThemeColorStyle): StringResource = when (style) {
     ThemeColorStyle.Monochrome -> Res.string.theme_monochrome
     ThemeColorStyle.Rainbow -> Res.string.theme_rainbow
     ThemeColorStyle.FruitSalad -> Res.string.theme_fruit
+}
+private fun visualStyleLabel(style: VisualStyle): StringResource = when (style) {
+    VisualStyle.Material -> Res.string.theme_pack_material
+    VisualStyle.Nothing -> Res.string.theme_pack_nothing
+}
+private fun tabBarStyleLabel(style: TabBarStyle): StringResource = when (style) {
+    TabBarStyle.ClassicDocked -> Res.string.theme_tab_bar_classic
+    TabBarStyle.FloatingCapsule -> Res.string.theme_tab_bar_capsule
 }

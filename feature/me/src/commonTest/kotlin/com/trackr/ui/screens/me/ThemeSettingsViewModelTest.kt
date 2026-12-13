@@ -64,4 +64,35 @@ class ThemeSettingsViewModelTest {
         assertFalse(vm.uiState.value.elderMode)
         assertEquals(0x00796B, vm.uiState.value.colors.customRgb)
     }
+
+    @Test
+    fun visualStyleSwitchClearsOverridesAndTabBarNormalizesDefaultToNull() = runTest(main.dispatcher) {
+        val settings = FakeSettingsRepository()
+        val vm = ThemeSettingsViewModel(settings)
+
+        vm.onEvent(ThemeSettingsEvent.SetTabBarStyle(TabBarStyle.FloatingCapsule))
+        assertEquals(TabBarStyle.FloatingCapsule, settings.uxProfile.value.tabBarOverride)
+        assertTrue(settings.uxProfile.value.hasOverrides)
+
+        // 选回 Material 默认底栏时自动归一化为 null
+        vm.onEvent(ThemeSettingsEvent.SetTabBarStyle(TabBarStyle.ClassicDocked))
+        assertNull(settings.uxProfile.value.tabBarOverride)
+        assertFalse(settings.uxProfile.value.hasOverrides)
+
+        // 重复点击当前已选主题包时保留用户的局部覆写（不清空自定义底栏）
+        vm.onEvent(ThemeSettingsEvent.SetTabBarStyle(TabBarStyle.FloatingCapsule))
+        vm.onEvent(ThemeSettingsEvent.SetVisualStyle(VisualStyle.Material))
+        assertEquals(TabBarStyle.FloatingCapsule, settings.uxProfile.value.tabBarOverride)
+
+        // 覆写后再切到不同主题包，覆写自动清空
+        vm.onEvent(ThemeSettingsEvent.SetVisualStyle(VisualStyle.Nothing))
+        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
+        assertFalse(settings.uxProfile.value.hasOverrides)
+
+        // 在 Nothing 下改为经典底栏，再点恢复主题默认
+        vm.onEvent(ThemeSettingsEvent.SetTabBarStyle(TabBarStyle.ClassicDocked))
+        assertEquals(TabBarStyle.ClassicDocked, settings.uxProfile.value.tabBarOverride)
+        vm.onEvent(ThemeSettingsEvent.ResetProfileOverrides)
+        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
+    }
 }

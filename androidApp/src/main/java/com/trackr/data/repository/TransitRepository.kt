@@ -5,6 +5,7 @@ import android.util.Log
 import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.data.local.UxProfileCodec
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.data.repository.DefaultRealtimeRepository
@@ -29,6 +30,7 @@ import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -155,6 +157,9 @@ class TransitRepository(
     private val _themeMode = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == initial.themeMode } ?: ThemeMode.System)
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
+    private val _uxProfile = MutableStateFlow(UxProfileCodec.decode(initial.uxProfileJson))
+    override val uxProfile: StateFlow<UxProfile> = _uxProfile.asStateFlow()
+
     private val _fontScalePromptDismissed = MutableStateFlow(initial.fontScalePromptDismissed ?: false)
     override val fontScalePromptDismissed: StateFlow<Boolean> = _fontScalePromptDismissed.asStateFlow()
 
@@ -262,6 +267,11 @@ class TransitRepository(
     override fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         writer.enqueue { store.saveThemeMode(mode.name) }
+    }
+
+    override fun setUxProfile(profile: UxProfile) {
+        _uxProfile.value = profile
+        writer.enqueue { store.saveUxProfile(UxProfileCodec.encode(profile)) }
     }
 
     override fun dismissFontScalePrompt() {

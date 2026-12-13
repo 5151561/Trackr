@@ -5,7 +5,14 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.trackr.core.model.ThemeColorSource
+import com.trackr.core.model.ThemeColors
+import com.trackr.core.model.ThemeSeed
 import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
+import com.trackr.core.model.CardLayoutStyle
+import com.trackr.core.model.IconPackStyle
+import com.trackr.core.model.TabBarStyle
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -204,5 +211,82 @@ class TrackrThemeTest {
         composeTestRule.waitForIdle()
         assertEquals("重试", retry)
         assertTrue(iconWidth == 24.dp)
+    }
+
+    @Test
+    fun nothingProfile_ignoresDynamicThemeColorsAndExposesNothingSpecs() {
+        var primary = Color.Unspecified
+        var secondary = Color.Unspecified
+        var supportsDynamic = true
+        var tabBar: TabBarStyle? = null
+        composeTestRule.setContent {
+            TrackrTheme(
+                uiMode = UiMode.Standard,
+                darkTheme = false,
+                themeColors = ThemeColors(source = ThemeColorSource.Preset, preset = ThemeSeed.Teal),
+                uxProfile = UxProfile.NothingOs,
+            ) {
+                primary = MaterialTheme.colorScheme.primary
+                secondary = MaterialTheme.colorScheme.secondary
+                supportsDynamic = TrackrTheme.supportsDynamicColor
+                tabBar = TrackrTheme.tabBar
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(Color(0xFF111111), primary)
+        assertEquals(Color(0xFFD71921), secondary)
+        assertTrue(!supportsDynamic)
+        assertEquals(TabBarStyle.FloatingCapsule, tabBar)
+    }
+
+    @Test
+    fun elderMode_overridesNothingProfileAndPreservesAccessibilityDefaults() {
+        var minTouch = 0.dp
+        var primary = Color.Unspecified
+        var cardLayout: CardLayoutStyle? = null
+        var iconPack: IconPackStyle? = null
+        composeTestRule.setContent {
+            TrackrTheme(
+                uiMode = UiMode.Elder,
+                darkTheme = false,
+                themeColors = ThemeColors(source = ThemeColorSource.Preset, preset = ThemeSeed.Teal),
+                uxProfile = UxProfile.NothingOs,
+            ) {
+                minTouch = LocalMinimumInteractiveComponentSize.current
+                primary = MaterialTheme.colorScheme.primary
+                cardLayout = TrackrTheme.layout.cardLayout
+                iconPack = TrackrTheme.iconPack
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(64.dp, minTouch)
+        assertEquals(ElderLightColorScheme.primary, primary)
+        assertEquals(CardLayoutStyle.StandardList, cardLayout)
+        assertEquals(IconPackStyle.LineVector, iconPack)
+    }
+
+    @Test
+    fun nothingInverseHeroColors_meetWcagAAInBothLightAndDark() {
+        for (dark in listOf(false, true)) {
+            val resolved = ThemeResolver.resolve(UiMode.Standard, UxProfile.NothingOs)
+            val scheme = resolved.tokens.colorScheme(dark)
+            val colors = resolved.tokens.colors(dark)
+            val bg = scheme.inverseSurface
+            assertTrue("dark=$dark inverseOnSurface contrast", contrast(scheme.inverseOnSurface, bg) >= 7.0)
+            assertTrue("dark=$dark inverseAccent contrast", contrast(colors.inverseAccent, bg) >= 4.5)
+            assertTrue("dark=$dark inverseWarn contrast", contrast(colors.inverseWarn, bg) >= 4.5)
+        }
+    }
+
+    @Test
+    fun ndot47OflLicense_isBundledInComposeResourcesFiles() {
+        var licenseText = ""
+        composeTestRule.setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                licenseText = Res.readBytes("files/ndot47_ofl_license.txt").decodeToString()
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000) { licenseText.isNotEmpty() }
+        assertTrue(licenseText.contains("SIL OPEN FONT LICENSE"))
     }
 }

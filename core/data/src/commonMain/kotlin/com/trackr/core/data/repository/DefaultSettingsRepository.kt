@@ -3,6 +3,7 @@ package com.trackr.core.data.repository
 import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.data.local.UxProfileCodec
 import com.trackr.core.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +86,9 @@ class DefaultSettingsRepository private constructor(
 
     private val _themeMode = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == initial.themeMode } ?: ThemeMode.System)
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _uxProfile = MutableStateFlow(UxProfileCodec.decode(initial.uxProfileJson))
+    override val uxProfile: StateFlow<UxProfile> = _uxProfile.asStateFlow()
 
     private val _fontScalePromptDismissed = MutableStateFlow(initial.fontScalePromptDismissed ?: false)
     override val fontScalePromptDismissed: StateFlow<Boolean> = _fontScalePromptDismissed.asStateFlow()
@@ -172,6 +176,11 @@ class DefaultSettingsRepository private constructor(
     override fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
         writer.enqueue { store.saveThemeMode(mode.name) }
+    }
+
+    override fun setUxProfile(profile: UxProfile) {
+        _uxProfile.value = profile
+        writer.enqueue { store.saveUxProfile(UxProfileCodec.encode(profile)) }
     }
 
     override fun dismissFontScalePrompt() {

@@ -3,13 +3,17 @@ package com.trackr.ui.screens.me
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.SettingsRepository
+import com.trackr.core.designsystem.theme.ThemePackRegistry
 import com.trackr.core.model.SystemThemeSeed
+import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.ThemeColorSource
 import com.trackr.core.model.ThemeColorStyle
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.ThemeSeed
 import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -18,6 +22,7 @@ data class ThemeSettingsUiState(
     val mode: ThemeMode = ThemeMode.System,
     val colors: ThemeColors = ThemeColors(),
     val elderMode: Boolean = false,
+    val uxProfile: UxProfile = UxProfile.MaterialDefault,
 )
 
 sealed interface ThemeSettingsEvent {
@@ -29,20 +34,34 @@ sealed interface ThemeSettingsEvent {
     data class SetSystemSeed(val seed: SystemThemeSeed) : ThemeSettingsEvent
     data object FollowSystem : ThemeSettingsEvent
     data class SetCustomColor(val rgb: Int) : ThemeSettingsEvent
+    data class SetVisualStyle(val style: VisualStyle) : ThemeSettingsEvent
+    data class SetTabBarStyle(val style: TabBarStyle) : ThemeSettingsEvent
+    data object ResetProfileOverrides : ThemeSettingsEvent
 }
 
 class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewModel() {
-    val uiState = combine(settings.themeMode, settings.themeColors, settings.uiMode) { mode, colors, uiMode ->
-        ThemeSettingsUiState(mode, colors, uiMode == UiMode.Elder)
+    val uiState = combine(
+        settings.themeMode,
+        settings.themeColors,
+        settings.uiMode,
+        settings.uxProfile,
+    ) { mode, colors, uiMode, uxProfile ->
+        ThemeSettingsUiState(mode, colors, uiMode == UiMode.Elder, uxProfile)
     }.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        ThemeSettingsUiState(settings.themeMode.value, settings.themeColors.value, settings.uiMode.value == UiMode.Elder),
+        ThemeSettingsUiState(
+            mode = settings.themeMode.value,
+            colors = settings.themeColors.value,
+            elderMode = settings.uiMode.value == UiMode.Elder,
+            uxProfile = settings.uxProfile.value,
+        ),
     )
 
     fun onEvent(event: ThemeSettingsEvent) {
         // Read the repository, not the asynchronously combined UI state: rapid taps must retain every choice.
         val colors = settings.themeColors.value
+        val profile = settings.uxProfile.value
         when (event) {
             ThemeSettingsEvent.Back -> Unit
             is ThemeSettingsEvent.SetMode -> settings.setThemeMode(event.mode)
@@ -53,6 +72,20 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
             ThemeSettingsEvent.FollowSystem -> settings.setThemeColors(colors.copy(followSystem = true))
             is ThemeSettingsEvent.SetCustomColor -> if (event.rgb in 0..0xFFFFFF) {
                 settings.setThemeColors(colors.copy(customRgb = event.rgb))
+            }
+            is ThemeSettingsEvent.SetVisualStyle -> {
+                // 仅在真正切换主题包时清空覆写；重复点击当前主题保留用户的局部覆写（如自定义底栏）
+                if (profile.baseStyle != event.style) {
+                    settings.setUxProfile(profile.withBaseStyle(event.style))
+                }
+            }
+            is ThemeSettingsEvent.SetTabBarStyle -> {
+                val defaultTabBar = ThemePackRegistry.get(profile.baseStyle).defaultTabBar
+                val override = event.style.takeIf { it != defaultTabBar }
+                settings.setUxProfile(profile.copy(tabBarOverride = override))
+            }
+            ThemeSettingsEvent.ResetProfileOverrides -> {
+                settings.setUxProfile(profile.resetOverrides())
             }
         }
     }

@@ -26,6 +26,10 @@ kotlin {
             implementation(libs.compose.mp.ui.tooling.preview)
         }
 
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+
         getByName("androidHostTest").dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)

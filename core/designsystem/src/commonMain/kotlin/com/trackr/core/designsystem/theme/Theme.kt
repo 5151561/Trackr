@@ -4,30 +4,38 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.trackr.core.model.ThemeMode
+import com.trackr.core.designsystem.icon.TrackrIconPack
+import com.trackr.core.designsystem.icon.iconPackFor
+import com.trackr.core.designsystem.theme.specs.LayoutSpec
+import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
+import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
+import com.trackr.core.model.IconPackStyle
+import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.ThemeColors
+import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
+import com.trackr.core.model.UxProfile
 
 private val LocalDarkTheme = staticCompositionLocalOf { false }
+private val LocalResolvedTheme = staticCompositionLocalOf {
+    ThemeResolver.resolve(UiMode.Standard, UxProfile.MaterialDefault)
+}
 
 /**
- * 应用主题。根页面传入配色偏好；未传入时保留 v3 基线，供独立组件与旧预览使用。
- * 长辈版继续使用已有高对比配色，标准版按种子色 / 系统方案生成。
+ * 应用主题。根页面传入界面模式、深浅色、动态配色与多主题 UX Profile。
  *
- * 组件只读 `MaterialTheme.colorScheme/typography/shapes`、[TrackrTheme.colors]、[TrackrTheme.dimens]，
- * 不判断 [UiMode]；模式只在这里换 Token。
+ * 优先级由 [ThemeResolver.resolve] 统一裁决：
+ * `UiMode.Elder > 主题包(是否允许动态色) + 用户可选覆写`。
+ * 组件只读 `MaterialTheme.*` 与 `TrackrTheme.*`，不直接判断皮肤或 [UiMode]。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -40,22 +48,28 @@ fun TrackrTheme(
         ThemeMode.Dark -> true
     },
     themeColors: ThemeColors? = null,
+    uxProfile: UxProfile = UxProfile.MaterialDefault,
     content: @Composable () -> Unit,
 ) {
-    val tokens = tokensFor(uiMode)
-    val colorScheme = if (themeColors != null && uiMode == UiMode.Standard) {
+    val resolved = remember(uiMode, uxProfile) { ThemeResolver.resolve(uiMode, uxProfile) }
+    val tokens = resolved.tokens
+    val colorScheme = if (themeColors != null && resolved.supportsDynamicColor) {
         rememberThemeColorScheme(themeColors, darkTheme)
-    } else tokens.colorScheme(darkTheme)
+    } else {
+        tokens.colorScheme(darkTheme)
+    }
     val trackrColors = tokens.colors(darkTheme)
+    val trackrTypography = tokens.rememberTrackrTypography()
     val busColors = remember(trackrColors, colorScheme) { legacyBusColors(trackrColors, colorScheme) }
     val extendedColors = remember(trackrColors, colorScheme) { legacyExtendedColors(trackrColors, colorScheme) }
 
     CompositionLocalProvider(
         LocalDarkTheme provides darkTheme,
         LocalUiMode provides uiMode,
+        LocalResolvedTheme provides resolved,
         LocalTrackrColors provides trackrColors,
         LocalTrackrDimens provides tokens.dimens,
-        LocalTrackrTypography provides tokens.trackrTypography,
+        LocalTrackrTypography provides trackrTypography,
         LocalMinimumInteractiveComponentSize provides tokens.dimens.minTouchTarget,
         LocalBusSemanticColors provides busColors,
         LocalExtendedColors provides extendedColors,
@@ -70,7 +84,7 @@ fun TrackrTheme(
     }
 }
 
-/** 主题里 M3 之外的 Token 读取入口。 */
+/** 主题里 M3 之外的 Token 与语义规格读取入口。 */
 object TrackrTheme {
     val isDark: Boolean
         @Composable
@@ -91,17 +105,46 @@ object TrackrTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalUiMode.current
-}
 
-/** 一种界面模式的全部 Token。 */
-internal interface ThemeTokens {
-    fun colorScheme(darkTheme: Boolean): ColorScheme
-    fun colors(darkTheme: Boolean): TrackrColors
-    val typography: Typography
-    val trackrTypography: TrackrTypography
-    val shapes: Shapes
-    val dimens: TrackrDimens
-    val motion: MotionScheme
+    val resolved: ResolvedTheme
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current
+
+    val specs: TrackrDesignSpecs
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.specs
+
+    val layout: LayoutSpec
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.specs.layout
+
+    val motion: TrackrMotionSpec
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.specs.motion
+
+    val iconPack: IconPackStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.iconPack
+
+    val icons: TrackrIconPack
+        @Composable
+        @ReadOnlyComposable
+        get() = iconPackFor(LocalResolvedTheme.current.iconPack)
+
+    val tabBar: TabBarStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.tabBar
+
+    val supportsDynamicColor: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.supportsDynamicColor
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -113,12 +156,6 @@ internal object StandardTokens : ThemeTokens {
     override val shapes = StandardShapes
     override val dimens = StandardDimens
     override val motion = MotionScheme.expressive()
-}
-
-/** 长辈版 Token 见 ElderTokens.kt（高对比、eta 56sp、触控 64dp、MotionScheme.standard()） */
-internal fun tokensFor(uiMode: UiMode): ThemeTokens = when (uiMode) {
-    UiMode.Standard -> StandardTokens
-    UiMode.Elder -> ElderTokens
 }
 
 /**

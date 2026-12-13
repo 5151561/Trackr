@@ -27,7 +27,7 @@ class ThemeSettingsScreenTest {
         val vm = ThemeSettingsViewModel(settings)
         rule.setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
-            TrackrTheme(themeMode = state.mode, themeColors = state.colors) {
+            TrackrTheme(themeMode = state.mode, themeColors = state.colors, uxProfile = state.uxProfile) {
                 ThemeSettingsScreen(state, vm::onEvent, systemColors = system)
             }
         }
@@ -77,5 +77,18 @@ class ThemeSettingsScreenTest {
         assertEquals(0xCF304A, settings.themeColors.value.customRgb)
         scrollTo(hasTestTag("theme_hex_error"))
         rule.onNodeWithTag("theme_hex_error").assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingToNothingHidesDynamicColorsAndShowsFixedPaletteNotice() {
+        show()
+        scrollTo(hasTestTag("theme_visual_Nothing"))
+        rule.onNodeWithTag("theme_visual_Nothing").performClick()
+        assertEquals(VisualStyle.Nothing, settings.uxProfile.value.baseStyle)
+        scrollTo(hasTestTag("theme_fixed_palette_notice"))
+        rule.onNodeWithTag("theme_fixed_palette_notice").assertIsDisplayed()
+        rule.onNodeWithTag("theme_seed_Teal").assertDoesNotExist()
+        scrollTo(hasTestTag("theme_preview_floating_tab_bar"))
+        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
     }
 }
