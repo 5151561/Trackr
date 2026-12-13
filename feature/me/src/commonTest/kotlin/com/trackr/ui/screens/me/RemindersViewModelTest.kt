@@ -169,7 +169,6 @@ class RemindersViewModelTest {
         val route = TransitGroup(
             id = "route_commute",
             name = "上班通勤",
-            destinationStopName = "软件园",
             legs = listOf(
                 TransitLeg(
                     legIndex = 0,
@@ -215,6 +214,7 @@ class RemindersViewModelTest {
         assertEquals("route_commute", saved.routeGroupId)
         assertEquals("上班通勤", saved.lineName)
         assertEquals("小区北门", saved.targetStopName)
+        assertEquals("软件园", saved.endStopName)
         assertFalse(saved.autoStartLiveTracking)
     }
 
