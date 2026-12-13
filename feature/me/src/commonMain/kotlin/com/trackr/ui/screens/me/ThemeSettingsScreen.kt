@@ -142,12 +142,10 @@ fun ThemeSettingsScreen(
                                     onClick = { onEvent(ThemeSettingsEvent.FollowSystem) },
                                     enabled = enabled,
                                     modifier = Modifier.semantics { role = Role.RadioButton },
-                                    supportingContent = { Text(stringResource(Res.string.theme_follow_desc)) },
                                     leadingContent = { RadioButton(selected = colors.followSystem, onClick = null, enabled = enabled) },
                                     colors = ListItemDefaults.colors(containerColor = if (colors.followSystem) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
                                 ) { Text(stringResource(Res.string.theme_follow)) }
                             }
-                            Text(stringResource(Res.string.theme_system_pick), style = MaterialTheme.typography.bodySmall)
                             SeedChoices(
                                 choices = SystemThemeSeed.entries.toList(),
                                 color = systemColors::seed,
@@ -169,7 +167,6 @@ fun ThemeSettingsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(dimens.spaceXs)) {
                         Text(stringResource(Res.string.theme_style_managed), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(Res.string.theme_style_managed_desc), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             } else item("style") {
@@ -190,11 +187,7 @@ fun ThemeSettingsScreen(
                             }
                         }
                     }
-                    Text(stringResource(styleDescription(colors.style)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            item("saved") {
-                Text(stringResource(Res.string.theme_saved), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -382,15 +375,4 @@ private fun styleLabel(style: ThemeColorStyle): StringResource = when (style) {
     ThemeColorStyle.Monochrome -> Res.string.theme_monochrome
     ThemeColorStyle.Rainbow -> Res.string.theme_rainbow
     ThemeColorStyle.FruitSalad -> Res.string.theme_fruit
-}
-private fun styleDescription(style: ThemeColorStyle): StringResource = when (style) {
-    ThemeColorStyle.TonalSpot -> Res.string.theme_tonal_desc
-    ThemeColorStyle.Neutral -> Res.string.theme_neutral_desc
-    ThemeColorStyle.Vibrant -> Res.string.theme_vibrant_desc
-    ThemeColorStyle.Expressive -> Res.string.theme_expressive_desc
-    ThemeColorStyle.Fidelity -> Res.string.theme_fidelity_desc
-    ThemeColorStyle.Content -> Res.string.theme_content_desc
-    ThemeColorStyle.Monochrome -> Res.string.theme_monochrome_desc
-    ThemeColorStyle.Rainbow -> Res.string.theme_rainbow_desc
-    ThemeColorStyle.FruitSalad -> Res.string.theme_fruit_desc
 }

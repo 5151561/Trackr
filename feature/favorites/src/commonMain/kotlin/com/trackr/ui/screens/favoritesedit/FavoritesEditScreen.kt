@@ -113,7 +113,6 @@ import com.trackr.feature.favorites.resources.fav_edit_group_dialog_title
 import com.trackr.feature.favorites.resources.fav_edit_group_name
 import com.trackr.feature.favorites.resources.fav_edit_group_name_hint
 import com.trackr.feature.favorites.resources.fav_edit_group_picker_title
-import com.trackr.feature.favorites.resources.fav_edit_hint
 import com.trackr.feature.favorites.resources.fav_edit_new_group
 import com.trackr.feature.favorites.resources.fav_edit_no_routes
 import com.trackr.feature.favorites.resources.fav_edit_route_count
@@ -316,15 +315,6 @@ fun FavoritesEditScreen(
                         }
                     }
                 }
-            }
-
-            item(key = "hint") {
-                Text(
-                    text = stringResource(FavoritesRes.string.fav_edit_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
             }
         }
     }

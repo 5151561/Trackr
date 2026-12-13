@@ -38,12 +38,10 @@ import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_code_alipay
-import com.trackr.feature.line.resources.line_code_alipay_desc
 import com.trackr.feature.line.resources.line_code_long_press
 import com.trackr.feature.line.resources.line_code_pick
 import com.trackr.feature.line.resources.line_code_remember
 import com.trackr.feature.line.resources.line_code_unionpay
-import com.trackr.feature.line.resources.line_code_unionpay_desc
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -128,12 +126,6 @@ fun TransitCodeBottomSheet(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(LineRes.string.line_code_alipay_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -174,12 +166,6 @@ fun TransitCodeBottomSheet(
                             text = stringResource(LineRes.string.line_code_unionpay),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(LineRes.string.line_code_unionpay_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

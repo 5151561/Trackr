@@ -71,7 +71,7 @@ class AmapKeyViewModelTest {
         assertTrue(amapKeys.hasMapKey.value)
         assertFalse(amapKeys.canShowMap.value)
         assertTrue(viewModel.uiState.value.closed)
-        assertEquals("高德 Key 已保存：只有 Web 服务 Key：能算路线，不显示地图", notices.messages.value.single().text)
+        assertEquals("高德 Key 已保存：仅路线规划", notices.messages.value.single().text)
     }
 
     @Test
@@ -96,7 +96,7 @@ class AmapKeyViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(state.androidKeyValid)
         assertFalse(state.canSave)
-        assertEquals("Key 是 32 位字母和数字，检查一下有没有粘全", state.androidHint)
+        assertEquals("Key 需为 32 位字母或数字", state.androidHint)
 
         viewModel.onEvent(AmapKeyEvent.Save)
         assertTrue(amapKeys.androidKeyWrites.isEmpty())
@@ -106,12 +106,12 @@ class AmapKeyViewModelTest {
     @Test
     fun hints_followInputAndBuiltInKeys() {
         val viewModel = createViewModel(defaults = AmapKeyDefaults(webKey = webKey))
-        assertEquals("不填就不显示地图", viewModel.uiState.value.androidHint)
+        assertEquals(null, viewModel.uiState.value.androidHint)
         // 构建时带了 Web Key：没填也算有
-        assertEquals("填了，用它搜地点、算路线", viewModel.uiState.value.webHint)
+        assertEquals("使用内置 Key", viewModel.uiState.value.webHint)
 
         viewModel.onEvent(AmapKeyEvent.EditAndroidKey(androidKey))
-        assertEquals("填了，路线页显示地图", viewModel.uiState.value.androidHint)
+        assertEquals(null, viewModel.uiState.value.androidHint)
     }
 
     @Test

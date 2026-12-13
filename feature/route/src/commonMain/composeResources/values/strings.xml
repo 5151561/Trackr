@@ -13,10 +13,7 @@
     <string name="route_detail_reverse">生成返程</string>
     <string name="route_detail_delete">删除这条路线</string>
     <string name="route_detail_gone">这条路线已经不在了</string>
-    <string name="route_detail_hint_waiting">打勾的线都会一起等，点一下取消勾。点「坐 N 站」那行看线路详情。</string>
-    <string name="route_detail_hint_watch_waiting">以上线路一起等，谁先到坐哪辆；上车后自动结束全部线路追踪。</string>
     <string name="route_detail_watch_ride">以上线路一起等，谁先到坐哪辆</string>
-    <string name="route_detail_hint_riding">上车后只追坐上的那辆；到换乘站自动切下一程，也可以在底部手动切。</string>
     <string name="route_detail_delete_title">删除这条路线？</string>
     <string name="route_detail_delete_body">「%1$s」删掉后不影响线路和收藏的车。</string>
     <string name="route_detail_name">路线名称</string>
@@ -41,13 +38,12 @@
     <string name="route_detail_line_detail">看线路详情</string>
     <string name="route_detail_walk_to">步行 %1$s 米到 %2$s</string>
     <string name="route_detail_add_line_title">第 %1$s 程还能坐哪条线</string>
-    <string name="route_detail_add_line_hint">填线路名，例如 325、M194。保存后会去查真实站序。</string>
     <string name="route_detail_line_name">线路名</string>
     <string name="route_detail_save_title">收藏路线</string>
     <string name="route_detail_save_name">名字</string>
     <string name="route_plan_loading">正在规划公交路线…</string>
     <string name="route_plan_retry">重新规划</string>
-    <string name="route_plan_empty">输入起点和终点，看坐哪几路车、在哪换乘</string>
+    <string name="route_plan_empty">请输入起点和终点</string>
     <string name="route_plan_from_hint">输入起点站</string>
     <string name="route_plan_my_location">我的位置</string>
     <string name="route_plan_my_location_from">从当前位置出发</string>
@@ -62,7 +58,7 @@
     <string name="route_save_pick_group">放到哪个分组：</string>
     <string name="route_save_all">全部</string>
     <string name="route_save_new_group">新建自定义分组</string>
-    <string name="route_save_new_group_hint">输入新分组名 (如: 周末出行)</string>
+    <string name="route_save_new_group_hint">分组名</string>
     <string name="route_save_confirm">确认存入</string>
     <string name="route_leg_n">第 %1$s 程</string>
     <string name="route_scheme_or">或 %1$s</string>

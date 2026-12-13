@@ -111,7 +111,7 @@ class MeViewModelTest {
         assertTrue(state.showOnLockScreen)
         // 首页「乘车码」按钮默认显示
         assertTrue(state.showTransitCodeButton)
-        assertEquals("没填，不显示「路线」页", state.amapKeyStatus)
+        assertEquals("未配置", state.amapKeyStatus)
         assertEquals("0.0.3", state.versionName)
         // 没存过界面模式 = 标准版，开关关着
         assertFalse(state.elderMode)
@@ -352,11 +352,11 @@ class MeViewModelTest {
 
         amapKeys.setWebKey("w".repeat(32))
         testScheduler.advanceUntilIdle()
-        assertEquals("只有 Web 服务 Key：能算路线，不显示地图", viewModel.uiState.value.amapKeyStatus)
+        assertEquals("仅路线规划", viewModel.uiState.value.amapKeyStatus)
 
         amapKeys.setAndroidKey("a".repeat(32))
         testScheduler.advanceUntilIdle()
-        assertEquals("已填，路线页显示地图", viewModel.uiState.value.amapKeyStatus)
+        assertEquals("地图与规划可用", viewModel.uiState.value.amapKeyStatus)
     }
 
     @Test
@@ -385,9 +385,9 @@ class MeViewModelTest {
 
     @Test
     fun amapKeyStatusText_coversThreeStates() {
-        assertEquals("没填，不显示「路线」页", amapKeyStatusText(hasMapKey = false, canShowMap = false))
-        assertEquals("只有 Web 服务 Key：能算路线，不显示地图", amapKeyStatusText(hasMapKey = true, canShowMap = false))
-        assertEquals("已填，路线页显示地图", amapKeyStatusText(hasMapKey = true, canShowMap = true))
+        assertEquals("未配置", amapKeyStatusText(hasMapKey = false, canShowMap = false))
+        assertEquals("仅路线规划", amapKeyStatusText(hasMapKey = true, canShowMap = false))
+        assertEquals("地图与规划可用", amapKeyStatusText(hasMapKey = true, canShowMap = true))
     }
 
     private fun reminder(id: String, hour: Int, minute: Int, lineName: String) = ScheduledReminder(

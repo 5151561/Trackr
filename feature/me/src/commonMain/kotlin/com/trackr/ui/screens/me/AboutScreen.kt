@@ -76,7 +76,6 @@ import com.trackr.feature.me.resources.me_about_latest
 import com.trackr.feature.me.resources.me_about_latest_body
 import com.trackr.feature.me.resources.me_about_license
 import com.trackr.feature.me.resources.me_about_live_body_1
-import com.trackr.feature.me.resources.me_about_live_body_2
 import com.trackr.feature.me.resources.me_about_live_title
 import com.trackr.feature.me.resources.me_about_new_version
 import com.trackr.feature.me.resources.me_about_new_version_name
@@ -84,7 +83,6 @@ import com.trackr.feature.me.resources.me_about_open_download_page
 import com.trackr.feature.me.resources.me_about_open_install_settings
 import com.trackr.feature.me.resources.me_about_publish_time
 import com.trackr.feature.me.resources.me_about_remind_later
-import com.trackr.feature.me.resources.me_about_tap_to_check
 import com.trackr.feature.me.resources.me_about_title
 import com.trackr.feature.me.resources.me_about_up_to_date
 import com.trackr.feature.me.resources.me_about_version
@@ -216,8 +214,7 @@ fun AboutScreen(
                         DottedDivider()
                         TextBlock(
                             title = stringResource(MeRes.string.me_about_live_title),
-                            body = stringResource(MeRes.string.me_about_live_body_1) +
-                                stringResource(MeRes.string.me_about_live_body_2)
+                            body = stringResource(MeRes.string.me_about_live_body_1)
                         )
                     }
                 }
@@ -307,11 +304,7 @@ private fun UpdateRow(state: AboutUiState, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
-            AboutUpdateUiState.Idle -> Text(
-                text = stringResource(MeRes.string.me_about_tap_to_check),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            AboutUpdateUiState.Idle -> Unit
         }
     }
 }

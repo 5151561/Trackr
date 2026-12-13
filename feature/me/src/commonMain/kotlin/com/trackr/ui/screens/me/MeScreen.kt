@@ -70,36 +70,27 @@ import com.trackr.feature.me.resources.me_about_app
 import com.trackr.feature.me.resources.me_about_title
 import com.trackr.feature.me.resources.me_amap_title
 import com.trackr.feature.me.resources.me_arrival_alert
-import com.trackr.feature.me.resources.me_arrival_alert_desc
 import com.trackr.feature.me.resources.me_auto_stop_after_boarding
 import com.trackr.feature.me.resources.me_auto_stop_after_boarding_desc
 import com.trackr.feature.me.resources.me_background_location
 import com.trackr.feature.me.resources.me_background_location_desc_off
-import com.trackr.feature.me.resources.me_background_location_desc_on
 import com.trackr.feature.me.resources.me_export_boarding_trace
 import com.trackr.feature.me.resources.me_export_boarding_trace_desc
 import com.trackr.feature.me.resources.me_voice_alerts
-import com.trackr.feature.me.resources.me_voice_alerts_desc
 import com.trackr.feature.me.resources.me_data_source
 import com.trackr.feature.me.resources.me_elder_mode
-import com.trackr.feature.me.resources.me_elder_mode_desc
 import com.trackr.feature.me.resources.me_group_display
 import com.trackr.feature.me.resources.me_rail_mode
-import com.trackr.feature.me.resources.me_rail_mode_desc
 import com.trackr.feature.me.resources.me_group_map
 import com.trackr.feature.me.resources.me_group_notify
 import com.trackr.feature.me.resources.me_group_travel
 import com.trackr.feature.me.resources.me_live_notify
-import com.trackr.feature.me.resources.me_live_notify_desc
 import com.trackr.feature.me.resources.me_lockscreen
-import com.trackr.feature.me.resources.me_lockscreen_full
-import com.trackr.feature.me.resources.me_lockscreen_hidden
 import com.trackr.feature.me.resources.me_notify_broken
 import com.trackr.feature.me.resources.me_notify_broken_channel
 import com.trackr.feature.me.resources.me_notify_broken_live
 import com.trackr.feature.me.resources.me_notify_broken_permission
 import com.trackr.feature.me.resources.me_notify_fix
-import com.trackr.feature.me.resources.me_live_update_desc
 import com.trackr.feature.me.resources.me_live_update_name
 import com.trackr.feature.me.resources.me_status_chip_off
 import com.trackr.feature.me.resources.me_status_chip_on
@@ -107,7 +98,6 @@ import com.trackr.feature.me.resources.me_status_chip_settings
 import com.trackr.feature.me.resources.me_status_chip_unsupported
 import com.trackr.feature.me.resources.me_title
 import com.trackr.feature.me.resources.me_transit_code_button
-import com.trackr.feature.me.resources.me_transit_code_button_desc
 import com.trackr.feature.me.resources.me_version
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -169,14 +159,12 @@ fun MeScreen(
                 SettingsGroup(title = stringResource(MeRes.string.me_group_display)) {
                     SwitchRow(
                         title = stringResource(MeRes.string.me_elder_mode),
-                        subtitle = stringResource(MeRes.string.me_elder_mode_desc),
                         checked = state.elderMode,
                         onCheckedChange = { onEvent(MeEvent.SetElderMode(it)) }
                     )
                     GroupDivider()
                     SettingRow(
                         title = stringResource(MeRes.string.me_rail_mode),
-                        subtitle = stringResource(MeRes.string.me_rail_mode_desc),
                         value = railModeLabel(state.railMode),
                         onClick = { showRailModeDialog = true }
                     )
@@ -201,7 +189,6 @@ fun MeScreen(
                     GroupDivider()
                     SwitchRow(
                         title = stringResource(MeRes.string.me_transit_code_button),
-                        subtitle = stringResource(MeRes.string.me_transit_code_button_desc),
                         checked = state.showTransitCodeButton,
                         onCheckedChange = { onEvent(MeEvent.SetShowTransitCodeButton(it)) }
                     )
@@ -214,7 +201,6 @@ fun MeScreen(
                     GroupDivider()
                     SettingRow(
                         title = stringResource(MeRes.string.me_arrival_alert),
-                        subtitle = stringResource(MeRes.string.me_arrival_alert_desc),
                         value = alertThresholdLabel(state.alertThresholdStops),
                         onClick = { showAlertThresholdDialog = true }
                     )
@@ -229,10 +215,7 @@ fun MeScreen(
                         GroupDivider()
                         SettingRow(
                             title = stringResource(MeRes.string.me_background_location),
-                            subtitle = stringResource(
-                                if (granted) MeRes.string.me_background_location_desc_on
-                                else MeRes.string.me_background_location_desc_off
-                            ),
+                            subtitle = if (granted) null else stringResource(MeRes.string.me_background_location_desc_off),
                             value = stringResource(
                                 if (granted) MeRes.string.me_status_chip_on else MeRes.string.me_notify_fix
                             ),
@@ -251,7 +234,6 @@ fun MeScreen(
                     GroupDivider()
                     SwitchRow(
                         title = stringResource(MeRes.string.me_voice_alerts),
-                        subtitle = stringResource(MeRes.string.me_voice_alerts_desc),
                         checked = state.voiceAlerts,
                         onCheckedChange = { onEvent(MeEvent.SetVoiceAlerts(it)) }
                     )
@@ -262,18 +244,12 @@ fun MeScreen(
                 SettingsGroup(title = stringResource(MeRes.string.me_group_notify)) {
                     SwitchRow(
                         title = stringResource(MeRes.string.me_live_notify),
-                        subtitle = stringResource(MeRes.string.me_live_notify_desc),
                         checked = state.isLiveNotificationEnabled,
                         onCheckedChange = { onEvent(MeEvent.SetLiveNotificationEnabled(it)) }
                     )
                     GroupDivider()
                     SwitchRow(
                         title = stringResource(MeRes.string.me_lockscreen),
-                        subtitle = if (state.showOnLockScreen) {
-                            stringResource(MeRes.string.me_lockscreen_full)
-                        } else {
-                            stringResource(MeRes.string.me_lockscreen_hidden)
-                        },
                         checked = state.showOnLockScreen,
                         onCheckedChange = { onEvent(MeEvent.SetShowOnLockScreen(it)) }
                     )
@@ -298,9 +274,7 @@ fun MeScreen(
                         GroupDivider()
                         SettingRow(
                             title = stringResource(MeRes.string.me_live_update_name),
-                            subtitle = if (liveUpdate.supported) {
-                                stringResource(MeRes.string.me_live_update_desc)
-                            } else {
+                            subtitle = if (liveUpdate.supported) null else {
                                 stringResource(MeRes.string.me_status_chip_unsupported)
                             },
                             value = when {
@@ -330,10 +304,10 @@ fun MeScreen(
                 SettingsGroup(title = stringResource(MeRes.string.me_group_map)) {
                     SettingRow(
                         title = stringResource(MeRes.string.me_amap_title),
-                        subtitle = state.amapKeyStatus,
+                        value = state.amapKeyStatus,
                         onClick = { onEvent(MeEvent.OpenAmapKey) },
                         modifier = Modifier.testTag("row_amap_key"),
-                        subtitleModifier = Modifier.testTag("text_amap_key_status")
+                        valueModifier = Modifier.testTag("text_amap_key_status")
                     )
                 }
             }
@@ -456,8 +430,7 @@ private fun GroupDivider() {
 private fun RowTexts(
     title: String,
     subtitle: String?,
-    modifier: Modifier = Modifier,
-    subtitleModifier: Modifier = Modifier
+    modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
         Text(
@@ -470,7 +443,7 @@ private fun RowTexts(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = subtitleModifier.padding(top = 2.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
@@ -485,7 +458,7 @@ private fun SettingRow(
     subtitle: String? = null,
     value: String? = null,
     valueColor: Color? = null,
-    subtitleModifier: Modifier = Modifier
+    valueModifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
@@ -498,13 +471,13 @@ private fun SettingRow(
         RowTexts(
             title = title,
             subtitle = subtitle,
-            modifier = Modifier.weight(1f),
-            subtitleModifier = subtitleModifier
+            modifier = Modifier.weight(1f)
         )
         if (value != null) {
             Spacer(Modifier.width(12.dp))
             Text(
                 text = value,
+                modifier = valueModifier,
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -523,7 +496,7 @@ private fun SettingRow(
 @Composable
 private fun SwitchRow(
     title: String,
-    subtitle: String?,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -581,5 +554,3 @@ private fun <T> ChoiceDialog(
         }
     )
 }
-
-

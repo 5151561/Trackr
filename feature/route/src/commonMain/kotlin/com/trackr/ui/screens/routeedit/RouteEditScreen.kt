@@ -353,7 +353,7 @@ private fun DraftLegCard(
             // 1. 上车站
             StepRow(
                 label = "上车站",
-                value = leg.fromStop?.name ?: "点击选择上车站",
+                value = leg.fromStop?.name ?: "未选上车站",
                 placeholder = leg.fromStop == null,
                 actionLabel = if (leg.fromStop == null) "选择" else "更换",
                 onClick = onPickBoardStop,
@@ -642,16 +642,6 @@ private fun StopPickerSheet(
                             )
                         }
                     }
-                    if (sheet.favoriteStations.isEmpty() && sheet.nearbyStops.isEmpty()) {
-                        item {
-                            Text(
-                                text = "输入站名搜索你想上车的公交站",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -757,12 +747,6 @@ private fun LinePickerSheet(
                         }
                     }
                 }
-            } else if (!sheet.isLoading && sheet.error == null && sheet.platforms.size == 1) {
-                Text(
-                    text = "若方向相反，选完线路后可在下一步或卡片上点「换向」",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             when {
@@ -885,18 +869,18 @@ private fun AlightPickerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = if (sheet.directionSummary.isNotBlank()) {
-                            "当前方向：${sheet.directionSummary}"
-                        } else {
-                            "可切换线路方向"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (sheet.directionSummary.isNotBlank()) {
+                        Text(
+                            text = "当前方向：${sheet.directionSummary}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     if (sheet.canReverseDirection) {
                         OutlinedButton(
                             onClick = onReverseDirection,

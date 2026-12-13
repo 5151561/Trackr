@@ -88,7 +88,6 @@ import com.trackr.feature.me.resources.reminders_next_weekday
 import com.trackr.feature.me.resources.reminders_none_active
 import com.trackr.feature.me.resources.reminders_notify_only_chip
 import com.trackr.feature.me.resources.reminders_picker_empty
-import com.trackr.feature.me.resources.reminders_picker_subtitle
 import com.trackr.feature.me.resources.reminders_picker_title
 import com.trackr.feature.me.resources.reminders_section_all
 import com.trackr.feature.me.resources.reminders_title
@@ -690,12 +689,7 @@ private fun PickFavoriteForReminderSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = stringResource(MeRes.string.reminders_picker_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-            )
+            Spacer(Modifier.height(12.dp))
         }
 
         if (targets.isEmpty()) {

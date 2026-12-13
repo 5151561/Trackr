@@ -54,8 +54,6 @@ import com.trackr.feature.me.resources.me_amap_bind_title
 import com.trackr.feature.me.resources.me_amap_copy_both
 import com.trackr.feature.me.resources.me_amap_ios_intro
 import com.trackr.feature.me.resources.me_amap_intro_1
-import com.trackr.feature.me.resources.me_amap_intro_2
-import com.trackr.feature.me.resources.me_amap_intro_3
 import com.trackr.feature.me.resources.me_amap_open_console
 import com.trackr.feature.me.resources.me_amap_package
 import com.trackr.feature.me.resources.me_amap_save
@@ -138,9 +136,7 @@ fun AmapKeyScreen(
         ) {
             item(key = "intro") {
                 Text(
-                    text = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_intro_1) +
-                        stringResource(MeRes.string.me_amap_intro_2) +
-                        stringResource(MeRes.string.me_amap_intro_3)
+                    text = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_intro_1)
                     else stringResource(MeRes.string.me_amap_ios_intro),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -221,9 +217,7 @@ fun AmapKeyScreen(
                         label = { Text(stringResource(MeRes.string.me_amap_android_key)) },
                         placeholder = { Text(stringResource(MeRes.string.me_amap_android_key_hint)) },
                         isError = !state.androidKeyValid,
-                        supportingText = {
-                            Text(text = state.androidHint, style = MaterialTheme.typography.labelSmall)
-                        },
+                        supportingText = state.androidHint?.let { hint -> { Text(hint) } },
                         trailingIcon = {
                             if (state.androidInput.isNotEmpty()) {
                                 TextButton(onClick = { onEvent(AmapKeyEvent.EditAndroidKey("")) }) {
@@ -243,7 +237,7 @@ fun AmapKeyScreen(
                     modifier = Modifier.fillMaxWidth().testTag("input_amap_ios_key"),
                     label = { Text("iOS 地图 Key（可选）") },
                     isError = !state.iosKeyValid,
-                    supportingText = { Text(state.iosHint, style = MaterialTheme.typography.labelSmall) },
+                    supportingText = state.iosHint?.let { hint -> { Text(hint) } },
                     trailingIcon = { if (state.iosInput.isNotEmpty()) TextButton(onClick = { onEvent(AmapKeyEvent.EditIosKey("")) }) {
                         Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
                     } },
@@ -261,9 +255,7 @@ fun AmapKeyScreen(
                     label = { Text(if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_web_key_optional) else stringResource(MeRes.string.me_amap_web_key)) },
                     placeholder = { Text(stringResource(MeRes.string.me_amap_web_key_hint)) },
                     isError = !state.webKeyValid,
-                    supportingText = {
-                        Text(text = state.webHint, style = MaterialTheme.typography.labelSmall)
-                    },
+                    supportingText = state.webHint?.let { hint -> { Text(hint) } },
                     trailingIcon = {
                         if (state.webInput.isNotEmpty()) {
                             TextButton(onClick = { onEvent(AmapKeyEvent.EditWebKey("")) }) {

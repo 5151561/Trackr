@@ -16,9 +16,8 @@
     <string name="ui_reminder_everyday">每天</string>
     <string name="ui_reminder_once">仅一次</string>
     <string name="ui_reminder_auto_track">自动开始追踪</string>
-    <string name="ui_reminder_auto_track_desc">到点直接开始追踪；关着就只发一条提醒</string>
     <string name="ui_reminder_end_time_toggle">到点自动结束</string>
-    <string name="ui_reminder_end_time_desc">未检测到上车时自动停止追踪；已上车会继续跟到下车</string>
+    <string name="ui_reminder_end_time_desc">已上车则继续追踪到下车站</string>
     <string name="ui_reminder_end_time_label">结束时间</string>
     <string name="ui_reminder_end_time_picker_title">设定结束时间</string>
     <string name="ui_reminder_save">保存提醒</string>

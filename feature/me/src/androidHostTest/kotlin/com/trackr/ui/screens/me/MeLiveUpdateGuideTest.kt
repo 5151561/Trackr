@@ -86,12 +86,12 @@ class MeLiveUpdateGuideTest {
     }
 
     @Test
-    fun supportedRow_showsUnifiedName() {
+    fun supportedRow_showsUnifiedNameWithoutSubtitle() {
         val events = mutableListOf<MeEvent>()
         render(MeUiState(liveUpdate = LiveUpdateStatus(supported = true, allowed = false)), events)
 
         // 不管底下是澎湃OS 3 的超级岛还是 OPPO 流体云，这一行统一叫「实时活动通知」
         composeTestRule.onNodeWithText("实时活动通知").assertIsDisplayed()
-        composeTestRule.onNodeWithText("在系统界面显示追踪进度").assertIsDisplayed()
+        composeTestRule.onNodeWithText("在系统界面显示追踪进度").assertDoesNotExist()
     }
 }

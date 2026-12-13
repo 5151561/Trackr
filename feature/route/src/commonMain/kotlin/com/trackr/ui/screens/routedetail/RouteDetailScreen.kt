@@ -95,7 +95,6 @@ import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.feature.route.toLineDetailKey
 import com.trackr.feature.route.resources.Res as RouteRes
-import com.trackr.feature.route.resources.route_detail_add_line_hint
 import com.trackr.feature.route.resources.route_detail_add_line_title
 import com.trackr.feature.route.resources.route_detail_board_at
 import com.trackr.feature.route.resources.route_detail_change_alight_stop
@@ -105,9 +104,6 @@ import com.trackr.feature.route.resources.route_detail_delete
 import com.trackr.feature.route.resources.route_detail_delete_body
 import com.trackr.feature.route.resources.route_detail_delete_title
 import com.trackr.feature.route.resources.route_detail_gone
-import com.trackr.feature.route.resources.route_detail_hint_riding
-import com.trackr.feature.route.resources.route_detail_hint_waiting
-import com.trackr.feature.route.resources.route_detail_hint_watch_waiting
 import com.trackr.feature.route.resources.route_detail_leg_tracking
 import com.trackr.feature.route.resources.route_detail_line_detail
 import com.trackr.feature.route.resources.route_detail_line_name
@@ -361,19 +357,6 @@ fun RouteDetailScreen(
                         WalkBlock(legs = listOf(leg, group.legs[index + 1]))
                     }
                 }
-            }
-
-            item(key = "hint", contentType = "route_hint") {
-                Text(
-                    text = when {
-                        session != null -> stringResource(RouteRes.string.route_detail_hint_riding)
-                        isWatchRoute -> stringResource(RouteRes.string.route_detail_hint_watch_waiting)
-                        else -> stringResource(RouteRes.string.route_detail_hint_waiting)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
             }
         }
     }
@@ -895,12 +878,6 @@ private fun AddLineDialog(
         title = { Text(stringResource(RouteRes.string.route_detail_add_line_title, legIndex + 1)) },
         text = {
             Column {
-                Text(
-                    text = stringResource(RouteRes.string.route_detail_add_line_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

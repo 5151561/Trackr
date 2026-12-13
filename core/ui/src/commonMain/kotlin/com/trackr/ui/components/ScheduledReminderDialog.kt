@@ -44,7 +44,6 @@ import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_reminder_auto_track
-import com.trackr.core.ui.resources.ui_reminder_auto_track_desc
 import com.trackr.core.ui.resources.ui_reminder_end_time_desc
 import com.trackr.core.ui.resources.ui_reminder_end_time_label
 import com.trackr.core.ui.resources.ui_reminder_end_time_picker_title
@@ -343,11 +342,6 @@ fun ScheduledReminderDialog(
                                     text = stringResource(UiRes.string.ui_reminder_auto_track),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = stringResource(UiRes.string.ui_reminder_auto_track_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))

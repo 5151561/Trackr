@@ -3,7 +3,6 @@ package com.trackr.ui.screens.me
 import androidx.lifecycle.ViewModel
 import com.trackr.core.data.repository.AmapKeyDefaults
 import com.trackr.core.data.repository.AmapKeyRepository
-import com.trackr.core.data.repository.AmapKeyRules
 import com.trackr.core.domain.platform.AppSigningInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,9 +11,9 @@ import kotlinx.coroutines.flow.update
 
 /** 「我的」里「高德 Key」那一行的状态文字（第 11 步起；第 25 步从「更多」页带过来） */
 internal fun amapKeyStatusText(hasMapKey: Boolean, canShowMap: Boolean): String = when {
-    canShowMap -> "已填，路线页显示地图"
-    hasMapKey -> "只有 Web 服务 Key：能算路线，不显示地图"
-    else -> "没填，不显示「路线」页"
+    canShowMap -> "地图与规划可用"
+    hasMapKey -> "仅路线规划"
+    else -> "未配置"
 }
 
 /** 高德 Key 是 32 位字母数字；空着也行（等于清空） */
@@ -36,13 +35,13 @@ data class AmapKeyUiState(
     val privacyConsented: Boolean = false,
     val iosInput: String = "",
     val iosKeyValid: Boolean = true,
-    val iosHint: String = "",
+    val iosHint: String? = null,
     val androidInput: String = "",
     val webInput: String = "",
     val androidKeyValid: Boolean = true,
     val webKeyValid: Boolean = true,
-    val androidHint: String = "",
-    val webHint: String = "",
+    val androidHint: String? = null,
+    val webHint: String? = null,
     val statusText: String = "",
     val appId: String = "",
     val sha1: String? = null,
@@ -135,26 +134,24 @@ class AmapKeyViewModel(
     }
 
     private fun derive(state: AmapKeyUiState): AmapKeyUiState {
+        val iosValid = isAmapKeyFormatAcceptable(state.iosInput)
         val androidValid = isAmapKeyFormatAcceptable(state.androidInput)
         val webValid = isAmapKeyFormatAcceptable(state.webInput)
         return state.copy(
             androidKeyValid = androidValid,
-            iosKeyValid = isAmapKeyFormatAcceptable(state.iosInput),
-            iosHint = if (isAmapKeyFormatAcceptable(state.iosInput)) "绑定上方 Bundle ID；仅用于 iOS 地图，规划仍需 Web Key" else "Key 是 32 位字母和数字",
+            iosKeyValid = iosValid,
+            iosHint = keyHint(iosValid, state.iosInput, defaults.iosKey),
             webKeyValid = webValid,
-            androidHint = when {
-                !androidValid -> "Key 是 32 位字母和数字，检查一下有没有粘全"
-                AmapKeyRules.effective(state.androidInput, defaults.androidKey).isNotEmpty() -> "填了，路线页显示地图"
-                else -> "不填就不显示地图"
-            },
-            webHint = when {
-                !webValid -> "Key 是 32 位字母和数字，检查一下有没有粘全"
-                AmapKeyRules.effective(state.webInput, defaults.webKey).isNotEmpty() -> "填了，用它搜地点、算路线"
-                defaults.hasAndroidMapSdk -> "不填时只用地图 SDK 算路线"
-                else -> "填写 Web Key 后可搜地点、算路线"
-            },
+            androidHint = keyHint(androidValid, state.androidInput, defaults.androidKey),
+            webHint = keyHint(webValid, state.webInput, defaults.webKey),
             changed = (state.showIosSlot && state.iosInput != savedIosKey) || (state.showAndroidSlot && state.androidInput != savedAndroidKey) || state.webInput != savedWebKey
         )
+    }
+
+    private fun keyHint(valid: Boolean, input: String, defaultKey: String): String? = when {
+        !valid -> "Key 需为 32 位字母或数字"
+        input.isBlank() && defaultKey.isNotBlank() -> "使用内置 Key"
+        else -> null
     }
 
     private fun addMessage(text: String) {

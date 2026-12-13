@@ -77,10 +77,8 @@ import com.trackr.feature.stop.resources.stop_loading
 import com.trackr.feature.stop.resources.stop_navigate_to_station
 import com.trackr.feature.stop.resources.stop_no_lines
 import com.trackr.feature.stop.resources.stop_pick_lines
-import com.trackr.feature.stop.resources.stop_select_hint
 import com.trackr.feature.stop.resources.stop_selected_count
 import com.trackr.feature.stop.resources.stop_watch_count
-import com.trackr.feature.stop.resources.stop_watch_hint
 import com.trackr.feature.stop.resources.stop_watch_these
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.transitcode.TransitCodeChooserSheet
@@ -383,9 +381,6 @@ private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDeta
         }
     }
     if (state.selecting) {
-        item(key = "select_hint", contentType = "hint") {
-            Hint(stringResource(StopRes.string.stop_select_hint))
-        }
     } else {
         state.transferText?.let { text ->
             item(key = "transfer", contentType = "hint") { Hint(text) }

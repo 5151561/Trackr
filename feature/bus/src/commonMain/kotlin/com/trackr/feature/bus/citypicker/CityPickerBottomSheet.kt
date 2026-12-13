@@ -59,7 +59,6 @@ import com.trackr.feature.bus.resources.bus_city_province_count
 import com.trackr.feature.bus.resources.bus_city_search
 import com.trackr.feature.bus.resources.bus_city_search_hint
 import com.trackr.feature.bus.resources.bus_city_selected_name
-import com.trackr.feature.bus.resources.bus_city_subtitle
 import com.trackr.feature.bus.resources.bus_city_title
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -261,12 +260,6 @@ fun CityPickerBottomSheet(
                         text = stringResource(BusRes.string.bus_city_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(BusRes.string.bus_city_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onDismiss) {

@@ -5,8 +5,7 @@
     <string name="fav_edit_section_groups">分组</string>
     <string name="fav_edit_new_group">新建分组</string>
     <string name="fav_edit_section_favorites">收藏</string>
-    <string name="fav_edit_empty">还没有收藏。在线路详情点 ☆ 收藏一条线路，或在路线规划里存一条路线。</string>
-    <string name="fav_edit_hint">拖动左边的把手排序。点一条收藏可以改分组；删分组时，里面的收藏会变成「不分组」。</string>
+    <string name="fav_edit_empty">暂无收藏</string>
     <string name="fav_edit_create">创建</string>
     <string name="fav_edit_delete_route_title">删除这条收藏？</string>
     <string name="fav_edit_delete_route_body">「%1$s」删掉后不影响线路本身，随时可以再收藏。</string>

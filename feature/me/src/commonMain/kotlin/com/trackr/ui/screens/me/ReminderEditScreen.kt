@@ -66,7 +66,6 @@ import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_reminder_auto_end
 import com.trackr.feature.me.resources.me_reminder_auto_end_desc
 import com.trackr.feature.me.resources.me_reminder_auto_start
-import com.trackr.feature.me.resources.me_reminder_auto_start_desc
 import com.trackr.feature.me.resources.me_reminder_board_tag
 import com.trackr.feature.me.resources.me_reminder_delete
 import com.trackr.feature.me.resources.me_reminder_delete_body
@@ -220,11 +219,6 @@ fun ReminderEditScreen(
                                         text = stringResource(MeRes.string.me_reminder_auto_start),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(MeRes.string.me_reminder_auto_start_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
