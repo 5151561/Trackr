@@ -2,7 +2,7 @@
 
 **用户操作要有明确反馈，实时轮询要保持画面稳定。** 用户从车辆列表点进单车跟随时，过渡应说明去了哪里。下一轮车辆数据到达时，只更新车的位置和到站信息，不能重播面板进场动画。
 
-本文与[多主题规范](theming.md)配套，覆盖已接入的主题动效、导航、线路面板、主题切换过渡、微交互与共享元素过渡。
+本文与[多主题规范](theming.md)配套，覆盖已接入的主题动效、导航、线路面板、主题切换过渡、微交互与共享元素过渡。逐帧状态读取、布局隔离和真机对照见[性能实践指南](performance.md)。
 
 ## 1. 先选动效入口
 
@@ -132,7 +132,7 @@ TrackrPanelTransition(
 | 实时数据 | 用 Fake 仓库注入连续两轮数据，确认数值更新、面板不重进、退场车辆不串号。涉及轮询的 ViewModel 测试关闭自动轮询 |
 | 主题切换与微交互 | `ThemeTransitionHostTest`、`ThemeSettingsScreenTest`、`StationArrivalContentTest`、`BusHomeScreenTest`、`FavoriteStarIconTest`、`TrackrSharedElementsTest`。覆盖快照中间帧、50ms 打断、捕获失败/超时/取消、原生底栏/地图降级、语义锚点保持、跨站 ETA 退场保留、共享元素来源消歧与目标消失降级 |
 
-编译和链接无法验证手势、画面与帧耗时。双端实测时分别检查普通模式和弱动效，并重点对比根级快照图层在以下场景的帧耗时与内存：首页长列表滑动、线路详情持续刷新、横向走向条车辆移动、连续切换主题、低端设备内存占用。Android 可复用 [ScrollBenchmark](../baselineprofile/src/main/java/com/trackr/baselineprofile/ScrollBenchmark.kt) 对比首页滚动与页签切换，线路面板需另加对应场景。iOS 用 Instruments 检查相同操作。
+编译和链接无法验证手势、画面与帧耗时。双端实测时分别检查普通模式和弱动效，并重点对比根级快照图层在以下场景的帧耗时与内存：首页长列表滑动、线路详情持续刷新、横向走向条车辆移动、连续切换主题、低端设备内存占用。Android 可复用 [ScrollBenchmark](../baselineprofile/src/main/java/com/trackr/baselineprofile/ScrollBenchmark.kt) 对比首页滚动与页签切换，用 [LineDetailBenchmark](../baselineprofile/src/main/java/com/trackr/baselineprofile/LineDetailBenchmark.kt) 对比线路详情与面板切换。iOS 用 Instruments 检查相同操作。
 
 
 ## 6. 真机动效回归脚本
@@ -149,6 +149,7 @@ SKIP_BUILD=1 scripts/motion-probe.sh '示例线路' 3 panel
 
 - `scroll` 翻屏后回翻，记录手势开始至首个滚动事件的时间。列表不足一屏时请省略此项。
 - `line` 按可见线路名查找并进入详情，等到换向控件可见后返回。重复线路名时使用首先匹配的控件。
+- `line_expired` 每轮进线路前等待 2.3 秒，覆盖当前 2 秒实时详情缓存过期后的加载路径。变更缓存时长时同步检查脚本。
 - `panel` 按全部车辆和查看单车跟随控件往返，第一辆车消失或收班时应重新选线。
 
 每项预热两轮，再按指定轮数计数。输出 `forwardMs` / `backMs` 是每轮正反向事件或控件检测延迟，包含自动化查询开销，不能代替触摸到像素上屏耗时。`frames`、`jank`、`slowUI` 和 `p95` / `p99`（毫秒，直方图分桶）来自同一进程 gfxinfo 前后差值。只在同设备、同构建类型、同场景比较，并记录刷新率、实时数据量等差异。发布前仍用 Macrobenchmark 和 Perfetto 复核。

@@ -13,6 +13,7 @@
 5. **现代 Jetpack 库生态**：积极采用最新的 AndroidX / Jetpack 推荐组件，避免引入已废弃（Deprecated）或过时的旧 API。
 6. **多主题架构约束**：视觉主题与组件交互形态统一走 `ThemePack + UxProfile` 体系（详见 [多主题架构与扩展规范](docs/theming.md)）。业务页面（`:feature:*`、`:core:ui`）严禁按 `VisualStyle` 写 `if/else`，只能消费 `MaterialTheme.*` 与 `TrackrTheme.*`；新增主题只需在 `VisualStyle`、`ThemePack` 与 `ThemePackRegistry` 注册。
 7. **动效规范**：遵循[动效架构与扩展规范](docs/motion.md)。优先复用 `TrackrPanelTransition` 和 `TrackrExpandableSection`，用稳定键区分面板切换与实时数据更新。轮询不重播面板动画，关闭动效不影响业务结果。
+8. **性能规范**：新增或修改 Compose 页面、组件、主题、动效前，先读[性能实践指南](docs/performance.md)。明确高频状态由谁读取，复用已有布局和动效实现，按文末清单验收。报告性能提升时区分代码推断和真机结果。
 
 ## 测试策略
 
