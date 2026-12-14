@@ -60,7 +60,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.trackr.core.designsystem.component.TrackrBottomActionBar
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.dashboard.DashButton
+import com.trackr.core.designsystem.component.dashboard.DashFooter
+import com.trackr.core.designsystem.component.dashboard.DashIcon
+import com.trackr.core.designsystem.component.dashboard.DashTop
+import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.ui.components.message.HostMessage
@@ -209,6 +216,7 @@ fun RouteDetailScreen(
 
     val isWatchRoute = group != null && WatchTogetherRoute.isWatchRoute(group)
     val session = activeSession?.takeIf { it.groupId == group?.id && !it.isCompleted }
+    val dashboard = isDashboard
 
     Scaffold(
         modifier = modifier,
@@ -220,7 +228,63 @@ fun RouteDetailScreen(
             )
         },
         topBar = {
-            TopAppBar(
+            if (dashboard) {
+                DashTop(
+                    title = group?.name ?: stringResource(RouteRes.string.route_detail_title),
+                    subtitle = group?.let { routeDetailDashboardSubtitle(it) }.orEmpty(),
+                    back = { onEvent(RouteDetailEvent.Back) }
+                ) {
+                    if (group != null && !group.isTemporary) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(role = Role.Button) { showReminder = true }
+                                .testTag("btn_route_reminder"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TrackrTheme.icons.Timer(
+                                contentDescription = stringResource(RouteRes.string.route_detail_reminder),
+                                size = 20.dp
+                            )
+                        }
+                        Box {
+                            DashIcon(
+                                icon = Res.drawable.ic_more,
+                                label = stringResource(Res.string.more_actions),
+                                onClick = { showMore = true }
+                            )
+                            DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("编辑路线") },
+                                    onClick = { showMore = false; onEvent(RouteDetailEvent.EditRoute) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(RouteRes.string.route_detail_rename)) },
+                                    onClick = { showMore = false; showRename = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(RouteRes.string.route_detail_change_group)) },
+                                    onClick = { showMore = false; showMoveGroup = true }
+                                )
+                                if (!isWatchRoute) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RouteRes.string.route_detail_reverse)) },
+                                        onClick = { showMore = false; onEvent(RouteDetailEvent.CreateReverse) }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(RouteRes.string.route_detail_delete), color = MaterialTheme.colorScheme.error) },
+                                    onClick = { showMore = false; showDelete = true }
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.width(44.dp))
+                    }
+                }
+            } else TopAppBar(
                 title = {
                     Text(
                         text = group?.name ?: stringResource(RouteRes.string.route_detail_title),
@@ -287,12 +351,21 @@ fun RouteDetailScreen(
         },
         bottomBar = {
             if (group != null) {
-                BottomBar(
-                    group = group,
-                    session = session,
-                    onEvent = onEvent,
-                    onSave = { showSave = true }
-                )
+                if (dashboard) {
+                    DashBottomBar(
+                        group = group,
+                        session = session,
+                        onEvent = onEvent,
+                        onSave = { showSave = true }
+                    )
+                } else {
+                    BottomBar(
+                        group = group,
+                        session = session,
+                        onEvent = onEvent,
+                        onSave = { showSave = true }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -312,7 +385,19 @@ fun RouteDetailScreen(
             return@Scaffold
         }
 
-        LazyColumn(
+        if (dashboard) {
+            RouteDetailDashboard(
+                group = group,
+                session = session,
+                realtimeSummaries = realtimeSummaries,
+                candidateRealtimeMap = candidateRealtimeMap,
+                selectedLineKeys = selectedLineKeys,
+                selectedLineIdsByLeg = selectedLineIdsByLeg,
+                boardChoiceSessionId = boardChoiceSessionId,
+                padding = innerPadding,
+                onEvent = onEvent
+            )
+        } else LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -496,6 +581,58 @@ fun RouteDetailScreen(
             onDismiss = { onEvent(RouteDetailEvent.DismissAlightStopPicker) },
             onPick = { stop -> onEvent(RouteDetailEvent.SelectAlightStop(alightStopPicker.legIndex, stop)) }
         )
+    }
+}
+
+/** Dashboard 风格的底部悬浮胶囊操作栏 */
+@Composable
+private fun DashBottomBar(
+    group: TransitGroup,
+    session: GroupTrackingSessionState?,
+    onEvent: (RouteDetailEvent) -> Unit,
+    onSave: () -> Unit
+) {
+    DashFooter {
+        if (session == null) {
+            if (group.isTemporary) {
+                DashButton(
+                    text = stringResource(Res.string.action_favorite),
+                    primary = false,
+                    dot = false,
+                    onClick = onSave
+                )
+            }
+            DashButton(
+                text = "START TRACKING · ${stringResource(Res.string.action_start_tracking)}",
+                modifier = Modifier.weight(1f),
+                onClick = { onEvent(RouteDetailEvent.StartTracking) }
+            )
+        } else {
+            val waiting = session.trackingSessionState?.legPhase != LegPhase.ON_BOARD
+            when {
+                waiting -> DashButton(
+                    text = "I BOARDED · ${stringResource(Res.string.action_boarded)}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onEvent(RouteDetailEvent.ConfirmBoarded) }
+                )
+                session.activeLegIndex < session.totalLegs - 1 -> DashButton(
+                    text = stringResource(RouteRes.string.route_detail_next_leg),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onEvent(RouteDetailEvent.NextLeg) }
+                )
+                else -> DashButton(
+                    text = stringResource(Res.string.action_end_tracking),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onEvent(RouteDetailEvent.StopTracking) }
+                )
+            }
+            DashButton(
+                text = stringResource(Res.string.action_end),
+                primary = false,
+                dot = false,
+                onClick = { onEvent(RouteDetailEvent.StopTracking) }
+            )
+        }
     }
 }
 

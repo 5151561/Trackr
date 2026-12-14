@@ -4,13 +4,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.UxProfile
 import com.trackr.ui.screens.linedetail.components.BusFollowContent
+import com.trackr.ui.screens.linedetail.components.FollowTrackAction
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -133,5 +136,45 @@ class BusFollowContentTest {
         }
 
         composeTestRule.onNodeWithText("这辆车已不在线上（可能已收班或已到达终点）。").assertIsDisplayed()
+    }
+
+    @Test
+    fun testBusFollowDashboard_rendersTelemetryStopFlowAndActions() {
+        val followedBus = LiveBus(
+            busId = "b1",
+            plateOrFleetNo = "闽B03379D",
+            order = 2,
+            etaSeconds = 180,
+            isArrived = true
+        )
+        val lineDetail = BusLineDetail(
+            line = lineDirection,
+            stops = stops,
+            buses = listOf(followedBus)
+        )
+        var backClicked = false
+        var trackClicked = false
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                BusFollowDashboard(
+                    lineDetail = lineDetail,
+                    followedBus = followedBus,
+                    onBack = { backClicked = true },
+                    trackAction = FollowTrackAction.Available("上海体育馆"),
+                    onToggleTrackBus = { trackClicked = true },
+                    hasFollowUpRoutes = true
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("BUS FOLLOW · 闽B03379D").assertIsDisplayed()
+        composeTestRule.onNodeWithText("3 MIN").assertIsDisplayed()
+        composeTestRule.onNodeWithText("已到站停靠").assertIsDisplayed()
+        composeTestRule.onNodeWithText("下一站").assertIsDisplayed()
+        composeTestRule.onNodeWithText("返回").performClick()
+        org.junit.Assert.assertTrue(backClicked)
+        composeTestRule.onNodeWithText("追这辆车 · 到「上海体育馆」提醒").performScrollTo().performClick()
+        org.junit.Assert.assertTrue(trackClicked)
     }
 }

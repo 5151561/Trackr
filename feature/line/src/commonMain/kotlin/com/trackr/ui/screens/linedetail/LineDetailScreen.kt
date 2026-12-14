@@ -419,7 +419,37 @@ fun LineDetailScreen(
                         }
                     }
 
-                    if (dashboard) {
+                    if (dashboard && state.panelMode == PanelMode.BUS_FOLLOW) {
+                        val detail = rememberLineDetail(static, state.live)
+                        val followedBus = detail.buses.find { it.busId == state.followedBusId }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            static.line.diversionNote?.let { DiversionBanner(note = it) }
+                            if (hasError) {
+                                ErrorBanner(
+                                    text = state.errorMessage.orEmpty(),
+                                    onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
+                                )
+                            }
+                            BusFollowDashboard(
+                                lineDetail = detail,
+                                followedBus = followedBus,
+                                onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
+                                trackAction = followTrackAction(state, followedBus),
+                                onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
+                                followUpRouteName = state.selectedFollowUpRouteName,
+                                hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
+                                onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
+                            )
+                        }
+                    } else if (dashboard) {
                         Column(contentModifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             topBlock()
                             if (isHorizontalRail) {

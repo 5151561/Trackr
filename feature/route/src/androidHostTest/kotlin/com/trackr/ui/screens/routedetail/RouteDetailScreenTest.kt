@@ -14,6 +14,7 @@ import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.core.model.UxProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -251,5 +252,33 @@ class RouteDetailScreenTest {
 
         val saved = events.filterIsInstance<RouteDetailEvent.SaveReminder>().single()
         assertEquals(setOf(1, 2, 3, 4, 5), saved.daysOfWeek)
+    }
+
+    @Test
+    fun dashboardStyle_showsLegBadgesAndHandlesActions() {
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                RouteDetailScreen(
+                    group = group,
+                    activeSession = null,
+                    realtimeSummaries = emptyMap(),
+                    candidateRealtimeMap = emptyMap(),
+                    selectedLineKeys = emptyMap(),
+                    favoriteGroups = emptyList(),
+                    message = null,
+                    onMessageShown = {},
+                    onEvent = { events += it }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("家 → 公司").assertIsDisplayed()
+        composeTestRule.onNodeWithText("LEG 01").assertIsDisplayed()
+        composeTestRule.onNodeWithText("325").assertIsDisplayed()
+        composeTestRule.onNodeWithText("M194").performClick()
+        assertTrue(events.contains(RouteDetailEvent.SelectLine(legIndex = 0, lineId = "LM194")))
+
+        composeTestRule.onNodeWithText("START TRACKING · 开始追踪").performClick()
+        assertTrue(events.contains(RouteDetailEvent.StartTracking))
     }
 }
