@@ -52,9 +52,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_boarded
@@ -64,6 +66,8 @@ import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.eta
+import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.feature.stop.resources.Res as StopRes
@@ -338,7 +342,7 @@ private fun TransitCodeButton(onEvent: (StopDetailEvent) -> Unit) {
         onClick = { onEvent(StopDetailEvent.OpenTransitCode) },
         modifier = Modifier.size(48.dp)
     ) {
-        Icon(TrackrIcons.Qr, contentDescription = stringResource(Res.string.transit_code))
+        TrackrTheme.icons.Qr(contentDescription = stringResource(Res.string.transit_code))
     }
 }
 
@@ -424,9 +428,9 @@ private fun StopLineRow(
     } else {
         ({ onEvent(StopDetailEvent.StartSelectingWith(row.key)) })
     }
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    TrackrSurfaceCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -555,16 +559,30 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
 
 @Composable
 private fun HeroCard(kicker: String, big: String, unit: String?, detail: String) {
+    val surfaceSpec = TrackrTheme.specs.surface
+    val inverted = surfaceSpec.useInvertedHeroSurface
+    val containerColor = if (inverted) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.primary
+    val contentColor = if (inverted) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onPrimary
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(surfaceSpec.cardCornerRadius),
+        color = containerColor,
+        contentColor = contentColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
-            Text(kicker, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = kicker,
+                style = if (inverted) MaterialTheme.typography.monoLabel else MaterialTheme.typography.labelLarge
+            )
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                Text(big, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    text = big,
+                    style = if (unit != null) {
+                        MaterialTheme.typography.eta
+                    } else {
+                        MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
+                    }
+                )
                 if (unit != null) {
                     Spacer(Modifier.width(4.dp))
                     Text(unit, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
@@ -607,7 +625,7 @@ private fun ArrivalColumn(arrival: ArrivalDisplay, modifier: Modifier = Modifier
                 text = arrival.value,
                 color = color,
                 style = if (numeric) {
-                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                    MaterialTheme.typography.eta.copy(fontSize = 24.sp, lineHeight = 28.sp)
                 } else {
                     MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                 },

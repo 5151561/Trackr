@@ -50,11 +50,11 @@ internal class FloatingCapsuleTabBar : AppTabBar {
         val icons = TrackrTheme.icons
         Box(
             modifier = modifier
+                .testTag("floating_capsule_tab_bar")
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
-                .testTag("floating_capsule_tab_bar"),
+                .padding(bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -64,7 +64,8 @@ internal class FloatingCapsuleTabBar : AppTabBar {
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp),
+                    .height(68.dp)
+                    .testTag("floating_capsule_surface"),
             ) {
                 Row(
                     modifier = Modifier

@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,7 +56,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.core.designsystem.resources.action_add
@@ -76,7 +77,6 @@ import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_chevron_right
-import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.ic_more
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_walk
@@ -229,8 +229,7 @@ fun RouteDetailScreen(
                             onClick = { showReminder = true },
                             modifier = Modifier.testTag("btn_route_reminder")
                         ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_clock),
+                            TrackrTheme.icons.Timer(
                                 contentDescription = stringResource(RouteRes.string.route_detail_reminder)
                             )
                         }
@@ -551,55 +550,59 @@ private fun TrackingCard(
     boardChoiceSessionId: String? = null,
     onChooseBoardedBus: (String) -> Unit = {}
 ) {
-    Card(
+    val surfaceSpec = TrackrTheme.specs.surface
+    val inverted = surfaceSpec.useInvertedHeroSurface
+    val containerColor = if (inverted) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.primaryContainer
+    val contentColor = if (inverted) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onPrimaryContainer
+    val dotColor = if (inverted) TrackrTheme.colors.inverseAccent else MaterialTheme.colorScheme.primary
+
+    TrackrSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+        containerColor = containerColor,
+        contentColor = contentColor,
+        contentPadding = PaddingValues(16.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(RouteRes.string.route_detail_leg_tracking, session.activeLegIndex + 1),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(dotColor, CircleShape)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(RouteRes.string.route_detail_leg_tracking, session.activeLegIndex + 1),
+                style = if (inverted) MaterialTheme.typography.monoLabel else MaterialTheme.typography.labelLarge,
+                color = contentColor
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        val state = session.trackingSessionState
+        val etaMinutes = state?.etaSeconds?.takeIf { it > 0 }?.let { (it + 59) / 60 }
+        Text(
+            text = if (etaMinutes != null) stringResource(RouteRes.string.route_minutes, etaMinutes) else stringResource(RouteRes.string.route_detail_waiting),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = contentColor
+        )
+        Text(
+            text = state?.statusSummary ?: stringResource(RouteRes.string.route_detail_connecting),
+            style = MaterialTheme.typography.bodySmall,
+            color = contentColor.copy(alpha = 0.8f)
+        )
+        if (state != null && state.stopsRemaining >= 0) {
+            Text(
+                text = stringResource(RouteRes.string.route_detail_stops_to, state.stopsRemaining, state.boardStopName.ifBlank { state.targetStopName }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor
+            )
+        }
+        if (boardChoiceSessionId != null) {
             Spacer(modifier = Modifier.height(8.dp))
-            val state = session.trackingSessionState
-            val etaMinutes = state?.etaSeconds?.takeIf { it > 0 }?.let { (it + 59) / 60 }
-            Text(
-                text = if (etaMinutes != null) stringResource(RouteRes.string.route_minutes, etaMinutes) else stringResource(RouteRes.string.route_detail_waiting),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            Text(
-                text = state?.statusSummary ?: stringResource(RouteRes.string.route_detail_connecting),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
-            if (state != null && state.stopsRemaining >= 0) {
-                Text(
-                    text = stringResource(RouteRes.string.route_detail_stops_to, state.stopsRemaining, state.boardStopName.ifBlank { state.targetStopName }),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            if (boardChoiceSessionId != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = { onChooseBoardedBus(boardChoiceSessionId) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("多辆车同时到站，选择上了哪辆")
-                }
+            Button(
+                onClick = { onChooseBoardedBus(boardChoiceSessionId) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("多辆车同时到站，选择上了哪辆")
             }
         }
     }
@@ -620,13 +623,12 @@ private fun LegBlock(
     onChangeAlightStop: () -> Unit,
     onOpenLine: (CandidateLine) -> Unit
 ) {
-    Card(
+    TrackrSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentPadding = PaddingValues(14.dp)
     ) {
-        Row(modifier = Modifier.padding(14.dp)) {
+        Row {
             LegMarker(index = index, last = index == group.legs.lastIndex)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

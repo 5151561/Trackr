@@ -29,6 +29,7 @@ import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.UxProfile
 import com.trackr.core.model.WatchLine
 import com.trackr.core.model.WatchedLine
 import com.trackr.ui.components.transitcode.TRANSIT_CODE_FAB_TAG
@@ -522,6 +523,96 @@ class BusHomeScreenTest {
         val openStop = events.single() as BusHomeEvent.OpenStop
         assertEquals("s_empty", openStop.target.stopId)
         assertEquals("安柄村", openStop.target.stopName)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun bentoTiles_oddFavoritesAndNearbyLongNames_layOutTwoColumnsAndClickCleanly() {
+        val fav1 = fav.copy(id = "f1", lineName = "325", targetStopName = "盘龙大观园河西生态科技园总站一号口")
+        val fav2 = fav.copy(id = "f2", lineId = "l19", lineName = "M194", targetStopName = "高新南环路公交总站")
+        val fav3 = fav.copy(id = "f3", lineId = "l81", lineName = "81路", targetStopName = "前海梦工场北区站")
+        val nearby1 = NearbyStop(
+            stopId = "ns1",
+            name = "深圳湾生态科技园南区公交总站",
+            distanceMeters = 80,
+            lines = listOf(
+                NearbyStopLineStatus(
+                    line = BusLineDirection(lineId = "l101", name = "盘龙大观园旅游专线", startStop = "西丽", endStop = "蛇口港总站"),
+                    targetOrder = 3,
+                    targetStopId = "ns1",
+                    targetStopName = "深圳湾生态科技园南区公交总站",
+                    approachingBuses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "", order = 2, etaSeconds = 180))
+                )
+            )
+        )
+        val nearby2 = NearbyStop(stopId = "ns2", name = "白石洲①", distanceMeters = 150, lines = emptyList())
+        val nearby3 = NearbyStop(stopId = "ns3", name = "世界之窗总站", distanceMeters = 260, lines = emptyList())
+        val state = BusHomeMapper.derive(
+            BusHomeUiState(),
+            BusHomeUiState(
+                currentCity = shenzhen,
+                favorites = listOf(fav1, fav2, fav3),
+                favoriteItems = listOf(
+                    FavoriteItem.Stop(fav1, groupId = null, sortOrder = 0),
+                    FavoriteItem.Stop(fav2, groupId = null, sortOrder = 1),
+                    FavoriteItem.Stop(fav3, groupId = null, sortOrder = 2),
+                ),
+                nearbyStops = listOf(nearby1, nearby2, nearby3),
+            )
+        )
+
+        val profileState = mutableStateOf(UxProfile.NothingOs)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = profileState.value) {
+                BusHomeScreen(state = state, onEvent = { events += it })
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Bento 双列：前两张收藏卡在同一行（top 相同、第二张在第一张右侧），奇数第三张在下一行左对齐
+        val b1 = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f1")).getUnclippedBoundsInRoot()
+        val b2 = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f2")).getUnclippedBoundsInRoot()
+        val b3 = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f3")).getUnclippedBoundsInRoot()
+        assertEquals(b1.top.value, b2.top.value, 1f)
+        assertTrue("第二张磁贴应在第一张右侧", b2.left > b1.right)
+        assertTrue("奇数第三张磁贴应在下一行", b3.top > b1.top)
+        assertEquals(b1.left.value, b3.left.value, 1f)
+
+        // 点击第三张收藏磁贴触发事件
+        composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f3")).performClick()
+        val openFav = events.last() as BusHomeEvent.OpenLine
+        assertEquals("l81", openFav.target.lineId)
+
+        // 滚到附近站区：同样按双列排布且奇数最后一项左对齐，点击站点与线路均生效
+        val k1 = state.nearbyCards[0].key
+        val k2 = state.nearbyCards[1].key
+        val k3 = state.nearbyCards[2].key
+        composeTestRule.onNodeWithTag(BusHomeTags.LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(BusHomeTags.nearbyStop(k3)))
+        composeTestRule.waitForIdle()
+        val n1 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k1)).getUnclippedBoundsInRoot()
+        val n2 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k2)).getUnclippedBoundsInRoot()
+        val n3 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k3)).getUnclippedBoundsInRoot()
+        assertEquals(n1.top.value, n2.top.value, 1f)
+        assertTrue("第二个附近站磁贴应在第一个右侧", n2.left > n1.right)
+        assertTrue("奇数第三个附近站磁贴应在下一行", n3.top > n1.top)
+        assertEquals(n1.left.value, n3.left.value, 1f)
+
+        composeTestRule.onNodeWithText("盘龙大观园旅游专线").performClick()
+        assertEquals("l101", (events.last() as BusHomeEvent.OpenLine).target.lineId)
+        composeTestRule.onNodeWithText("世界之窗总站").performClick()
+        assertEquals("ns3", (events.last() as BusHomeEvent.OpenStop).target.stopId)
+
+        // 切回 Material 单列：前两张收藏卡变为上下单列堆叠
+        profileState.value = UxProfile.MaterialDefault
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(BusHomeTags.LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(BusHomeTags.favoriteRow("stop_f1")))
+        composeTestRule.waitForIdle()
+        val s1 = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f1")).getUnclippedBoundsInRoot()
+        val s2 = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("stop_f2")).getUnclippedBoundsInRoot()
+        assertTrue("切回单列后第二张卡应在第一张下方", s2.top >= s1.bottom)
+        assertEquals(s1.left.value, s2.left.value, 1f)
     }
 
 }

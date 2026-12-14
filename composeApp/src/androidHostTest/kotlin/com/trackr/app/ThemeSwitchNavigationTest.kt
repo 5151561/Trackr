@@ -1,30 +1,51 @@
 package com.trackr.app
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.app.navigation.MaterialAppTabBar
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UxProfile
+import com.trackr.core.navigation.NavigationState
 import com.trackr.core.navigation.Navigator
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.rememberNavigationState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,13 +87,14 @@ class ThemeSwitchNavigationTest {
     }
 
     @Test
-    fun switchingThemeAndTabBarStyle_preservesNavigationBackStackAndSelectedTab() {
+    fun switchingThemeAndTabBarStyle_withNavDisplay_preservesMultiTabStacksScrollAndInput() {
         var profile by mutableStateOf(UxProfile.MaterialDefault)
-        var capturedNavState: com.trackr.core.navigation.NavigationState? = null
+        var capturedNavState: NavigationState? = null
         var capturedNavigator: Navigator? = null
+        var capturedHomeListState: LazyListState? = null
 
         rule.setContent {
-            // 与真实 TrackrRoot 结构一致：导航状态在 TrackrTheme 内层创建，确保切换主题不会重建内部导航树
+            // 与真实 TrackrRoot 同构：TrackrTheme 在外层，内部只切换 AppTabBar 实例，不重建 NavDisplay
             TrackrTheme(uxProfile = profile) {
                 val navState = rememberNavigationState()
                 val navigator = remember(navState) { Navigator(navState) }
@@ -85,35 +107,133 @@ class ThemeSwitchNavigationTest {
                     TabBarStyle.ClassicDocked -> platformBar
                     TabBarStyle.FloatingCapsule -> floatingBar
                 }
-                bar.Content(
-                    tabs = listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More),
-                    selected = navState.topLevel,
-                    onSelect = navigator::selectTab,
-                    modifier = Modifier,
-                )
+
+                val entries = remember(navigator) {
+                    entryProvider<NavKey> {
+                        entry<ScreenKey.Home> {
+                            val listState = rememberLazyListState()
+                            capturedHomeListState = listState
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().testTag("home_list"),
+                            ) {
+                                items(40) { index ->
+                                    Text(
+                                        text = "Home item $index",
+                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    )
+                                }
+                            }
+                        }
+                        entry<ScreenKey.Search> {
+                            var query by rememberSaveable { mutableStateOf("") }
+                            Column(Modifier.fillMaxSize()) {
+                                OutlinedTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    modifier = Modifier.testTag("search_input"),
+                                )
+                            }
+                        }
+                        entry<ScreenKey.RoutePlan> {
+                            Text("RoutePlan root")
+                        }
+                        entry<ScreenKey.Reminders> {
+                            Text("Reminders root")
+                        }
+                        entry<ScreenKey.More> {
+                            Text("More root", modifier = Modifier.testTag("more_root"))
+                        }
+                        entry<ScreenKey.ThemeSettings> {
+                            var draft by rememberSaveable { mutableStateOf("") }
+                            Column(Modifier.fillMaxSize()) {
+                                OutlinedTextField(
+                                    value = draft,
+                                    onValueChange = { draft = it },
+                                    modifier = Modifier.testTag("theme_draft_input"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0.dp),
+                    bottomBar = {
+                        if (navState.isAtTabRoot) {
+                            bar.Content(
+                                tabs = listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More),
+                                selected = navState.topLevel,
+                                onSelect = navigator::selectTab,
+                                modifier = Modifier,
+                            )
+                        }
+                    },
+                ) { _ ->
+                    NavDisplay(
+                        entries = navState.toDecoratedEntries(startUnderneath = true, entryProvider = entries),
+                        onBack = { navigator.back() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
+        rule.waitForIdle()
 
+        val navState = requireNotNull(capturedNavState)
+        val navigator = requireNotNull(capturedNavigator)
+        val homeListState = requireNotNull(capturedHomeListState)
+
+        // 1. 首页滚动到第 12 项，再压入搜索页并输入文本（留在非当前页签的返回栈里）
         rule.runOnUiThread {
-            capturedNavigator!!.selectTab(ScreenKey.More)
-            capturedNavigator!!.open(ScreenKey.ThemeSettings)
+            homeListState.requestScrollToItem(12)
         }
         rule.waitForIdle()
-        assertEquals(ScreenKey.More, capturedNavState!!.topLevel)
-        assertEquals(ScreenKey.ThemeSettings, capturedNavState!!.currentStack.last())
+        assertEquals(12, homeListState.firstVisibleItemIndex)
 
-        // 切到 Nothing（含悬浮胶囊底栏），不重建导航树，多栈与当前页签完整保留
+        rule.runOnUiThread { navigator.open(ScreenKey.Search) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search_input").performTextInput("325路")
+        rule.waitForIdle()
+
+        // 2. 切到「我的」页签，打开「主题设置」并输入草稿
+        rule.runOnUiThread {
+            navigator.selectTab(ScreenKey.More)
+            navigator.open(ScreenKey.ThemeSettings)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("theme_draft_input").performTextInput("D71921")
+        rule.waitForIdle()
+
+        // 3. 切到 Nothing（含悬浮胶囊底栏）：当前页签、栈顶草稿与非当前页签返回栈全部保留
         rule.runOnUiThread { profile = UxProfile.NothingOs }
         rule.waitForIdle()
-        rule.onNodeWithTag("floating_capsule_tab_bar").assertIsDisplayed()
-        assertEquals(ScreenKey.More, capturedNavState!!.topLevel)
-        assertEquals(ScreenKey.ThemeSettings, capturedNavState!!.currentStack.last())
+        assertEquals(ScreenKey.More, navState.topLevel)
+        assertEquals(listOf<NavKey>(ScreenKey.More, ScreenKey.ThemeSettings), navState.stacks[ScreenKey.More]?.toList())
+        assertEquals(listOf<NavKey>(ScreenKey.Home, ScreenKey.Search), navState.stacks[ScreenKey.Home]?.toList())
+        rule.onNodeWithTag("theme_draft_input").assert(hasText("D71921"))
 
-        // 切回 Material，导航栈依然完整保留
+        // 4. 返回「我的」根页，验证悬浮胶囊底栏显示；再切回「公交」页签，搜索页和输入仍在
+        rule.runOnUiThread { navigator.back() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("floating_capsule_tab_bar").assertIsDisplayed()
+
+        rule.onNodeWithTag("floating_tab_Home").performClick()
+        rule.waitForIdle()
+        assertEquals(ScreenKey.Home, navState.topLevel)
+        rule.onNodeWithTag("search_input").assert(hasText("325路"))
+
+        // 5. 切回 Material 底栏样式，再返回首页根页：首页列表滚动位置仍停在第 12 项
         rule.runOnUiThread { profile = UxProfile.MaterialDefault }
         rule.waitForIdle()
+        rule.onNodeWithTag("search_input").assert(hasText("325路"))
+
+        rule.runOnUiThread { navigator.back() }
+        rule.waitForIdle()
         rule.onNodeWithTag("floating_capsule_tab_bar").assertDoesNotExist()
-        assertEquals(ScreenKey.More, capturedNavState!!.topLevel)
-        assertEquals(ScreenKey.ThemeSettings, capturedNavState!!.currentStack.last())
+        assertTrue(
+            "首页滚动位置应保持在切主题前的位置",
+            homeListState.firstVisibleItemIndex >= 12,
+        )
     }
 }

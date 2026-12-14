@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ndot47_regular
+import com.trackr.core.designsystem.resources.theme_pack_nothing
 import com.trackr.core.designsystem.theme.StandardDimens
 import com.trackr.core.designsystem.theme.StandardTrackrTypography
 import com.trackr.core.designsystem.theme.StandardTypography
@@ -186,6 +187,7 @@ internal object NothingTokens : ThemeTokens {
 
 internal object NothingThemePack : ThemePack {
     override val style = VisualStyle.Nothing
+    override val displayName = Res.string.theme_pack_nothing
     override val tokens = NothingTokens
     override val supportsDynamicColor = false
     override val surface = SurfaceSpec(

@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -43,7 +43,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_edit
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
@@ -52,6 +54,7 @@ import com.trackr.core.designsystem.resources.ic_place
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
 import com.trackr.core.designsystem.theme.item
+import com.trackr.core.model.CardLayoutStyle
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_favorites_all
 import com.trackr.feature.bus.resources.bus_favorites_all_cities
@@ -70,6 +73,7 @@ import com.trackr.feature.bus.resources.bus_station_not_found
 import com.trackr.ui.components.arrival.ArrivalTrailing
 import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.icons.TrackrIcons
+import com.trackr.ui.layout.adaptiveTileItems
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -81,7 +85,13 @@ internal const val COLLAPSED_FAVORITES_LIMIT = 4
  * 有分组时上面一排 chips（全部 + 各分组），右上角「全部城市 / 仅本市」筛选（有跨城收藏或已开启时出现）+「编辑」；
  * 超过 [COLLAPSED_FAVORITES_LIMIT] 条时默认折叠，底部点「展开全部 / 收起」（issue #61）。
  */
-internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
+internal fun LazyListScope.favoritesSection(
+    state: BusHomeUiState,
+    cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
+    horizontalPadding: Dp = 12.dp,
+    itemSpacing: Dp = 8.dp,
+    onEvent: (BusHomeEvent) -> Unit
+) {
     val hasAny = state.favoriteItems.isNotEmpty() || state.favoriteGroups.isNotEmpty()
     val showCityFilter = state.favoritesCurrentCityOnly || state.hasOtherCityFavorites
 
@@ -151,8 +161,9 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
             state.favoriteRows
         }
 
-        items(
+        adaptiveTileItems(
             items = visibleRows,
+            cardLayout = cardLayout,
             key = { it.key },
             contentType = {
                 when (it) {
@@ -160,12 +171,26 @@ internal fun LazyListScope.favoritesSection(state: BusHomeUiState, onEvent: (Bus
                     is FavoriteRowUi.Route -> "fav_route"
                     is FavoriteRowUi.Station -> "fav_station"
                 }
-            }
-        ) { row ->
+            },
+            horizontalPadding = horizontalPadding,
+            itemSpacing = itemSpacing,
+        ) { row, isCompactTile ->
             when (row) {
-                is FavoriteRowUi.Stop -> FavoriteStopRow(row, onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) })
-                is FavoriteRowUi.Route -> FavoriteRouteRow(row, onClick = { onEvent(BusHomeEvent.OpenRoute(row.routeId)) })
-                is FavoriteRowUi.Station -> FavoriteStationRow(row, onClick = { onEvent(BusHomeEvent.OpenStop(row.open)) })
+                is FavoriteRowUi.Stop -> FavoriteStopRow(
+                    row = row,
+                    isCompactTile = isCompactTile,
+                    onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) }
+                )
+                is FavoriteRowUi.Route -> FavoriteRouteRow(
+                    row = row,
+                    isCompactTile = isCompactTile,
+                    onClick = { onEvent(BusHomeEvent.OpenRoute(row.routeId)) }
+                )
+                is FavoriteRowUi.Station -> FavoriteStationRow(
+                    row = row,
+                    isCompactTile = isCompactTile,
+                    onClick = { onEvent(BusHomeEvent.OpenStop(row.open)) }
+                )
             }
         }
 
@@ -323,14 +348,21 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
     }
 }
 
-/** 收藏的车：线路号 | 「科技园站上车」「→ 科技园」 | 到站 */
+/** 收藏的车：标准单列为「线路号 | 站名与方向 | 到站」；双列 Bento 磁贴纵向堆叠以保长站名不被挤没 */
 @Composable
-private fun FavoriteStopRow(row: FavoriteRowUi.Stop, onClick: () -> Unit) {
-    RowCard(onClick = onClick, testTag = BusHomeTags.favoriteRow(row.key), accent = row.groupColor?.let { groupAccentColor(it) }) {
-        LineBadge(name = row.lineName)
-        Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = row.boardText, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun FavoriteStopRow(row: FavoriteRowUi.Stop, isCompactTile: Boolean = false, onClick: () -> Unit) {
+    val accent = row.groupColor?.let { groupAccentColor(it) }
+    val tag = BusHomeTags.favoriteRow(row.key)
+    if (isCompactTile) {
+        TileCard(onClick = onClick, testTag = tag, accent = accent) {
+            LineBadge(name = row.lineName)
+            Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceS))
+            Text(
+                text = row.boardText,
+                style = MaterialTheme.typography.item,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = row.direction,
                 style = MaterialTheme.typography.bodySmall,
@@ -338,9 +370,29 @@ private fun FavoriteStopRow(row: FavoriteRowUi.Stop, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceS))
+            ArrivalTrailing(
+                arrival = row.arrival,
+                modifier = Modifier.align(Alignment.End)
+            )
         }
-        Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceS))
-        ArrivalTrailing(arrival = row.arrival)
+    } else {
+        RowCard(onClick = onClick, testTag = tag, accent = accent) {
+            LineBadge(name = row.lineName)
+            Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = row.boardText, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = row.direction,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceS))
+            ArrivalTrailing(arrival = row.arrival)
+        }
     }
 }
 
@@ -349,11 +401,23 @@ private fun FavoriteStopRow(row: FavoriteRowUi.Stop, onClick: () -> Unit) {
  * 整行点开站点页（停在默认站台）。
  */
 @Composable
-private fun FavoriteStationRow(row: FavoriteRowUi.Station, onClick: () -> Unit) {
-    RowCard(onClick = onClick, testTag = BusHomeTags.favoriteRow(row.key), accent = row.groupColor?.let { groupAccentColor(it) }) {
-        StationBadge(muted = row.status == StationStatus.NotFound)
-        Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
-        Column(modifier = Modifier.weight(1f)) {
+private fun FavoriteStationRow(row: FavoriteRowUi.Station, isCompactTile: Boolean = false, onClick: () -> Unit) {
+    val accent = row.groupColor?.let { groupAccentColor(it) }
+    val tag = BusHomeTags.favoriteRow(row.key)
+    if (isCompactTile) {
+        TileCard(onClick = onClick, testTag = tag, accent = accent) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StationBadge(muted = row.status == StationStatus.NotFound)
+                Spacer(modifier = Modifier.weight(1f))
+                if (row.status == StationStatus.NotFound) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceS))
             Text(
                 text = row.title,
                 style = MaterialTheme.typography.item,
@@ -366,17 +430,40 @@ private fun FavoriteStationRow(row: FavoriteRowUi.Station, onClick: () -> Unit) 
                 StationStatus.Loading -> SubText(stringResource(BusRes.string.bus_station_loading))
                 StationStatus.NotFound -> SubText(stringResource(BusRes.string.bus_station_not_found))
             }
+            row.arrival?.let { arrival ->
+                Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceS))
+                ArrivalTrailing(arrival = arrival, modifier = Modifier.align(Alignment.End))
+            }
         }
-        row.arrival?.let { arrival ->
-            Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceS))
-            ArrivalTrailing(arrival = arrival)
-        }
-        if (row.status == StationStatus.NotFound) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    } else {
+        RowCard(onClick = onClick, testTag = tag, accent = accent) {
+            StationBadge(muted = row.status == StationStatus.NotFound)
+            Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.item,
+                    color = if (row.status == StationStatus.NotFound) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                when (row.status) {
+                    StationStatus.Ready -> StationLinesText(row.lines)
+                    StationStatus.Loading -> SubText(stringResource(BusRes.string.bus_station_loading))
+                    StationStatus.NotFound -> SubText(stringResource(BusRes.string.bus_station_not_found))
+                }
+            }
+            row.arrival?.let { arrival ->
+                Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceS))
+                ArrivalTrailing(arrival = arrival)
+            }
+            if (row.status == StationStatus.NotFound) {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -436,24 +523,90 @@ internal fun StationBadge(muted: Boolean = false, modifier: Modifier = Modifier)
 
 /** 收藏的路线：「家 → 公司」「325 › 19 · 换乘 1 次」 */
 @Composable
-private fun FavoriteRouteRow(row: FavoriteRowUi.Route, onClick: () -> Unit) {
-    RowCard(onClick = onClick, testTag = BusHomeTags.favoriteRow(row.key), accent = row.groupColor?.let { groupAccentColor(it) }) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = row.title, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun FavoriteRouteRow(row: FavoriteRowUi.Route, isCompactTile: Boolean = false, onClick: () -> Unit) {
+    val accent = row.groupColor?.let { groupAccentColor(it) }
+    val tag = BusHomeTags.favoriteRow(row.key)
+    if (isCompactTile) {
+        TileCard(onClick = onClick, testTag = tag, accent = accent) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.item,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (row.linesText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceXs))
                 Text(
                     text = row.linesText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Icon(
-            imageVector = vectorResource(Res.drawable.ic_chevron_right),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        RowCard(onClick = onClick, testTag = tag, accent = accent) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = row.title, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (row.linesText.isNotBlank()) {
+                    Text(
+                        text = row.linesText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 双列 Bento 磁贴容器：复用 [TrackrSurfaceCard]，不再叠加外层水平边距（由 `adaptiveTileItems` 统一留白）。 */
+@Composable
+private fun TileCard(
+    onClick: () -> Unit,
+    testTag: String,
+    accent: Color? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val dimens = TrackrTheme.dimens
+    TrackrSurfaceCard(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (accent != null) {
+                        Modifier
+                            .drawBehind { drawRect(color = accent, size = Size(AccentStripeWidth.toPx(), size.height)) }
+                            .testTag(BusHomeTags.accentStripe(testTag))
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(horizontal = dimens.spaceM, vertical = dimens.spaceM),
+            content = content,
         )
     }
 }
@@ -476,11 +629,10 @@ internal fun RowCard(
     content: @Composable RowScope.() -> Unit
 ) {
     val dimens = TrackrTheme.dimens
-    Surface(
+    TrackrSurfaceCard(
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = dimens.screenPadding)
@@ -488,6 +640,7 @@ internal fun RowCard(
     ) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .then(
                     if (accent != null) {
                         Modifier

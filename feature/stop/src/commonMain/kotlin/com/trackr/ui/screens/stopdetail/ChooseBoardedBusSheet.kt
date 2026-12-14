@@ -2,6 +2,7 @@ package com.trackr.ui.screens.stopdetail
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.feature.stop.resources.Res as StopRes
 import com.trackr.feature.stop.resources.stop_choose_title
 import com.trackr.feature.stop.resources.stop_not_yet
@@ -73,13 +74,12 @@ fun ChooseBoardedBusContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
         )
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        TrackrSurfaceCard(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column {
-                choice.options.forEachIndexed { index, option ->
+            choice.options.forEachIndexed { index, option ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(
                         modifier = Modifier
@@ -115,7 +115,6 @@ fun ChooseBoardedBusContent(
                         )
                     }
                 }
-            }
         }
         TextButton(
             onClick = { onChoose(null) },

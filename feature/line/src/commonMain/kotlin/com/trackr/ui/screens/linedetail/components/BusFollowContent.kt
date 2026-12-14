@@ -40,9 +40,10 @@ import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
-import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.LiveBus
@@ -258,6 +259,7 @@ fun BusFollowContent(
                         busColors.routeTrackActive
                     }
 
+                    val railStyle = TrackrTheme.specs.layout.routeRail
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -266,7 +268,8 @@ fun BusFollowContent(
                                 isLast = isLast,
                                 topTrackColor = topTrackColor,
                                 bottomTrackColor = bottomTrackColor,
-                                centerX = 14.dp
+                                centerX = 14.dp,
+                                railStyle = railStyle,
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -283,11 +286,10 @@ fun BusFollowContent(
                                         .border(2.dp, Color.White, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = vectorResource(Res.drawable.ic_bus),
+                                    TrackrTheme.icons.Bus(
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
+                                        size = 12.dp,
                                     )
                                 }
                             } else {
@@ -312,8 +314,7 @@ fun BusFollowContent(
                             // 站点序号
                             Text(
                                 text = stop.order.toString().padStart(2, '0'),
-                                fontSize = 11.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                style = MaterialTheme.typography.monoLabel,
                                 color = when {
                                     isCurrent -> busColors.busArrivingAmber
                                     isPassed -> busColors.busPassedGray.copy(alpha = 0.6f)

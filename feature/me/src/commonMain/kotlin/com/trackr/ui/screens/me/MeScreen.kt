@@ -34,10 +34,10 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -511,7 +511,7 @@ private fun SwitchRow(
     ) {
         RowTexts(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        TrackrSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

@@ -95,4 +95,35 @@ class ThemeSettingsViewModelTest {
         vm.onEvent(ThemeSettingsEvent.ResetProfileOverrides)
         assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
     }
+
+    @Test
+    fun mixAndMatchOverridesNormalizeDefaultsAndResetCleanly() = runTest(main.dispatcher) {
+        val settings = FakeSettingsRepository()
+        val vm = ThemeSettingsViewModel(settings)
+
+        // Material 主题下混搭双列磁贴、点阵图标与点阵轨道
+        vm.onEvent(ThemeSettingsEvent.SetCardLayoutStyle(CardLayoutStyle.BentoTiles))
+        vm.onEvent(ThemeSettingsEvent.SetIconPackStyle(IconPackStyle.PixelDotMatrix))
+        vm.onEvent(ThemeSettingsEvent.SetRouteRailStyle(RouteRailStyle.DottedMatrix))
+        assertEquals(CardLayoutStyle.BentoTiles, settings.uxProfile.value.cardLayoutOverride)
+        assertEquals(IconPackStyle.PixelDotMatrix, settings.uxProfile.value.iconPackOverride)
+        assertEquals(RouteRailStyle.DottedMatrix, settings.uxProfile.value.routeRailOverride)
+        assertTrue(settings.uxProfile.value.hasOverrides)
+
+        // 逐个选回 Material 默认值时应归一化为 null
+        vm.onEvent(ThemeSettingsEvent.SetCardLayoutStyle(CardLayoutStyle.StandardList))
+        vm.onEvent(ThemeSettingsEvent.SetIconPackStyle(IconPackStyle.LineVector))
+        vm.onEvent(ThemeSettingsEvent.SetRouteRailStyle(RouteRailStyle.ContinuousLine))
+        assertFalse(settings.uxProfile.value.hasOverrides)
+
+        // 切到 Nothing 后再混搭回 Material 组件，点恢复主题默认清空所有覆写
+        vm.onEvent(ThemeSettingsEvent.SetVisualStyle(VisualStyle.Nothing))
+        vm.onEvent(ThemeSettingsEvent.SetCardLayoutStyle(CardLayoutStyle.StandardList))
+        vm.onEvent(ThemeSettingsEvent.SetIconPackStyle(IconPackStyle.LineVector))
+        vm.onEvent(ThemeSettingsEvent.SetRouteRailStyle(RouteRailStyle.ContinuousLine))
+        assertTrue(settings.uxProfile.value.hasOverrides)
+        vm.onEvent(ThemeSettingsEvent.ResetProfileOverrides)
+        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
+        assertFalse(settings.uxProfile.value.hasOverrides)
+    }
 }

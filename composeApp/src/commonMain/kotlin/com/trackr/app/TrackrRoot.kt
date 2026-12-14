@@ -36,6 +36,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -260,7 +262,11 @@ private fun TrackrNavApp(
     val density = LocalDensity.current
     val systemNavBarInsetPx = WindowInsets.navigationBars.getBottom(density)
     val bottomBarCollapseOffset: () -> Float = {
-        navBarTranslationY * (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0)
+        computeBottomBarCollapseOffsetPx(
+            translationFraction = navBarTranslationY,
+            navBarHeightPx = navBarHeightPx,
+            systemNavBarInsetPx = systemNavBarInsetPx,
+        )
     }
 
     // 仅在非滚动收起型底栏（如 iOS 原生 TabBar）时才订阅 IME 高度，并用 derivedStateOf 折叠为布尔值，
@@ -276,9 +282,13 @@ private fun TrackrNavApp(
         }
         !keyboardVisible
     }
-    val tabBarContentHeight = if (!showTabBar) 0.dp else if (navBarHeightPx == 0) {
-        tabBar.initialContentHeight
-    } else with(density) { (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0).toDp() }
+    val tabBarContentHeight = computeBottomBarContentHeight(
+        showTabBar = showTabBar,
+        navBarHeightPx = navBarHeightPx,
+        systemNavBarInsetPx = systemNavBarInsetPx,
+        initialContentHeight = tabBar.initialContentHeight,
+        density = density,
+    )
     val onSelectTab: (ScreenKey) -> Unit = { key ->
         if (key == ScreenKey.RoutePlan && privacyConsent != true) {
             showAmapPrivacyDialog = true
@@ -371,3 +381,23 @@ internal fun bottomTabLabel(key: ScreenKey): String = when (key) {
     ScreenKey.More -> "我的"
     else -> error("$key 不是顶层页签")
 }
+
+/** 底栏净占位高度（不含系统导航栏安全区），供 [LocalBottomBarHeight] 输出给页面与乘车码 FAB。 */
+internal fun computeBottomBarContentHeight(
+    showTabBar: Boolean,
+    navBarHeightPx: Int,
+    systemNavBarInsetPx: Int,
+    initialContentHeight: Dp,
+    density: Density,
+): Dp = when {
+    !showTabBar -> 0.dp
+    navBarHeightPx == 0 -> initialContentHeight
+    else -> with(density) { (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0).toDp() }
+}
+
+/** 底栏滚动收起时的净下移像素（不包含系统导航栏高度，避免悬浮按钮落入系统导航栏区域）。 */
+internal fun computeBottomBarCollapseOffsetPx(
+    translationFraction: Float,
+    navBarHeightPx: Int,
+    systemNavBarInsetPx: Int,
+): Float = translationFraction * (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0)

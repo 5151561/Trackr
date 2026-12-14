@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.theme.TrackrTheme
 
 /**
  * 统一规范封装的 ModalBottomSheet 底部弹窗
@@ -38,7 +38,10 @@ fun TrackrBottomSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     ),
-    shape: Shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    shape: Shape = RoundedCornerShape(
+        topStart = TrackrTheme.specs.surface.cardCornerRadius,
+        topEnd = TrackrTheme.specs.surface.cardCornerRadius
+    ),
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     contentColor: Color = contentColorFor(containerColor),
     tonalElevation: Dp = BottomSheetDefaults.Elevation,

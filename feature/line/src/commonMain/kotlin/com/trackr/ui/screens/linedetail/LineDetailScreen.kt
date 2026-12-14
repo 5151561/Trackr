@@ -36,8 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -80,6 +78,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.trackr.core.designsystem.component.FullscreenErrorView
 import com.trackr.core.designsystem.component.FullscreenLoadingView
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -89,9 +88,7 @@ import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_check
-import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.ic_play
-import com.trackr.core.designsystem.resources.ic_qr_code
 import com.trackr.core.designsystem.resources.ic_star
 import com.trackr.core.designsystem.resources.ic_star_filled
 import com.trackr.core.designsystem.resources.ic_swap
@@ -636,7 +633,9 @@ private fun LineTopBar(
         },
         actions = {
             IconButton(onClick = onReminder, enabled = actionsEnabled) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_clock), contentDescription = stringResource(LineRes.string.line_detail_reminder))
+                TrackrTheme.icons.Timer(
+                    contentDescription = stringResource(LineRes.string.line_detail_reminder),
+                )
             }
             IconButton(onClick = onToggleFavorite, enabled = actionsEnabled) {
                 Icon(
@@ -762,20 +761,21 @@ private fun HeroCard(
     onToggleCollapsed: (() -> Unit)? = null
 ) {
     val innerScrollState = rememberScrollState()
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.busColors.stationCardContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    val transitionDuration = TrackrTheme.motion.transitionDurationMillis
+    val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+    TrackrSurfaceCard(
+        containerColor = MaterialTheme.busColors.stationCardContainer,
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .then(modifier)
+            .then(modifier),
     ) {
         AnimatedContent(
             targetState = state.panelMode to collapsed,
             transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = 200, delayMillis = 60)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 140)) using
+                fadeIn(animationSpec = tween(durationMillis = transitionDuration, delayMillis = 60)) togetherWith
+                    fadeOut(animationSpec = tween(durationMillis = (transitionDuration * 0.7f).roundToInt())) using
                     SizeTransform(
                         clip = false,
                         sizeAnimationSpec = { _, _ ->
@@ -787,7 +787,7 @@ private fun HeroCard(
             label = "panel_state_transition",
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(cardCornerRadius))
                 .then(if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier)
         ) { (mode, isCollapsed) ->
             when (mode) {
@@ -964,10 +964,9 @@ private fun LineBottomBar(
                     shape = CircleShape,
                     modifier = Modifier.size(52.dp)
                 ) {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_qr_code),
+                    TrackrTheme.icons.Qr(
                         contentDescription = stringResource(Res.string.transit_code),
-                        modifier = Modifier.size(24.dp)
+                        size = 24.dp,
                     )
                 }
             }

@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.theme.eta
 import com.trackr.core.designsystem.theme.extendedColors
 import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalState
@@ -334,17 +336,21 @@ private fun CollapseButton(expanded: Boolean, onClick: () -> Unit) {
 /** 到站大字（[ArrivalText] 的输出） */
 @Composable
 private fun ArrivalHeadline(arrival: ArrivalDisplay, color: Color) {
+    val etaStyle = MaterialTheme.typography.eta
+    val transitionDuration = TrackrTheme.motion.transitionDurationMillis
     // 只包住大字，轮询时卡片其余部分不跟着做动画（§4.4）
     AnimatedContent(
         targetState = arrival.value to arrival.unit,
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+        transitionSpec = {
+            fadeIn(tween(transitionDuration)) togetherWith
+                fadeOut(tween((transitionDuration * 0.65f).toInt().coerceAtLeast(80)))
+        },
         label = "arrival_headline"
     ) { (value, unit) ->
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                fontSize = if (unit != null) 40.sp else 28.sp,
-                fontWeight = FontWeight.Black,
+                style = if (unit != null) etaStyle else etaStyle.copy(fontSize = 28.sp, lineHeight = 34.sp),
                 color = color
             )
             if (unit != null) {

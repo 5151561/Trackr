@@ -56,6 +56,7 @@ import com.trackr.core.designsystem.resources.ic_close
 import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.resources.ic_swap_vertical
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.extendedColors
 import com.trackr.core.model.AmapTipItem
 import com.trackr.feature.route.resources.Res as RouteRes
@@ -98,13 +99,14 @@ internal fun SearchConsole(
     // 已经弹出「我的位置」时不再叠别的提示；提示只给正在编辑的那个框，避免旧结果串台
     val visibleTips = if (myLocationField == null && tipsField == focusedField) tips else emptyList()
 
+    val consoleShape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
     Column(modifier = modifier) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(elevation = 8.dp, shape = RoundedCornerShape(24.dp))
+                .shadow(elevation = 8.dp, shape = consoleShape)
                 .testTag("top_search_console"),
-            shape = RoundedCornerShape(24.dp),
+            shape = consoleShape,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),

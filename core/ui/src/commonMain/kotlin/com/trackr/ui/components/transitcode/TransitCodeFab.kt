@@ -1,7 +1,6 @@
 package com.trackr.ui.components.transitcode
 
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -17,9 +16,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.ic_qr_code
-import org.jetbrains.compose.resources.vectorResource
+import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.theme.TrackrTheme
 
 /**
  * 「乘车码」悬浮按钮的展开 / 缩小（v3：往下滑缩成只有图标，往上滑展开）。
@@ -80,7 +78,7 @@ fun TransitCodeFab(
     ExtendedFloatingActionButton(
         onClick = onClick,
         expanded = expanded,
-        icon = { Icon(imageVector = vectorResource(Res.drawable.ic_qr_code), contentDescription = null) },
+        icon = { TrackrTheme.icons.Qr(contentDescription = null, size = 24.dp) },
         text = { Text(text = TRANSIT_CODE_LABEL) },
         modifier = modifier
             .testTag(TRANSIT_CODE_FAB_TAG)

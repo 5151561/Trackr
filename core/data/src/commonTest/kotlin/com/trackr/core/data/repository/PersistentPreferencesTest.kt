@@ -23,6 +23,12 @@ class PersistentPreferencesTest {
         first.setShowTransitCodeButton(false)
         first.setFavoritesCurrentCityOnly(true)
         first.dismissFontScalePrompt()
+        val customProfile = UxProfile(
+            baseStyle = VisualStyle.Nothing,
+            tabBarOverride = TabBarStyle.ClassicDocked,
+            routeRailOverride = RouteRailStyle.ContinuousLine,
+        )
+        first.setUxProfile(customProfile)
         first.flushWrites()
         val reopened = DefaultSettingsRepository.create(store, writer)
         assertTrue(reopened.hasSavedCity.value)
@@ -34,18 +40,21 @@ class PersistentPreferencesTest {
         assertFalse(reopened.showTransitCodeButton.value)
         assertTrue(reopened.favoritesCurrentCityOnly.value)
         assertTrue(reopened.fontScalePromptDismissed.value)
+        assertEquals(customProfile, reopened.uxProfile.value)
     }
 
     @Test
     fun malformedValuesFallBackToUsableDefaults() = runTest {
         val store = MemoryPreferencesStore(TransitLocalSnapshot(
             selectedCityJson = "{broken", engineMode = "unknown", themeColorsJson = "not json",
+            uxProfileJson = "{broken_json",
             nearbyStopsCount = -2, alertThresholdStops = 99, uiMode = "unknown", themeMode = "unknown"
         ))
         val settings = DefaultSettingsRepository.create(store, SerialWriter(backgroundScope))
         assertEquals("上海", settings.selectedCity.value.cityName)
         assertEquals(EngineMode.CUSTOM, settings.engineMode.value)
         assertEquals(ThemeMode.System, settings.themeMode.value)
+        assertEquals(UxProfile.MaterialDefault, settings.uxProfile.value)
         assertEquals(1, settings.nearbyStopsCount.value)
         assertEquals(AlertThreshold.MAX_STOPS, settings.alertThresholdStops.value)
     }
@@ -91,6 +100,7 @@ private class MemoryPreferencesStore(var snapshot: TransitLocalSnapshot = Transi
     override suspend fun saveRailMode(name: String) { snapshot = snapshot.copy(railMode = name) }
     override suspend fun saveThemeMode(name: String) { snapshot = snapshot.copy(themeMode = name) }
     override suspend fun saveThemeColors(json: String) { snapshot = snapshot.copy(themeColorsJson = json) }
+    override suspend fun saveUxProfile(json: String) { snapshot = snapshot.copy(uxProfileJson = json) }
     override suspend fun saveFontScalePromptDismissed(dismissed: Boolean) { snapshot = snapshot.copy(fontScalePromptDismissed = dismissed) }
     override suspend fun saveSearchHistory(list: List<String>) { snapshot = snapshot.copy(searchHistory = list) }
     override suspend fun clearSearchHistory() { snapshot = snapshot.copy(searchHistory = emptyList()) }

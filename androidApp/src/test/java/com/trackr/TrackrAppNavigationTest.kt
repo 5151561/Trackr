@@ -10,20 +10,24 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.app.TrackrRoot
+import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.model.BoardChoice
 import com.trackr.core.model.BoardOption
 import com.trackr.core.model.TrackingTarget
+import com.trackr.core.model.UxProfile
 import com.trackr.core.model.WatchLine
 import org.koin.core.context.GlobalContext
 import com.trackr.core.model.DataSourceType
@@ -454,6 +458,40 @@ class TrackrAppNavigationTest {
 
         searchField().assert(hasText("49").not())
         composeTestRule.onNodeWithText("搜索 上海 公交线路、车站").assertExists()
+    }
+
+    @Test
+    fun realTrackrRoot_switchingThemeAndTabBar_preservesCurrentTabSearchInputAndBackStack() {
+        val appSettings = GlobalContext.get().get<SettingsRepository>()
+        appSettings.setUxProfile(UxProfile.MaterialDefault)
+        try {
+            launch()
+            // 1. 首页进搜索并输入关键词
+            openSearch()
+            searchField().performTextInput("49")
+            composeTestRule.waitForIdle()
+
+            // 2. 在搜索页切换至 Nothing（启用悬浮胶囊底栏）：搜索页与输入内容均保留
+            composeTestRule.runOnIdle { appSettings.setUxProfile(UxProfile.NothingOs) }
+            composeTestRule.waitForIdle()
+            searchField().assert(hasText("49"))
+
+            // 3. 返回首页根页，验证悬浮胶囊底栏显示；通过胶囊底栏切到「我的」
+            pressBack()
+            composeTestRule.onNodeWithTag("floating_capsule_tab_bar").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("floating_tab_More").performClick()
+            composeTestRule.waitForIdle()
+            assertFalse("通过悬浮胶囊底栏切到「我的」后首页应停轮询", homeViewModel.isPollingActive)
+
+            // 4. 在「我的」页签切回 Material：仍停在「我的」页签，胶囊底栏退场
+            composeTestRule.runOnIdle { appSettings.setUxProfile(UxProfile.MaterialDefault) }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("floating_capsule_tab_bar").assertDoesNotExist()
+            assertFalse("切回 Material 后仍应停在「我的」页签", homeViewModel.isPollingActive)
+            composeTestRule.onNodeWithText("长辈版").assertExists()
+        } finally {
+            appSettings.setUxProfile(UxProfile.MaterialDefault)
+        }
     }
 
     private companion object {

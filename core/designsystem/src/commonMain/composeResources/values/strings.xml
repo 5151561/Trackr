@@ -35,4 +35,7 @@
     <string name="group_color_blue">蓝色</string>
     <string name="group_color_purple">紫色</string>
     <string name="group_color_pink">粉色</string>
+    <!-- 主题包展示名（由 ThemePack 提供，设置页从 ThemePackRegistry 动态读取） -->
+    <string name="theme_pack_material">Material 默认</string>
+    <string name="theme_pack_nothing">Nothing 极简</string>
 </resources>

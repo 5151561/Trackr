@@ -50,7 +50,6 @@ import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
-import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.feature.bus.citypicker.CityPickerBottomSheet
@@ -147,6 +146,8 @@ fun BusHomeScreen(
     ) { innerPadding ->
         val pullState = rememberPullToRefreshState()
         val layoutDirection = LocalLayoutDirection.current
+        val dimens = TrackrTheme.dimens
+        val cardLayout = TrackrTheme.specs.layout.cardLayout
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onEvent(BusHomeEvent.Refresh) },
@@ -197,9 +198,21 @@ fun BusHomeScreen(
                     }
                 }
 
-                favoritesSection(state = state, onEvent = onEvent)
+                favoritesSection(
+                    state = state,
+                    cardLayout = cardLayout,
+                    horizontalPadding = dimens.screenPadding,
+                    itemSpacing = dimens.spaceS,
+                    onEvent = onEvent
+                )
 
-                nearbySection(state = state, onEvent = onEvent)
+                nearbySection(
+                    state = state,
+                    cardLayout = cardLayout,
+                    horizontalPadding = dimens.screenPadding,
+                    itemSpacing = dimens.spaceS,
+                    onEvent = onEvent
+                )
 
                 cityLinesSection(
                     state = state,
@@ -314,11 +327,10 @@ private fun LocationHint(issue: LocationIssue, onEvent: (BusHomeEvent) -> Unit) 
             .padding(horizontal = dimens.screenPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = vectorResource(Res.drawable.ic_my_location),
+        TrackrTheme.icons.Radar(
             contentDescription = null,
             tint = TrackrTheme.colors.warn,
-            modifier = Modifier.size(16.dp)
+            size = 16.dp
         )
         Spacer(modifier = Modifier.width(dimens.spaceS))
         Text(

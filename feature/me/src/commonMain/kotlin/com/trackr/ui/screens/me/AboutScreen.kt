@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_close
@@ -332,7 +333,7 @@ private fun BetaUpdatesRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        TrackrSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

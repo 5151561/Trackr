@@ -29,8 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -84,12 +83,10 @@ import com.trackr.core.designsystem.resources.group_none
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_delete
-import com.trackr.core.designsystem.resources.ic_drag
 import com.trackr.core.designsystem.resources.ic_edit
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_place
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.designsystem.resources.ic_route
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.GroupColor
@@ -222,57 +219,54 @@ fun FavoritesEditScreen(
             }
 
             item(key = "groups_card") {
-                Card(
+                TrackrSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentPadding = PaddingValues(0.dp)
                 ) {
-                    Column {
-                        ReorderableColumn(
-                            ids = groupIds,
-                            onReorder = { onEvent(FavoritesEditEvent.ReorderGroups(it)) },
-                            autoScroll = autoScroll,
-                            viewportProvider = { viewportRef.value }
-                        ) { id, handle ->
-                            val group = groupById[id] ?: return@ReorderableColumn
-                            GroupRow(
-                                group = group,
-                                count = itemCountByGroupId[group.id] ?: 0,
-                                handle = handle,
-                                onEdit = { editingGroup = group }
-                            )
-                        }
+                    ReorderableColumn(
+                        ids = groupIds,
+                        onReorder = { onEvent(FavoritesEditEvent.ReorderGroups(it)) },
+                        autoScroll = autoScroll,
+                        viewportProvider = { viewportRef.value }
+                    ) { id, handle ->
+                        val group = groupById[id] ?: return@ReorderableColumn
+                        GroupRow(
+                            group = group,
+                            count = itemCountByGroupId[group.id] ?: 0,
+                            handle = handle,
+                            onEdit = { editingGroup = group }
+                        )
+                    }
 
-                        if (favoriteGroups.isNotEmpty()) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                        }
+                    if (favoriteGroups.isNotEmpty()) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showCreateGroup = true }
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .testTag("btn_create_favorite_group"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_plus),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(FavoritesRes.string.fav_edit_new_group),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCreateGroup = true }
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("btn_create_favorite_group"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_plus),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(FavoritesRes.string.fav_edit_new_group),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -292,11 +286,10 @@ fun FavoritesEditScreen(
                 }
             } else {
                 item(key = "favorites_card") {
-                    Card(
+                    TrackrSurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentPadding = PaddingValues(0.dp)
                     ) {
                         ReorderableColumn(
                             ids = itemKeys,
@@ -473,11 +466,10 @@ private fun FavoriteRow(
         when (item) {
             // 老收藏里可能没存到名字：退回线路号，避免只剩一个空徽标（issue #20）
             is FavoriteItem.Stop -> LineBadge(name = item.stop.displayLineName)
-            is FavoriteItem.Route -> Icon(
-                imageVector = vectorResource(Res.drawable.ic_route),
+            is FavoriteItem.Route -> TrackrTheme.icons.Route(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                size = 20.dp
             )
             // 收藏的站（issue #47）：绿色图钉，和首页一样
             is FavoriteItem.Station -> Icon(
@@ -530,14 +522,12 @@ private fun FavoriteRow(
 @Composable
 private fun DragHandle(modifier: Modifier) {
     Box(modifier = modifier.size(36.dp), contentAlignment = Alignment.Center) {
-        Icon(
-            imageVector = vectorResource(Res.drawable.ic_drag),
+        TrackrTheme.icons.DragGrip(
             contentDescription = stringResource(FavoritesRes.string.fav_edit_drag),
             // 拖拽是这一页唯一的排序入口，别用 outlineVariant（浅到看不见）
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier
-                .size(20.dp)
-                .alpha(0.9f)
+            modifier = Modifier.alpha(0.9f),
+            size = 20.dp
         )
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,10 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trackr.core.designsystem.rail.drawHorizontalTrackSegment
-import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.ic_bus
-import com.trackr.core.designsystem.theme.busChipSpringSpec
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
@@ -62,7 +58,6 @@ import com.trackr.feature.line.resources.line_rail_arrived
 import com.trackr.feature.line.resources.line_rail_condition
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 横排走向条（横排模式）：一条从左到右的轨道，站名竖排在线下方，车标按 [LiveBus.segmentProgress] 在站间走。
@@ -168,6 +163,7 @@ fun HorizontalRouteRail(
     val contentWidth = RailSidePadding * 2 + RailColumnWidth * stops.size
     val selectedOrder = selectedStop?.order ?: 1
     val busColors = MaterialTheme.busColors
+    val drawer = routeRailDrawerFor(TrackrTheme.specs.layout.routeRail)
     val placements = remember(stops, buses) { placeBuses(stops, buses) }
 
     // 没有卡片：轨道和站名直接铺在页面背景上，和竖排走向条一致；左右贴满整宽，组件内留 16dp
@@ -204,24 +200,26 @@ fun HorizontalRouteRail(
                                 for (i in 0 until stops.size - 1) {
                                     val startX = (RailSidePadding + RailColumnWidth * i + RailColumnWidth / 2).toPx()
                                     val endX = (RailSidePadding + RailColumnWidth * (i + 1) + RailColumnWidth / 2).toPx()
-                                    drawHorizontalTrackSegment(
-                                        startX = startX,
-                                        endX = endX,
-                                        y = y,
-                                        color = getRouteSegmentColor(
-                                            fromOrder = stops[i].order,
-                                            toOrder = stops[i + 1].order,
-                                            currentSelectedOrder = selectedOrder,
-                                            busColors = busColors
-                                        ),
-                                        strokeWidth = trackStroke,
-                                        hasArrow = i % 3 == 0,
-                                        arrowPath = arrowPath,
-                                        arrowStroke = arrowStroke,
-                                        arrowGap = arrowGap,
-                                        arrowArm = arrowArm,
-                                        arrowSpread = arrowSpread
-                                    )
+                                    with(drawer) {
+                                        drawHorizontalSegment(
+                                            startX = startX,
+                                            endX = endX,
+                                            y = y,
+                                            color = getRouteSegmentColor(
+                                                fromOrder = stops[i].order,
+                                                toOrder = stops[i + 1].order,
+                                                currentSelectedOrder = selectedOrder,
+                                                busColors = busColors
+                                            ),
+                                            strokeWidthPx = trackStroke,
+                                            hasArrow = i % 3 == 0,
+                                            arrowPath = arrowPath,
+                                            arrowStroke = arrowStroke,
+                                            arrowGap = arrowGap,
+                                            arrowArm = arrowArm,
+                                            arrowSpread = arrowSpread
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -471,7 +469,7 @@ private fun RailBusChip(
     val busColors = MaterialTheme.busColors
     val animatedPosition by animateFloatAsState(
         targetValue = position,
-        animationSpec = busChipSpringSpec(),
+        animationSpec = TrackrTheme.motion.busChipSpring(),
         label = "bus_${bus.busId}"
     )
     val arrived = bus.isArrived
@@ -512,10 +510,10 @@ private fun RailBusChip(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_bus),
+            TrackrTheme.icons.Bus(
                 contentDescription = null,
-                modifier = Modifier.size(11.dp)
+                tint = contentColor,
+                size = 11.dp,
             )
             Spacer(Modifier.width(2.dp))
             Text(

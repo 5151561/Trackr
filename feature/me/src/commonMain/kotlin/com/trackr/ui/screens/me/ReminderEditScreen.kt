@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -50,8 +47,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.eta
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.action_confirm
@@ -188,45 +190,42 @@ fun ReminderEditScreen(
             }
 
             item(key = "options") {
-                Card(
+                TrackrSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentPadding = PaddingValues(0.dp)
                 ) {
-                    Column {
-                        RepeatPresetRow(
-                            days = draft.daysOfWeek,
-                            onSelect = { onEvent(ReminderEditEvent.SetDays(it)) },
-                            onToggleDay = { onEvent(ReminderEditEvent.ToggleDay(it)) }
-                        )
+                    RepeatPresetRow(
+                        days = draft.daysOfWeek,
+                        onSelect = { onEvent(ReminderEditEvent.SetDays(it)) },
+                        onToggleDay = { onEvent(ReminderEditEvent.ToggleDay(it)) }
+                    )
 
-                        if (state.supportsAutoStart) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(MeRes.string.me_reminder_auto_start),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Switch(
-                                    checked = draft.autoStartLiveTracking,
-                                    onCheckedChange = { onEvent(ReminderEditEvent.SetAutoStart(it)) }
+                    if (state.supportsAutoStart) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(MeRes.string.me_reminder_auto_start),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            TrackrSwitch(
+                                checked = draft.autoStartLiveTracking,
+                                onCheckedChange = { onEvent(ReminderEditEvent.SetAutoStart(it)) }
+                            )
+                        }
 
                             if (draft.autoStartLiveTracking) {
                                 val endTimeOn = draft.endHour != null && draft.endMinute != null
@@ -254,7 +253,7 @@ fun ReminderEditScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(12.dp))
-                                    Switch(
+                                    TrackrSwitch(
                                         checked = endTimeOn,
                                         onCheckedChange = { onEvent(ReminderEditEvent.SetEndTimeEnabled(it)) },
                                         modifier = Modifier.testTag("switch_reminder_end_time")
@@ -311,7 +310,6 @@ fun ReminderEditScreen(
                                 ExactAlarmHint(onOpenSettings = { onEvent(ReminderEditEvent.OpenExactAlarmSettings) })
                             }
                         }
-                    }
                 }
             }
 
@@ -406,14 +404,13 @@ private fun TimeCard(
     ) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.testTag("card_reminder_time")
         ) {
             Text(
                 text = reminder.formatTime(),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.eta.copy(fontSize = 48.sp, lineHeight = 56.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp)
             )
@@ -427,18 +424,14 @@ private fun ReminderTargetCard(
     reminder: ScheduledReminder,
     onClick: () -> Unit
 ) {
-    Card(
+    TrackrSurfaceCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(

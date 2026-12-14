@@ -4,6 +4,7 @@ package com.trackr.ui.screens.me
 
 import com.trackr.core.designsystem.resources.color_picker_pick_color
 import com.trackr.core.designsystem.component.ColorPickerDialog
+import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.component.parseRgbHex
 import com.trackr.core.designsystem.component.rgbHex
 import androidx.compose.foundation.BorderStroke
@@ -30,11 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res as DsRes
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
-import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_check
-import com.trackr.core.designsystem.resources.ic_person
-import com.trackr.core.designsystem.resources.ic_qr_code
-import com.trackr.core.designsystem.resources.ic_route
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.*
 import com.trackr.core.model.*
@@ -94,7 +91,8 @@ fun ThemeSettingsScreen(
                 val previewSubtitle = if (resolved.supportsDynamicColor) {
                     if (nativeSystem) seedName else "$seedName · $styleName"
                 } else {
-                    "${stringResource(visualStyleLabel(resolved.baseStyle))} · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
+                    val packName = stringResource(ThemePackRegistry.get(resolved.baseStyle).displayName)
+                    "$packName · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
                     Text(
@@ -121,15 +119,16 @@ fun ThemeSettingsScreen(
             }
             item("visual_style") {
                 ThemeSection(stringResource(Res.string.theme_pack)) {
+                    val packs = ThemePackRegistry.all
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        VisualStyle.entries.forEachIndexed { index, style ->
+                        packs.forEachIndexed { index, pack ->
                             SegmentedButton(
-                                selected = state.uxProfile.baseStyle == style,
-                                onClick = { onEvent(ThemeSettingsEvent.SetVisualStyle(style)) },
+                                selected = state.uxProfile.baseStyle == pack.style,
+                                onClick = { onEvent(ThemeSettingsEvent.SetVisualStyle(pack.style)) },
                                 enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, VisualStyle.entries.size),
-                                modifier = Modifier.testTag("theme_visual_${style.name}"),
-                            ) { Text(stringResource(visualStyleLabel(style))) }
+                                shape = SegmentedButtonDefaults.itemShape(index, packs.size),
+                                modifier = Modifier.testTag("theme_visual_${pack.style.name}"),
+                            ) { Text(stringResource(pack.displayName)) }
                         }
                     }
                 }
@@ -147,6 +146,51 @@ fun ThemeSettingsScreen(
                             ) { Text(stringResource(tabBarStyleLabel(tabBar))) }
                         }
                     }
+                }
+            }
+            item("card_layout") {
+                ThemeSection(stringResource(Res.string.theme_card_layout)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        CardLayoutStyle.entries.forEachIndexed { index, layout ->
+                            SegmentedButton(
+                                selected = resolved.specs.layout.cardLayout == layout,
+                                onClick = { onEvent(ThemeSettingsEvent.SetCardLayoutStyle(layout)) },
+                                enabled = enabled,
+                                shape = SegmentedButtonDefaults.itemShape(index, CardLayoutStyle.entries.size),
+                                modifier = Modifier.testTag("theme_card_layout_${layout.name}"),
+                            ) { Text(stringResource(cardLayoutStyleLabel(layout))) }
+                        }
+                    }
+                }
+            }
+            item("icon_pack") {
+                ThemeSection(stringResource(Res.string.theme_icon_pack)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        IconPackStyle.entries.forEachIndexed { index, iconPack ->
+                            SegmentedButton(
+                                selected = resolved.iconPack == iconPack,
+                                onClick = { onEvent(ThemeSettingsEvent.SetIconPackStyle(iconPack)) },
+                                enabled = enabled,
+                                shape = SegmentedButtonDefaults.itemShape(index, IconPackStyle.entries.size),
+                                modifier = Modifier.testTag("theme_icon_pack_${iconPack.name}"),
+                            ) { Text(stringResource(iconPackStyleLabel(iconPack))) }
+                        }
+                    }
+                }
+            }
+            item("route_rail") {
+                ThemeSection(stringResource(Res.string.theme_route_rail)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        RouteRailStyle.entries.forEachIndexed { index, rail ->
+                            SegmentedButton(
+                                selected = resolved.specs.layout.routeRail == rail,
+                                onClick = { onEvent(ThemeSettingsEvent.SetRouteRailStyle(rail)) },
+                                enabled = enabled,
+                                shape = SegmentedButtonDefaults.itemShape(index, RouteRailStyle.entries.size),
+                                modifier = Modifier.testTag("theme_route_rail_${rail.name}"),
+                            ) { Text(stringResource(routeRailStyleLabel(rail))) }
+                        }
+                    }
                     if (state.uxProfile.hasOverrides && enabled) {
                         TextButton(
                             onClick = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) },
@@ -160,11 +204,11 @@ fun ThemeSettingsScreen(
             }
             if (!state.elderMode && !resolved.supportsDynamicColor) {
                 item("fixed_palette_notice") {
-                    Card(modifier = Modifier.testTag("theme_fixed_palette_notice")) {
+                    TrackrSurfaceCard(modifier = Modifier.fillMaxWidth().testTag("theme_fixed_palette_notice")) {
                         Text(
                             text = stringResource(Res.string.theme_fixed_palette_notice),
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().padding(dimens.cardPadding),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -357,7 +401,7 @@ private fun ThemePreview() {
                         Text(stringResource(Res.string.theme_preview_track))
                     }
                     FilledTonalButton(onClick = {}, enabled = false, colors = ButtonDefaults.filledTonalButtonColors(disabledContainerColor = scheme.tertiaryContainer, disabledContentColor = scheme.onTertiaryContainer)) {
-                        Icon(vectorResource(DsRes.drawable.ic_qr_code), null, Modifier.size(16.dp))
+                        TrackrTheme.icons.Qr(contentDescription = null, size = 16.dp)
                         Spacer(Modifier.width(dims.spaceXs))
                         Text(stringResource(DsRes.string.transit_code))
                     }
@@ -415,9 +459,23 @@ private fun ThemePreview() {
                 }
             }
         } else {
+            val icons = TrackrTheme.icons
             NavigationBar(containerColor = scheme.surfaceContainerLow, windowInsets = WindowInsets(0.dp)) {
-                listOf(DsRes.drawable.ic_bus to Res.string.theme_preview_bus, DsRes.drawable.ic_route to Res.string.theme_preview_route, DsRes.drawable.ic_person to Res.string.theme_preview_me).forEachIndexed { i, (icon, label) ->
-                    NavigationBarItem(selected = i == 0, enabled = false, onClick = {}, icon = { Icon(vectorResource(icon), null) }, label = { Text(stringResource(label)) }, colors = NavigationBarItemDefaults.colors(disabledIconColor = scheme.onSurfaceVariant, disabledTextColor = scheme.onSurfaceVariant))
+                listOf(Res.string.theme_preview_bus, Res.string.theme_preview_route, Res.string.theme_preview_me).forEachIndexed { i, label ->
+                    NavigationBarItem(
+                        selected = i == 0,
+                        enabled = false,
+                        onClick = {},
+                        icon = {
+                            when (i) {
+                                0 -> icons.Bus(contentDescription = null, size = 22.dp)
+                                1 -> icons.Route(contentDescription = null, size = 22.dp)
+                                else -> icons.Me(contentDescription = null, size = 22.dp)
+                            }
+                        },
+                        label = { Text(stringResource(label)) },
+                        colors = NavigationBarItemDefaults.colors(disabledIconColor = scheme.onSurfaceVariant, disabledTextColor = scheme.onSurfaceVariant),
+                    )
                 }
             }
         }
@@ -489,11 +547,19 @@ private fun styleLabel(style: ThemeColorStyle): StringResource = when (style) {
     ThemeColorStyle.Rainbow -> Res.string.theme_rainbow
     ThemeColorStyle.FruitSalad -> Res.string.theme_fruit
 }
-private fun visualStyleLabel(style: VisualStyle): StringResource = when (style) {
-    VisualStyle.Material -> Res.string.theme_pack_material
-    VisualStyle.Nothing -> Res.string.theme_pack_nothing
-}
 private fun tabBarStyleLabel(style: TabBarStyle): StringResource = when (style) {
     TabBarStyle.ClassicDocked -> Res.string.theme_tab_bar_classic
     TabBarStyle.FloatingCapsule -> Res.string.theme_tab_bar_capsule
+}
+private fun cardLayoutStyleLabel(style: CardLayoutStyle): StringResource = when (style) {
+    CardLayoutStyle.StandardList -> Res.string.theme_card_layout_list
+    CardLayoutStyle.BentoTiles -> Res.string.theme_card_layout_bento
+}
+private fun iconPackStyleLabel(style: IconPackStyle): StringResource = when (style) {
+    IconPackStyle.LineVector -> Res.string.theme_icon_pack_line
+    IconPackStyle.PixelDotMatrix -> Res.string.theme_icon_pack_pixel
+}
+private fun routeRailStyleLabel(style: RouteRailStyle): StringResource = when (style) {
+    RouteRailStyle.ContinuousLine -> Res.string.theme_route_rail_continuous
+    RouteRailStyle.DottedMatrix -> Res.string.theme_route_rail_dotted
 }

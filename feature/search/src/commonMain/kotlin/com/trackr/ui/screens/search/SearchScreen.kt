@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -74,6 +75,7 @@ import com.trackr.core.designsystem.resources.ic_close
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
+import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.TransitSearchResult
@@ -397,7 +399,7 @@ private fun StopRow(row: SearchRow.Stop, onClick: () -> Unit) {
         if (row.distance.isNotEmpty()) {
             Text(
                 text = row.distance,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.monoLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -413,7 +415,7 @@ private fun ResultRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val dimens = TrackrTheme.dimens
-    val shape = rowShape(MaterialTheme.shapes.medium, position)
+    val shape = rowShape(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius), position)
     Column(
         modifier = Modifier
             .fillMaxWidth()

@@ -20,6 +20,7 @@ import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UxProfile
 import com.trackr.core.model.VisualStyle
+import org.jetbrains.compose.resources.StringResource
 
 /** 一种视觉主题包的底层 Token 集合。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -37,9 +38,10 @@ interface ThemeTokens {
     fun rememberTrackrTypography(): TrackrTypography = trackrTypography
 }
 
-/** 一套完整视觉主题包的注册契约：自带默认配套与规格。 */
+/** 一套完整视觉主题包的注册契约：自带展示名、默认配套与规格。 */
 interface ThemePack {
     val style: VisualStyle
+    val displayName: StringResource
     val tokens: ThemeTokens
     val supportsDynamicColor: Boolean
     val surface: SurfaceSpec

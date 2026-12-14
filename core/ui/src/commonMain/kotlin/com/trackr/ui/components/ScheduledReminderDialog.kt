@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -37,10 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.action_confirm
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.eta
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.ui.resources.Res as UiRes
 import com.trackr.core.ui.resources.ui_reminder_auto_track
@@ -231,12 +234,11 @@ fun ScheduledReminderDialog(
                 Surface(
                     onClick = { showStartTimePicker = true },
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
                 ) {
                     Text(
                         text = formattedStart,
-                        style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.eta.copy(fontSize = 42.sp, lineHeight = 48.sp),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
                     )
@@ -345,7 +347,7 @@ fun ScheduledReminderDialog(
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Switch(
+                            TrackrSwitch(
                                 checked = autoStartTracking,
                                 onCheckedChange = { autoStartTracking = it }
                             )
@@ -384,7 +386,7 @@ fun ScheduledReminderDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Switch(
+                                TrackrSwitch(
                                     checked = endTimeEnabled,
                                     onCheckedChange = { next ->
                                         if (next && !endTimeEnabled) {

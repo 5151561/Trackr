@@ -1,15 +1,7 @@
 package com.trackr.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,26 +15,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,20 +39,19 @@ import com.trackr.core.designsystem.rail.RouteRailArrowGap
 import com.trackr.core.designsystem.rail.RouteRailArrowSpread
 import com.trackr.core.designsystem.rail.RouteRailArrowStrokeWidth
 import com.trackr.core.designsystem.rail.RouteRailStrokeWidth
-import com.trackr.core.designsystem.rail.drawVerticalTrackSegment
-import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.theme.BusSemanticColors
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
+import com.trackr.core.designsystem.theme.monoLabel
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_arrived
 import com.trackr.feature.line.resources.line_rail_bus
 import com.trackr.feature.line.resources.line_rail_waiting
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 
 // 第 20 步：挪到 commonMain，只保留纵向时间轴（横向走向条与 RouteRailLayoutMode 已删除）
 
@@ -246,37 +232,7 @@ private fun RouteRailStopItem(
 }
 
 /**
- * 候车站高亮呼吸脉冲光晕子组件（仅在 isSelected == true 时实例化与运行动画，隔离动画开销）
- */
-@Composable
-private fun SelectedStationPulseHalo() {
-    val pulseTransition = rememberInfiniteTransition(label = "node_pulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-
-    Box(
-        modifier = Modifier
-            .size(22.dp)
-            .graphicsLayer {
-                scaleX = pulseScale
-                scaleY = pulseScale
-            }
-            .background(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                shape = CircleShape
-            )
-    )
-}
-
-/**
- * 走向条站点节点（支持呼吸光晕高亮胶囊与条件停靠站空心描边）
+ * 走向条站点节点（按当前主题的 [RouteRailStyle] 分发连续/点阵绘制）
  */
 @Composable
 internal fun StationNode(
@@ -285,49 +241,12 @@ internal fun StationNode(
     isConditionStop: Boolean = false,
     onClick: () -> Unit = {}
 ) {
-    val busColors = MaterialTheme.busColors
-
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        if (isSelected) {
-            // 外层呼吸光晕（仅在选中时才创建并执行动画，避免 50+ 站点全部无休止运行动画时钟）
-            SelectedStationPulseHalo()
-            // 内层高亮核心胶囊
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape
-                    )
-                    .border(2.dp, Color.White, CircleShape)
-            )
-        } else if (isConditionStop) {
-            // 条件启用站：醒目描边空心节点
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape)
-                    .border(2.dp, busColors.conditionStopBorder, CircleShape)
-            )
-        } else {
-            // 普通站：实心节点
-            val dotColor = if (isPassed) busColors.busPassedGray else busColors.routeTrackActive
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(dotColor, CircleShape)
-                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-            )
-        }
-    }
+    routeRailDrawerFor(TrackrTheme.specs.layout.routeRail).StationNode(
+        isSelected = isSelected,
+        isPassed = isPassed,
+        isConditionStop = isConditionStop,
+        onClick = onClick,
+    )
 }
 
 /**
@@ -353,7 +272,7 @@ internal fun getRouteSegmentColor(
 }
 
 /**
- * 绘制纵向时间轴单站行轨道连接线（消除浮点接缝，统一轨道宽度与连贯色）
+ * 绘制纵向时间轴单站行轨道连接线（消除浮点接缝，按 [railStyle] 统一轨道宽度与连续/点阵风格）
  */
 fun Modifier.drawVerticalTrackLine(
     isFirst: Boolean,
@@ -361,27 +280,18 @@ fun Modifier.drawVerticalTrackLine(
     topTrackColor: Color,
     bottomTrackColor: Color,
     centerX: Dp = 14.dp,
-    strokeWidth: Dp = 3.dp
+    strokeWidth: Dp = 3.dp,
+    railStyle: RouteRailStyle = RouteRailStyle.ContinuousLine,
 ): Modifier = this.drawBehind {
-    val centerXPx = centerX.toPx()
-    val centerY = size.height / 2f
-    val overlap = 1.5f
-    val strokeWidthPx = strokeWidth.toPx()
-
-    if (!isFirst) {
-        drawLine(
-            color = topTrackColor,
-            start = Offset(centerXPx, -overlap),
-            end = Offset(centerXPx, centerY),
-            strokeWidth = strokeWidthPx
-        )
-    }
-    if (!isLast) {
-        drawLine(
-            color = bottomTrackColor,
-            start = Offset(centerXPx, centerY),
-            end = Offset(centerXPx, size.height + overlap),
-            strokeWidth = strokeWidthPx
+    val drawer = routeRailDrawerFor(railStyle)
+    with(drawer) {
+        drawVerticalRowTrack(
+            isFirst = isFirst,
+            isLast = isLast,
+            topTrackColor = topTrackColor,
+            bottomTrackColor = bottomTrackColor,
+            centerXPx = centerX.toPx(),
+            strokeWidthPx = strokeWidth.toPx(),
         )
     }
 }
@@ -403,6 +313,7 @@ private fun VerticalTimelineRow(
     onSelectBus: (LiveBus) -> Unit
 ) {
     val busColors = MaterialTheme.busColors
+    val railStyle = TrackrTheme.specs.layout.routeRail
     val rowBg = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent
 
     Row(
@@ -416,15 +327,15 @@ private fun VerticalTimelineRow(
                 isLast = isLast,
                 topTrackColor = topTrackColor,
                 bottomTrackColor = bottomTrackColor,
-                centerX = 40.dp
+                centerX = 40.dp,
+                railStyle = railStyle,
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 1. 站序号
         Text(
             text = stop.order.toString().padStart(2, '0'),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.monoLabel,
             color = if (isSelected) MaterialTheme.colorScheme.primary else busColors.busPassedGray,
             modifier = Modifier.width(26.dp)
         )
@@ -523,11 +434,10 @@ private fun VerticalTimelineRow(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_bus),
+                    TrackrTheme.icons.Bus(
                         contentDescription = stringResource(LineRes.string.line_rail_bus),
                         tint = if (bus.isArrived) Color.White else busColors.busChipContent,
-                        modifier = Modifier.size(13.dp)
+                        size = 13.dp,
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }
@@ -552,6 +462,7 @@ private fun VerticalTrackSegment(
     hasArrow: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val drawer = routeRailDrawerFor(TrackrTheme.specs.layout.routeRail)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -582,19 +493,21 @@ private fun VerticalTrackSegment(
 
                     onDrawBehind {
                         val centerX = size.width / 2f
-                        drawVerticalTrackSegment(
-                            x = centerX,
-                            startY = -overlap,
-                            endY = size.height + overlap,
-                            color = segmentColor,
-                            strokeWidth = strokeWidthPx,
-                            hasArrow = hasArrow,
-                            arrowPath = arrowPath,
-                            arrowStroke = arrowStroke,
-                            arrowGap = arrowGap,
-                            arrowArm = arrowArm,
-                            arrowSpread = arrowSpread
-                        )
+                        with(drawer) {
+                            drawVerticalSegment(
+                                x = centerX,
+                                startY = -overlap,
+                                endY = size.height + overlap,
+                                color = segmentColor,
+                                strokeWidthPx = strokeWidthPx,
+                                hasArrow = hasArrow,
+                                arrowPath = arrowPath,
+                                arrowStroke = arrowStroke,
+                                arrowGap = arrowGap,
+                                arrowArm = arrowArm,
+                                arrowSpread = arrowSpread
+                            )
+                        }
                     }
                 }
         )

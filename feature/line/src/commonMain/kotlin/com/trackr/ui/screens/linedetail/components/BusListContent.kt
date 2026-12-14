@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_back
-import com.trackr.core.designsystem.resources.ic_bus
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
@@ -155,11 +155,10 @@ fun BusListContent(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = vectorResource(Res.drawable.ic_bus),
+                                    TrackrTheme.icons.Bus(
                                         contentDescription = null,
                                         tint = if (isPassed) busColors.busPassedGray else busColors.busChipContent,
-                                        modifier = Modifier.size(20.dp)
+                                        size = 20.dp,
                                     )
                                 }
                             }

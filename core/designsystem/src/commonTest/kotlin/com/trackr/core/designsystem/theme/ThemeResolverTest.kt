@@ -86,4 +86,60 @@ class ThemeResolverTest {
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertEquals(ElderDimens, resolved.tokens.dimens)
     }
+
+    @Test
+    fun exhaustiveMatrix_all324Combinations_respectPrecedenceAndOverrides() {
+        val cardOverrides: List<CardLayoutStyle?> = listOf(null) + CardLayoutStyle.entries
+        val tabBarOverrides: List<TabBarStyle?> = listOf(null) + TabBarStyle.entries
+        val railOverrides: List<RouteRailStyle?> = listOf(null) + RouteRailStyle.entries
+        val iconOverrides: List<IconPackStyle?> = listOf(null) + IconPackStyle.entries
+
+        var count = 0
+        for (uiMode in UiMode.entries) {
+            for (baseStyle in VisualStyle.entries) {
+                val pack = ThemePackRegistry.get(baseStyle)
+                for (card in cardOverrides) {
+                    for (tabBar in tabBarOverrides) {
+                        for (rail in railOverrides) {
+                            for (icon in iconOverrides) {
+                                count++
+                                val profile = UxProfile(
+                                    baseStyle = baseStyle,
+                                    cardLayoutOverride = card,
+                                    tabBarOverride = tabBar,
+                                    routeRailOverride = rail,
+                                    iconPackOverride = icon,
+                                )
+                                val resolved = ThemeResolver.resolve(uiMode, profile)
+                                if (uiMode == UiMode.Elder) {
+                                    assertEquals(UiMode.Elder, resolved.uiMode)
+                                    assertEquals(VisualStyle.Material, resolved.baseStyle)
+                                    assertFalse(resolved.supportsDynamicColor)
+                                    assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
+                                    assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
+                                    assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+                                    assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
+                                    assertEquals(IconPackStyle.LineVector, resolved.iconPack)
+                                    assertEquals(ElderDimens, resolved.tokens.dimens)
+                                } else {
+                                    assertEquals(UiMode.Standard, resolved.uiMode)
+                                    assertEquals(baseStyle, resolved.baseStyle)
+                                    assertEquals(pack.supportsDynamicColor, resolved.supportsDynamicColor)
+                                    assertEquals(card ?: pack.defaultCardLayout, resolved.specs.layout.cardLayout)
+                                    assertEquals(rail ?: pack.defaultRouteRail, resolved.specs.layout.routeRail)
+                                    assertEquals(pack.defaultHeroStyle, resolved.specs.layout.heroStyle)
+                                    assertEquals(tabBar ?: pack.defaultTabBar, resolved.tabBar)
+                                    assertEquals(icon ?: pack.defaultIconPack, resolved.iconPack)
+                                    assertEquals(pack.surface, resolved.specs.surface)
+                                    assertEquals(pack.controls, resolved.specs.controls)
+                                    assertEquals(pack.motion, resolved.specs.motion)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(324, count)
+    }
 }

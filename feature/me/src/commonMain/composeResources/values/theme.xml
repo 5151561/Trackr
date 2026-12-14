@@ -43,11 +43,18 @@
     <string name="theme_preview_route">路线</string>
     <string name="theme_preview_me">我的</string>
     <string name="theme_pack">主题风格</string>
-    <string name="theme_pack_material">Material 默认</string>
-    <string name="theme_pack_nothing">Nothing 极简</string>
     <string name="theme_tab_bar">底栏样式</string>
     <string name="theme_tab_bar_classic">经典贴底</string>
     <string name="theme_tab_bar_capsule">悬浮胶囊</string>
+    <string name="theme_card_layout">首页卡片布局</string>
+    <string name="theme_card_layout_list">标准列表</string>
+    <string name="theme_card_layout_bento">双列磁贴</string>
+    <string name="theme_icon_pack">图标风格</string>
+    <string name="theme_icon_pack_line">线性矢量</string>
+    <string name="theme_icon_pack_pixel">点阵像素</string>
+    <string name="theme_route_rail">走向条轨道</string>
+    <string name="theme_route_rail_continuous">连续实线</string>
+    <string name="theme_route_rail_dotted">点阵轨道</string>
     <string name="theme_reset_overrides">恢复主题默认</string>
     <string name="theme_fixed_palette_notice">当前主题使用专属配色；颜色偏好已保留，切回 Material 主题后恢复。</string>
 </resources>

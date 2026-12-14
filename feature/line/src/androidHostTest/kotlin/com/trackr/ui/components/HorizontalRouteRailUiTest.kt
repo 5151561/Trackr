@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.UxProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -118,6 +119,69 @@ class HorizontalRouteRailUiTest {
         }
 
         composeTestRule.onNodeWithContentDescription("汉口路").assertDoesNotExist()
+    }
+
+    @Test
+    fun nothingDottedMatrixRail_rendersHorizontalAndVerticalStops() {
+        var selected: BusStop? = null
+        val bus = LiveBus(
+            busId = "bus_202",
+            plateOrFleetNo = "粤B8899",
+            order = 2,
+            segmentProgress = 0.4f,
+            wgsLat = 22.5,
+            wgsLng = 113.9,
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                HorizontalRouteRail(
+                    stops = stops,
+                    buses = listOf(bus),
+                    selectedStop = stops[1],
+                    selectedBusId = null,
+                    scrollState = rememberScrollState(),
+                    onSelectStop = { selected = it },
+                    onSelectBus = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("人民广场").assertIsDisplayed()
+        composeTestRule.onNodeWithText("8899").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("汉口路").performClick()
+        assertEquals("汉口路", selected?.name)
+    }
+
+    @Test
+    fun nothingDottedMatrixVerticalRail_rendersAndSelectsStop() {
+        var selected: BusStop? = null
+        val bus = LiveBus(
+            busId = "bus_303",
+            plateOrFleetNo = "粤B6677",
+            order = 2,
+            segmentProgress = 0.5f,
+            wgsLat = 22.5,
+            wgsLng = 113.9,
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                ExpressiveRouteRail(
+                    stops = stops,
+                    buses = listOf(bus),
+                    selectedStop = stops[1],
+                    selectedBusId = null,
+                    onSelectStop = { selected = it },
+                    onSelectBus = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("人民广场").assertIsDisplayed()
+        composeTestRule.onNodeWithText("6677").assertIsDisplayed()
+        composeTestRule.onNodeWithText("上海体育馆").performClick()
+        assertEquals("上海体育馆", selected?.name)
     }
 
     @Test
