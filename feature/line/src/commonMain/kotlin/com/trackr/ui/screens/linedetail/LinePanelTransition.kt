@@ -99,12 +99,27 @@ internal fun FollowedBusTransitionState.ReleaseExitSnapshotOnDispose(
 }
 
 /**
- * 为车辆列表生成稳定的组合身份键（Standard 与 Dashboard 共用）：
- * - 优先使用非空 `busId`；
- * - 重复 `busId` 按出现序号消歧，避免 Compose `key()` 冲突；
- * - 空 `busId` 按车牌、站序与序号兜底。
+ * 车辆列表单行的稳定展示身份：
+ * - [stableKey]：Compose `key()` 用的全局唯一键；
+ * - [allowSharedAnchor]：仅当 `busId` 非空且在**整份车辆列表**（跨未过站/已过站分区）中全局唯一时为 true，
+ *   避免异常重复 `busId` 同时激活两个共享锚点或从错误车牌发起动画。
  */
-internal fun assignStableBusKeys(buses: List<LiveBus>): List<Pair<String, LiveBus>> {
+internal data class KeyedLiveBus(
+    val stableKey: String,
+    val bus: LiveBus,
+    val allowSharedAnchor: Boolean,
+)
+
+/**
+ * 为整份车辆列表一次性分配稳定组合身份与共享元素资格（Standard 与 Dashboard 共用）。
+ */
+internal fun assignStableBusKeys(buses: List<LiveBus>): List<KeyedLiveBus> {
+    val busIdCounts = HashMap<String, Int>(buses.size)
+    for (bus in buses) {
+        if (bus.busId.isNotBlank()) {
+            busIdCounts[bus.busId] = (busIdCounts[bus.busId] ?: 0) + 1
+        }
+    }
     val seen = HashMap<String, Int>(buses.size)
     return buses.map { bus ->
         val base = when {
@@ -115,6 +130,10 @@ internal fun assignStableBusKeys(buses: List<LiveBus>): List<Pair<String, LiveBu
         val count = seen[base] ?: 0
         seen[base] = count + 1
         val uniqueKey = if (count == 0) base else "$base#$count"
-        uniqueKey to bus
+        KeyedLiveBus(
+            stableKey = uniqueKey,
+            bus = bus,
+            allowSharedAnchor = bus.busId.isNotBlank() && busIdCounts[bus.busId] == 1,
+        )
     }
 }

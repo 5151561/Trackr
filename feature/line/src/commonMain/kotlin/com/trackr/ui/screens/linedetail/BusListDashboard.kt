@@ -82,18 +82,19 @@ internal fun BusListDashboard(
 ) {
     val colors = MaterialTheme.colorScheme
     val currentOrder = selectedStop?.order ?: 1
-    val sortedBuses = remember(lineDetail.buses, currentOrder) {
-        lineDetail.buses.sortedWith(
+    val keyedBuses = remember(lineDetail.buses, currentOrder) {
+        val sorted = lineDetail.buses.sortedWith(
             compareBy<LiveBus> { it.order > currentOrder }
                 .thenBy { if (it.etaSeconds > 0) it.etaSeconds else Int.MAX_VALUE }
                 .thenBy { currentOrder - it.order }
         )
+        assignStableBusKeys(sorted)
     }
-    val incoming = remember(sortedBuses, currentOrder) {
-        assignStableBusKeys(sortedBuses.filter { it.order <= currentOrder })
+    val incoming = remember(keyedBuses, currentOrder) {
+        keyedBuses.filter { it.bus.order <= currentOrder }
     }
-    val passed = remember(sortedBuses, currentOrder) {
-        assignStableBusKeys(sortedBuses.filter { it.order > currentOrder })
+    val passed = remember(keyedBuses, currentOrder) {
+        keyedBuses.filter { it.bus.order > currentOrder }
     }
 
     DashTile(modifier = modifier, padding = 16, gap = 12) {
@@ -134,7 +135,7 @@ internal fun BusListDashboard(
             }
         }
 
-        if (sortedBuses.isEmpty()) {
+        if (keyedBuses.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -152,17 +153,17 @@ internal fun BusListDashboard(
         // 未过站车辆：首班用反色主胶囊突出，其余用柔和凹槽
         if (incoming.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                incoming.forEachIndexed { idx, (stableKey, bus) ->
-                    key(stableKey) {
+                incoming.forEachIndexed { idx, item ->
+                    key(item.stableKey) {
                         DashBusRow(
                             lineId = lineDetail.line.lineId,
-                            bus = bus,
-                            allowSharedAnchor = bus.busId.isNotBlank() && stableKey == "id:${bus.busId}",
+                            bus = item.bus,
+                            allowSharedAnchor = item.allowSharedAnchor,
                             currentOrder = currentOrder,
                             isPassed = false,
                             isPrimaryHero = idx == 0,
                             busSharedOrigin = busSharedOrigin,
-                            onClick = { onSelectBus(bus) }
+                            onClick = { onSelectBus(item.bus) }
                         )
                     }
                 }
@@ -184,17 +185,17 @@ internal fun BusListDashboard(
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                passed.forEach { (stableKey, bus) ->
-                    key(stableKey) {
+                passed.forEach { item ->
+                    key(item.stableKey) {
                         DashBusRow(
                             lineId = lineDetail.line.lineId,
-                            bus = bus,
-                            allowSharedAnchor = bus.busId.isNotBlank() && stableKey == "id:${bus.busId}",
+                            bus = item.bus,
+                            allowSharedAnchor = item.allowSharedAnchor,
                             currentOrder = currentOrder,
                             isPassed = true,
                             isPrimaryHero = false,
                             busSharedOrigin = busSharedOrigin,
-                            onClick = { onSelectBus(bus) }
+                            onClick = { onSelectBus(item.bus) }
                         )
                     }
                 }

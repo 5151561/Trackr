@@ -463,6 +463,32 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun settingsChangeBeforeCollectorsStart_isNotDropped() = runTest(main.dispatcher) {
+        // 构造 ViewModel 时先读到初始值（Horizontal, true），随后在收集协程启动前修改设置：
+        // 绝不能因 drop(1) 丢弃首条变化
+        fakeRepository.settings.setRailMode(RailMode.Horizontal)
+        fakeRepository.settings.setShowTransitCodeButton(true)
+        val viewModel = createViewModel()
+        fakeRepository.settings.setRailMode(RailMode.Vertical)
+        fakeRepository.settings.setShowTransitCodeButton(false)
+
+        testScheduler.runCurrent()
+
+        assertEquals(RailMode.Vertical, viewModel.uiState.value.railMode)
+        assertEquals(false, viewModel.uiState.value.showTransitCodeButton)
+    }
+
+    @Test
+    fun assignStableBusKeys_disablesSharedAnchorForDuplicateBusIdsAcrossPartitions() {
+        val dupA1 = LiveBus(busId = "A", plateOrFleetNo = "沪A1", order = 1, wgsLat = 31.0, wgsLng = 121.0)
+        val uniqueB = LiveBus(busId = "B", plateOrFleetNo = "沪B2", order = 2, wgsLat = 31.0, wgsLng = 121.0)
+        val dupA2 = LiveBus(busId = "A", plateOrFleetNo = "沪A3", order = 5, wgsLat = 31.0, wgsLng = 121.0)
+        val keyed = assignStableBusKeys(listOf(dupA1, uniqueB, dupA2))
+        assertEquals(listOf("id:A", "id:B", "id:A#1"), keyed.map { it.stableKey })
+        assertEquals(listOf(false, true, false), keyed.map { it.allowSharedAnchor })
+    }
+
+    @Test
     fun testToggleFavorite_updatesRepositoryAndState() = runTest(main.dispatcher) {
         val viewModel = createViewModel(targetOrder = 2)
         testScheduler.runCurrent()

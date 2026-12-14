@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -311,33 +310,39 @@ class LineDetailViewModel(
             favorites.favoriteItems.collectLatest { refreshFavoriteGroup(it) }
         }
         viewModelScope.launch {
-            favorites.favoriteGroups.drop(1).collectLatest { groups ->
-                _uiState.update { it.copy(favoriteGroups = groups) }
+            favorites.favoriteGroups.collectLatest { groups ->
+                _uiState.update { if (it.favoriteGroups == groups) it else it.copy(favoriteGroups = groups) }
             }
         }
         viewModelScope.launch {
-            favorites.routes.drop(1).collectLatest { routes ->
+            favorites.routes.collectLatest { routes ->
                 val options = buildFollowUpOptions(routes)
                 _uiState.update { state ->
                     val keptId = state.selectedFollowUpRouteId?.takeIf { id -> options.any { it.id == id } }
-                    state.copy(followUpRoutes = options, selectedFollowUpRouteId = keptId)
+                    if (state.followUpRoutes == options && state.selectedFollowUpRouteId == keptId) {
+                        state
+                    } else {
+                        state.copy(followUpRoutes = options, selectedFollowUpRouteId = keptId)
+                    }
                 }
             }
         }
         viewModelScope.launch {
-            settings.preferredTransitCodeProvider.drop(1).collectLatest { provider ->
-                _uiState.update { it.copy(preferredTransitCodeProvider = provider) }
+            settings.preferredTransitCodeProvider.collectLatest { provider ->
+                _uiState.update {
+                    if (it.preferredTransitCodeProvider == provider) it else it.copy(preferredTransitCodeProvider = provider)
+                }
             }
         }
         // 底栏的「乘车码」圆钮和首页悬浮按钮共用一个开关（用 NFC 的人两边都不用看它）
         viewModelScope.launch {
-            settings.showTransitCodeButton.drop(1).collectLatest { visible ->
-                _uiState.update { it.copy(showTransitCodeButton = visible) }
+            settings.showTransitCodeButton.collectLatest { visible ->
+                _uiState.update { if (it.showTransitCodeButton == visible) it else it.copy(showTransitCodeButton = visible) }
             }
         }
         viewModelScope.launch {
-            settings.railMode.drop(1).collectLatest { mode ->
-                _uiState.update { it.copy(railMode = mode) }
+            settings.railMode.collectLatest { mode ->
+                _uiState.update { if (it.railMode == mode) it else it.copy(railMode = mode) }
             }
         }
         // 同时可能追着好几项：只认这条线自己的那一份（一起等里含这条线也算）

@@ -136,8 +136,9 @@ fun BusListContent(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                keyedBuses.forEach { (stableKey, bus) ->
-                    key(stableKey) {
+                keyedBuses.forEach { item ->
+                    key(item.stableKey) {
+                    val bus = item.bus
                     val isPassed = bus.order > currentOrder
                     val isAtStop = bus.order == currentOrder && bus.isArrived
                     val stopsLeft = currentOrder - bus.order
@@ -194,7 +195,7 @@ fun BusListContent(
                                             .weight(1f, fill = false)
                                             .trackrBusOriginSharedBounds(
                                                 key = bus.busId
-                                                    .takeIf { it.isNotBlank() && stableKey == "id:$it" }
+                                                    .takeIf { item.allowSharedAnchor }
                                                     ?.let { TrackrSharedKey.BusItem(lineDetail.line.lineId, it) },
                                                 originState = busSharedOrigin,
                                             )

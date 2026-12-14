@@ -54,7 +54,6 @@ internal fun LineDashboard(
     val display = remember(arrival) { ArrivalText.format(arrival) }
     val hoursText = remember(static.line.firstTime, static.line.lastTime) { static.hours }
     val fareText = remember(static.line.price) { static.fare }
-    val stopsCountText = remember(static.stops.size) { "${static.stops.size} 站" }
     val onOpenTimetable = remember(onEvent) { { onEvent(LineDetailEvent.OpenTimetable) } }
     val onOpenBusList = remember(onEvent) { { onEvent(LineDetailEvent.OpenBusList) } }
     val eta = when (arrival) {
@@ -135,7 +134,7 @@ internal fun LineDashboard(
                     }
                     DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
                         InstrumentLabel("STOPS")
-                        InstrumentLabel(stopsCountText, color = LocalContentColor.current, size = 11)
+                        InstrumentLabel("${static.stops.size} 站", color = LocalContentColor.current, size = 11)
                     }
                 }
                 TrackrExpandableSection(

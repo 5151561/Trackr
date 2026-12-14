@@ -458,16 +458,19 @@ fun LineDetailScreen(
                                             },
                                             onSelectBus = { bus ->
                                                 val lineId = static.line.lineId
-                                                val key = bus.busId.takeIf { it.isNotBlank() }?.let {
-                                                    TrackrSharedKey.BusItem(lineId, it)
-                                                }
+                                                val currentBuses = latestState.live?.buses.orEmpty()
+                                                val isUniqueBusId = bus.busId.isNotBlank() &&
+                                                    currentBuses.count { it.busId == bus.busId } == 1
+                                                val key = if (isUniqueBusId) {
+                                                    TrackrSharedKey.BusItem(lineId, bus.busId)
+                                                } else null
                                                 launchBusShared(
                                                     key != null,
                                                     { busSharedOrigin.activate(key) },
                                                     {
                                                         latestState.panelMode == PanelMode.BUS_LIST &&
                                                             latestStatic.line.lineId == lineId &&
-                                                            latestState.live?.buses?.any { it.busId == bus.busId } != false
+                                                            latestState.live?.buses?.any { it.busId == bus.busId } == true
                                                     },
                                                     { busSharedOrigin.release(key) },
                                                     { onEvent(LineDetailEvent.FollowBus(bus)) },
@@ -1010,16 +1013,19 @@ private fun HeroCard(
                     },
                     onSelectBus = { bus ->
                         val lineId = static.line.lineId
-                        val key = bus.busId.takeIf { it.isNotBlank() }?.let {
-                            TrackrSharedKey.BusItem(lineId, it)
-                        }
+                        val currentBuses = latestState.live?.buses.orEmpty()
+                        val isUniqueBusId = bus.busId.isNotBlank() &&
+                            currentBuses.count { it.busId == bus.busId } == 1
+                        val key = if (isUniqueBusId) {
+                            TrackrSharedKey.BusItem(lineId, bus.busId)
+                        } else null
                         launchBusShared(
                             key != null,
                             { busSharedOrigin.activate(key) },
                             {
                                 latestState.panelMode == PanelMode.BUS_LIST &&
                                     latestStatic.line.lineId == lineId &&
-                                    latestState.live?.buses?.any { it.busId == bus.busId } != false
+                                    latestState.live?.buses?.any { it.busId == bus.busId } == true
                             },
                             { busSharedOrigin.release(key) },
                             { onEvent(LineDetailEvent.FollowBus(bus)) },

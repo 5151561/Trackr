@@ -378,4 +378,52 @@ class HorizontalRouteRailUiTest {
 
         assertEquals(initialHeight, scrolledHeight, 1.0f)
     }
+
+    @Test
+    fun dashboardLongLine_largeFontScaleWithCombinedSelectedAndConditionStop_keepsHeightStable() {
+        val sixtyStops = (1..60).map { i ->
+            BusStop(
+                stopId = "s$i",
+                name = if (i == 1) "首站长名示范站" else "站点$i",
+                order = i,
+                statusNote = if (i == 1) "响应式停靠" else null,
+            )
+        }
+        lateinit var scrollState: androidx.compose.foundation.ScrollState
+
+        composeTestRule.setContent {
+            scrollState = rememberScrollState()
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = 1.5f,
+                )
+            ) {
+                TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                    HorizontalRouteRail(
+                        stops = sixtyStops,
+                        buses = emptyList(),
+                        selectedStop = sixtyStops[0],
+                        selectedBusId = null,
+                        scrollState = scrollState,
+                        onSelectStop = {},
+                        onSelectBus = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        val initialBounds = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).getUnclippedBoundsInRoot()
+        val initialHeight = (initialBounds.bottom - initialBounds.top).value
+
+        composeTestRule.runOnIdle {
+            kotlinx.coroutines.runBlocking { scrollState.scrollTo(scrollState.maxValue) }
+        }
+        composeTestRule.waitForIdle()
+        val scrolledBounds = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).getUnclippedBoundsInRoot()
+        val scrolledHeight = (scrolledBounds.bottom - scrolledBounds.top).value
+
+        assertEquals(initialHeight, scrolledHeight, 1.0f)
+    }
 }

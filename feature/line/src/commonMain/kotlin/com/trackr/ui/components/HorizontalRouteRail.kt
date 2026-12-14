@@ -230,11 +230,22 @@ fun HorizontalRouteRail(
         orderHeight + RailChipHeight * tiers
     } else RailBusLaneHeight
     val railHeight = if (dashboard) null else horizontalRailHeight(nameLines, charHeight)
-    // Dashboard 虚拟化时固定全线高度下限（计入「候车」胶囊与条件站「响应」标签），防止横向滑动时因特殊站点进出视口导致高度跳动
-    val hasConditionStop = remember(stops) { stops.any { !it.statusNote.isNullOrEmpty() } }
-    val dashboardExtraHeight = (if (selectedStop != null) 20.dp else 0.dp) +
-        if (hasConditionStop) with(density) { 12.sp.toDp() } else 0.dp
-    val minDashboardHeight = laneHeight + RailTrackHeight + charHeight * nameLines + dashboardExtraHeight
+    // Dashboard 虚拟化时按字体缩放后的精确规格（与 DashChip(size=9) 行高 13.sp + 上下 6.dp 及条件站 11.sp 一致）
+    // 计算全线单列高度上限，确保任意字体缩放与特殊站点叠加下横向滚动高度严格稳定
+    val selectedChipHeight = with(density) { (9 + 4).sp.toDp() } + 6.dp
+    val conditionLabelHeight = with(density) { 11.sp.toDp() }
+    // 预留 Android Text includeFontPadding 导致的上下字形余量（随字体缩放等比增长），避免虚拟化滚出后回缩
+    val textMetricsSlack = with(density) { 8.sp.toDp() }
+    val selectedStopOrder = selectedStop?.order
+    val minDashboardHeight = remember(stops, selectedStopOrder, laneHeight, charHeight, selectedChipHeight, conditionLabelHeight, textMetricsSlack) {
+        val maxContentBelowTrack = stops.maxOfOrNull { stop ->
+            val nameHeight = charHeight * stop.name.length.coerceAtLeast(1)
+            val chipH = if (stop.order == selectedStopOrder) selectedChipHeight else 0.dp
+            val condH = if (!stop.statusNote.isNullOrEmpty()) conditionLabelHeight else 0.dp
+            nameHeight + chipH + condH
+        } ?: (charHeight * nameLines)
+        laneHeight + RailTrackHeight + maxContentBelowTrack + textMetricsSlack
+    }
     val outer = railHeight?.let { Modifier.height(it) } ?: Modifier.padding(top = 4.dp, bottom = 16.dp)
     val strip = railHeight?.let { Modifier.height(it - RailVerticalPadding) } ?: Modifier.heightIn(min = minDashboardHeight)
 
