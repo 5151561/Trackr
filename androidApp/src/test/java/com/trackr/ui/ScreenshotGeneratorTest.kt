@@ -886,7 +886,7 @@ class ScreenshotGeneratorTest {
         saveScreenshot("12_about_screen_dark.png")
     }
 
-    private val aboutScreenshotState = AboutUiState(versionName = "0.0.3", canCheckUpdates = true, showLiveUpdateNote = true)
+    private val aboutScreenshotState = AboutUiState(versionName = "0.0.3", canCheckUpdates = true)
 
     /** 主题设置与取色弹窗截图。 */
     @Test

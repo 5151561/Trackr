@@ -45,7 +45,6 @@ class AboutViewModelTest {
         assertEquals(AboutUpdateUiState.Idle, viewModel.uiState.value.update)
         // Android：有检查更新，版本号来自安装包
         assertTrue(viewModel.uiState.value.canCheckUpdates)
-        assertTrue(viewModel.uiState.value.showLiveUpdateNote)
         assertEquals("0.0.2", viewModel.uiState.value.versionName)
     }
 
@@ -78,7 +77,6 @@ class AboutViewModelTest {
         val viewModel = AboutViewModel(updateChecker = null, versionProvider = { 2 to "0.0.2" })
 
         assertFalse(viewModel.uiState.value.canCheckUpdates)
-        assertFalse(viewModel.uiState.value.showLiveUpdateNote)
         viewModel.onEvent(AboutEvent.CheckForUpdates)
         advanceUntilIdle()
         assertEquals(AboutUpdateUiState.Idle, viewModel.uiState.value.update)

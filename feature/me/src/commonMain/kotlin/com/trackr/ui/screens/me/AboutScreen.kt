@@ -76,14 +76,15 @@ import com.trackr.feature.me.resources.me_about_install_retry
 import com.trackr.feature.me.resources.me_about_latest
 import com.trackr.feature.me.resources.me_about_latest_body
 import com.trackr.feature.me.resources.me_about_license
-import com.trackr.feature.me.resources.me_about_live_body_1
-import com.trackr.feature.me.resources.me_about_live_title
 import com.trackr.feature.me.resources.me_about_new_version
 import com.trackr.feature.me.resources.me_about_new_version_name
 import com.trackr.feature.me.resources.me_about_open_download_page
 import com.trackr.feature.me.resources.me_about_open_install_settings
 import com.trackr.feature.me.resources.me_about_publish_time
 import com.trackr.feature.me.resources.me_about_remind_later
+import com.trackr.feature.me.resources.me_about_telegram_channel
+import com.trackr.feature.me.resources.me_about_telegram_group
+import com.trackr.feature.me.resources.me_about_telegram_group_join
 import com.trackr.feature.me.resources.me_about_title
 import com.trackr.feature.me.resources.me_about_up_to_date
 import com.trackr.feature.me.resources.me_about_version
@@ -200,6 +201,18 @@ fun AboutScreen(
                         onClick = { uriHandler.openUri(PROJECT_URL) }
                     )
 
+                    LinkRow(
+                        title = stringResource(MeRes.string.me_about_telegram_group),
+                        value = stringResource(MeRes.string.me_about_telegram_group_join),
+                        onClick = { uriHandler.openUri(TELEGRAM_GROUP_URL) }
+                    )
+
+                    LinkRow(
+                        title = stringResource(MeRes.string.me_about_telegram_channel),
+                        value = "@w5151561",
+                        onClick = { uriHandler.openUri(TELEGRAM_CHANNEL_URL) }
+                    )
+
                     DottedDivider()
 
                     TextRow(title = stringResource(MeRes.string.me_about_license), value = "MIT License")
@@ -210,14 +223,6 @@ fun AboutScreen(
                         title = stringResource(MeRes.string.me_about_data_title),
                         body = stringResource(MeRes.string.me_about_data_body)
                     )
-
-                    if (state.showLiveUpdateNote) {
-                        DottedDivider()
-                        TextBlock(
-                            title = stringResource(MeRes.string.me_about_live_title),
-                            body = stringResource(MeRes.string.me_about_live_body_1)
-                        )
-                    }
                 }
             }
 

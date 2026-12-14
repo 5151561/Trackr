@@ -29,14 +29,12 @@ sealed interface AboutUpdateUiState {
 
 /**
  * @param canCheckUpdates 有没有应用内「检查更新」：只有 Android 有（§2.9，iOS 走 App Store）
- * @param showLiveUpdateNote 显示「实时通知支持哪些系统」那段说明（只对 Android 有意义，跟 [canCheckUpdates] 同一个平台条件）
  * @param betaUpdates 检查更新时也收测试版（beta 通道）；只在 [canCheckUpdates] 时显示开关
  * @param install 应用内下载安装的进度；iOS 不会变化
  */
 data class AboutUiState(
     val versionName: String = "",
     val canCheckUpdates: Boolean = false,
-    val showLiveUpdateNote: Boolean = false,
     val betaUpdates: Boolean = false,
     val update: AboutUpdateUiState = AboutUpdateUiState.Idle,
     val install: AppUpdateInstallState = AppUpdateInstallState.Idle
@@ -69,6 +67,12 @@ sealed interface AboutEvent {
 /** 项目主页 */
 const val PROJECT_URL: String = "https://github.com/5151561/Trackr"
 
+/** Telegram 群组 */
+const val TELEGRAM_GROUP_URL: String = "https://t.me/+C81PUeiWxbo5Yzdl"
+
+/** Telegram 个人频道 */
+const val TELEGRAM_CHANNEL_URL: String = "https://t.me/w5151561"
+
 /**
  * @param updateChecker 应用内更新检查；平台没有（iOS）时为 null，页面不显示「检查更新」
  * @param updateInstaller 应用内下载安装；平台没有（iOS）时为 null，更新弹窗只给「下载」按钮
@@ -87,7 +91,6 @@ class AboutViewModel(
         AboutUiState(
             versionName = versionProvider().second,
             canCheckUpdates = updateChecker != null,
-            showLiveUpdateNote = updateChecker != null,
             betaUpdates = settings?.betaUpdates?.value ?: false
         )
     )
