@@ -2,7 +2,14 @@ package com.trackr.feature.bus.home
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -35,12 +42,14 @@ import com.trackr.core.model.WatchedLine
 import com.trackr.ui.components.transitcode.TRANSIT_CODE_FAB_TAG
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** v3 公交首页（无状态 Screen）：标题是城市名、没有乘车码卡、悬浮按钮、收藏合一 + chips、一起等折叠、附近站 */
 @RunWith(RobolectricTestRunner::class)
@@ -615,4 +624,70 @@ class BusHomeScreenTest {
         assertEquals(s1.left.value, s2.left.value, 1f)
     }
 
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bento_longLineName_keepsEntireArrivalTimeAtLargeFontSizes() {
+        val state = stateOf(withFavorites = false, nearbyLineName = "盘龙大观园旅游专线")
+        val eta = state.nearbyCards.first().lines.first().arrival.big
+        val scale = mutableStateOf(1f)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
+                TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                    BusHomeScreen(state = state, onEvent = {})
+                }
+            }
+        }
+        for (fontScale in listOf(1f, 2f)) {
+            composeTestRule.runOnIdle { scale.value = fontScale }
+            composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToNode(hasText(eta))
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeTestRule.onNodeWithText(eta, useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val message = "字号倍率 $fontScale 下应完整显示 $eta"
+            assertFalse(message, layout.didOverflowHeight)
+            assertEquals(message, eta.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+            for (line in 0 until layout.lineCount) {
+                assertFalse(message, layout.isLineEllipsized(line))
+                assertTrue(message, layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun changingColumnCount_keepsScrolledFavoriteVisibleInBothDirections() {
+        val state = BusHomeUiState(
+            isFavoritesExpanded = true,
+            favoriteRows = (1..70).map { FavoriteRowUi.Route("route_$it", "$it", "路线$it", "测试") }
+        )
+        val profile = mutableStateOf(UxProfile.MaterialDefault)
+        val showHome = mutableStateOf(true)
+        composeTestRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            TrackrTheme(uxProfile = profile.value) {
+                if (showHome.value) {
+                    holder.SaveableStateProvider("home") { BusHomeScreen(state = state, onEvent = {}) }
+                }
+            }
+        }
+
+        fun checkSwitch(route: Int, target: UxProfile, leaveHome: Boolean = false) {
+            // 搜索框和收藏标题占前两项，路线编号从 1 开始。
+            composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToIndex(route + 1)
+            val favorite = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_$route"))
+            favorite.assertIsDisplayed()
+            if (leaveHome) composeTestRule.runOnIdle { showHome.value = false }
+            composeTestRule.runOnIdle { profile.value = target }
+            if (leaveHome) composeTestRule.runOnIdle { showHome.value = true }
+            favorite.assertIsDisplayed()
+        }
+
+        checkSwitch(16, UxProfile.NothingOs)
+        checkSwitch(29, UxProfile.MaterialDefault)
+        checkSwitch(42, UxProfile.NothingOs, leaveHome = true)
+        checkSwitch(19, UxProfile.MaterialDefault, leaveHome = true)
+    }
 }

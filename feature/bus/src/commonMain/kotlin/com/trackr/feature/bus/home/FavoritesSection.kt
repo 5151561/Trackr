@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +74,7 @@ import com.trackr.ui.components.arrival.ArrivalTrailing
 import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.icons.TrackrIcons
 import com.trackr.ui.layout.adaptiveTileItems
+import com.trackr.ui.layout.fullWidthItem
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -85,7 +86,7 @@ internal const val COLLAPSED_FAVORITES_LIMIT = 4
  * 有分组时上面一排 chips（全部 + 各分组），右上角「全部城市 / 仅本市」筛选（有跨城收藏或已开启时出现）+「编辑」；
  * 超过 [COLLAPSED_FAVORITES_LIMIT] 条时默认折叠，底部点「展开全部 / 收起」（issue #61）。
  */
-internal fun LazyListScope.favoritesSection(
+internal fun LazyGridScope.favoritesSection(
     state: BusHomeUiState,
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
@@ -95,7 +96,7 @@ internal fun LazyListScope.favoritesSection(
     val hasAny = state.favoriteItems.isNotEmpty() || state.favoriteGroups.isNotEmpty()
     val showCityFilter = state.favoritesCurrentCityOnly || state.hasOtherCityFavorites
 
-    item(key = "fav_header", contentType = "section_header") {
+    fullWidthItem(key = "fav_header", contentType = "section_header") {
         SectionHeader(
             title = stringResource(BusRes.string.bus_favorites_title),
             trailing = {
@@ -122,13 +123,13 @@ internal fun LazyListScope.favoritesSection(
     }
 
     if (state.favoriteGroups.isNotEmpty()) {
-        item(key = "fav_chips", contentType = "fav_chips") {
+        fullWidthItem(key = "fav_chips", contentType = "fav_chips") {
             GroupChips(state = state, onSelect = { onEvent(BusHomeEvent.SelectGroup(it)) })
         }
     }
 
     if (state.favoriteRows.isEmpty()) {
-        item(key = "fav_empty", contentType = "empty_hint") {
+        fullWidthItem(key = "fav_empty", contentType = "empty_hint") {
             val filteredOutByCity = state.favoritesCurrentCityOnly && state.favoriteItems.isNotEmpty() && (
                 state.selectedGroupId == null || state.favoriteItems.any { it.groupId == state.selectedGroupId }
                 )
@@ -195,7 +196,7 @@ internal fun LazyListScope.favoritesSection(
         }
 
         if (canCollapse) {
-            item(key = "fav_expand_toggle", contentType = "fav_expand_toggle") {
+            fullWidthItem(key = "fav_expand_toggle", contentType = "fav_expand_toggle") {
                 SectionExpandToggle(
                     expanded = state.isFavoritesExpanded,
                     hiddenCount = totalCount - COLLAPSED_FAVORITES_LIMIT,

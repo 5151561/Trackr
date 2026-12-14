@@ -17,7 +17,9 @@ import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import com.trackr.app.bottomTabLabel
+import com.trackr.core.designsystem.icon.PixelIconPack
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.IconPackStyle
 import com.trackr.core.navigation.ScreenKey
 import kotlinx.cinterop.useContents
 import platform.darwin.NSObject
@@ -37,9 +39,10 @@ internal class UIKitAppTabBar : AppTabBar {
         val callbacks = tabs.associateWith { key -> dropUnlessResumed { onSelect(key) } }
         val currentCallbacks by rememberUpdatedState(callbacks)
         val currentSelected by rememberUpdatedState(selected)
-        val items = remember(tabs) {
+        val iconPack = TrackrTheme.iconPack
+        val items = remember(tabs, iconPack) {
             tabs.mapIndexed { index, key ->
-                UITabBarItem(title = bottomTabLabel(key), image = UIImage.systemImageNamed(key.symbol()), tag = index.toLong())
+                UITabBarItem(title = bottomTabLabel(key), image = key.tabImage(iconPack), tag = index.toLong())
             }
         }
         val delegate = remember(tabs, items) {
@@ -87,6 +90,25 @@ private class MeasuringTabBar(var onContentHeight: ((Double) -> Unit)?) : UITabB
         val bottom = safeAreaInsets.useContents { bottom }
         if (idealHeight > bottom) onContentHeight?.invoke(idealHeight - bottom)
     }
+}
+
+private fun ScreenKey.tabImage(iconPack: IconPackStyle): UIImage? {
+    if (iconPack == IconPackStyle.LineVector) return UIImage.systemImageNamed(symbol())
+    val glyph = when (this) {
+        ScreenKey.Home -> PixelIconPack.busGlyph
+        ScreenKey.RoutePlan -> PixelIconPack.routeGlyph
+        ScreenKey.Reminders -> PixelIconPack.timerGlyph
+        ScreenKey.More -> PixelIconPack.meGlyph
+        else -> error("$this 不是顶层页签")
+    }
+    val size = 24.0
+    return UIGraphicsImageRenderer(size = CGSizeMake(size, size)).imageWithActions {
+        UIColor.blackColor.setFill()
+        glyph.forEachDot(size.toFloat(), size.toFloat()) { x, y, radius ->
+            val bounds = CGRectMake((x - radius).toDouble(), (y - radius).toDouble(), radius * 2.0, radius * 2.0)
+            UIBezierPath.bezierPathWithOvalInRect(bounds).fill()
+        }
+    }.imageWithRenderingMode(UIImageRenderingMode.UIImageRenderingModeAlwaysTemplate)
 }
 
 private fun ScreenKey.symbol(): String = when (this) {

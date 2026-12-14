@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -283,12 +282,12 @@ fun BusFollowContent(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .background(busColors.busArrivingAmber, CircleShape)
-                                        .border(2.dp, Color.White, CircleShape),
+                                        .border(2.dp, busColors.busArrivedContent, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     TrackrTheme.icons.Bus(
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = busColors.busArrivedContent,
                                         size = 12.dp,
                                     )
                                 }

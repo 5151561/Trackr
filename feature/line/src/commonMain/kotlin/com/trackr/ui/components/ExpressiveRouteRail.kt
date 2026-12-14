@@ -436,7 +436,7 @@ private fun VerticalTimelineRow(
                 ) {
                     TrackrTheme.icons.Bus(
                         contentDescription = stringResource(LineRes.string.line_rail_bus),
-                        tint = if (bus.isArrived) Color.White else busColors.busChipContent,
+                        tint = if (bus.isArrived) busColors.busArrivedContent else busColors.busChipContent,
                         size = 13.dp,
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -445,7 +445,7 @@ private fun VerticalTimelineRow(
                         text = if (bus.isArrived) stringResource(LineRes.string.line_arrived) else shortPlate,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (bus.isArrived) Color.White else busColors.busChipContent
+                        color = if (bus.isArrived) busColors.busArrivedContent else busColors.busChipContent
                     )
                 }
             }

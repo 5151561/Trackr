@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.CardLayoutStyle
 import com.trackr.feature.bus.citypicker.CityPickerBottomSheet
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_home_search_hint
@@ -61,6 +63,7 @@ import com.trackr.ui.components.transitcode.TransitCodeFab
 import com.trackr.ui.components.transitcode.rememberTransitCodeFabState
 import com.trackr.ui.bottombar.LocalBottomBarCollapseOffset
 import kotlin.math.roundToInt
+import com.trackr.ui.layout.fullWidthItem
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -163,7 +166,8 @@ fun BusHomeScreen(
                 )
             }
         ) {
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (cardLayout == CardLayoutStyle.BentoTiles) 2 else 1),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(BusHomeTags.LIST),
@@ -179,7 +183,7 @@ fun BusHomeScreen(
             ) {
                 // 同时追多项时一项一张卡（一起等的每条线也各一张），各自点进自己的线路页
                 state.trackingCards.forEach { card ->
-                    item(key = card.key, contentType = "tracking") {
+                    fullWidthItem(key = card.key, contentType = "tracking") {
                         TrackingCard(
                             card = card,
                             onOpen = { onEvent(BusHomeEvent.OpenLine(card.open)) },
@@ -188,12 +192,12 @@ fun BusHomeScreen(
                     }
                 }
 
-                item(key = "search", contentType = "search") {
+                fullWidthItem(key = "search", contentType = "search") {
                     SearchEntry(onClick = { onEvent(BusHomeEvent.OpenSearch) })
                 }
 
                 state.locationIssue?.let { issue ->
-                    item(key = "location_hint", contentType = "location_hint") {
+                    fullWidthItem(key = "location_hint", contentType = "location_hint") {
                         LocationHint(issue = issue, onEvent = onEvent)
                     }
                 }

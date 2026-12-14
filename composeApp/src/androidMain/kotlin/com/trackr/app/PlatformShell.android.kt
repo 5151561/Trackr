@@ -11,10 +11,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,17 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.dropUnlessResumed
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
-import com.trackr.core.navigation.Navigator
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.navigation.ScreenKey
 import com.trackr.ui.navigation.LocalAppViewModelStoreOwner
-import com.trackr.ui.navigation.dropUnlessResumed
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.ui.screens.routeplan.ProvideAmapMapSession
 import org.koin.compose.viewmodel.koinViewModel
@@ -63,15 +53,6 @@ internal actual fun PlatformHost(enabled: Boolean, content: @Composable () -> Un
         }
     }
     ProvideAmapMapSession(enabled = enabled, content = content)
-}
-
-@Composable
-internal actual fun bottomTabIcon(key: ScreenKey): ImageVector = when (key) {
-    ScreenKey.Home -> Icons.Default.DirectionsBus
-    ScreenKey.RoutePlan -> Icons.AutoMirrored.Filled.AltRoute
-    ScreenKey.Reminders -> Icons.Default.Alarm
-    ScreenKey.More -> Icons.Default.Person
-    else -> error("$key 不是顶层页签")
 }
 
 /**

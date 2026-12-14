@@ -47,7 +47,6 @@ internal class FloatingCapsuleTabBar : AppTabBar {
         onSelect: (ScreenKey) -> Unit,
         modifier: Modifier,
     ) {
-        val icons = TrackrTheme.icons
         Box(
             modifier = modifier
                 .testTag("floating_capsule_tab_bar")
@@ -98,13 +97,7 @@ internal class FloatingCapsuleTabBar : AppTabBar {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            when (key) {
-                                ScreenKey.Home -> icons.Bus(contentDescription = null, tint = tint, size = 20.dp)
-                                ScreenKey.RoutePlan -> icons.Route(contentDescription = null, tint = tint, size = 20.dp)
-                                ScreenKey.Reminders -> icons.Timer(contentDescription = null, tint = tint, size = 20.dp)
-                                ScreenKey.More -> icons.Me(contentDescription = null, tint = tint, size = 20.dp)
-                                else -> icons.Bus(contentDescription = null, tint = tint, size = 20.dp)
-                            }
+                            AppTabIcon(key, contentDescription = null, tint = tint, size = 20.dp)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = label,

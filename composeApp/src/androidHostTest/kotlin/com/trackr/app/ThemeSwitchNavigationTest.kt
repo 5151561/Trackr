@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.testTag
@@ -25,9 +26,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -38,6 +42,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.app.navigation.MaterialAppTabBar
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UxProfile
 import com.trackr.core.navigation.NavigationState
@@ -45,11 +50,13 @@ import com.trackr.core.navigation.Navigator
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.rememberNavigationState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight")
@@ -57,6 +64,32 @@ class ThemeSwitchNavigationTest {
 
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun classicTabBar_changesIconsWhenOnlyIconPackIsOverridden() {
+        var profile by mutableStateOf(UxProfile.MaterialDefault)
+        val tabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
+        val bar = MaterialAppTabBar()
+        rule.setContent {
+            TrackrTheme(uxProfile = profile) {
+                bar.Content(tabs, ScreenKey.Home, {}, Modifier)
+            }
+        }
+        fun captureIcons() = tabs.map { key ->
+            rule.onNodeWithContentDescription(bottomTabLabel(key), useUnmergedTree = true)
+                .assertIsDisplayed().captureToImage().asAndroidBitmap()
+        }
+        val original = captureIcons()
+        rule.runOnIdle { profile = profile.copy(iconPackOverride = IconPackStyle.PixelDotMatrix) }
+        val pixel = captureIcons()
+        rule.runOnIdle { profile = UxProfile.MaterialDefault }
+        val restored = captureIcons()
+        tabs.indices.forEach { index ->
+            assertFalse("点阵覆写应改变 ${tabs[index]} 图标", original[index].sameAs(pixel[index]))
+            assertTrue("取消覆写应恢复 ${tabs[index]} 图标", original[index].sameAs(restored[index]))
+        }
+    }
 
     @Test
     fun floatingCapsuleTabBar_exposesTabRoleAndSwitchesTabs() {
@@ -231,9 +264,7 @@ class ThemeSwitchNavigationTest {
         rule.runOnUiThread { navigator.back() }
         rule.waitForIdle()
         rule.onNodeWithTag("floating_capsule_tab_bar").assertDoesNotExist()
-        assertTrue(
-            "首页滚动位置应保持在切主题前的位置",
-            homeListState.firstVisibleItemIndex >= 12,
-        )
+        assertEquals(12, requireNotNull(capturedHomeListState).firstVisibleItemIndex)
+        rule.onNodeWithText("Home item 12").assertIsDisplayed()
     }
 }

@@ -480,7 +480,7 @@ private fun RailBusChip(
     }
     val contentColor = when {
         isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-        arrived -> Color.White
+        arrived -> busColors.busArrivedContent
         else -> busColors.busChipContent
     }
     val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }

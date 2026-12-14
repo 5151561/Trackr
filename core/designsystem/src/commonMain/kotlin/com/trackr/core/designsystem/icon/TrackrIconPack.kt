@@ -84,9 +84,24 @@ private fun VectorIcon(
     )
 }
 
-/** 圆点像素矩阵图标包（纯 Compose Canvas 绘制，零位图模糊、天然跨平台）。 */
+/** 共享点阵几何，让 Compose Canvas 和 UIKit 使用相同的图案和圆点比例。 */
+@Immutable
+class DotMatrixGlyph internal constructor(private vararg val rows: String) {
+    fun forEachDot(width: Float, height: Float, draw: (x: Float, y: Float, radius: Float) -> Unit) {
+        val cellWidth = width / rows.first().length
+        val cellHeight = height / rows.size
+        val radius = minOf(cellWidth, cellHeight) * 0.34f
+        rows.forEachIndexed { y, row ->
+            row.forEachIndexed { x, cell ->
+                if (cell == '#') draw((x + 0.5f) * cellWidth, (y + 0.5f) * cellHeight, radius)
+            }
+        }
+    }
+}
+
+
 object PixelIconPack : TrackrIconPack {
-    private val BUS_GRID = arrayOf(
+    val busGlyph = DotMatrixGlyph(
         ".#####.",
         "#.....#",
         "#######",
@@ -95,7 +110,7 @@ object PixelIconPack : TrackrIconPack {
         ".#...#.",
         ".......",
     )
-    private val ROUTE_GRID = arrayOf(
+    val routeGlyph = DotMatrixGlyph(
         ".##....",
         ".##....",
         "..#....",
@@ -104,7 +119,7 @@ object PixelIconPack : TrackrIconPack {
         "....##.",
         "....##.",
     )
-    private val TIMER_GRID = arrayOf(
+    val timerGlyph = DotMatrixGlyph(
         "..###..",
         ".#...#.",
         "#..#..#",
@@ -113,7 +128,7 @@ object PixelIconPack : TrackrIconPack {
         ".#...#.",
         "..###..",
     )
-    private val ME_GRID = arrayOf(
+    val meGlyph = DotMatrixGlyph(
         "..###..",
         "..###..",
         "..###..",
@@ -122,7 +137,7 @@ object PixelIconPack : TrackrIconPack {
         "#######",
         "#.....#",
     )
-    private val QR_GRID = arrayOf(
+    private val qrGlyph = DotMatrixGlyph(
         "###.###",
         "#.#.#.#",
         "###.###",
@@ -131,7 +146,7 @@ object PixelIconPack : TrackrIconPack {
         "#.#..##",
         "###.#.#",
     )
-    private val RADAR_GRID = arrayOf(
+    private val radarGlyph = DotMatrixGlyph(
         "...#...",
         ".#.#.#.",
         "..###..",
@@ -140,7 +155,7 @@ object PixelIconPack : TrackrIconPack {
         ".#.#.#.",
         "...#...",
     )
-    private val DRAG_GRIP_GRID = arrayOf(
+    private val dragGripGlyph = DotMatrixGlyph(
         ".......",
         "..#.#..",
         ".......",
@@ -151,30 +166,30 @@ object PixelIconPack : TrackrIconPack {
     )
 
     @Composable override fun Bus(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(BUS_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(busGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun Route(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(ROUTE_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(routeGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun Timer(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(TIMER_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(timerGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun Me(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(ME_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(meGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun Qr(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(QR_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(qrGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun Radar(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(RADAR_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(radarGlyph, contentDescription, modifier, tint, size)
 
     @Composable override fun DragGrip(contentDescription: String?, modifier: Modifier, tint: Color, size: Dp) =
-        DotMatrixIcon(DRAG_GRIP_GRID, contentDescription, modifier, tint, size)
+        DotMatrixIcon(dragGripGlyph, contentDescription, modifier, tint, size)
 }
 
 @Composable
 private fun DotMatrixIcon(
-    grid: Array<String>,
+    glyph: DotMatrixGlyph,
     contentDescription: String?,
     modifier: Modifier,
     tint: Color,
@@ -190,25 +205,8 @@ private fun DotMatrixIcon(
     }
 
     Canvas(modifier = modifier.size(size).then(semanticsModifier)) {
-        val rows = grid.size
-        val cols = grid.firstOrNull()?.length ?: return@Canvas
-        val cellW = this.size.width / cols
-        val cellH = this.size.height / rows
-        val radius = minOf(cellW, cellH) * 0.34f
-        for (r in 0 until rows) {
-            val rowStr = grid[r]
-            for (c in 0 until cols) {
-                if (rowStr[c] == '#') {
-                    drawCircle(
-                        color = tint,
-                        radius = radius,
-                        center = Offset(
-                            x = (c + 0.5f) * cellW,
-                            y = (r + 0.5f) * cellH,
-                        ),
-                    )
-                }
-            }
+        glyph.forEachDot(this.size.width, this.size.height) { x, y, radius ->
+            drawCircle(color = tint, radius = radius, center = Offset(x, y))
         }
     }
 }

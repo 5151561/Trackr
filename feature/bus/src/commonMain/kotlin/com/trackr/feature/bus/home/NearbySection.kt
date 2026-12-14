@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +41,7 @@ import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.components.arrival.arrivalToneColor
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.layout.adaptiveTileItems
+import com.trackr.ui.layout.fullWidthItem
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -48,14 +49,14 @@ import org.jetbrains.compose.resources.vectorResource
  * 「附近」：固定 6 个站（v3），每个站一张卡，站名一行点进站点页，下面每条线一行点进线路页。
  * 卡里的线不多，用 Column 不用 Lazy（§4.3）。
  */
-internal fun LazyListScope.nearbySection(
+internal fun LazyGridScope.nearbySection(
     state: BusHomeUiState,
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
     onEvent: (BusHomeEvent) -> Unit
 ) {
-    item(key = "nearby_header", contentType = "section_header") {
+    fullWidthItem(key = "nearby_header", contentType = "section_header") {
         SectionHeader(
             title = stringResource(BusRes.string.bus_nearby_title),
             modifier = Modifier.testTag(BusHomeTags.NEARBY_HEADER),
@@ -73,17 +74,17 @@ internal fun LazyListScope.nearbySection(
     }
 
     when {
-        state.nearbyCards.isEmpty() && state.isBusy -> item(key = "nearby_loading", contentType = "loading") {
+        state.nearbyCards.isEmpty() && state.isBusy -> fullWidthItem(key = "nearby_loading", contentType = "loading") {
             Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(strokeWidth = 3.dp)
             }
         }
-        state.nearbyCards.isEmpty() && state.nearbyError != null -> item(key = "nearby_error", contentType = "empty_hint") {
+        state.nearbyCards.isEmpty() && state.nearbyError != null -> fullWidthItem(key = "nearby_error", contentType = "empty_hint") {
             EmptyHint(text = state.nearbyError) {
                 TextButton(onClick = { onEvent(BusHomeEvent.Refresh) }) { Text(stringResource(Res.string.action_retry)) }
             }
         }
-        state.nearbyCards.isEmpty() -> item(key = "nearby_empty", contentType = "empty_hint") {
+        state.nearbyCards.isEmpty() -> fullWidthItem(key = "nearby_empty", contentType = "empty_hint") {
             EmptyHint(text = stringResource(BusRes.string.bus_nearby_empty)) {
                 TextButton(onClick = { onEvent(BusHomeEvent.RetryLocation) }) { Text(stringResource(Res.string.action_relocate)) }
             }
@@ -168,9 +169,7 @@ private fun NearbyStopCard(
     }
 }
 
-/** 上下两行：「325 → 科技园」一行，「4 分钟 · 2 站」一行（右对齐）。
- *  线路名可能很长（如「盘龙大观园河西旅游专线」），挤一行会把终点方向压没；
- *  名字在自己的格子里省略，终点和到站信息都留得住。 */
+/** 到站时间独占一行。窄磁贴中线路名和方向也分行，避免长线路名挤掉时间单位。 */
 @Composable
 private fun NearbyLineRow(line: NearbyLineUi, isCompactTile: Boolean = false, onClick: () -> Unit) {
     val dimens = TrackrTheme.dimens
@@ -182,18 +181,7 @@ private fun NearbyLineRow(line: NearbyLineUi, isCompactTile: Boolean = false, on
             .padding(horizontal = horizontalInset, vertical = dimens.spaceS)
     ) {
         if (isCompactTile) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LineBadge(name = line.lineName, modifier = Modifier.widthIn(max = 92.dp))
-                Spacer(modifier = Modifier.width(dimens.spaceXs))
-                Text(
-                    text = line.arrival.big,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = arrivalToneColor(line.arrival.tone),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            LineBadge(name = line.lineName)
             if (line.direction.isNotBlank()) {
                 Spacer(modifier = Modifier.height(dimens.spaceXs))
                 Text(
@@ -204,6 +192,13 @@ private fun NearbyLineRow(line: NearbyLineUi, isCompactTile: Boolean = false, on
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.height(dimens.spaceXs))
+            Text(
+                text = line.arrival.big,
+                style = MaterialTheme.typography.labelLarge,
+                color = arrivalToneColor(line.arrival.tone),
+                modifier = Modifier.align(Alignment.End)
+            )
         } else {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LineBadge(name = line.lineName, modifier = Modifier.widthIn(max = 200.dp))

@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import com.trackr.core.designsystem.theme.item
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_city_lines_count
 import com.trackr.feature.bus.resources.bus_city_lines_title
+import com.trackr.ui.layout.fullWidthItem
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -40,7 +42,7 @@ internal const val COLLAPSED_CITY_LINES_LIMIT = 3
  *
  * @param expanded 展开了没有（界面状态，由页面记着，换城市后回到折叠）
  */
-internal fun LazyListScope.cityLinesSection(
+internal fun LazyGridScope.cityLinesSection(
     state: BusHomeUiState,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
@@ -48,7 +50,7 @@ internal fun LazyListScope.cityLinesSection(
 ) {
     if (state.cityLines.isEmpty() && !state.isLoadingCityLines) return
 
-    item(key = "city_lines_header", contentType = "section_header") {
+    fullWidthItem(key = "city_lines_header", contentType = "section_header") {
         SectionHeader(
             title = stringResource(BusRes.string.bus_city_lines_title) +
                 " · " + stringResource(BusRes.string.bus_city_lines_count, state.cityLines.size)
@@ -56,7 +58,7 @@ internal fun LazyListScope.cityLinesSection(
     }
 
     if (state.cityLines.isEmpty()) {
-        item(key = "city_lines_loading", contentType = "loading") {
+        fullWidthItem(key = "city_lines_loading", contentType = "loading") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -75,6 +77,7 @@ internal fun LazyListScope.cityLinesSection(
     }
     items(
         items = visibleLines,
+        span = { GridItemSpan(maxLineSpan) },
         key = { it.key },
         contentType = { "city_line" }
     ) { line ->
@@ -82,7 +85,7 @@ internal fun LazyListScope.cityLinesSection(
     }
 
     if (canCollapse) {
-        item(key = "city_lines_expand_toggle", contentType = "fav_expand_toggle") {
+        fullWidthItem(key = "city_lines_expand_toggle", contentType = "fav_expand_toggle") {
             SectionExpandToggle(
                 expanded = expanded,
                 hiddenCount = state.cityLines.size - COLLAPSED_CITY_LINES_LIMIT,

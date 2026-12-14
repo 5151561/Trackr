@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // 旧名别名：v3 之前的两套语义色（BusSemanticColors、ExtendedColors）。
 // 字段名不变，值全部指向 v3 色（TrackrColors + ColorScheme）。
@@ -26,7 +27,10 @@ data class BusSemanticColors(
     val busChipContent: Color,
     val stationCardContainer: Color,
     val alertAccent: Color,
-)
+) {
+    // 黑白前景对比度相等时背景相对亮度约为 0.179，选对比度更高的一侧。
+    val busArrivedContent = if (busArrivingAmber.luminance() > 0.179f) Color.Black else Color.White
+}
 
 /** 旧名：扩展语义色。每个字段指向的 v3 色见 [legacyExtendedColors]。 */
 @Immutable

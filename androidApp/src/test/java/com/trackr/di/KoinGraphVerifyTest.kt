@@ -3,6 +3,7 @@ package com.trackr.di
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import com.trackr.TrackrApp
 import com.trackr.core.model.DataSourceType
 import com.trackr.app.di.platformUiModule
 import com.trackr.app.di.appShellModule
@@ -21,14 +22,12 @@ import com.trackr.feature.route.routeAndroidModule
 import com.trackr.feature.route.routeModule
 import com.trackr.feature.search.searchModule
 import com.trackr.feature.stop.stopModule
-import com.trackr.util.MainDispatcherRule
 import kotlinx.coroutines.CoroutineDispatcher
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import com.trackr.ui.screens.me.ReminderEditViewModel
 import org.junit.runner.RunWith
@@ -41,6 +40,7 @@ import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 import org.koin.test.verify.verify
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.reflect.KClass
 
 /**
@@ -49,10 +49,8 @@ import kotlin.reflect.KClass
  * 2. 运行时：在 Robolectric 里用 App 启动时装好的真实 Koin 图，把每个模块的每个定义都实际取一次。
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class KoinGraphVerifyTest {
-
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
 
     /** Koin 不管、由 Android 或调用方提供的类型 */
     private val extraTypes: List<KClass<*>> = listOf(
@@ -167,6 +165,8 @@ class KoinGraphVerifyTest {
 
     @OptIn(KoinInternalApi::class)
     @Test
+    // 只有运行时校验需要真实应用。保留 Robolectric Main，避免重置调度器和后台预热并发。
+    @Config(application = TrackrApp::class)
     fun everyDefinition_resolvesAtRuntime() {
         val koin = GlobalContext.get()
         val definitions = appModules.flatMap { it.mappings.values }.map { it.beanDefinition }.distinct()

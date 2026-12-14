@@ -10,6 +10,7 @@ import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.ThemeSeed
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
 import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.TabBarStyle
@@ -191,6 +192,22 @@ class TrackrThemeTest {
         composeTestRule.waitForIdle()
         assertEquals(Color.Black, bg)
         assertEquals(Color.White, text)
+    }
+
+    @Test
+    fun arrivedBusContent_isReadableAcrossThemesAndModes() {
+        for (mode in UiMode.entries) {
+            for (style in VisualStyle.entries) {
+                val tokens = ThemeResolver.resolve(mode, UxProfile(baseStyle = style)).tokens
+                for (dark in listOf(false, true)) {
+                    val bus = legacyBusColors(tokens.colors(dark), tokens.colorScheme(dark))
+                    assertTrue(
+                        "$mode $style dark=$dark 到站图标和文字的对比度应至少为 4.5",
+                        contrast(bus.busArrivedContent, bus.busArrivingAmber) >= 4.5
+                    )
+                }
+            }
+        }
     }
 
     /** WCAG 对比度 */
