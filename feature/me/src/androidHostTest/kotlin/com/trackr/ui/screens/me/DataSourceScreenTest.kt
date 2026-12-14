@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,11 +19,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
+import com.trackr.core.network.provider.rule.RuleUrlFetchResult
+import com.trackr.core.network.provider.rule.RuleUrlFetcher
 import com.trackr.core.network.provider.rule.RuleValidationResult
 import com.trackr.core.network.provider.rule.RuleValidator
 import com.trackr.core.testing.FakeSettingsRepository
@@ -53,9 +58,9 @@ class DataSourceScreenTest {
     private val notices = MeNotices()
     private val switcher = DataSourceSwitcher(settings, notices)
 
-    private fun showImport() {
+    private fun showImport(ruleUrlFetcher: RuleUrlFetcher? = null) {
         // 校验在当前协程里直接跑，结果确定，不依赖后台线程时序
-        val viewModel = RuleImportViewModel(switcher, notices, Dispatchers.Unconfined)
+        val viewModel = RuleImportViewModel(switcher, notices, Dispatchers.Unconfined, ruleUrlFetcher = ruleUrlFetcher)
         rule.setContent {
             TrackrTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,6 +108,21 @@ class DataSourceScreenTest {
         // baseUrl 是 http 时每个引用它的端点各报一条，取第一条
         rule.onAllNodesWithText("必须使用 https:// 协议", substring = true).onFirst().performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("btn_import_submit").assertIsNotEnabled()
+    }
+
+    @Test
+    fun importRule_fetchFromUrl_loadsSummaryAndAllowsConfirmation() {
+        showImport(ruleUrlFetcher = RuleUrlFetcher { RuleUrlFetchResult.Success(SAMPLE_RULE_JSON, "remote.json") })
+
+        rule.onNodeWithTag("btn_fetch_rule_url").assertIsNotEnabled()
+        rule.onNodeWithTag("input_rule_url").performTextReplacement("https://rules.example.org/remote.json")
+        rule.onNodeWithTag("btn_fetch_rule_url").assertIsEnabled().performClick()
+
+        rule.onNodeWithText("已载入：remote.json").performScrollTo().assertIsDisplayed()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("card_rule_summary"))
+        rule.onNodeWithTag("card_rule_summary").assertIsDisplayed()
+        rule.onNodeWithText("示例规则").assertIsDisplayed()
+        rule.onNodeWithText("下一步：确认域名").assertIsEnabled()
     }
 
     @Test

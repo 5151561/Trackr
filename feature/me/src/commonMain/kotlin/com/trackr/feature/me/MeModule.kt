@@ -58,7 +58,14 @@ val meModule = module {
     } onClose { it?.close() }
     single { PendingRuleImportHolder() }
     viewModel { DataSourceViewModel(switcher = get(), notices = get()) }
-    viewModel { RuleImportViewModel(switcher = get(), notices = get(), pendingImport = get()) }
+    viewModel {
+        RuleImportViewModel(
+            switcher = get(),
+            notices = get(),
+            pendingImport = get(),
+            ruleUrlFetcher = getOrNull()
+        )
+    }
     viewModel { (key: ScreenKey.ReminderEdit) ->
         ReminderEditViewModel(
             reminderId = key.reminderId,

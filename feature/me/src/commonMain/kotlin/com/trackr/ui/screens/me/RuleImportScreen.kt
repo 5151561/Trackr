@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -122,25 +124,68 @@ fun RuleImportScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (canPickFile) {
-                item(key = "pick") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (state.urlFetchSupported) {
+                item(key = "url") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        OutlinedTextField(
+                            value = state.urlInput,
+                            onValueChange = { onEvent(RuleImportEvent.EditUrl(it)) },
+                            label = { Text("从链接获取规则") },
+                            placeholder = { Text("https://example.com/rule.json") },
+                            singleLine = true,
+                            enabled = !state.fetchingUrl,
+                            isError = state.urlError != null,
+                            supportingText = state.urlError?.let { err -> { Text(err) } },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(onGo = { onEvent(RuleImportEvent.FetchUrl) }),
+                            modifier = Modifier.weight(1f).testTag("input_rule_url")
+                        )
                         FilledTonalButton(
-                            onClick = { onEvent(RuleImportEvent.PickFile) },
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_pick_rule_file")
+                            onClick = { onEvent(RuleImportEvent.FetchUrl) },
+                            enabled = state.canFetchUrl,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .height(56.dp)
+                                .testTag("btn_fetch_rule_url")
                         ) {
-                            Text("选择 .json 文件")
-                        }
-                        val fileNote = state.fileError ?: state.fileName?.let { "已载入：$it" }
-                        if (fileNote != null) {
-                            Text(
-                                text = fileNote,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (state.fileError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
+                            if (state.fetchingUrl) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("获取")
+                            }
                         }
                     }
+                }
+            }
+
+            if (canPickFile) {
+                item(key = "pick") {
+                    FilledTonalButton(
+                        onClick = { onEvent(RuleImportEvent.PickFile) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_pick_rule_file")
+                    ) {
+                        Text("选择 .json 文件")
+                    }
+                }
+            }
+
+            val fileNote = state.fileError ?: state.fileName?.let { "已载入：$it" }
+            if (fileNote != null) {
+                item(key = "file_note") {
+                    Text(
+                        text = fileNote,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (state.fileError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 }
             }
 
@@ -148,7 +193,7 @@ fun RuleImportScreen(
                 OutlinedTextField(
                     value = state.ruleJson,
                     onValueChange = { onEvent(RuleImportEvent.EditJson(it)) },
-                    label = { Text(if (canPickFile) "或粘贴规则内容" else "粘贴规则内容") },
+                    label = { Text(if (canPickFile || state.urlFetchSupported) "或粘贴规则内容" else "粘贴规则内容") },
                     placeholder = { Text("{\"schemaVersion\": 1, \"name\": \"…\", …}") },
                     minLines = 5,
                     maxLines = 10,

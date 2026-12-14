@@ -12,7 +12,9 @@ import com.trackr.core.domain.platform.*
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
 import com.trackr.core.network.provider.custom.CustomTransitProvider
 import com.trackr.core.network.provider.rule.DelegatingCustomTransitProvider
+import com.trackr.core.network.provider.rule.HttpRuleUrlFetcher
 import com.trackr.core.network.provider.rule.RuleBasedTransitProvider
+import com.trackr.core.network.provider.rule.RuleUrlFetcher
 import com.trackr.core.network.remote.common.createRuleHttpClient
 import com.trackr.core.network.remote.common.createTrackrHttpClient
 import com.trackr.data.repository.IRouteGroupRepository
@@ -138,6 +140,7 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                             single<FavoritesRepository> { favorites }
                             single<IRouteGroupRepository> { DefaultRouteGroupRepository(favorites) }
                             single { coordinator }
+                            single<RuleUrlFetcher> { HttpRuleUrlFetcher(ruleHttp) }
                             single<LocalMigrationFlags> { StoreMigrationFlags(store) }
                             single<AmapKeyRepository> { keys }
                             single { defaults }

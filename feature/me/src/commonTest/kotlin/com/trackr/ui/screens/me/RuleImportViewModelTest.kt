@@ -5,6 +5,8 @@ import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.SavedRule
+import com.trackr.core.network.provider.rule.RuleUrlFetchResult
+import com.trackr.core.network.provider.rule.RuleUrlFetcher
 import com.trackr.core.network.provider.rule.RuleValidationResult
 import com.trackr.core.network.provider.rule.RuleValidator
 import com.trackr.core.testing.FakeSettingsRepository
@@ -41,8 +43,16 @@ class RuleImportViewModelTest {
         main.reset()
     }
 
-    private fun viewModel(pendingImport: PendingRuleImportHolder? = null) =
-        RuleImportViewModel(DataSourceSwitcher(settings, notices), notices, main.dispatcher, pendingImport)
+    private fun viewModel(
+        pendingImport: PendingRuleImportHolder? = null,
+        ruleUrlFetcher: RuleUrlFetcher? = null
+    ) = RuleImportViewModel(
+        DataSourceSwitcher(settings, notices),
+        notices,
+        main.dispatcher,
+        pendingImport,
+        ruleUrlFetcher
+    )
 
     @Test
     fun newRule_needsHostConfirmationBeforeSaving() = runTest(main.dispatcher) {
@@ -224,5 +234,48 @@ class RuleImportViewModelTest {
         assertNull(holder.pending.value)
         assertEquals("规则文件超过 256 KB 上限", vm.uiState.value.fileError)
         assertEquals("", vm.uiState.value.ruleJson)
+    }
+
+    @Test
+    fun fetchUrl_successFillsJsonAndValidates() = runTest(main.dispatcher) {
+        var requestedUrl: String? = null
+        val fetcher = RuleUrlFetcher { url ->
+            requestedUrl = url
+            RuleUrlFetchResult.Success(SAMPLE_RULE_JSON, "remote.json")
+        }
+        val vm = viewModel(ruleUrlFetcher = fetcher)
+        assertTrue(vm.uiState.value.urlFetchSupported)
+        assertFalse(vm.uiState.value.canFetchUrl)
+
+        vm.onEvent(RuleImportEvent.EditUrl("  https://rules.example.org/remote.json  "))
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.uiState.value.canFetchUrl)
+
+        vm.onEvent(RuleImportEvent.FetchUrl)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("https://rules.example.org/remote.json", requestedUrl)
+        assertFalse(vm.uiState.value.fetchingUrl)
+        assertNull(vm.uiState.value.urlError)
+        assertEquals("remote.json", vm.uiState.value.fileName)
+        assertEquals("示例规则", vm.uiState.value.summary?.name)
+    }
+
+    @Test
+    fun fetchUrl_errorShowsUrlError_andClearedOnEdit() = runTest(main.dispatcher) {
+        val fetcher = RuleUrlFetcher { RuleUrlFetchResult.Error("获取失败（HTTP 404）") }
+        val vm = viewModel(ruleUrlFetcher = fetcher)
+
+        vm.onEvent(RuleImportEvent.EditUrl("https://rules.example.org/missing.json"))
+        vm.onEvent(RuleImportEvent.FetchUrl)
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.fetchingUrl)
+        assertEquals("获取失败（HTTP 404）", vm.uiState.value.urlError)
+        assertEquals("", vm.uiState.value.ruleJson)
+
+        vm.onEvent(RuleImportEvent.EditUrl("https://rules.example.org/fixed.json"))
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.uiState.value.urlError)
     }
 }

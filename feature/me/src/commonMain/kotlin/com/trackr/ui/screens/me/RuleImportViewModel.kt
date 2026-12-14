@@ -6,10 +6,13 @@ import com.trackr.core.data.repository.PendingRuleImport
 import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.network.provider.rule.RuleInspection
+import com.trackr.core.network.provider.rule.RuleUrlFetchResult
+import com.trackr.core.network.provider.rule.RuleUrlFetcher
 import com.trackr.core.network.provider.rule.RuleValidationResult
 import com.trackr.core.network.provider.rule.RuleValidator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +47,10 @@ data class RuleSummaryUi(
  * @param closed 导入完了，Route 返回上一页
  */
 data class RuleImportUiState(
+    val urlFetchSupported: Boolean = false,
+    val urlInput: String = "",
+    val fetchingUrl: Boolean = false,
+    val urlError: String? = null,
     val ruleJson: String = "",
     val token: String = "",
     val fileName: String? = null,
@@ -56,10 +63,13 @@ data class RuleImportUiState(
     val confirming: Boolean = false,
     val closed: Boolean = false
 ) {
+    val canFetchUrl: Boolean get() = urlFetchSupported && !fetchingUrl && urlInput.isNotBlank()
     val canSubmit: Boolean get() = summary != null && !libraryFull && !closed
 }
 
 sealed interface RuleImportEvent {
+    data class EditUrl(val text: String) : RuleImportEvent
+    data object FetchUrl : RuleImportEvent
     data class EditJson(val text: String) : RuleImportEvent
     data class EditToken(val text: String) : RuleImportEvent
     data class FileLoaded(val text: String, val displayName: String?) : RuleImportEvent
@@ -82,6 +92,9 @@ private const val RULE_VALIDATION_DEBOUNCE_MS = 300L
 private class RuleCheck(val json: String, val result: RuleValidationResult)
 
 private data class ImportInput(
+    val urlInput: String = "",
+    val fetchingUrl: Boolean = false,
+    val urlError: String? = null,
     val ruleJson: String = "",
     val token: String = "",
     val fileName: String? = null,
@@ -96,15 +109,22 @@ class RuleImportViewModel(
     /** 解析 + SHA-256 最多 256 KB，放到后台线程；测试传当前调度器 */
     private val validationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** 外部「用 Trackr 打开」.json 文件的一次性暂存槽；测试可不传 */
-    private val pendingImport: PendingRuleImportHolder? = null
+    private val pendingImport: PendingRuleImportHolder? = null,
+    /** 从 HTTPS 链接拉取规则 JSON；为 null 时不展示链接获取入口 */
+    private val ruleUrlFetcher: RuleUrlFetcher? = null
 ) : ViewModel() {
 
     private val input = MutableStateFlow(ImportInput())
     private val check = MutableStateFlow<RuleCheck?>(null)
+    private var fetchJob: Job? = null
 
     val uiState: StateFlow<RuleImportUiState> = combine(input, check, switcher.customSource) { input, check, source ->
         buildState(input, check, source)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RuleImportUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        RuleImportUiState(urlFetchSupported = ruleUrlFetcher != null)
+    )
 
     init {
         if (pendingImport != null) {
@@ -112,23 +132,32 @@ class RuleImportViewModel(
                 pendingImport.pending.collect { incoming ->
                     if (incoming == null) return@collect
                     when (val consumed = pendingImport.consume() ?: return@collect) {
-                        is PendingRuleImport.Content -> input.update {
-                            it.copy(
-                                ruleJson = consumed.text,
-                                fileName = consumed.displayName ?: "规则文件",
-                                fileError = null,
-                                confirming = false,
-                                closed = false
-                            )
+                        is PendingRuleImport.Content -> {
+                            cancelFetch()
+                            input.update {
+                                it.copy(
+                                    fetchingUrl = false,
+                                    urlError = null,
+                                    ruleJson = consumed.text,
+                                    fileName = consumed.displayName ?: "规则文件",
+                                    fileError = null,
+                                    confirming = false,
+                                    closed = false
+                                )
+                            }
                         }
-                        is PendingRuleImport.Error -> input.update {
-                            it.copy(
-                                ruleJson = "",
-                                fileName = null,
-                                fileError = consumed.message,
-                                confirming = false,
-                                closed = false
-                            )
+                        is PendingRuleImport.Error -> {
+                            cancelFetch()
+                            input.update {
+                                it.copy(
+                                    fetchingUrl = false,
+                                    ruleJson = "",
+                                    fileName = null,
+                                    fileError = consumed.message,
+                                    confirming = false,
+                                    closed = false
+                                )
+                            }
                         }
                     }
                 }
@@ -150,13 +179,30 @@ class RuleImportViewModel(
 
     fun onEvent(event: RuleImportEvent) {
         when (event) {
-            is RuleImportEvent.EditJson -> input.update { it.copy(ruleJson = event.text, fileName = null, fileError = null) }
+            is RuleImportEvent.EditUrl -> input.update { it.copy(urlInput = event.text, urlError = null) }
+            RuleImportEvent.FetchUrl -> fetchFromUrl()
+            is RuleImportEvent.EditJson -> {
+                cancelFetch()
+                input.update { it.copy(fetchingUrl = false, ruleJson = event.text, fileName = null, fileError = null) }
+            }
             is RuleImportEvent.EditToken -> input.update { it.copy(token = event.text) }
-            is RuleImportEvent.FileLoaded -> input.update {
-                it.copy(ruleJson = event.text, fileName = event.displayName ?: "规则文件", fileError = null)
+            is RuleImportEvent.FileLoaded -> {
+                cancelFetch()
+                input.update {
+                    it.copy(
+                        fetchingUrl = false,
+                        urlError = null,
+                        ruleJson = event.text,
+                        fileName = event.displayName ?: "规则文件",
+                        fileError = null
+                    )
+                }
             }
             is RuleImportEvent.FileFailed -> input.update { it.copy(fileError = event.message) }
-            RuleImportEvent.Clear -> input.update { it.copy(ruleJson = "", fileName = null, fileError = null) }
+            RuleImportEvent.Clear -> {
+                cancelFetch()
+                input.update { it.copy(fetchingUrl = false, ruleJson = "", fileName = null, fileError = null) }
+            }
             RuleImportEvent.Submit -> submit()
             RuleImportEvent.ConfirmHosts -> {
                 if (!input.value.confirming) return
@@ -164,6 +210,36 @@ class RuleImportViewModel(
             }
             RuleImportEvent.DismissConfirm -> input.update { it.copy(confirming = false) }
             RuleImportEvent.PickFile, RuleImportEvent.Back -> Unit
+        }
+    }
+
+    private fun cancelFetch() {
+        fetchJob?.cancel()
+        fetchJob = null
+    }
+
+    private fun fetchFromUrl() {
+        val fetcher = ruleUrlFetcher ?: return
+        val url = input.value.urlInput.trim()
+        if (url.isEmpty() || input.value.fetchingUrl) return
+        cancelFetch()
+        input.update { it.copy(fetchingUrl = true, urlError = null, fileError = null) }
+        fetchJob = viewModelScope.launch {
+            when (val result = fetcher.fetch(url)) {
+                is RuleUrlFetchResult.Success -> input.update {
+                    it.copy(
+                        fetchingUrl = false,
+                        urlError = null,
+                        ruleJson = result.text,
+                        fileName = result.displayName,
+                        fileError = null,
+                        confirming = false
+                    )
+                }
+                is RuleUrlFetchResult.Error -> input.update {
+                    it.copy(fetchingUrl = false, urlError = result.message)
+                }
+            }
         }
     }
 
@@ -203,6 +279,10 @@ class RuleImportViewModel(
         val result = check?.takeIf { it.json == input.ruleJson }?.result
         val inspection = (result as? RuleValidationResult.Valid)?.inspection
         return RuleImportUiState(
+            urlFetchSupported = ruleUrlFetcher != null,
+            urlInput = input.urlInput,
+            fetchingUrl = input.fetchingUrl,
+            urlError = input.urlError,
             ruleJson = input.ruleJson,
             token = input.token,
             fileName = input.fileName,
