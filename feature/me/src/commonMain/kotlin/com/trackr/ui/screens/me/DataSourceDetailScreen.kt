@@ -15,22 +15,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -41,14 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,7 +175,7 @@ fun DataSourceDetailScreen(
         ) {
             if (rule == null && !isProtocol) {
                 item(key = "not_found") {
-                    DashTile(padding = 20, gap = 6) {
+                    SettingsFormGroup(padding = 20, gap = 6) {
                         InstrumentLabel("NOT FOUND", size = 11)
                         Text("这份规则已不存在或已被删除。", fontSize = 14.sp, color = colors.onSurfaceVariant)
                     }
@@ -190,71 +185,87 @@ fun DataSourceDetailScreen(
 
             // 1. 状态与一键启用/停用卡
             item(key = "status") {
-                if (isActive) {
-                    val ink = colors.inverseOnSurface
-                    DashTile(inverse = true, padding = 18, gap = 0) {
-                        DashRow {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SignalDot()
-                                    InstrumentLabel("ACTIVE · 使用中", color = ink, size = 11)
-                                }
-                                InstrumentLabel(
-                                    text = "当前正用于全部实时公交查询",
-                                    color = ink.copy(alpha = 0.68f),
-                                    size = 10
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(ink.copy(alpha = 0.14f))
-                                    .clickable { confirmDisconnect = true }
-                                    .testTag("btn_disconnect_source")
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                InstrumentLabel("停用", color = ink, size = 11)
-                            }
-                        }
-                    }
-                } else {
-                    DashTile(padding = 18, gap = 0) {
-                        DashRow {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SignalDot(colors.outline)
-                                    InstrumentLabel("INACTIVE · 未启用", color = colors.onSurface, size = 11)
-                                }
-                                InstrumentLabel("点击右侧按钮切换为当前数据源", size = 10)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(colors.inverseSurface)
-                                    .clickable {
-                                        if (rule != null) onEvent(DataSourceEvent.UseRule(rule.digest))
-                                        else onEvent(DataSourceEvent.UseProtocol)
-                                    }
-                                    .testTag("btn_activate_source")
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                InstrumentLabel("设为使用中", color = colors.inverseOnSurface, size = 11)
-                            }
-                        }
+                val changeStatus: () -> Unit = {
+                    when {
+                        isActive -> confirmDisconnect = true
+                        rule != null -> onEvent(DataSourceEvent.UseRule(rule.digest))
+                        else -> onEvent(DataSourceEvent.UseProtocol)
                     }
                 }
+                TrackrTheme.kit.hero.Render(classic = {
+                    ListItem(
+                        headlineContent = { Text(if (isActive) "使用中" else "未启用") },
+                        trailingContent = {
+                            TextButton(
+                                onClick = changeStatus,
+                                modifier = Modifier.testTag(if (isActive) "btn_disconnect_source" else "btn_activate_source")
+                            ) { Text(if (isActive) "停用" else "设为使用中") }
+                        }
+                    )
+                }, bento = {
+                    if (isActive) {
+                        val ink = colors.inverseOnSurface
+                        DashTile(inverse = true, padding = 18, gap = 0) {
+                            DashRow {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SignalDot()
+                                        InstrumentLabel("ACTIVE · 使用中", color = ink, size = 11)
+                                    }
+                                    InstrumentLabel(
+                                        text = "当前正用于全部实时公交查询",
+                                        color = ink.copy(alpha = 0.68f),
+                                        size = 10
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(ink.copy(alpha = 0.14f))
+                                        .clickable(onClick = changeStatus)
+                                        .testTag("btn_disconnect_source")
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    InstrumentLabel("停用", color = ink, size = 11)
+                                }
+                            }
+                        }
+                    } else {
+                        DashTile(padding = 18, gap = 0) {
+                            DashRow {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SignalDot(colors.outline)
+                                        InstrumentLabel("INACTIVE · 未启用", color = colors.onSurface, size = 11)
+                                    }
+                                    InstrumentLabel("点击右侧按钮切换为当前数据源", size = 10)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.inverseSurface)
+                                        .clickable(onClick = changeStatus)
+                                        .testTag("btn_activate_source")
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    InstrumentLabel("设为使用中", color = colors.inverseOnSurface, size = 11)
+                                }
+                            }
+                        }
+                    }
+                })
             }
 
             // 2. 规则详情 or 自建服务详情
             if (rule != null) {
                 item(key = "capabilities_and_domains") {
-                    DashTile(padding = 18, gap = 14) {
+                    SettingsFormGroup(padding = 18, gap = 14) {
                         val summary = rule.summary
                         if (summary != null && summary.capabilities.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -294,14 +305,14 @@ fun DataSourceDetailScreen(
                 // 3. 内联访问令牌编辑（无需弹出 AlertDialog）
                 item(key = "rule_token") {
                     val tokenChanged = ruleTokenInput.trim() != rule.token
-                    DashTile(padding = 18, gap = 12) {
+                    SettingsFormGroup(padding = 18, gap = 12) {
                         DashRow {
                             InstrumentLabel("ACCESS TOKEN · 访问令牌", Modifier.weight(1f), size = 10)
                             if (rule.token.isNotBlank()) {
                                 InstrumentLabel("已配置", color = TrackrTheme.colors.go, size = 10)
                             }
                         }
-                        TonalInputField(
+                        SettingsInputField(
                             value = ruleTokenInput,
                             onValueChange = { ruleTokenInput = it },
                             placeholder = "留空或输入 {{token}}",
@@ -337,10 +348,10 @@ fun DataSourceDetailScreen(
             } else {
                 // 自建服务内联编辑
                 item(key = "protocol_edit") {
-                    DashTile(padding = 18, gap = 14) {
+                    SettingsFormGroup(padding = 18, gap = 14) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             InstrumentLabel("ENDPOINT URL · 服务地址", size = 10)
-                            TonalInputField(
+                            SettingsInputField(
                                 value = state.baseUrlInput,
                                 onValueChange = { onEvent(DataSourceEvent.EditBaseUrl(it)) },
                                 placeholder = "https://example.com/trackr",
@@ -357,7 +368,7 @@ fun DataSourceDetailScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             InstrumentLabel("ACCESS TOKEN · 访问令牌（可选）", size = 10)
-                            TonalInputField(
+                            SettingsInputField(
                                 value = state.protocolTokenInput,
                                 onValueChange = { onEvent(DataSourceEvent.EditProtocolToken(it)) },
                                 placeholder = "留空表示不需要令牌",
@@ -460,61 +471,5 @@ internal fun DomainAuditRow(host: String, receivesLocation: Boolean) {
                 InstrumentLabel("发送定位", color = colors.inverseOnSurface, size = 9)
             }
         }
-    }
-}
-
-@Composable
-internal fun TonalInputField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    singleLine: Boolean = true,
-    minLines: Int = 1,
-    maxLines: Int = if (singleLine) 1 else 8,
-    isPassword: Boolean = false,
-    keyboardType: KeyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text,
-    testTag: String? = null
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(TonalFieldShape)
-            .background(colors.background)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
-    ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.onSurfaceVariant,
-                maxLines = if (singleLine) 1 else 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            enabled = enabled,
-            singleLine = singleLine,
-            minLines = minLines,
-            maxLines = maxLines,
-            textStyle = TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = colors.onSurface
-            ),
-            cursorBrush = SolidColor(colors.onSurface),
-            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-        )
     }
 }

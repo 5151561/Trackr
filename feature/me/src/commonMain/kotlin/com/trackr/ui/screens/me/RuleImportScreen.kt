@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashRow
-import com.trackr.core.designsystem.component.dashboard.DashTile
 import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
@@ -127,63 +124,16 @@ fun RuleImportScreen(
             })
         },
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.background)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                if (selectedTab == AddSourceTab.RULE) {
-                    val enabled = state.canSubmit
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(CircleShape)
-                            .background(if (enabled) colors.inverseSurface else colors.surfaceVariant)
-                            .clickable(enabled = enabled) { onEvent(RuleImportEvent.Submit) }
-                            .testTag("btn_import_submit"),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (enabled) {
-                            SignalDot()
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        InstrumentLabel(
-                            text = when {
-                                state.summary == null -> "导入规则"
-                                state.alreadyApproved -> "使用这份规则"
-                                else -> "下一步：确认域名"
-                            },
-                            color = if (enabled) colors.inverseOnSurface else colors.onSurfaceVariant,
-                            size = 12
-                        )
-                    }
-                } else {
-                    val enabled = state.canSaveProtocol
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(CircleShape)
-                            .background(if (enabled) colors.inverseSurface else colors.surfaceVariant)
-                            .clickable(enabled = enabled) { onEvent(RuleImportEvent.SaveProtocol) }
-                            .testTag("btn_save_protocol"),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (enabled) {
-                            SignalDot()
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        InstrumentLabel(
-                            text = "保存并使用",
-                            color = if (enabled) colors.inverseOnSurface else colors.onSurfaceVariant,
-                            size = 12
-                        )
-                    }
+            if (selectedTab == AddSourceTab.RULE) {
+                val label = when {
+                    state.summary == null -> "导入规则"
+                    state.alreadyApproved -> "使用这份规则"
+                    else -> "下一步：确认域名"
+                }
+                SettingsActionBar(label, "btn_import_submit", state.canSubmit) { onEvent(RuleImportEvent.Submit) }
+            } else {
+                SettingsActionBar("保存并使用", "btn_save_protocol", state.canSaveProtocol) {
+                    onEvent(RuleImportEvent.SaveProtocol)
                 }
             }
         }
@@ -228,7 +178,7 @@ fun RuleImportScreen(
             if (selectedTab == AddSourceTab.RULE) {
                 // 获取方式卡：大胶囊分段（链接 / 文件 / 粘贴）+ 当前输入区
                 item(key = "rule_input") {
-                    DashTile(padding = 18, gap = 12) {
+                    SettingsFormGroup(padding = 18, gap = 12) {
                         InstrumentLabel("IMPORT METHOD · 获取方式", size = 10)
 
                         if (availableMethods.size > 1) {
@@ -269,7 +219,7 @@ fun RuleImportScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TonalInputField(
+                                    SettingsInputField(
                                         value = state.urlInput,
                                         onValueChange = { onEvent(RuleImportEvent.EditUrl(it)) },
                                         placeholder = "https://example.com/rule.json",
@@ -324,7 +274,7 @@ fun RuleImportScreen(
                             }
 
                             RuleInputMethod.PASTE -> {
-                                TonalInputField(
+                                SettingsInputField(
                                     value = state.ruleJson,
                                     onValueChange = { onEvent(RuleImportEvent.EditJson(it)) },
                                     placeholder = "{\"schemaVersion\": 1, \"name\": \"…\", …}",
@@ -377,7 +327,7 @@ fun RuleImportScreen(
                 // 校验状态 / 错误 / 摘要
                 item(key = "result") {
                     when {
-                        state.validating -> DashTile(padding = 16, gap = 0) {
+                        state.validating -> SettingsFormGroup(padding = 16, gap = 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(10.dp))
@@ -392,9 +342,9 @@ fun RuleImportScreen(
                 // 可选访问令牌
                 if (state.summary != null) {
                     item(key = "token") {
-                        DashTile(padding = 18, gap = 10) {
+                        SettingsFormGroup(padding = 18, gap = 10) {
                             InstrumentLabel("ACCESS TOKEN · 访问令牌（可选）", size = 10)
-                            TonalInputField(
+                            SettingsInputField(
                                 value = state.token,
                                 onValueChange = { onEvent(RuleImportEvent.EditToken(it)) },
                                 placeholder = "留空或输入 {{token}}",
@@ -412,11 +362,11 @@ fun RuleImportScreen(
             } else {
                 // 自建服务表单（统一添加页内）
                 item(key = "protocol_add") {
-                    DashTile(padding = 18, gap = 14) {
+                    SettingsFormGroup(padding = 18, gap = 14) {
                         InstrumentLabel("SELF-HOSTED · TRACKR PROTOCOL V1", size = 10)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             InstrumentLabel("ENDPOINT URL · 服务地址", size = 10)
-                            TonalInputField(
+                            SettingsInputField(
                                 value = state.protocolBaseUrl,
                                 onValueChange = { onEvent(RuleImportEvent.EditProtocolBaseUrl(it)) },
                                 placeholder = "https://example.com/trackr",
@@ -433,7 +383,7 @@ fun RuleImportScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             InstrumentLabel("ACCESS TOKEN · 访问令牌（可选）", size = 10)
-                            TonalInputField(
+                            SettingsInputField(
                                 value = state.protocolToken,
                                 onValueChange = { onEvent(RuleImportEvent.EditProtocolToken(it)) },
                                 placeholder = "留空表示不需要令牌",
@@ -466,26 +416,32 @@ private fun SegmentedTabButton(
     height: Int = 38
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
-            .height(height.dp)
-            .clip(CircleShape)
-            .background(if (selected) colors.inverseSurface else colors.surfaceVariant.copy(alpha = 0f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        InstrumentLabel(
-            text = label,
-            color = if (selected) colors.inverseOnSurface else colors.onSurfaceVariant,
-            size = 11
-        )
-    }
+    TrackrTheme.kit.settingsRows.Render(classic = {
+        Tab(selected, onClick, modifier) {
+            Text(label, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }, bento = {
+        Box(
+            modifier = modifier
+                .height(height.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.inverseSurface else colors.surfaceVariant.copy(alpha = 0f))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            InstrumentLabel(
+                text = label,
+                color = if (selected) colors.inverseOnSurface else colors.onSurfaceVariant,
+                size = 11
+            )
+        }
+    })
 }
 
 @Composable
 private fun RuleErrorsCard(errors: List<String>) {
     val colors = MaterialTheme.colorScheme
-    DashTile(color = colors.errorContainer, padding = 16, gap = 6) {
+    SettingsFormGroup(color = colors.errorContainer, padding = 16, gap = 6) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_warning),
@@ -518,7 +474,7 @@ private const val MAX_SHOWN_ERRORS = 4
 @Composable
 private fun RuleSummaryCard(summary: RuleSummaryUi, libraryFull: Boolean) {
     val colors = MaterialTheme.colorScheme
-    DashTile(modifier = Modifier.testTag("card_rule_summary"), padding = 18, gap = 12) {
+    SettingsFormGroup(modifier = Modifier.testTag("card_rule_summary"), padding = 18, gap = 12) {
         DashRow {
             Text(
                 text = summary.name,

@@ -4,6 +4,7 @@ import com.trackr.core.data.local.AmapKeyStore
 import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.data.repository.AmapRouteGateway
+import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.trackr.core.data.repository.DefaultAmapKeyRepository
 import com.trackr.core.data.route.DefaultRoutePlanRepository
 import com.trackr.core.data.route.FavoriteGroupSelection
@@ -493,6 +494,50 @@ class RoutePlanViewModelTest {
         // 文字留着
         assertEquals("武林", viewModel.originText)
         assertEquals("西湖", viewModel.destText)
+    }
+
+    @Test
+    fun signatureFailureDuringLookupDoesNotSuggestChangingTheStop() = runTest(main.dispatcher) {
+        val gateway = object : AmapRouteGateway by FakeAmapRouteGateway() {
+            override suspend fun searchTips(keyword: String, cityName: String, location: String?) =
+                Result.failure<List<AmapTipItem>>(AmapSignatureMismatch())
+        }
+        val vm = createViewModelWithGateway(gateway)
+        vm.onEvent(RoutePlanEvent.OriginChanged("武林"))
+        vm.onEvent(RoutePlanEvent.DestChanged("西湖"))
+        vm.onEvent(RoutePlanEvent.Submit)
+        testScheduler.advanceUntilIdle()
+        val error = vm.planErrorMessage.value.orEmpty()
+        assertTrue(error.contains("SHA-1"))
+        assertFalse(error.contains("更换"))
+    }
+
+    @Test
+    fun signatureFailureDuringPlanning_canRetryWithImplicitLocation() = runTest(main.dispatcher) {
+        var attempts = 0
+        val gateway = object : AmapRouteGateway by FakeAmapRouteGateway() {
+            override suspend fun planTransit(
+                originLngLat: String, destinationLngLat: String, originName: String,
+                destName: String, cityName: String, cityd: String?
+            ): Result<List<AmapTransitSchemeResult>> = when (++attempts) {
+                1 -> Result.failure(AmapSignatureMismatch())
+                2 -> Result.success(emptyList())
+                else -> Result.success(listOf(sampleScheme("已恢复")))
+            }
+        }
+        val vm = createViewModelWithGateway(gateway, userLocationStore = FakeUserLocationStore(30.25 to 120.15))
+        vm.onEvent(RoutePlanEvent.DestChanged("西湖"))
+        vm.onEvent(RoutePlanEvent.Submit)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.planErrorMessage.value.orEmpty().contains("1008"))
+        vm.onEvent(RoutePlanEvent.Retry)
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.planErrorMessage.value.orEmpty().contains("未找到合适"))
+        vm.onEvent(RoutePlanEvent.Retry)
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.planErrorMessage.value)
+        assertEquals("已恢复", vm.uiState.value.currentScheme?.title)
+        assertEquals(3, attempts)
     }
 
     @Test

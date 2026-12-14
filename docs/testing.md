@@ -148,7 +148,7 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `TransitCodeBottomSheetTest` | 乘车码选择弹层：两个渠道都显示，点支付宝回调 `(ALIPAY, 不记住)` | Robolectric Compose UI |
 | `:feature:line` `ui/components/timetable` | `TimetableBottomSheetTest` | 时刻表底部弹窗渲染 | Robolectric Compose UI |
 | `:feature:route` `ui/screens/routeplan` | `RoutePlanViewModelTest` | 路线规划：输入提示防抖只请求最后一个词、太短的词不请求并清空、同城同词命中 LRU 缓存；算路取消上一次、相同查询走缓存、「我的位置」不可用时报错且不查 POI、跨城才带 `cityd`；高德 Key 跟着仓库走、旧 Web 槽不当 Android Key；存入收藏没选分组时用当前选中的收藏分组 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
-|  | `RoutePlanScreenTest` | 路线规划搜索台、起终点互换、存入收藏分组弹窗、方案卡片与特征标签（每个方案一个、并列给第一个、都不突出就不给）、方案摘要时间与分段文字、跟车状态文字、方案面板切页与按选中方案开始跟车、跟车中显示状态条；没有「配置Key」胶囊；只有 Web Key / 没有地图会话时不画地图、没有回中按钮 | Robolectric Compose UI |
+|  | `RoutePlanScreenTest` | 按用户要求，手动新建路线统一从公交首页进入（`BusHomeScreenTest.mixedHeaderAndActions_keepExactlyOneEntryForEachEnabledAction` 验证点击）。规划页只负责搜索和使用方案，移除原先要求在这里新建的断言。双预设检查无顶栏、无新建入口、初始无底部提示，双向混搭检查全屏背景、浮动搜索与方案位置、选中方案追踪。另测路线规划搜索台、起终点互换、存入收藏分组弹窗、方案卡片与特征标签（每个方案一个、并列给第一个、都不突出就不给）、方案摘要时间与分段文字、跟车状态文字、方案面板切页与按选中方案开始跟车、跟车中显示状态条；没有「配置Key」胶囊；只有 Web Key / 没有地图会话时不画地图、没有回中按钮 | Robolectric Compose UI |
 |  | `SchemeTextsTest` | 规划页纯函数：方案标签选法（三个各不相同、同一方案占两项时合并、并列取更快更靠前）、方案摘要时间与分段文字、追踪状态条 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 | `:feature:route` `ui/screens/routeplan/map` | `RouteMapGeometryTest` | 地图画什么：公交段按形状点画线、缺点才退回站点连线、步行段优先用真实路径、缺坐标的那一程不画、城市中心转 GCJ-02、取景只看选中的方案（选中的没点才看全部） | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 | `:feature:route` `feature/route` | `LineDetailKeysTest` | 点线路进线路页的 Key 带上上下车站名 | commonTest（JVM；iOS 只编译和链接测试，不跑） |

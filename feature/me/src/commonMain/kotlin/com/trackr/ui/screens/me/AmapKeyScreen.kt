@@ -4,6 +4,7 @@ package com.trackr.ui.screens.me
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,20 +40,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.dashboard.DashButton
+import com.trackr.core.designsystem.component.dashboard.DashTile
+import com.trackr.core.designsystem.component.dashboard.DashTop
+import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_clear
 import com.trackr.core.designsystem.resources.action_copy
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_amap_android_key
 import com.trackr.feature.me.resources.me_amap_android_key_hint
 import com.trackr.feature.me.resources.me_amap_bind_title
 import com.trackr.feature.me.resources.me_amap_copy_both
-import com.trackr.feature.me.resources.me_amap_ios_intro
 import com.trackr.feature.me.resources.me_amap_intro_1
+import com.trackr.feature.me.resources.me_amap_ios_intro
 import com.trackr.feature.me.resources.me_amap_open_console
 import com.trackr.feature.me.resources.me_amap_package
 import com.trackr.feature.me.resources.me_amap_save
@@ -94,33 +98,30 @@ fun AmapKeyScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(AmapKeyEvent.MessageShown(it)) } },
         topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(MeRes.string.me_amap_title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(AmapKeyEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+            val title = stringResource(MeRes.string.me_amap_title)
+            val back = { onEvent(AmapKeyEvent.Back) }
+            TrackrTheme.kit.topBar.Render(bento = {
+                DashTop(title, subtitle = "AMAP KEY", back = back) { Spacer(Modifier.size(44.dp)) }
+            }, classic = {
+                TopAppBar(
+                    title = { Text(text = title, fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = back) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            })
         },
         bottomBar = {
-            TrackrBottomActionBar {
-                Button(
-                    onClick = { onEvent(AmapKeyEvent.Save) },
-                    enabled = state.canSave,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("btn_amap_key_save")
-                ) {
-                    Text(stringResource(MeRes.string.me_amap_save))
-                }
+            SettingsActionBar(stringResource(MeRes.string.me_amap_save), "btn_amap_key_save", state.canSave) {
+                onEvent(AmapKeyEvent.Save)
             }
         }
     ) { innerPadding ->
@@ -144,127 +145,91 @@ fun AmapKeyScreen(
             }
 
             item(key = "identity") {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                val copyBoth = {
+                    val text = buildString {
+                        append("包名：${state.appId}")
+                        state.sha1?.takeIf { it.isNotBlank() }?.let { append("\nSHA-1：$it") }
+                    }
+                    copy(text, "包名和 SHA-1")
+                }
+                val openConsole: () -> Unit = {
+                    runCatching { uriHandler.openUri(AMAP_CONSOLE_URL) }
+                        .onFailure { onEvent(AmapKeyEvent.OpenConsoleFailed) }
+                }
+                val copyLabel = stringResource(MeRes.string.me_amap_copy_both)
+                val consoleLabel = stringResource(MeRes.string.me_amap_open_console)
+                val title = stringResource(MeRes.string.me_amap_bind_title)
+                val bindingInfo: @Composable () -> Unit = {
+                    IdentityRow(
+                        label = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_package) else "Bundle ID",
+                        value = state.appId,
+                        onCopy = { copy(state.appId, if (state.showAndroidSlot) "包名" else "Bundle ID") }
                     )
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = stringResource(MeRes.string.me_amap_bind_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                    if (state.showAndroidSlot) {
                         Spacer(modifier = Modifier.height(8.dp))
                         IdentityRow(
-                            label = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_package) else "Bundle ID",
-                            value = state.appId,
-                            onCopy = { copy(state.appId, if (state.showAndroidSlot) "包名" else "Bundle ID") }
-                        )
-                        if (state.showAndroidSlot) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            IdentityRow(
-                                label = stringResource(MeRes.string.me_amap_sha1),
-                                value = state.sha1?.takeIf { it.isNotBlank() } ?: stringResource(MeRes.string.me_amap_unreadable),
-                                onCopy = state.sha1?.takeIf { it.isNotBlank() }?.let { sha1 ->
-                                    { copy(sha1, "SHA-1") }
-                                }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (state.showAndroidSlot) {
-                                TextButton(
-                                    onClick = {
-                                        val text = buildString {
-                                            append("包名：${state.appId}")
-                                            state.sha1?.takeIf { it.isNotBlank() }?.let { append("\nSHA-1：$it") }
-                                        }
-                                        copy(text, "包名和 SHA-1")
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier.testTag("btn_copy_pkg_sha1")
-                                ) {
-                                    Text(stringResource(MeRes.string.me_amap_copy_both), style = MaterialTheme.typography.labelSmall)
-                                }
+                            label = stringResource(MeRes.string.me_amap_sha1),
+                            value = state.sha1?.takeIf { it.isNotBlank() } ?: stringResource(MeRes.string.me_amap_unreadable),
+                            onCopy = state.sha1?.takeIf { it.isNotBlank() }?.let { sha1 ->
+                                { copy(sha1, "SHA-1") }
                             }
-                            TextButton(
-                                onClick = {
-                                    runCatching { uriHandler.openUri(AMAP_CONSOLE_URL) }
-                                        .onFailure { onEvent(AmapKeyEvent.OpenConsoleFailed) }
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.testTag("btn_open_amap_console")
-                            ) {
-                                Text(stringResource(MeRes.string.me_amap_open_console), style = MaterialTheme.typography.labelSmall)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                TrackrTheme.kit.hero.Render(classic = {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(title, style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.height(8.dp))
+                            bindingInfo()
+                            FlowRow {
+                                if (state.showAndroidSlot) {
+                                    TextButton(copyBoth, Modifier.testTag("btn_copy_pkg_sha1")) { Text(copyLabel) }
+                                }
+                                TextButton(openConsole, Modifier.testTag("btn_open_amap_console")) { Text(consoleLabel) }
                             }
                         }
                     }
-                }
+                }, bento = {
+                    DashTile {
+                        InstrumentLabel(title, size = 11)
+                        bindingInfo()
+                        if (state.showAndroidSlot) {
+                            DashButton(copyLabel, Modifier.fillMaxWidth().testTag("btn_copy_pkg_sha1"),
+                                primary = false, height = 44, onClick = copyBoth)
+                        }
+                        DashButton(consoleLabel, Modifier.fillMaxWidth().testTag("btn_open_amap_console"),
+                            height = 44, onClick = openConsole)
+                    }
+                })
             }
 
             if (state.showAndroidSlot) {
                 item(key = "android_key") {
-                    OutlinedTextField(
-                        value = state.androidInput,
-                        onValueChange = { onEvent(AmapKeyEvent.EditAndroidKey(it)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_amap_android_key"),
-                        label = { Text(stringResource(MeRes.string.me_amap_android_key)) },
-                        placeholder = { Text(stringResource(MeRes.string.me_amap_android_key_hint)) },
-                        isError = !state.androidKeyValid,
-                        supportingText = state.androidHint?.let { hint -> { Text(hint) } },
-                        trailingIcon = {
-                            if (state.androidInput.isNotEmpty()) {
-                                TextButton(onClick = { onEvent(AmapKeyEvent.EditAndroidKey("")) }) {
-                                    Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        },
-                        singleLine = true
-                    )
+                    KeyField(
+                        state.androidInput, stringResource(MeRes.string.me_amap_android_key),
+                        stringResource(MeRes.string.me_amap_android_key_hint), state.androidKeyValid,
+                        state.androidHint, "input_amap_android_key"
+                    ) { onEvent(AmapKeyEvent.EditAndroidKey(it)) }
                 }
             }
 
             if (state.showIosSlot) item(key = "ios_key") {
-                OutlinedTextField(
-                    value = state.iosInput,
-                    onValueChange = { onEvent(AmapKeyEvent.EditIosKey(it)) },
-                    modifier = Modifier.fillMaxWidth().testTag("input_amap_ios_key"),
-                    label = { Text("iOS 地图 Key（可选）") },
-                    isError = !state.iosKeyValid,
-                    supportingText = state.iosHint?.let { hint -> { Text(hint) } },
-                    trailingIcon = { if (state.iosInput.isNotEmpty()) TextButton(onClick = { onEvent(AmapKeyEvent.EditIosKey("")) }) {
-                        Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
-                    } },
-                    singleLine = true
-                )
+                KeyField(
+                    state.iosInput, "iOS 地图 Key（可选）", "", state.iosKeyValid,
+                    state.iosHint, "input_amap_ios_key"
+                ) { onEvent(AmapKeyEvent.EditIosKey(it)) }
             }
 
             item(key = "web_key") {
-                OutlinedTextField(
-                    value = state.webInput,
-                    onValueChange = { onEvent(AmapKeyEvent.EditWebKey(it)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_amap_web_key"),
-                    label = { Text(if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_web_key_optional) else stringResource(MeRes.string.me_amap_web_key)) },
-                    placeholder = { Text(stringResource(MeRes.string.me_amap_web_key_hint)) },
-                    isError = !state.webKeyValid,
-                    supportingText = state.webHint?.let { hint -> { Text(hint) } },
-                    trailingIcon = {
-                        if (state.webInput.isNotEmpty()) {
-                            TextButton(onClick = { onEvent(AmapKeyEvent.EditWebKey("")) }) {
-                                Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    },
-                    singleLine = true
-                )
+                KeyField(
+                    state.webInput,
+                    if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_web_key_optional)
+                    else stringResource(MeRes.string.me_amap_web_key),
+                    stringResource(MeRes.string.me_amap_web_key_hint), state.webKeyValid,
+                    state.webHint, "input_amap_web_key"
+                ) { onEvent(AmapKeyEvent.EditWebKey(it)) }
             }
 
             if (state.showIosSlot && state.privacyConsented) item(key = "revoke_privacy") {
@@ -325,4 +290,48 @@ private fun IdentityRow(
             }
         }
     }
+}
+
+@Composable
+private fun KeyField(
+    value: String,
+    label: String,
+    placeholder: String,
+    valid: Boolean,
+    hint: String?,
+    tag: String,
+    onChange: (String) -> Unit
+) {
+    val clear: @Composable () -> Unit = {
+        if (value.isNotEmpty()) {
+            TextButton(onClick = { onChange("") }) {
+                Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    TrackrTheme.kit.settingsRows.Render(classic = {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth().testTag(tag),
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            isError = !valid,
+            supportingText = hint?.let { { Text(it) } },
+            trailingIcon = clear,
+            singleLine = true
+        )
+    }, bento = {
+        DashTile {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InstrumentLabel(label, Modifier.weight(1f), size = 12)
+                clear()
+            }
+            TonalInputField(value, onChange, placeholder, testTag = tag, label = label, errorMessage = hint?.takeUnless { valid })
+            if (hint != null) {
+                Text(hint, style = MaterialTheme.typography.bodySmall,
+                    color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            }
+        }
+    })
 }

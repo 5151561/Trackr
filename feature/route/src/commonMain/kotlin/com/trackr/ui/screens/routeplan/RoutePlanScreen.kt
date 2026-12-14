@@ -1,10 +1,7 @@
 package com.trackr.ui.screens.routeplan
 
 import androidx.compose.material3.Scaffold
-import com.trackr.core.designsystem.resources.Res as DsRes
-import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,13 +51,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.trackr.feature.route.resources.Res as RouteRes
-import com.trackr.feature.route.resources.route_plan_empty
 import com.trackr.feature.route.resources.route_plan_loading
 import com.trackr.feature.route.resources.route_plan_retry
 import com.trackr.ui.screens.routeplan.dialog.SaveFavoriteDialog
@@ -108,50 +103,41 @@ fun RoutePlanScreen(
     }
 
     val select: (Int) -> Unit = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
-    val console: @Composable (Modifier) -> Unit = { placement ->
-        SearchConsole(
-            state.originText, state.destText, state.tipsField, state.tips, onEvent,
-            modifier = placement, schemeCount = state.schemeTabs.size,
-        )
-    }
+    val density = LocalDensity.current
     val bottom = LocalBottomBarHeight.current
+    val hasPanel = state.isPlanning || state.planError != null || state.schemeTabs.isNotEmpty()
+    val idleInset = bottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        topBar = {
-            TrackrTheme.kit.topBar.Render(classic = {}, bento = {
-                DashTop("路线", badge = "AMAP") {
-                    DashIcon(DsRes.drawable.ic_plus, "新建路线") { onEvent(RoutePlanEvent.CreateCustomRoute) }
-                }
-            })
-        },
         snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
     ) { padding ->
-        TrackrTheme.kit.routeResults.Render(bento = {
-            RouteResultTiles(state, pagerState, padding, console, onEvent, select)
-        }, classic = {
-            Box(Modifier.fillMaxSize()) {
-                if (state.canShowMap) {
-                    RouteMap(state = state.map, modifier = Modifier.fillMaxSize(), bottomInset = { sheetHeight.value })
-                } else {
-                    NoMapBackground()
-                }
-                console(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(padding)
-                    .padding(top = 10.dp, start = 16.dp, end = 16.dp))
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                ) {
-                    BottomSheetCard(
-                        state = state,
-                        pagerState = pagerState,
-                        onEvent = onEvent,
-                        onSelectTab = select,
-                        onHeightChanged = { height -> sheetHeight.value = height }
-                    )
-                }
+        Box(Modifier.fillMaxSize()) {
+            // 地图始终占满页面，切换方案组件时保留同一个原生地图会话。
+            if (state.canShowMap) {
+                RouteMap(state.map, Modifier.fillMaxSize(), bottomInset = { if (hasPanel) sheetHeight.value else idleInset })
+            } else {
+                NoMapBackground()
             }
-        })
+
+            if (hasPanel) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .onSizeChanged { sheetHeight.value = with(density) { it.height.toDp() } }
+            ) {
+                TrackrTheme.kit.routeResults.Render(
+                    bento = { RouteResultTiles(state, pagerState, onEvent, select) },
+                    classic = { BottomSheetCard(state, pagerState, onEvent, select) }
+                )
+            }
+
+            // 输入提示展开时覆盖方案面板，避免小屏上被底部卡片挡住。
+            SearchConsole(
+                state.originText, state.destText, state.tipsField, state.tips, onEvent,
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(padding)
+                    .padding(top = 10.dp, start = 16.dp, end = 16.dp)
+            )
+        }
     }
 
     val saveScheme = state.currentScheme
@@ -166,23 +152,19 @@ fun RoutePlanScreen(
     }
 }
 
-/** 底部方案面板：规划中 / 出错 / 方案 / 引导 四种 */
+/** 底部方案面板：规划中 / 出错 / 方案 */
 @Composable
 private fun BottomSheetCard(
     state: RoutePlanUiState,
     pagerState: PagerState,
     onEvent: (RoutePlanEvent) -> Unit,
-    onSelectTab: (Int) -> Unit,
-    onHeightChanged: (Dp) -> Unit = {}
+    onSelectTab: (Int) -> Unit
 ) {
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val density = LocalDensity.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(elevation = 16.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            // 在 animateContentSize 外面：拿到的是动画中的高度，「回到定位」按钮才能跟着一起滑
-            .onSizeChanged { onHeightChanged(with(density) { it.height.toDp() }) }
             .animateContentSize()
             .testTag("bottom_route_sheet"),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -258,28 +240,6 @@ private fun BottomSheetCard(
                         onConfirmBoarded = { onEvent(RoutePlanEvent.ConfirmBoarded) },
                         onStopTracking = { onEvent(RoutePlanEvent.StopTracking) }
                     )
-                }
-
-                else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(RouteRes.string.route_plan_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { onEvent(RoutePlanEvent.CreateCustomRoute) },
-                            modifier = Modifier.testTag("btn_route_plan_create_custom")
-                        ) {
-                            Text("自建多段路线")
-                        }
-                    }
                 }
             }
         }

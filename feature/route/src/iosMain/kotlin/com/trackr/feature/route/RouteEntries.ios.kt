@@ -37,9 +37,6 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     navigator.open(line.toLineDetailKey())
                 }
-            },
-            onCreateCustomRoute = dropUnlessResumed {
-                navigator.open(ScreenKey.RouteEdit(null))
             }
         )
     }

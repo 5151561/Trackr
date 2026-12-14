@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.amap.api.services.busline.BusStationItem
 import com.amap.api.services.core.LatLonPoint
+import com.amap.api.services.core.AMapException
+import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.amap.api.services.route.BusPath
 import com.amap.api.services.route.BusStep
 import com.amap.api.services.route.RouteBusLineItem
@@ -22,6 +24,15 @@ class AmapSdkTransitServiceTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val service = AmapSdkTransitService(context)
+
+    @Test
+    fun signatureErrorIsMappedWithoutExposingSdkDetails() {
+        val failure = AMapException(AMapException.AMAP_INVALID_USER_SCODE)
+        assertEquals(1008, failure.errorCode)
+        assertTrue(failure.asRouteFailure() is AmapSignatureMismatch)
+        val other = AMapException("other")
+        assertTrue(other.asRouteFailure() === other)
+    }
 
     @Test
     fun convertBusPathToScheme_parsesCorrectly() {

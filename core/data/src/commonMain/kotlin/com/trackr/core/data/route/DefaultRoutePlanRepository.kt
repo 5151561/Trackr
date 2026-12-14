@@ -2,6 +2,7 @@ package com.trackr.core.data.route
 
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.AmapRouteGateway
+import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.trackr.core.data.repository.RoutePlanRepository
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
@@ -86,18 +87,21 @@ class DefaultRoutePlanRepository(
         tip: AmapTipItem,
         city: TransitCity,
         location: String?,
-        useAmap: Boolean
+        useAmap: Boolean,
+        onSignatureMismatch: () -> Unit
     ): AmapTipItem {
         if (tip.location.contains(",")) return tip
-        if (useAmap) {
+        val lookup = if (useAmap) gateway.searchTips(tip.name, city.cityName, location) else null
+        if (lookup != null) {
             val amapFound = prioritizeCurrentCityTips(
-                tips = gateway.searchTips(tip.name, city.cityName, location).getOrNull().orEmpty(),
+                tips = lookup.getOrNull().orEmpty(),
                 city = city
             ).firstOrNull { it.location.contains(",") }
             if (amapFound != null) return amapFound
         }
         val localFound = searchLocalStopTips(tip.name, city).firstOrNull { it.location.contains(",") }
         if (localFound != null) return localFound
+        if (lookup?.exceptionOrNull() is AmapSignatureMismatch) onSignatureMismatch()
         return tip
     }
 
@@ -105,7 +109,8 @@ class DefaultRoutePlanRepository(
         origin: AmapTipItem,
         destination: AmapTipItem,
         city: TransitCity,
-        useAmap: Boolean
+        useAmap: Boolean,
+        onSignatureMismatch: () -> Unit
     ): List<AmapTransitSchemeResult> {
         val effectiveOrigin = origin
         val effectiveDest = destination
@@ -119,15 +124,18 @@ class DefaultRoutePlanRepository(
         if (cached != null) {
             schemes = cached
         } else {
+            var signatureMismatch = false
             if (useAmap && effectiveOrigin.location.contains(",") && effectiveDest.location.contains(",")) {
-                schemes = gateway.planTransit(
+                val response = gateway.planTransit(
                     originLngLat = effectiveOrigin.location,
                     destinationLngLat = effectiveDest.location,
                     originName = effectiveOrigin.name,
                     destName = effectiveDest.name,
                     cityName = originCity,
                     cityd = destCity
-                ).getOrNull().orEmpty()
+                )
+                signatureMismatch = response.exceptionOrNull() is AmapSignatureMismatch
+                schemes = response.getOrNull().orEmpty()
 
                 if (schemes.isNotEmpty()) {
                     schemes = alignment.alignAmapSchemesWithRealtimeSource(schemes, city)
@@ -136,6 +144,7 @@ class DefaultRoutePlanRepository(
 
             if (schemes.isEmpty()) {
                 schemes = planLocalTransitRoute(effectiveOrigin, effectiveDest, city)
+                if (schemes.isEmpty() && signatureMismatch) onSignatureMismatch()
             }
 
             // 将用户选择的起终点 POI 坐标（GCJ-02 "lng,lat"）注入方案，供地图起终点 marker 使用

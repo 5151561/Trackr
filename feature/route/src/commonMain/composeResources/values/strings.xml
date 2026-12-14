@@ -50,7 +50,6 @@
     <string name="route_detail_save_name">名字</string>
     <string name="route_plan_loading">正在规划公交路线…</string>
     <string name="route_plan_retry">重新规划</string>
-    <string name="route_plan_empty">请输入起点和终点</string>
     <string name="route_plan_from_hint">输入起点站</string>
     <string name="route_plan_my_location">我的位置</string>
     <string name="route_plan_my_location_from">从当前位置出发</string>

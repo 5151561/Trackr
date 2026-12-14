@@ -1,6 +1,8 @@
 package com.trackr.data.remote.amap
 
+import com.amap.api.services.core.AMapException
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.trackr.core.data.repository.AmapRouteGateway
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
@@ -44,7 +46,7 @@ class AndroidAmapRouteGateway(
             val result = sdk.searchPoiTips(keyword, cityName, customAmapApiKey, location)
             currentCoroutineContext().ensureActive()
             if (result.isSuccess) return result
-            sdkFailure = result.exceptionOrNull()
+            sdkFailure = result.exceptionOrNull()?.asRouteFailure()
         }
         val webKey = effectiveWebServiceKey()
         val web = amapApiClient
@@ -77,7 +79,7 @@ class AndroidAmapRouteGateway(
             )
             currentCoroutineContext().ensureActive()
             if (result.isSuccess) return result
-            sdkFailure = result.exceptionOrNull()
+            sdkFailure = result.exceptionOrNull()?.asRouteFailure()
         }
         val webKey = effectiveWebServiceKey()
         val web = amapApiClient
@@ -95,3 +97,10 @@ class AndroidAmapRouteGateway(
         return Result.failure(sdkFailure ?: IllegalStateException("未配置高德 Key"))
     }
 }
+
+internal fun Throwable.asRouteFailure(): Throwable =
+    if (this is AMapException && errorCode == AMapException.CODE_AMAP_INVALID_USER_SCODE) {
+        AmapSignatureMismatch()
+    } else {
+        this
+    }

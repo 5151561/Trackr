@@ -343,6 +343,9 @@ interface LocationRepository {
     fun isSystemLocationEnabled(): Boolean
 }
 
+/** Android SDK 拒绝了当前 Key 与应用签名的组合。不携带原始请求或 Key。 */
+class AmapSignatureMismatch : Exception()
+
 /**
  * 高德输入提示 / 公交算路通道。
  *
@@ -372,7 +375,8 @@ interface AmapRouteGateway {
  * 方案与实时线路对齐（命中备忘 24 小时 / 没命中 10 分钟，并发 4），后面是 [AmapRouteGateway]。
  *
  * 第 17 步从 `FavoritesGroupViewModel` 搬来（实现 `DefaultRoutePlanRepository`）；防抖、取消上一次、
- * 「我的位置」解析留在规划页的 ViewModel（重构计划 §2.5、§2.10）。都不抛异常，查不到就是空列表。
+ * 「我的位置」解析留在规划页的 ViewModel（重构计划 §2.5、§2.10）。查不到就是空列表。
+ * [resolveLocation] 和 [planTransit] 只在兜底也无结果时报告本次请求的鉴权失败。
  */
 interface RoutePlanRepository {
     /** 是否至少配置了一条高德通道（Android Key 或 Web Key） */
@@ -387,7 +391,13 @@ interface RoutePlanRepository {
     /**
      * 补全缺少经纬度的起 / 终点：[useAmap] 时直接问高德（不经输入提示缓存），再查本地站点；都没有就原样返回。
      */
-    suspend fun resolveLocation(tip: AmapTipItem, city: TransitCity, location: String?, useAmap: Boolean): AmapTipItem
+    suspend fun resolveLocation(
+        tip: AmapTipItem,
+        city: TransitCity,
+        location: String?,
+        useAmap: Boolean,
+        onSignatureMismatch: () -> Unit = {}
+    ): AmapTipItem
 
     /**
      * 公交算路：缓存 → [useAmap] 时高德算路并与实时源对齐 → 本地直达 / 一次换乘兜底 → 注入起终点坐标；非空才缓存。
@@ -396,6 +406,7 @@ interface RoutePlanRepository {
         origin: AmapTipItem,
         destination: AmapTipItem,
         city: TransitCity,
-        useAmap: Boolean
+        useAmap: Boolean,
+        onSignatureMismatch: () -> Unit = {}
     ): List<AmapTransitSchemeResult>
 }

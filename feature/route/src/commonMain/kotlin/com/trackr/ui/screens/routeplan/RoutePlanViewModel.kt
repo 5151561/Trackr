@@ -286,17 +286,7 @@ class RoutePlanViewModel(
                 input.update { it.copy(selectedOrigin = it.selectedDest, selectedDest = it.selectedOrigin) }
                 submitPlan()
             }
-            RoutePlanEvent.Submit -> submitPlan()
-            RoutePlanEvent.Retry -> {
-                // 和原来一样：起终点都填了才重算
-                if (originText.isNotBlank() && destText.isNotBlank()) {
-                    val state = input.value
-                    planTransitRoute(
-                        state.selectedOrigin ?: AmapTipItem(name = originText),
-                        state.selectedDest ?: AmapTipItem(name = destText)
-                    )
-                }
-            }
+            RoutePlanEvent.Submit, RoutePlanEvent.Retry -> submitPlan()
             is RoutePlanEvent.PickTip -> pickTip(event.field, event.tip)
             is RoutePlanEvent.PickMyLocation -> pickTip(event.field, myLocationTip())
             RoutePlanEvent.DismissTips -> dismissTips()
@@ -311,8 +301,7 @@ class RoutePlanViewModel(
             is RoutePlanEvent.OpenLine,
             is RoutePlanEvent.StartTracking,
             RoutePlanEvent.ConfirmBoarded,
-            RoutePlanEvent.StopTracking,
-            RoutePlanEvent.CreateCustomRoute -> Unit
+            RoutePlanEvent.StopTracking -> Unit
         }
     }
 
@@ -506,11 +495,13 @@ class RoutePlanViewModel(
             }
 
             // 2. 补全缺少经纬度的起终点坐标（高德 SDK 成功但无结果时同样不再走 Web）
-            effectiveOrigin = routePlan.resolveLocation(effectiveOrigin, city, currentGcjLngLat(), useAmap = hasAmap)
-            effectiveDest = routePlan.resolveLocation(effectiveDest, city, currentGcjLngLat(), useAmap = hasAmap)
+            var signatureMismatch = false
+            val markMismatch = { signatureMismatch = true }
+            effectiveOrigin = routePlan.resolveLocation(effectiveOrigin, city, currentGcjLngLat(), hasAmap, markMismatch)
+            effectiveDest = routePlan.resolveLocation(effectiveDest, city, currentGcjLngLat(), hasAmap, markMismatch)
 
             // 3. 缓存 → 高德算路 + 对齐 → 本地兜底（在仓库里）
-            val schemes = routePlan.planTransit(effectiveOrigin, effectiveDest, city, useAmap = hasAmap)
+            val schemes = routePlan.planTransit(effectiveOrigin, effectiveDest, city, hasAmap, markMismatch)
 
             if (schemes.isNotEmpty()) {
                 // 新的规划结果回到第一个标签
@@ -518,7 +509,9 @@ class RoutePlanViewModel(
                 _plannedSchemes.value = schemes
                 onComplete?.invoke(true)
             } else {
-                _planErrorMessage.value = if (!hasAmap) {
+                _planErrorMessage.value = if (signatureMismatch) {
+                    "高德 Android Key 鉴权失败（1008）。请在「我的 → 高德 Key」复制包名和 SHA-1，核对高德控制台的绑定后重试。"
+                } else if (!hasAmap) {
                     "未查到经过【${effectiveOrigin.name}】与【${effectiveDest.name}】的直达或换乘公交。\n试试输入具体的公交站名；在「我的」里填上高德 Key，就能按地名和地铁规划。"
                 } else {
                     "未找到合适的公交换乘方案，请尝试更换更精准的站名或地名。"

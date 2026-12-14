@@ -81,8 +81,7 @@ internal fun SearchConsole(
     tipsField: TipsField?,
     tips: List<AmapTipItem>,
     onEvent: (RoutePlanEvent) -> Unit,
-    modifier: Modifier = Modifier,
-    schemeCount: Int = 0
+    modifier: Modifier = Modifier
 ) {
     // 光标落在哪个框。空着的时候弹一条「我的位置」选项，两个框一样
     var originFocused by remember { mutableStateOf(false) }
@@ -114,16 +113,16 @@ internal fun SearchConsole(
                             ImeAction.Search, { onEvent(RoutePlanEvent.DestChanged(it)) },
                             { onEvent(RoutePlanEvent.ClearDest) }, { onEvent(RoutePlanEvent.Submit) }, { destFocused = it })
                     }
-                    DashIcon(Res.drawable.ic_swap_vertical, "互换起终点", Modifier.testTag("btn_swap_origin_dest"), true) {
-                        onEvent(RoutePlanEvent.SwapOriginDest)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DashIcon(
+                            Res.drawable.ic_swap_vertical, stringResource(RouteRes.string.route_plan_swap),
+                            Modifier.testTag("btn_swap_origin_dest"), color = MaterialTheme.colorScheme.background
+                        ) { onEvent(RoutePlanEvent.SwapOriginDest) }
+                        DashIcon(
+                            Res.drawable.ic_search, stringResource(RouteRes.string.route_plan_go),
+                            Modifier.testTag("btn_trigger_plan"), inverse = true
+                        ) { onEvent(RoutePlanEvent.Submit) }
                     }
-                }
-                DashRow {
-                    InstrumentLabel("+ CUSTOM MULTI-LEG ROUTE", Modifier.weight(1f).testTag("btn_route_plan_create_custom")
-                        .clickable { onEvent(RoutePlanEvent.CreateCustomRoute) }.padding(vertical = 4.dp), size = 11)
-                    InstrumentLabel(if (schemeCount == 0 || focusedField != null) "规划路线 →" else "$schemeCount SCHEMES",
-                        Modifier.testTag("btn_trigger_plan").clickable { onEvent(RoutePlanEvent.Submit) }.padding(vertical = 4.dp),
-                        MaterialTheme.colorScheme.onSurface, 11)
                 }
             }
         }, classic = {
