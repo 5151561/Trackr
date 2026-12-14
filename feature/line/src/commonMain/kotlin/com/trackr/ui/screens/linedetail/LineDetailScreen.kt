@@ -611,17 +611,19 @@ fun LineDetailScreen(
                             val topPlaceable = measurables[0].measure(childConstraints)
                             // 走向条始终使用稳定的 minHeight = 0 约束测量，把剩余空间居中推迟到 Placement 阶段，
                             // 避免主卡高度动画期间每帧改变走向条输入约束导致重复测量。
-                            val railPlaceable = measurables[1].measure(childConstraints)
+                            // 站表为空时 HorizontalRouteRail 会提前 return 不产出节点，需用 getOrNull(1) 防越界。
+                            val railPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
                             val remainingHeight = (availableViewportHeightPx - topPlaceable.height).coerceAtLeast(0)
+                            val railHeight = railPlaceable?.height ?: 0
                             val railOffsetY = topPlaceable.height +
-                                ((remainingHeight - railPlaceable.height) / 2).coerceAtLeast(0)
+                                ((remainingHeight - railHeight) / 2).coerceAtLeast(0)
                             val totalHeight = maxOf(
                                 availableViewportHeightPx,
-                                topPlaceable.height + railPlaceable.height,
+                                topPlaceable.height + railHeight,
                             )
                             layout(constraints.maxWidth, totalHeight) {
                                 topPlaceable.placeRelative(0, 0)
-                                railPlaceable.placeRelative(0, railOffsetY)
+                                railPlaceable?.placeRelative(0, railOffsetY)
                             }
                         }
                     } else {
