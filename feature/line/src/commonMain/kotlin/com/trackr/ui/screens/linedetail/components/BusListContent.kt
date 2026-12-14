@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -73,6 +75,7 @@ fun BusListContent(
     onBack: () -> Unit,
     onSelectBus: (LiveBus) -> Unit,
     modifier: Modifier = Modifier,
+    useLazyList: Boolean = false,
     busSharedOrigin: BusSharedOriginState? = null,
 ) {
     val busColors = MaterialTheme.busColors
@@ -135,135 +138,176 @@ fun BusListContent(
                 assignStableBusKeys(sorted)
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                keyedBuses.forEach { item ->
-                    key(item.stableKey) {
-                    val bus = item.bus
-                    val isPassed = bus.order > currentOrder
-                    val isAtStop = bus.order == currentOrder && bus.isArrived
-                    val stopsLeft = currentOrder - bus.order
-
-                    Surface(
-                        onClick = { onSelectBus(bus) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (useLazyList) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(
+                        items = keyedBuses,
+                        key = { it.stableKey },
+                        contentType = { "bus_list_row" },
+                    ) { item ->
+                        BusListItemRow(
+                            lineId = lineDetail.line.lineId,
+                            bus = item.bus,
+                            allowSharedAnchor = item.allowSharedAnchor,
+                            currentOrder = currentOrder,
+                            busSharedOrigin = busSharedOrigin,
+                            onSelectBus = onSelectBus,
                         )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isPassed) busColors.busPassedGray.copy(alpha = 0.2f) else busColors.busChipContainer,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    TrackrTheme.icons.Bus(
-                                        contentDescription = null,
-                                        tint = if (isPassed) busColors.busPassedGray else busColors.busChipContent,
-                                        size = 20.dp,
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                val cleanPlate = sanitizePlateOrFleetNo(bus.plateOrFleetNo)
-                                val displayPlate = cleanPlate.ifBlank {
-                                    when {
-                                        isPassed -> stringResource(LineRes.string.line_list_kind_passed)
-                                        isAtStop -> stringResource(LineRes.string.line_list_kind_at_stop)
-                                        else -> stringResource(LineRes.string.line_list_kind_moving)
-                                    }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = displayPlate,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier
-                                            .weight(1f, fill = false)
-                                            .trackrBusOriginSharedBounds(
-                                                key = bus.busId
-                                                    .takeIf { item.allowSharedAnchor }
-                                                    ?.let { TrackrSharedKey.BusItem(lineDetail.line.lineId, it) },
-                                                originState = busSharedOrigin,
-                                            )
-                                    )
-                                    if (bus.speedKmh > 0 && !isPassed) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "${bus.speedKmh.toInt()} km/h",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = when {
-                                        isPassed -> stringResource(LineRes.string.line_list_passed_stop)
-                                        isAtStop -> stringResource(LineRes.string.line_arrived)
-                                        stopsLeft > 0 -> stringResource(LineRes.string.line_list_approaching, stopsLeft, bus.order)
-                                        else -> stringResource(LineRes.string.line_list_entering)
-                                    },
-                                    fontSize = 12.sp,
-                                    color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                // 没有到站预测时，用上游给的「距本站距离」补位；两者都没有才写「无预测」
-                                val distanceText = RouteProjectionMath.formatDistanceText(
-                                    if (isPassed) null else bus.distanceToTargetMeters
-                                )
-                                val statusText = when {
-                                    isPassed -> stringResource(LineRes.string.line_list_passed)
-                                    isAtStop -> stringResource(LineRes.string.line_arrived)
-                                    bus.etaSeconds > 0 -> RouteProjectionMath.formatEtaText(bus.etaSeconds)
-                                    distanceText.isNotBlank() ->
-                                        stringResource(LineRes.string.line_distance_to_station, distanceText)
-                                    else -> stringResource(LineRes.string.line_no_prediction)
-                                }
-                                BusArrivalBadge(
-                                    text = statusText,
-                                    isHighlighted = isAtStop || (!isPassed && stopsLeft <= 1)
-                                )
-                                if (!isPassed && !bus.expectedArrivalTimeText.isNullOrEmpty()) {
-                                    Text(
-                                        text = stringResource(LineRes.string.line_list_arrive_at, bus.expectedArrivalTimeText.toString()),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                                contentDescription = stringResource(LineRes.string.line_list_follow),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    keyedBuses.forEach { item ->
+                        key(item.stableKey) {
+                            BusListItemRow(
+                                lineId = lineDetail.line.lineId,
+                                bus = item.bus,
+                                allowSharedAnchor = item.allowSharedAnchor,
+                                currentOrder = currentOrder,
+                                busSharedOrigin = busSharedOrigin,
+                                onSelectBus = onSelectBus,
                             )
                         }
                     }
-                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BusListItemRow(
+    lineId: String,
+    bus: LiveBus,
+    allowSharedAnchor: Boolean,
+    currentOrder: Int,
+    busSharedOrigin: BusSharedOriginState?,
+    onSelectBus: (LiveBus) -> Unit,
+) {
+    val busColors = MaterialTheme.busColors
+    val isPassed = bus.order > currentOrder
+    val isAtStop = bus.order == currentOrder && bus.isArrived
+    val stopsLeft = currentOrder - bus.order
+
+    Surface(
+        onClick = { onSelectBus(bus) },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (isPassed) busColors.busPassedGray.copy(alpha = 0.2f) else busColors.busChipContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    TrackrTheme.icons.Bus(
+                        contentDescription = null,
+                        tint = if (isPassed) busColors.busPassedGray else busColors.busChipContent,
+                        size = 20.dp,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                val cleanPlate = sanitizePlateOrFleetNo(bus.plateOrFleetNo)
+                val displayPlate = cleanPlate.ifBlank {
+                    when {
+                        isPassed -> stringResource(LineRes.string.line_list_kind_passed)
+                        isAtStop -> stringResource(LineRes.string.line_list_kind_at_stop)
+                        else -> stringResource(LineRes.string.line_list_kind_moving)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = displayPlate,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .trackrBusOriginSharedBounds(
+                                key = bus.busId
+                                    .takeIf { allowSharedAnchor }
+                                    ?.let { TrackrSharedKey.BusItem(lineId, it) },
+                                originState = busSharedOrigin,
+                            )
+                    )
+                    if (bus.speedKmh > 0 && !isPassed) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${bus.speedKmh.toInt()} km/h",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        isPassed -> stringResource(LineRes.string.line_list_passed_stop)
+                        isAtStop -> stringResource(LineRes.string.line_arrived)
+                        stopsLeft > 0 -> stringResource(LineRes.string.line_list_approaching, stopsLeft, bus.order)
+                        else -> stringResource(LineRes.string.line_list_entering)
+                    },
+                    fontSize = 12.sp,
+                    color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                // 没有到站预测时，用上游给的「距本站距离」补位；两者都没有才写「无预测」
+                val distanceText = RouteProjectionMath.formatDistanceText(
+                    if (isPassed) null else bus.distanceToTargetMeters
+                )
+                val statusText = when {
+                    isPassed -> stringResource(LineRes.string.line_list_passed)
+                    isAtStop -> stringResource(LineRes.string.line_arrived)
+                    bus.etaSeconds > 0 -> RouteProjectionMath.formatEtaText(bus.etaSeconds)
+                    distanceText.isNotBlank() ->
+                        stringResource(LineRes.string.line_distance_to_station, distanceText)
+                    else -> stringResource(LineRes.string.line_no_prediction)
+                }
+                BusArrivalBadge(
+                    text = statusText,
+                    isHighlighted = isAtStop || (!isPassed && stopsLeft <= 1)
+                )
+                if (!isPassed && !bus.expectedArrivalTimeText.isNullOrEmpty()) {
+                    Text(
+                        text = stringResource(LineRes.string.line_list_arrive_at, bus.expectedArrivalTimeText.toString()),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                contentDescription = stringResource(LineRes.string.line_list_follow),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

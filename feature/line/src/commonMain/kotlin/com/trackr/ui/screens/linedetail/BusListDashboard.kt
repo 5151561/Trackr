@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -79,6 +82,7 @@ internal fun BusListDashboard(
     onBack: () -> Unit,
     onSelectBus: (LiveBus) -> Unit,
     modifier: Modifier = Modifier,
+    useLazyList: Boolean = false,
     busSharedOrigin: BusSharedOriginState? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -151,43 +155,47 @@ internal fun BusListDashboard(
             return@DashTile
         }
 
-        // 未过站车辆：首班用反色主胶囊突出，其余用柔和凹槽
-        if (incoming.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                incoming.forEachIndexed { idx, item ->
-                    key(item.stableKey) {
-                        DashBusRow(
-                            lineId = lineDetail.line.lineId,
-                            bus = item.bus,
-                            allowSharedAnchor = item.allowSharedAnchor,
-                            currentOrder = currentOrder,
-                            isPassed = false,
-                            isPrimaryHero = idx == 0,
-                            busSharedOrigin = busSharedOrigin,
-                            onClick = { onSelectBus(item.bus) }
-                        )
-                    }
+        if (useLazyList) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(
+                    items = incoming,
+                    key = { _, item -> item.stableKey },
+                    contentType = { idx, _ -> if (idx == 0) "dash_bus_hero" else "dash_bus_incoming" },
+                ) { idx, item ->
+                    DashBusRow(
+                        lineId = lineDetail.line.lineId,
+                        bus = item.bus,
+                        allowSharedAnchor = item.allowSharedAnchor,
+                        currentOrder = currentOrder,
+                        isPassed = false,
+                        isPrimaryHero = idx == 0,
+                        busSharedOrigin = busSharedOrigin,
+                        onClick = { onSelectBus(item.bus) }
+                    )
                 }
-            }
-        }
-
-        // 已过站分区
-        if (passed.isNotEmpty()) {
-            DashRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                InstrumentLabel(
-                    text = "PASSED · 已过本站",
-                    modifier = Modifier.weight(1f),
-                    size = 10
-                )
-                InstrumentLabel(
-                    text = "${passed.size} BUSES",
-                    color = colors.onSurfaceVariant.copy(alpha = 0.7f),
-                    size = 10
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                passed.forEach { item ->
-                    key(item.stableKey) {
+                if (passed.isNotEmpty()) {
+                    item(key = "passed_header", contentType = "dash_bus_passed_header") {
+                        DashRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp)) {
+                            InstrumentLabel(
+                                text = "PASSED · 已过本站",
+                                modifier = Modifier.weight(1f),
+                                size = 10
+                            )
+                            InstrumentLabel(
+                                text = "${passed.size} BUSES",
+                                color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                                size = 10
+                            )
+                        }
+                    }
+                    items(
+                        items = passed,
+                        key = { it.stableKey },
+                        contentType = { "dash_bus_passed" },
+                    ) { item ->
                         DashBusRow(
                             lineId = lineDetail.line.lineId,
                             bus = item.bus,
@@ -198,6 +206,58 @@ internal fun BusListDashboard(
                             busSharedOrigin = busSharedOrigin,
                             onClick = { onSelectBus(item.bus) }
                         )
+                    }
+                }
+            }
+        } else {
+            // 未过站车辆：首班用反色主胶囊突出，其余用柔和凹槽
+            if (incoming.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    incoming.forEachIndexed { idx, item ->
+                        key(item.stableKey) {
+                            DashBusRow(
+                                lineId = lineDetail.line.lineId,
+                                bus = item.bus,
+                                allowSharedAnchor = item.allowSharedAnchor,
+                                currentOrder = currentOrder,
+                                isPassed = false,
+                                isPrimaryHero = idx == 0,
+                                busSharedOrigin = busSharedOrigin,
+                                onClick = { onSelectBus(item.bus) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 已过站分区
+            if (passed.isNotEmpty()) {
+                DashRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    InstrumentLabel(
+                        text = "PASSED · 已过本站",
+                        modifier = Modifier.weight(1f),
+                        size = 10
+                    )
+                    InstrumentLabel(
+                        text = "${passed.size} BUSES",
+                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                        size = 10
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    passed.forEach { item ->
+                        key(item.stableKey) {
+                            DashBusRow(
+                                lineId = lineDetail.line.lineId,
+                                bus = item.bus,
+                                allowSharedAnchor = item.allowSharedAnchor,
+                                currentOrder = currentOrder,
+                                isPassed = true,
+                                isPrimaryHero = false,
+                                busSharedOrigin = busSharedOrigin,
+                                onClick = { onSelectBus(item.bus) }
+                            )
+                        }
                     }
                 }
             }

@@ -478,7 +478,8 @@ fun LineDetailScreen(
                                                 )
                                             },
                                             modifier = if (isHorizontalRail) Modifier else
-                                                Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
+                                                Modifier.heightIn(max = cardMaxHeight),
+                                            useLazyList = !isHorizontalRail,
                                             busSharedOrigin = busSharedOrigin,
                                         )
 
@@ -594,32 +595,33 @@ fun LineDetailScreen(
                             modifier = contentModifier,
                             content = {
                                 topBlock()
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    HorizontalRouteRail(
-                                        stops = static.stops,
-                                        buses = live?.buses.orEmpty(),
-                                        selectedStop = state.selectedStop,
-                                        selectedBusId = state.followedBusId,
-                                        scrollState = stripScrollState,
-                                        onSelectStop = onSelectStop,
-                                        onSelectBus = onFollowBus,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
+                                HorizontalRouteRail(
+                                    stops = static.stops,
+                                    buses = live?.buses.orEmpty(),
+                                    selectedStop = state.selectedStop,
+                                    selectedBusId = state.followedBusId,
+                                    scrollState = stripScrollState,
+                                    onSelectStop = onSelectStop,
+                                    onSelectBus = onFollowBus,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         ) { measurables, constraints ->
-                            val topPlaceable = measurables[0].measure(constraints.copy(minHeight = 0))
+                            val childConstraints = constraints.copy(minHeight = 0)
+                            val topPlaceable = measurables[0].measure(childConstraints)
+                            // 走向条始终使用稳定的 minHeight = 0 约束测量，把剩余空间居中推迟到 Placement 阶段，
+                            // 避免主卡高度动画期间每帧改变走向条输入约束导致重复测量。
+                            val railPlaceable = measurables[1].measure(childConstraints)
                             val remainingHeight = (availableViewportHeightPx - topPlaceable.height).coerceAtLeast(0)
-                            val railPlaceable = measurables[1].measure(
-                                constraints.copy(minHeight = remainingHeight)
+                            val railOffsetY = topPlaceable.height +
+                                ((remainingHeight - railPlaceable.height) / 2).coerceAtLeast(0)
+                            val totalHeight = maxOf(
+                                availableViewportHeightPx,
+                                topPlaceable.height + railPlaceable.height,
                             )
-                            val totalHeight = topPlaceable.height + railPlaceable.height
                             layout(constraints.maxWidth, totalHeight) {
                                 topPlaceable.placeRelative(0, 0)
-                                railPlaceable.placeRelative(0, topPlaceable.height)
+                                railPlaceable.placeRelative(0, railOffsetY)
                             }
                         }
                     } else {
@@ -988,8 +990,8 @@ private fun HeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(cardCornerRadius))
-                .then(if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier)
         ) { renderedKey ->
+            val innerScrollModifier = if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier
             followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey) { disposedBusId ->
                 busSharedOrigin.release(TrackrSharedKey.BusItem(static.line.lineId, disposedBusId))
             }
@@ -1001,6 +1003,7 @@ private fun HeroCard(
                     isTrackingActive = state.isTrackingThisStop,
                     onPickStop = onPickStop,
                     onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
+                    modifier = innerScrollModifier,
                     collapsed = renderedKey.collapsed,
                     onToggleCollapsed = onToggleCollapsed
                 )
@@ -1032,6 +1035,7 @@ private fun HeroCard(
                             { onEvent(LineDetailEvent.FollowBus(bus)) },
                         )
                     },
+                    useLazyList = scrollable,
                     busSharedOrigin = busSharedOrigin,
                 )
 
@@ -1041,6 +1045,7 @@ private fun HeroCard(
                         lineDetail = detail,
                         followedBus = followedBus,
                         onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                        modifier = innerScrollModifier,
                         trackAction = followTrackAction(state, followedBus),
                         onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
                         followUpRouteName = state.selectedFollowUpRouteName,

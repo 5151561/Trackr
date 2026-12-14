@@ -342,7 +342,7 @@ fun HorizontalRouteRail(
                             isPassed = stop.order < selectedOrder,
                             dashboard = dashboard,
                             orderHeight = orderHeight,
-                            onSelect = { onSelectStop(stop) },
+                            onSelectStop = onSelectStop,
                             modifier = Modifier
                                 .offset(x = RailSidePadding + columnWidth * index)
                                 .width(columnWidth)
@@ -360,7 +360,7 @@ fun HorizontalRouteRail(
                             position = placement.position,
                             tier = placement.tier,
                             isSelected = placement.bus.busId == selectedBusId,
-                            onClick = { onSelectBus(placement.bus) }
+                            onSelectBus = onSelectBus,
                         )
                     }
                 }
@@ -379,9 +379,10 @@ private fun RailStopColumn(
     isPassed: Boolean,
     dashboard: Boolean,
     orderHeight: Dp,
-    onSelect: () -> Unit,
+    onSelectStop: (BusStop) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val onSelect = remember(stop, onSelectStop) { { onSelectStop(stop) } }
     val busColors = MaterialTheme.busColors
     val nameColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
@@ -580,8 +581,9 @@ private fun RailBusChip(
     position: Float,
     tier: Int,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onSelectBus: (LiveBus) -> Unit,
 ) {
+    val onClick = remember(bus, onSelectBus) { { onSelectBus(bus) } }
     val density = LocalDensity.current
     val busColors = MaterialTheme.busColors
     val motion = TrackrTheme.motion
