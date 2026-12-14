@@ -2,7 +2,7 @@ package com.trackr.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -35,6 +36,7 @@ import com.trackr.core.designsystem.theme.TrackrTheme
  * - Nothing 等自定义风格：渲染胶囊轨 + 白球 + 标志红芯，并完整保留
  *   [minimumInteractiveComponentSize]（标准 48dp / 长辈 64dp）与 [Role.Switch] 无障碍语义。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TrackrSwitch(
     checked: Boolean,
@@ -78,12 +80,10 @@ fun TrackrSwitch(
     val trackHeight = controls.switchTrackHeight
     val thumbSize = trackHeight - 8.dp
     val maxOffset = trackWidth - thumbSize - 8.dp
+    val reducedMotion = TrackrTheme.motion.reducedMotion
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) maxOffset else 0.dp,
-        animationSpec = spring(
-            dampingRatio = TrackrTheme.motion.rotationDamping,
-            stiffness = TrackrTheme.motion.rotationStiffness,
-        ),
+        animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "trackrSwitchThumbOffset",
     )
     val trackColor by animateColorAsState(
@@ -92,6 +92,7 @@ fun TrackrSwitch(
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
+        animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "trackrSwitchTrackColor",
     )
     val thumbColor = if (checked) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.surface

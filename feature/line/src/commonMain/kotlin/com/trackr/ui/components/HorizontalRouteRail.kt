@@ -2,6 +2,7 @@ package com.trackr.ui.components
 
 import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -491,9 +492,11 @@ private fun RailBusChip(
 ) {
     val density = LocalDensity.current
     val busColors = MaterialTheme.busColors
+    val motion = TrackrTheme.motion
+    val animateBus = motion.transit.animateBusMovement && !motion.reducedMotion
     val animatedPosition by animateFloatAsState(
         targetValue = position,
-        animationSpec = TrackrTheme.motion.busChipSpring(),
+        animationSpec = if (animateBus) motion.transit.busChipSpring() else snap(),
         label = "bus_${bus.busId}"
     )
     val arrived = bus.isArrived

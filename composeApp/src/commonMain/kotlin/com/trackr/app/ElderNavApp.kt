@@ -15,6 +15,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.result.rememberResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.navigation.ElderNavigator
 import com.trackr.core.navigation.ElderRoutes
 import com.trackr.core.navigation.ScreenKey
@@ -64,7 +65,7 @@ internal fun ElderNavApp(
         val link = deepLink ?: return@LaunchedEffect
         when (link) {
             is DeepLink.Stack -> {
-                navigator.applyDeepLink(link)
+                navigator.applyDeepLink(link, coldStart = link === coldStartLink)
                 if (link === coldStartLink && navigator.currentKey != ElderRoutes.root) {
                     homeViewModel.setPollingActive(false)
                 }
@@ -87,6 +88,13 @@ internal fun ElderNavApp(
         ),
         entryProvider = entryProvider { elderEntries(navigator) },
     )
+    val navMotion = TrackrTheme.motion.navigation
+    val navTransitions = remember(navMotion, navigator) {
+        TrackrTransitions.specs(
+            config = navMotion.toNavTransitionConfig(),
+            actionProvider = { navigator.lastAction },
+        )
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         NavDisplay(
             entries = entries,
@@ -94,9 +102,9 @@ internal fun ElderNavApp(
             onBack = { navigator.back() },
             modifier = Modifier.fillMaxSize(),
             sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
-            transitionSpec = TrackrTransitions.push,
-            popTransitionSpec = TrackrTransitions.pop,
-            predictivePopTransitionSpec = TrackrTransitions.predictivePop
+            transitionSpec = navTransitions.push,
+            popTransitionSpec = navTransitions.pop,
+            predictivePopTransitionSpec = navTransitions.predictivePop
         )
         // 车到站（单线路「车快到时叫我」）：App 在前台时整屏变绿，盖在哪一页上都行（第 34 步）
         ElderArrivalAlertHost()

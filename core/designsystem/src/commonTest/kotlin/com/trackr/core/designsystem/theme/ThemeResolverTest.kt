@@ -2,6 +2,8 @@ package com.trackr.core.designsystem.theme
 
 import com.trackr.core.designsystem.theme.specs.HeroStyle
 import com.trackr.core.designsystem.theme.specs.PageStyle
+import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
+import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
@@ -30,6 +32,10 @@ class ThemeResolverTest {
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertTrue(resolved.specs.controls.useNativeMaterialSwitch)
+        assertEquals(PageTransitionStyle.SharedAxis, resolved.specs.motion.navigation.pageTransition)
+        assertTrue(resolved.specs.motion.sharedElementsEnabled)
+        assertTrue(resolved.specs.motion.microMotionEnabled)
+        assertFalse(resolved.specs.motion.reducedMotion)
     }
 
     @Test
@@ -47,6 +53,9 @@ class ThemeResolverTest {
         assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
         assertFalse(resolved.specs.controls.useNativeMaterialSwitch)
         assertTrue(resolved.specs.controls.switchAccentDot)
+        assertEquals(PageTransitionStyle.SnappySlide, resolved.specs.motion.navigation.pageTransition)
+        assertEquals(200, resolved.specs.motion.panel.durationMillis)
+        assertFalse(resolved.specs.motion.reducedMotion)
     }
 
     @Test
@@ -90,6 +99,31 @@ class ThemeResolverTest {
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertEquals(ElderDimens, resolved.tokens.dimens)
+        assertEquals(PageTransitionStyle.FadeOnly, resolved.specs.motion.navigation.pageTransition)
+        assertFalse(resolved.specs.motion.transit.pulseEnabled)
+        assertFalse(resolved.specs.motion.sharedElementsEnabled)
+        assertFalse(resolved.specs.motion.microMotionEnabled)
+    }
+
+    @Test
+    fun reducedMotion_overridesEveryThemeAndUiMode() {
+        for (uiMode in UiMode.entries) {
+            for (style in VisualStyle.entries) {
+                val resolved = ThemeResolver.resolve(
+                    uiMode = uiMode,
+                    profile = UxProfile(baseStyle = style),
+                    reducedMotion = true,
+                )
+                assertEquals(TrackrMotionSpec.Reduced, resolved.specs.motion)
+                assertTrue(resolved.specs.motion.reducedMotion)
+                assertEquals(PageTransitionStyle.Instant, resolved.specs.motion.navigation.pageTransition)
+                assertFalse(resolved.specs.motion.panel.animateSize)
+                assertFalse(resolved.specs.motion.transit.pulseEnabled)
+                assertFalse(resolved.specs.motion.transit.animateBusMovement)
+                assertFalse(resolved.specs.motion.sharedElementsEnabled)
+                assertFalse(resolved.specs.motion.microMotionEnabled)
+            }
+        }
     }
 
     @Test

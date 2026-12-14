@@ -28,9 +28,13 @@ import com.trackr.core.designsystem.theme.TrackrTypography
 import org.jetbrains.compose.resources.Font
 import com.trackr.core.designsystem.theme.specs.ControlSpec
 import com.trackr.core.designsystem.theme.specs.HeroStyle
+import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
 import com.trackr.core.designsystem.theme.specs.PageStyle
+import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
+import com.trackr.core.designsystem.theme.specs.PanelMotionSpec
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
+import com.trackr.core.designsystem.theme.specs.TransitMotionSpec
 import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
@@ -204,11 +208,29 @@ internal object NothingThemePack : ThemePack {
         switchAccentDot = true,
     )
     override val motion = TrackrMotionSpec(
-        busMovementDamping = Spring.DampingRatioNoBouncy,
-        busMovementStiffness = Spring.StiffnessMedium,
-        rotationDamping = Spring.DampingRatioNoBouncy,
-        rotationStiffness = Spring.StiffnessMedium,
-        transitionDurationMillis = 220,
+        navigation = NavigationMotionSpec(
+            pageTransition = PageTransitionStyle.SnappySlide,
+            tabFadeThroughMillis = 160,
+            tabEnterScale = 1f,
+            pushDurationMillis = 200,
+            pushEnterFraction = 0.16f,
+            pushParallaxFraction = 0.08f,
+            barVisibilityMillis = 180,
+        ),
+        panel = PanelMotionSpec(
+            durationMillis = 200,
+            slideFraction = 0.05f,
+            sizeDamping = Spring.DampingRatioNoBouncy,
+            sizeStiffness = Spring.StiffnessMedium,
+        ),
+        transit = TransitMotionSpec(
+            busMovementDamping = Spring.DampingRatioNoBouncy,
+            busMovementStiffness = Spring.StiffnessMedium,
+            rotationDamping = Spring.DampingRatioNoBouncy,
+            rotationStiffness = Spring.StiffnessMedium,
+            pulseEnabled = true,
+            animateBusMovement = true,
+        ),
     )
     override val pageStyle = PageStyle.Dashboard
     override val defaultHeroStyle = HeroStyle.Matrix

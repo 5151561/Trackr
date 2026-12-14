@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrExpandableSection
 import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.model.*
 import com.trackr.core.domain.arrival.ArrivalText
@@ -76,42 +77,46 @@ internal fun LineDashboard(
                         .filter { it.isNotBlank() }.joinToString(" · "), color = muted, size = 11)
                 }
             }
-            if (!collapsed) {
-                DashRow {
-                    MatrixMetric(eta, 40, Modifier.weight(1f), display.headline)
-                    Column(Modifier.weight(1f).clickable(onClick = pick), horizontalAlignment = Alignment.End) {
-                        DashTitle(state.selectedStop?.name ?: "选择候车站")
-                        val away = (arrival as? ArrivalState.OnTheWay)?.stopsAway
-                        if (away == null) Text(display.detail, fontSize = 11.sp, lineHeight = 15.sp, color = muted)
-                        else InstrumentLabel(if (away == 1) "1 STOP AWAY" else "$away STOPS AWAY",
-                            Modifier.padding(top = 4.dp), muted, 11)
-                    }
-                }
-            }
-            if (!collapsed && !live?.buses.isNullOrEmpty()) {
-                HorizontalDivider(color = ink.copy(alpha = .14f))
-                DashRow {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }.forEachIndexed { i, minutes ->
-                            DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
+            TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_hero_body") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashRow {
+                        MatrixMetric(eta, 40, Modifier.weight(1f), display.headline)
+                        Column(Modifier.weight(1f).clickable(onClick = pick), horizontalAlignment = Alignment.End) {
+                            DashTitle(state.selectedStop?.name ?: "选择候车站")
+                            val away = (arrival as? ArrivalState.OnTheWay)?.stopsAway
+                            if (away == null) Text(display.detail, fontSize = 11.sp, lineHeight = 15.sp, color = muted)
+                            else InstrumentLabel(if (away == 1) "1 STOP AWAY" else "$away STOPS AWAY",
+                                Modifier.padding(top = 4.dp), muted, 11)
                         }
                     }
-                    InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable { onEvent(LineDetailEvent.OpenBusList) }
-                        .padding(vertical = 5.dp), ink, 11)
+                    if (!live?.buses.isNullOrEmpty()) {
+                        HorizontalDivider(color = ink.copy(alpha = .14f))
+                        DashRow {
+                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }.forEachIndexed { i, minutes ->
+                                    DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
+                                }
+                            }
+                            InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable { onEvent(LineDetailEvent.OpenBusList) }
+                                .padding(vertical = 5.dp), ink, 11)
+                        }
+                    }
                 }
             }
         }
-        if (!collapsed) {
-            DashRow(gap = 8) {
-                listOf("HOURS" to static.hours, "FARE" to static.fare, "STOPS" to "${static.stops.size} 站").forEach { (key, data) ->
-                    DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = { onEvent(LineDetailEvent.OpenTimetable) }) {
-                        InstrumentLabel(key)
-                        InstrumentLabel(data, color = LocalContentColor.current, size = 11)
+        TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_metrics") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DashRow(gap = 8) {
+                    listOf("HOURS" to static.hours, "FARE" to static.fare, "STOPS" to "${static.stops.size} 站").forEach { (key, data) ->
+                        DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = { onEvent(LineDetailEvent.OpenTimetable) }) {
+                            InstrumentLabel(key)
+                            InstrumentLabel(data, color = LocalContentColor.current, size = 11)
+                        }
                     }
                 }
-            }
-            if (state.railMode == RailMode.Horizontal && buses.isNotEmpty()) {
-                ApproachingFleet(order, buses.take(2), showLive, onEvent)
+                if (state.railMode == RailMode.Horizontal && buses.isNotEmpty()) {
+                    ApproachingFleet(order, buses.take(2), showLive, onEvent)
+                }
             }
         }
     }

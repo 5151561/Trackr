@@ -53,6 +53,10 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
         }
     }
 
+    /** 最近一次引起导航状态变化的动作来源，供 [TrackrTransitions] 判别转场类型。 */
+    var lastAction: NavigationAction = NavigationAction.None
+        private set
+
     /** 刚才要打开的页面长辈版不支持（提示还没关）。 */
     var unsupportedNotice: Boolean by mutableStateOf(false)
         private set
@@ -62,15 +66,23 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
 
     override fun open(key: ScreenKey) {
         if (!ElderRoutes.isSupported(key)) {
+            if (stack.size > 1) lastAction = NavigationAction.Back
             popToRoot()
             unsupportedNotice = true
             return
         }
-        if (key == ElderRoutes.root) popToRoot() else stack.pushIfNotOnTop(key)
+        if (key == ElderRoutes.root) {
+            if (stack.size > 1) lastAction = NavigationAction.Back
+            popToRoot()
+        } else if (stack.lastOrNull() != key) {
+            lastAction = NavigationAction.Open
+            stack.add(key)
+        }
     }
 
     /** 系统返回。返回 false 表示已在首页，交给系统退出。 */
     fun back(): Boolean = if (stack.size > 1) {
+        lastAction = NavigationAction.Back
         stack.removeLastOrNull()
         true
     } else {
@@ -78,12 +90,18 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
     }
 
     override fun popChildPage() {
-        if (stack.size > 1) stack.removeLastOrNull()
+        if (stack.size > 1) {
+            lastAction = NavigationAction.Back
+            stack.removeLastOrNull()
+        }
     }
 
     override fun dismiss(key: ScreenKey) {
         val index = stack.lastIndexOf(key)
-        if (index > 0) stack.removeAt(index)
+        if (index > 0) {
+            lastAction = NavigationAction.Back
+            stack.removeAt(index)
+        }
     }
 
     /** 只有一条栈，[tab] 不管；[key] 栈里有就退到它，没有就回首页再压 */
@@ -94,8 +112,10 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
         }
         val index = stack.indexOf(key)
         if (index >= 0) {
+            if (stack.size > index + 1) lastAction = NavigationAction.Back
             while (stack.size > index + 1) stack.removeLastOrNull()
         } else {
+            lastAction = NavigationAction.Open
             popToRoot()
             stack.add(key)
         }
@@ -105,7 +125,8 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
      * 落一条 deep link（§3.6、§8.4）：栈重置为 `[首页, keys…]`，页签不管；不支持的 Key 去掉并提示，
      * 首页和连续重复的 Key 跳过。同一条链接重放结果不变。
      */
-    fun applyDeepLink(link: DeepLink.Stack) {
+    fun applyDeepLink(link: DeepLink.Stack, coldStart: Boolean = false) {
+        lastAction = if (coldStart) NavigationAction.DeepLinkCold else NavigationAction.DeepLinkWarm
         popToRoot()
         var dropped = false
         link.keys.forEach { key ->

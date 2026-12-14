@@ -337,16 +337,9 @@ private fun CollapseButton(expanded: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ArrivalHeadline(arrival: ArrivalDisplay, color: Color) {
     val etaStyle = MaterialTheme.typography.eta
-    val transitionDuration = TrackrTheme.motion.transitionDurationMillis
-    // 只包住大字，轮询时卡片其余部分不跟着做动画（§4.4）
-    AnimatedContent(
-        targetState = arrival.value to arrival.unit,
-        transitionSpec = {
-            fadeIn(tween(transitionDuration)) togetherWith
-                fadeOut(tween((transitionDuration * 0.65f).toInt().coerceAtLeast(80)))
-        },
-        label = "arrival_headline"
-    ) { (value, unit) ->
+    val motion = TrackrTheme.motion
+    val transitionDuration = motion.panel.durationMillis
+    val renderValue: @Composable (String, String?) -> Unit = { value, unit ->
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
@@ -363,6 +356,21 @@ private fun ArrivalHeadline(arrival: ArrivalDisplay, color: Color) {
                 )
             }
         }
+    }
+    if (motion.reducedMotion || !motion.microMotionEnabled || transitionDuration <= 0) {
+        renderValue(arrival.value, arrival.unit)
+        return
+    }
+    // 只包住大字，轮询时卡片其余部分不跟着做动画（§4.4）
+    AnimatedContent(
+        targetState = arrival.value to arrival.unit,
+        transitionSpec = {
+            fadeIn(tween(transitionDuration)) togetherWith
+                fadeOut(tween((transitionDuration * 0.65f).toInt().coerceAtLeast(80)))
+        },
+        label = "arrival_headline"
+    ) { (value, unit) ->
+        renderValue(value, unit)
     }
 }
 

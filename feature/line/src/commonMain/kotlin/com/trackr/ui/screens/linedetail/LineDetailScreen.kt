@@ -1,14 +1,7 @@
 package com.trackr.ui.screens.linedetail
 
+import com.trackr.core.designsystem.component.TrackrPanelTransition
 import com.trackr.core.designsystem.component.dashboard.*
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -398,22 +391,37 @@ fun LineDetailScreen(
                                     }
                                 }
                             }
-                            if (dashboard && state.panelMode == PanelMode.STATION_CARD) {
-                                LineDashboard(
-                                    state, static, cardCollapsed, { cardCollapsed = !cardCollapsed }, onEvent,
-                                    modifier = if (isHorizontalRail) Modifier else
-                                        Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
-                                    pick = pickStop
-                                )
-                            } else if (dashboard && state.panelMode == PanelMode.BUS_LIST) {
-                                BusListDashboard(
-                                    lineDetail = rememberLineDetail(static, state.live),
-                                    selectedStop = state.selectedStop,
-                                    onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                                    onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
-                                    modifier = if (isHorizontalRail) Modifier else
-                                        Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState())
-                                )
+                            if (dashboard) {
+                                // Dashboard 顶卡仅在到站卡与全部车辆之间切换；
+                                // 进入单车跟随时保持 followBackTo，避免外层退场期间内层同时切回 STATION_CARD。
+                                val dashCardMode = when (state.panelMode) {
+                                    PanelMode.BUS_FOLLOW -> state.followBackTo
+                                    else -> state.panelMode
+                                }
+                                TrackrPanelTransition(
+                                    targetState = dashCardMode,
+                                    depthOf = ::linePanelDepth,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = "dashboard_top_panel",
+                                ) { renderedMode ->
+                                    when (renderedMode) {
+                                        PanelMode.BUS_LIST -> BusListDashboard(
+                                            lineDetail = rememberLineDetail(static, state.live),
+                                            selectedStop = state.selectedStop,
+                                            onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                            onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
+                                            modifier = if (isHorizontalRail) Modifier else
+                                                Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState())
+                                        )
+
+                                        else -> LineDashboard(
+                                            state, static, cardCollapsed, { cardCollapsed = !cardCollapsed }, onEvent,
+                                            modifier = if (isHorizontalRail) Modifier else
+                                                Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
+                                            pick = pickStop
+                                        )
+                                    }
+                                }
                             } else HeroCard(
                                 state = state,
                                 static = static,
@@ -428,59 +436,80 @@ fun LineDetailScreen(
                         }
                     }
 
-                    if (dashboard && state.panelMode == PanelMode.BUS_FOLLOW) {
+                    if (dashboard) {
                         val detail = rememberLineDetail(static, state.live)
-                        val followedBus = detail.buses.find { it.busId == state.followedBusId }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            static.line.diversionNote?.let { DiversionBanner(note = it) }
-                            if (hasError) {
-                                ErrorBanner(
-                                    text = state.errorMessage.orEmpty(),
-                                    onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
-                                )
-                            }
-                            BusFollowDashboard(
-                                lineDetail = detail,
-                                followedBus = followedBus,
-                                onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
-                                trackAction = followTrackAction(state, followedBus),
-                                onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
-                                followUpRouteName = state.selectedFollowUpRouteName,
-                                hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
-                                onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
-                            )
-                        }
-                    } else if (dashboard) {
-                        Column(contentModifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            topBlock()
-                            if (isHorizontalRail) {
-                                DashTile(padding = 0) {
-                                    TimelineLabel(true)
-                                    HorizontalRouteRail(
-                                        static.stops, live?.buses.orEmpty(), state.selectedStop, state.followedBusId,
-                                        stripScrollState, { onEvent(LineDetailEvent.SelectStop(it)) },
-                                        { onEvent(LineDetailEvent.FollowBus(it)) }, Modifier.fillMaxWidth()
+                        val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
+                        val followedBusTransition = rememberFollowedBusTransitionState(
+                            activeMode = state.panelMode,
+                            activeFollowedBusId = state.followedBusId,
+                            activeFollowedBus = activeFollowedBus,
+                        )
+                        val dashLayerKey = LinePanelKey(
+                            mode = if (state.panelMode == PanelMode.BUS_FOLLOW) PanelMode.BUS_FOLLOW else PanelMode.STATION_CARD,
+                            followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
+                        )
+                        TrackrPanelTransition(
+                            targetState = dashLayerKey,
+                            depthOf = { linePanelDepth(it.mode) },
+                            animateSize = false,
+                            modifier = Modifier.fillMaxSize(),
+                            label = "dashboard_body_transition",
+                        ) { renderedKey ->
+                            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey)
+                            if (renderedKey.mode == PanelMode.BUS_FOLLOW) {
+                                val followedBus = followedBusTransition.busFor(renderedKey)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    static.line.diversionNote?.let { DiversionBanner(note = it) }
+                                    if (hasError) {
+                                        ErrorBanner(
+                                            text = state.errorMessage.orEmpty(),
+                                            onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
+                                        )
+                                    }
+                                    BusFollowDashboard(
+                                        lineDetail = detail,
+                                        followedBus = followedBus,
+                                        onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
+                                        trackAction = followTrackAction(state, followedBus),
+                                        onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
+                                        followUpRouteName = state.selectedFollowUpRouteName,
+                                        hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
+                                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
                                     )
                                 }
                             } else {
-                                DashTile(Modifier.weight(1f, fill = false)
-                                    .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp)
-                                    .heightIn(max = 340.dp), padding = 0) {
-                                    TimelineLabel(false)
-                                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
-                                        routeRailItems(
-                                            static.stops, busesByOrder, state.selectedStop?.order, state.followedBusId,
-                                            { onEvent(LineDetailEvent.SelectStop(it)) },
-                                            { onEvent(LineDetailEvent.FollowBus(it)) }
-                                        )
+                                Column(contentModifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    topBlock()
+                                    if (isHorizontalRail) {
+                                        DashTile(padding = 0) {
+                                            TimelineLabel(true)
+                                            HorizontalRouteRail(
+                                                static.stops, live?.buses.orEmpty(), state.selectedStop, state.followedBusId,
+                                                stripScrollState, { onEvent(LineDetailEvent.SelectStop(it)) },
+                                                { onEvent(LineDetailEvent.FollowBus(it)) }, Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    } else {
+                                        DashTile(Modifier.weight(1f, fill = false)
+                                            .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp)
+                                            .heightIn(max = 340.dp), padding = 0) {
+                                            TimelineLabel(false)
+                                            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
+                                                routeRailItems(
+                                                    static.stops, busesByOrder, state.selectedStop?.order, state.followedBusId,
+                                                    { onEvent(LineDetailEvent.SelectStop(it)) },
+                                                    { onEvent(LineDetailEvent.FollowBus(it)) }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -851,8 +880,19 @@ private fun HeroCard(
     onToggleCollapsed: (() -> Unit)? = null
 ) {
     val innerScrollState = rememberScrollState()
-    val transitionDuration = TrackrTheme.motion.transitionDurationMillis
     val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+    val detail = rememberLineDetail(static, state.live)
+    val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
+    val followedBusTransition = rememberFollowedBusTransitionState(
+        activeMode = state.panelMode,
+        activeFollowedBusId = state.followedBusId,
+        activeFollowedBus = activeFollowedBus,
+    )
+    val panelKey = LinePanelKey(
+        mode = state.panelMode,
+        collapsed = collapsed,
+        followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
+    )
     TrackrSurfaceCard(
         containerColor = MaterialTheme.busColors.stationCardContainer,
         contentPadding = PaddingValues(0.dp),
@@ -861,26 +901,18 @@ private fun HeroCard(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .then(modifier),
     ) {
-        AnimatedContent(
-            targetState = state.panelMode to collapsed,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = transitionDuration, delayMillis = 60)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = (transitionDuration * 0.7f).roundToInt())) using
-                    SizeTransform(
-                        clip = false,
-                        sizeAnimationSpec = { _, _ ->
-                            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-                        }
-                    )
-            },
+        TrackrPanelTransition(
+            targetState = panelKey,
+            depthOf = { linePanelDepth(it.mode) },
             contentAlignment = Alignment.TopCenter,
             label = "panel_state_transition",
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(cardCornerRadius))
                 .then(if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier)
-        ) { (mode, isCollapsed) ->
-            when (mode) {
+        ) { renderedKey ->
+            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey)
+            when (renderedKey.mode) {
                 PanelMode.STATION_CARD -> StationArrivalContent(
                     static = static,
                     live = state.live,
@@ -888,20 +920,19 @@ private fun HeroCard(
                     isTrackingActive = state.isTrackingThisStop,
                     onPickStop = onPickStop,
                     onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
-                    collapsed = isCollapsed,
+                    collapsed = renderedKey.collapsed,
                     onToggleCollapsed = onToggleCollapsed
                 )
 
                 PanelMode.BUS_LIST -> BusListContent(
-                    lineDetail = rememberLineDetail(static, state.live),
+                    lineDetail = detail,
                     selectedStop = state.selectedStop,
                     onBack = { onEvent(LineDetailEvent.BackFromPanel) },
                     onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) }
                 )
 
                 PanelMode.BUS_FOLLOW -> {
-                    val detail = rememberLineDetail(static, state.live)
-                    val followedBus = detail.buses.find { it.busId == state.followedBusId }
+                    val followedBus = followedBusTransition.busFor(renderedKey)
                     BusFollowContent(
                         lineDetail = detail,
                         followedBus = followedBus,

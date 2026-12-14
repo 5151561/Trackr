@@ -49,9 +49,12 @@ fun TrackrTheme(
     },
     themeColors: ThemeColors? = null,
     uxProfile: UxProfile = UxProfile.MaterialDefault,
+    reducedMotion: Boolean = rememberSystemReducedMotion(),
     content: @Composable () -> Unit,
 ) {
-    val resolved = remember(uiMode, uxProfile) { ThemeResolver.resolve(uiMode, uxProfile) }
+    val resolved = remember(uiMode, uxProfile, reducedMotion) {
+        ThemeResolver.resolve(uiMode, uxProfile, reducedMotion)
+    }
     val tokens = resolved.tokens
     val colorScheme = if (themeColors != null && resolved.supportsDynamicColor) {
         rememberThemeColorScheme(themeColors, darkTheme)

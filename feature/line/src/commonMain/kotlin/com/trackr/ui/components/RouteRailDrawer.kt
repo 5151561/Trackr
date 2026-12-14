@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.rail.drawHorizontalTrackSegment
 import com.trackr.core.designsystem.rail.drawVerticalTrackSegment
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.model.RouteRailStyle
 
@@ -422,16 +423,22 @@ internal object DottedMatrixRailDrawer : RouteRailDrawer {
  */
 @Composable
 private fun SelectedStationPulseHalo() {
-    val pulseTransition = rememberInfiniteTransition(label = "node_pulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_scale",
-    )
+    val motion = TrackrTheme.motion
+    val pulseEnabled = motion.transit.pulseEnabled && !motion.reducedMotion
+    val pulseScale = if (pulseEnabled) {
+        val pulseTransition = rememberInfiniteTransition(label = "node_pulse")
+        pulseTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pulse_scale",
+        ).value
+    } else {
+        1.12f
+    }
 
     Box(
         modifier = Modifier

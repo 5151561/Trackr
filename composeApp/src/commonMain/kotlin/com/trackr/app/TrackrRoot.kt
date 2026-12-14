@@ -1,8 +1,11 @@
 package com.trackr.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -46,9 +49,13 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
 import com.trackr.core.designsystem.theme.specs.PageStyle
+import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
+import com.trackr.core.navigation.NavTransitionConfig
+import com.trackr.core.navigation.NavTransitionStyle
 import com.trackr.core.navigation.Navigator
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrTransitions
@@ -187,7 +194,7 @@ private fun TrackrNavApp(
         val link = deepLink ?: return@LaunchedEffect
         when (link) {
             is DeepLink.Stack -> {
-                navigator.applyDeepLink(link)
+                navigator.applyDeepLink(link, coldStart = link === coldStartLink)
                 // 冷启动时首帧先组合了首页，它的 entry 还没到 STARTED 就被线路页换掉，LifecycleStartEffect 不会跑 onStop，
                 // 首页 ViewModel 就一直开着默认的轮询。和上面首帧的判断一样：首页根页没显示就关掉。
                 // 只管冷启动：热启动时首页 entry 已经 STARTED，离开时自己会关；这里再关的话，推入动画没完就按返回，
@@ -245,12 +252,24 @@ private fun TrackrNavApp(
         }
     }
 
+    val motion = TrackrTheme.motion
+    val navTransitions = remember(motion.navigation, navigator) {
+        TrackrTransitions.specs(
+            config = motion.navigation.toNavTransitionConfig(),
+            actionProvider = { navigator.lastAction },
+        )
+    }
+
     val navBarTranslationY by animateFloatAsState(
         targetValue = if (isNavigationBarVisible) 0f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = if (motion.reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
         label = "navBarTranslationY"
     )
 
@@ -327,10 +346,23 @@ private fun TrackrNavApp(
                     )
                 }
                 if (tabBar.collapsesOnScroll) {
+                    val barDuration = motion.navigation.barVisibilityMillis
+                    val barEnter = if (motion.reducedMotion || barDuration <= 0) {
+                        EnterTransition.None
+                    } else {
+                        slideInVertically(initialOffsetY = { it }, animationSpec = tween(barDuration)) +
+                            fadeIn(tween((barDuration * 0.7f).toInt().coerceAtLeast(1)))
+                    }
+                    val barExit = if (motion.reducedMotion || barDuration <= 0) {
+                        ExitTransition.None
+                    } else {
+                        slideOutVertically(targetOffsetY = { it }, animationSpec = tween(barDuration)) +
+                            fadeOut(tween((barDuration * 0.7f).toInt().coerceAtLeast(1)))
+                    }
                     AnimatedVisibility(
                         visible = showTabBar,
-                        enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(280)) + fadeIn(tween(200)),
-                        exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(280)) + fadeOut(tween(200)),
+                        enter = barEnter,
+                        exit = barExit,
                         modifier = Modifier.graphicsLayer { translationY = navBarTranslationY * size.height },
                     ) { bar() }
                 } else if (showTabBar) {
@@ -340,15 +372,15 @@ private fun TrackrNavApp(
             }
         ) { _ ->
             NavDisplay(
-                // 只显示当前页签的栈（和第 16 步之前一样）：非首页页签根页按返回交给系统，切页签走横向滑动
+                // 起始页签垫底：非首页页签根页按返回回首页；切页签由 actionProvider 识别为 FadeThrough
                 entries = navigationState.toDecoratedEntries(startUnderneath = true, entryProvider = navEntryProvider),
                 onBack = { navigator.back() },
                 modifier = Modifier.fillMaxSize(),
                 // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
                 sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
-                transitionSpec = TrackrTransitions.push,
-                popTransitionSpec = TrackrTransitions.pop,
-                predictivePopTransitionSpec = TrackrTransitions.predictivePop
+                transitionSpec = navTransitions.push,
+                popTransitionSpec = navTransitions.pop,
+                predictivePopTransitionSpec = navTransitions.predictivePop
             )
         }
     }
@@ -403,3 +435,18 @@ internal fun computeBottomBarCollapseOffsetPx(
     navBarHeightPx: Int,
     systemNavBarInsetPx: Int,
 ): Float = translationFraction * (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0)
+
+/** 将 `:core:designsystem` 的导航动效规格桥接为 `:core:navigation` 的纯配置，保持模块边界单向。 */
+internal fun NavigationMotionSpec.toNavTransitionConfig(): NavTransitionConfig = NavTransitionConfig(
+    style = when (pageTransition) {
+        PageTransitionStyle.SharedAxis -> NavTransitionStyle.SharedAxis
+        PageTransitionStyle.SnappySlide -> NavTransitionStyle.SnappySlide
+        PageTransitionStyle.FadeOnly -> NavTransitionStyle.FadeOnly
+        PageTransitionStyle.Instant -> NavTransitionStyle.Instant
+    },
+    tabFadeThroughMillis = tabFadeThroughMillis,
+    tabEnterScale = tabEnterScale,
+    pushDurationMillis = pushDurationMillis,
+    pushEnterFraction = pushEnterFraction,
+    pushParallaxFraction = pushParallaxFraction,
+)
