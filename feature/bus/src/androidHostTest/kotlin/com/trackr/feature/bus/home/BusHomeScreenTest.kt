@@ -801,4 +801,28 @@ class BusHomeScreenTest {
         val bAfter = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_b")).getUnclippedBoundsInRoot().left
         assertTrue("重排后 route_b 应在左侧，实际 b=$bAfter, a=$aAfter", bAfter < aAfter)
     }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    fun dashboardWatchTogether_rendersHeroPlusTwoColumnMiniTiles() {
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                BusHomeScreen(state = stateOf(session = watchSession(lineCount = 3)), onEvent = { events += it })
+            }
+        }
+        composeTestRule.onNodeWithText("WATCHING 3 · 科技园站").assertIsDisplayed()
+        val cards = composeTestRule.onAllNodesWithTag(BusHomeTags.TRACKING_CARD)
+        assertEquals(3, cards.fetchSemanticsNodes().size)
+        // 其余两张小磁贴应并排在两列（同一行 y 接近、左列 < 右列）
+        val miniLeft = cards[1].getUnclippedBoundsInRoot()
+        val miniRight = cards[2].getUnclippedBoundsInRoot()
+        assertTrue("第二、三张应分列左右，实际 left=$miniLeft right=$miniRight", miniLeft.left < miniRight.left)
+
+        // 主卡 END 结束整组一起等，小磁贴 × 只移出对应线路
+        val stops = composeTestRule.onAllNodesWithTag(BusHomeTags.STOP_TRACKING)
+        stops[0].performClick()
+        assertEquals(BusHomeEvent.StopTracking("x", null), events.last())
+        stops[1].performClick()
+        assertEquals(BusHomeEvent.StopTracking("x", "w2"), events.last())
+    }
 }

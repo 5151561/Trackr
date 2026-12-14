@@ -288,9 +288,13 @@ fun DashChip(
 
 @Composable
 fun DashFooter(content: @Composable RowScope.() -> Unit) {
-    DashRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-        .padding(horizontal = 16.dp, vertical = 16.dp), 10, content)
+    DashRow(
+        Modifier.fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        10,
+        content,
+    )
 }
 
 @Composable

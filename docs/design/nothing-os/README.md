@@ -1,6 +1,6 @@
 # Trackr × Nothing OS 设计稿与 UX Profile 规范
 
-本目录存放 Trackr **Nothing OS 纯色磁贴 + 像素点阵** 主题的全量 15 页定稿设计资源与落地规范。
+本目录存放 Trackr **Nothing OS 纯色磁贴 + 像素点阵** 主题的全量 18 页定稿设计资源与落地规范。
 
 ## 快速浏览
 
@@ -12,18 +12,21 @@
 
 ![Trackr × Nothing OS 12-Screen Artboard](artboard_overview.png)
 
-## 15 页清单
+## 18 页清单
 
 | 编号 | 页面 | 高清图 | 实时 HTML |
 |---|---|---|---|
-| 01 | 公交首页 | [01_bus_home.png](screens/01_bus_home.png) | [01_bus_home.html](html/01_bus_home.html) |
+| 01A | 公交首页 | [01_bus_home.png](screens/01_bus_home.png) | [01_bus_home.html](html/01_bus_home.html) |
+| 01B | 公交首页 · 一起等 | [18_bus_home_watch.png](screens/18_bus_home_watch.png) | [18_bus_home_watch.html](html/18_bus_home_watch.html) |
 | 02 | 城市选择弹层 | [02_city_picker.png](screens/02_city_picker.png) | [02_city_picker.html](html/02_city_picker.html) |
 | 03 | 编辑收藏 | [03_favorites_edit.png](screens/03_favorites_edit.png) | [03_favorites_edit.html](html/03_favorites_edit.html) |
 | 04A | 线路详情 · 竖排走向条 | [04_line_vertical.png](screens/04_line_vertical.png) | [04_line_vertical.html](html/04_line_vertical.html) |
 | 04B | 线路详情 · 横向走向条 | [05_line_horizontal.png](screens/05_line_horizontal.png) | [05_line_horizontal.html](html/05_line_horizontal.html) |
 | 04C | 单车跟随 · 车辆详情 | [14_bus_follow.png](screens/14_bus_follow.png) | [14_bus_follow.html](html/14_bus_follow.html) |
 | 04D | 线路详情 · 全部车辆 | [15_bus_list.png](screens/15_bus_list.png) | [15_bus_list.html](html/15_bus_list.html) |
-| 05 | 站点详情 · 一起等 | [06_stop_detail.png](screens/06_stop_detail.png) | [06_stop_detail.html](html/06_stop_detail.html) |
+| 05A | 站点详情 · 线路列表 | [16_stop_lines.png](screens/16_stop_lines.png) | [16_stop_lines.html](html/16_stop_lines.html) |
+| 05B | 站点详情 · 选线一起等 | [17_stop_select.png](screens/17_stop_select.png) | [17_stop_select.html](html/17_stop_select.html) |
+| 05C | 站点详情 · 一起等 | [06_stop_detail.png](screens/06_stop_detail.png) | [06_stop_detail.html](html/06_stop_detail.html) |
 | 06A | 路线规划 | [07_route_plan.png](screens/07_route_plan.png) | [07_route_plan.html](html/07_route_plan.html) |
 | 06B | 新建多段路线 | [08_route_edit.png](screens/08_route_edit.png) | [08_route_edit.html](html/08_route_edit.html) |
 | 06C | 路线详情 | [13_route_detail.png](screens/13_route_detail.png) | [13_route_detail.html](html/13_route_detail.html) |

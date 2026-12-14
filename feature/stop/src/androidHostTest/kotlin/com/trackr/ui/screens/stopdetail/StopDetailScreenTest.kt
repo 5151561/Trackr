@@ -118,8 +118,52 @@ class StopDetailScreenTest {
         composeTestRule.onNodeWithText("+ 加一条").performClick()
         composeTestRule.onNodeWithText("I BOARDED · 我上车了").performClick()
         composeTestRule.onNodeWithText("结束").performClick()
+        composeTestRule.onNodeWithText("ALL LINES · 本站全部线路").assertIsDisplayed()
         assertEquals(listOf(StopDetailEvent.OpenLine(row19), StopDetailEvent.AddLine,
             StopDetailEvent.ConfirmBoarded, StopDetailEvent.StopWatching), events)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
+    fun dashboard_normalAndSelectingModes_renderNothingTilesAndEvents() {
+        val state = mutableStateOf(base.copy(rows = listOf(row325, row19, rowLong)))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                StopDetailScreen(state.value, { events += it })
+            }
+        }
+        composeTestRule.onNodeWithText("LINES · 3 条线路").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).assertIsDisplayed()
+        composeTestRule.onNodeWithText("TRANSFER").assertIsDisplayed()
+        composeTestRule.onNodeWithText("→ 蛇口港").performClick()
+        assertEquals(StopDetailEvent.OpenLine(row19), events.last())
+
+        // 切到选线模式：展示 PICK LINES 标题、缺站序不可选提示、勾选发 ToggleLine
+        composeTestRule.runOnIdle {
+            state.value = state.value.copy(selecting = true, selectedLineKeys = setOf(row325.key))
+        }
+        composeTestRule.onNodeWithText("PICK LINES · 点击勾选").assertIsDisplayed()
+        composeTestRule.onNodeWithText("缺站序 · 暂不可一起等").assertIsDisplayed()
+        composeTestRule.onNodeWithText("→ 蛇口港").performClick()
+        assertEquals(StopDetailEvent.ToggleLine(row19.key), events.last())
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
+    fun dashboard_titlePositionStaysStableFromLoadingToLoaded() {
+        val state = mutableStateOf(base.copy(isLoading = true, stops = emptyList(), rows = emptyList()))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                StopDetailScreen(state.value, {})
+            }
+        }
+        val loadingLeft = composeTestRule.onNodeWithText("科技园站").fetchSemanticsNode().boundsInRoot.left
+        composeTestRule.runOnIdle {
+            state.value = base
+        }
+        composeTestRule.waitForIdle()
+        val loadedLeft = composeTestRule.onNodeWithText("科技园站").fetchSemanticsNode().boundsInRoot.left
+        assertEquals("加载完成后顶栏站点名不应横向跳动", loadingLeft, loadedLeft, 1f)
     }
 
     @Test

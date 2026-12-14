@@ -97,8 +97,16 @@ internal fun AlarmEditor(
         }
     }
     val next = remember(now, alarm) { findNextTrigger(listOf(alarm), now) }
-    LazyColumn(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = padding.calculateTopPadding(),
+            bottom = padding.calculateBottomPadding() + 12.dp,
+        ),
+    ) {
         item {
             DashTile(padding = 20, onClick = { send(ReminderEditEvent.OpenLine) }) {
                 DashRow {

@@ -26,8 +26,16 @@ import com.trackr.core.designsystem.theme.groupAccentColor
 @Composable
 internal fun RouteDraft(state: RouteEditUiState, padding: PaddingValues, send: (RouteEditEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = padding.calculateTopPadding(),
+            bottom = padding.calculateBottomPadding() + 16.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item {
             DashTile {
                 InstrumentLabel("ROUTE NAME · 路线名称", size = 11)

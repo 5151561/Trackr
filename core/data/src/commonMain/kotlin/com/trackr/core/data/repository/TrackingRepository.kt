@@ -271,8 +271,7 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
         synchronized(lock) { _sessions.value.firstOrNull { it.sessionId == sessionId } }
 
     override fun sessionReplacedBy(target: TrackingTarget): TrackingSession? = synchronized(lock) {
-        val key = target.trackingKey()
-        _sessions.value.firstOrNull { it.target.trackingKey() == key }
+        _sessions.value.firstOrNull { it.isReplacedBy(target) }
     }
 
     override fun start(target: TrackingTarget): TrackingSession? = synchronized(lock) {
@@ -287,9 +286,9 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
         lastGeneration = generation
         touched = true
         // 同一个目标再点一次：换掉原来那一份（重新计时），不叠两份一样的；
+        // 同一站的一起等再选线（例如「+ 加一条」）：换掉该站旧的一起等，不把两批叠在队列里；
         // 一起等还要把同站单独追的那条线收进来（不然那条线会有两张卡）
-        val key = target.trackingKey()
-        val kept = _sessions.value.filterNot { it.target.trackingKey() == key || it.absorbedBy(target) }
+        val kept = _sessions.value.filterNot { it.isReplacedBy(target) || it.absorbedBy(target) }
         lastBuses.keys.retainAll(kept.mapTo(mutableSetOf()) { it.sessionId })
         lastLineBuses.keys.retainAll(kept.mapTo(mutableSetOf()) { it.sessionId })
         // 太多项了：挤掉最早开始的那一份
@@ -592,13 +591,30 @@ class DefaultTrackingRepository @OptIn(ExperimentalUuidApi::class) constructor(
 
 /**
  * 「同一个目标」的判断键：同一个目标再点一次追踪时换掉旧的那一份，而不是叠一份一样的。
- * 一起等按「同一个站 + 同一批线」算。
+ * 一起等按「同一个站」算（同站加减线应替换原一起等，而不是叠成多批队列）。
  */
 internal fun TrackingTarget.trackingKey(): String = when (this) {
     is TrackingTarget.SingleLine -> "single|$lineId|$direction|$targetStopId"
     is TrackingTarget.Route -> "route|${group.id}"
-    is TrackingTarget.WatchTogether -> "watch|$stopId|" + lines.map { it.lineId }.sorted().joinToString(",")
+    is TrackingTarget.WatchTogether -> "watch|$stopId"
 }
+
+/** 新目标启动时是否应替换掉当前会话 */
+private fun TrackingSession.isReplacedBy(target: TrackingTarget): Boolean {
+    val existingWatch = this.target as? TrackingTarget.WatchTogether
+    val incomingWatch = target as? TrackingTarget.WatchTogether
+    if (existingWatch != null && incomingWatch != null) {
+        return existingWatch.sameWatchStation(incomingWatch)
+    }
+    return this.target.trackingKey() == target.trackingKey()
+}
+
+/** 两份一起等属于同一个站（站 ID、物理站 ID、同名站 ID 或同城站名任一对上即视为同站） */
+private fun TrackingTarget.WatchTogether.sameWatchStation(other: TrackingTarget.WatchTogether): Boolean =
+    (stopId.isNotBlank() && stopId == other.stopId) ||
+        (!physicalStId.isNullOrBlank() && physicalStId == other.physicalStId) ||
+        (!namesakeStId.isNullOrBlank() && namesakeStId == other.namesakeStId) ||
+        (stopName.isNotBlank() && stopName == other.stopName && (cityId.isBlank() || other.cityId.isBlank() || cityId == other.cityId))
 
 /** 这份会话是「同一个站的一起等，而且已经在等这条线」：单线路追踪不用再新建一份 */
 private fun TrackingSession.coversSingle(target: TrackingTarget.SingleLine): Boolean {

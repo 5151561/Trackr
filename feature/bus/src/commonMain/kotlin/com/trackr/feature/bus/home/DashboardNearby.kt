@@ -127,13 +127,13 @@ internal fun DashboardNearbyStop(
                 }
                 .padding(horizontal = 14.dp, vertical = 7.5.dp)
             val content: @Composable RowScope.() -> Unit = {
-                TileBadge(line.lineName, colors.surface, modifier = badgeModifier)
+                TileBadge(line.lineName, colors.inverseSurface, colors.inverseOnSurface, modifier = badgeModifier)
                 Text(line.direction, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (wideText || line.lineName.length > 12) {
                 Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TileBadge(line.lineName, colors.surface, modifier = badgeModifier)
+                    TileBadge(line.lineName, colors.inverseSurface, colors.inverseOnSurface, modifier = badgeModifier)
                     Text(line.direction, fontSize = 14.sp, lineHeight = 20.sp)
                     MatrixMetric(metric, 20, Modifier.align(Alignment.End), description = line.arrival.big)
                 }

@@ -38,8 +38,16 @@ internal fun RouteDashboard(
                 DashIcon(Res.drawable.ic_plus, "新建路线") { send(RoutePlanEvent.CreateCustomRoute) }
             }
         }) { inner ->
-        LazyColumn(Modifier.fillMaxSize().padding(inner).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 16.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = inner.calculateTopPadding(),
+                bottom = inner.calculateBottomPadding() + bottom + 16.dp,
+            ),
+        ) {
             item("console") {
                 SearchConsole(state.originText, state.destText, state.tipsField, state.tips, send, schemeCount = state.schemeTabs.size)
             }

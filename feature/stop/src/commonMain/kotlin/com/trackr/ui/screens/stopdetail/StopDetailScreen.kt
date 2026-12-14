@@ -112,7 +112,6 @@ fun StopDetailScreen(
     /** 一次性提示（`StopDetailRoute` 传 `UserMessageHost`） */
     messageHost: @Composable () -> Unit = {}
 ) {
-    val showAll = androidx.compose.runtime.saveable.rememberSaveable(state.stopName) { androidx.compose.runtime.mutableStateOf(false) }
     val dashboard = isDashboard
     val watch = state.watch.takeIf { !state.selecting }
 
@@ -165,7 +164,7 @@ fun StopDetailScreen(
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
                     if (dashboard) {
-                        dashboardStopItems(state, watch, showAll.value, { showAll.value = !showAll.value }, onEvent)
+                        dashboardStopItems(state, watch, onEvent)
                     } else {
                         if (watch != null) watchHeader(watch, onEvent)
                         lineItems(state, onEvent)

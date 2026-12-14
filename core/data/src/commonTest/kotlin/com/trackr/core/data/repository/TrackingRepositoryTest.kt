@@ -745,4 +745,53 @@ class TrackingRepositoryTest {
         assertEquals(listOf(watch.sessionId), repo.sessions.value.map { it.sessionId })
         assertNull(repo.sessionById(single.sessionId))
     }
+
+    @Test
+    fun start_watchAtSameStopWithUpdatedLines_replacesPreviousWatchSession() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val line1 = WatchLine(lineId = "L1", lineName = "325", stopOrder = 5)
+        val line2 = WatchLine(lineId = "L2", lineName = "19", stopOrder = 8)
+        val line3 = WatchLine(lineId = "L3", lineName = "71", stopOrder = 3)
+        val firstTarget = TrackingTarget.WatchTogether(
+            cityId = "sz", stopId = "st1", stopName = "科技园站", lines = listOf(line1, line2)
+        )
+        val first = assertNotNull(repo.start(firstTarget))
+
+        val expandedTarget = firstTarget.copy(lines = listOf(line1, line2, line3))
+        assertEquals(first.sessionId, repo.sessionReplacedBy(expandedTarget)?.sessionId)
+
+        val second = assertNotNull(repo.start(expandedTarget))
+        // 同站加线后只保留新的一份一起等，不叠旧批次
+        assertEquals(listOf(second.sessionId), repo.sessions.value.map { it.sessionId })
+        assertEquals(listOf("L1", "L2", "L3"), second.watchTarget?.lines?.map { it.lineId })
+        assertNull(repo.sessionById(first.sessionId))
+
+        // 结束这一份后彻底清空，不会蹦出上一批
+        repo.stop(second.sessionId)
+        assertTrue(repo.sessions.value.isEmpty())
+    }
+
+    @Test
+    fun start_watchAtDifferentStop_keepsBothSessions() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val first = assertNotNull(
+            repo.start(
+                TrackingTarget.WatchTogether(
+                    cityId = "sz", stopId = "st1", stopName = "科技园站",
+                    lines = listOf(WatchLine(lineId = "L1", lineName = "325", stopOrder = 5))
+                )
+            )
+        )
+        val second = assertNotNull(
+            repo.start(
+                TrackingTarget.WatchTogether(
+                    cityId = "sz", stopId = "st2", stopName = "深大北门",
+                    lines = listOf(WatchLine(lineId = "L2", lineName = "19", stopOrder = 8))
+                )
+            )
+        )
+        assertEquals(listOf(first.sessionId, second.sessionId), repo.sessions.value.map { it.sessionId })
+    }
 }

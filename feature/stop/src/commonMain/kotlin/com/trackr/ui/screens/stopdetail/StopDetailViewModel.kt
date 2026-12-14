@@ -529,13 +529,19 @@ class StopDetailViewModel(
         _uiState.update { it.copy(selecting = false, selectedLineKeys = emptySet()) }
     }
 
-    /** 长按一条线进选线模式：这条能选就顺手勾上 */
+    /** 长按一条线进选线模式：这条能选就顺手勾上；若本站已在「一起等」，一并带上正在等的线 */
     private fun startSelectingWith(rowKey: String) {
+        val watching = session?.watchTarget?.lines.orEmpty().map { it.lineId }.toSet()
+        val watchingKeys = currentStop()?.lines.orEmpty()
+            .filter { it.line.lineId in watching }
+            .map { rowKeyOf(it) }
+            .toSet()
         _uiState.update {
             val row = it.rows.firstOrNull { r -> r.key == rowKey }
+            val extra = if (row?.selectable == true) setOf(rowKey) else emptySet()
             it.copy(
                 selecting = true,
-                selectedLineKeys = if (row?.selectable == true) setOf(rowKey) else emptySet()
+                selectedLineKeys = watchingKeys + extra
             )
         }
     }
