@@ -229,6 +229,7 @@ internal object WatchTogetherTracker {
             target = target,
             leg = TrackingLegParams(
                 cityId = first.cityId,
+                cityName = first.cityName,
                 lineId = first.lineId,
                 lineName = first.lineName,
                 targetStopId = if (hasDrop) leg.toStopId else leg.fromStopId,
@@ -268,6 +269,7 @@ internal object WatchTogetherTracker {
     private fun legOf(target: TrackingTarget.WatchTogether, line: WatchLine, targetOrder: Int = line.stopOrder) =
         TrackingLegParams(
             cityId = target.cityId,
+            cityName = target.cityName,
             lineId = line.lineId,
             lineName = line.lineName,
             targetStopId = line.stopIdOnLine.ifBlank { target.stopId },
@@ -800,6 +802,7 @@ internal object WatchTogetherTracker {
         val legParams = if (hasDrop) {
             TrackingLegParams(
                 cityId = candidate!!.cityId,
+                cityName = candidate.cityName,
                 lineId = candidate.lineId,
                 lineName = candidate.lineName,
                 targetStopId = targetStopId,

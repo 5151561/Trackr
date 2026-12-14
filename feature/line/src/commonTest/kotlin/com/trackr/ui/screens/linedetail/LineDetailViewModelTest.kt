@@ -9,6 +9,7 @@ import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteGroup
+import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.RailMode
@@ -188,10 +189,14 @@ class LineDetailViewModelTest {
         cityId: String = "034",
         lineId: String = "line_001",
         boardStopName: String = "",
-        alightStopName: String = ""
+        alightStopName: String = "",
+        cityName: String = "",
+        cityCode: String = ""
     ): LineDetailViewModel {
         return LineDetailViewModel(
             cityId = cityId,
+            entryCityName = cityName,
+            entryCityCode = cityCode,
             initialLineId = lineId,
             initialTargetOrder = targetOrder,
             initialStationId = stationId,
@@ -303,6 +308,42 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun oldFavorite_missingCityId_usesSameCityForDetailTrackingAndReminder() = runTest(main.dispatcher) {
+        val counting = CountingLineRepository(fakeRepository.realtime)
+        val reminders = FakeScheduledReminderRepository()
+        fakeRepository.favoritesRepo.toggleFavorite(
+            FavoriteStationLine(
+                id = "_line_001_2", cityId = "", cityName = "上海市", mygolbsCityCode = "310000",
+                lineId = "line_001", lineName = "49路", startStop = "汉口路", endStop = "上海体育馆",
+                targetStopId = "s2", targetStopName = "人民广场", targetOrder = 2
+            )
+        )
+        val vm = createViewModel(
+            targetOrder = 2, realtime = counting, reminders = reminders,
+            cityId = "", cityName = "上海市", cityCode = "310000"
+        )
+        testScheduler.runCurrent()
+        val city = defaultCity.copy(mygolbsCityCode = "310000")
+        assertEquals(city, counting.lineDetailCities.single())
+        assertTrue(vm.startTrackingSelectedStop())
+        vm.saveReminder(7, 30, setOf(2), autoStartTracking = true)
+        testScheduler.runCurrent()
+
+        val leg = trackingRepository.sessions.value.single().leg
+        assertEquals(city.cityId, leg.cityId)
+        assertEquals(city.cityName, leg.cityName)
+        assertEquals(city.mygolbsCityCode, leg.mygolbsCityCode)
+        val reminder = reminders.reminders.value.single()
+        assertEquals(leg.cityId, reminder.cityId)
+        assertEquals(leg.cityName, reminder.cityName)
+        assertEquals(leg.mygolbsCityCode, reminder.mygolbsCityCode)
+        assertTrue(vm.uiState.value.isFavorite)
+        vm.toggleFavoriteStop()
+        testScheduler.runCurrent()
+        assertTrue(fakeRepository.favorites.value.isEmpty())
+    }
+
+    @Test
     fun testStartTracking_passesSingleLineTargetToController() = runTest(main.dispatcher) {
         val viewModel = createViewModel(targetOrder = 2)
         testScheduler.runCurrent()
@@ -327,6 +368,7 @@ class LineDetailViewModelTest {
             listOf<TrackingTarget>(
                 TrackingTarget.SingleLine(
                     cityId = "034",
+                    cityName = "上海",
                     lineId = "line_001",
                     lineName = "49路",
                     lineNo = "49",

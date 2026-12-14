@@ -44,7 +44,8 @@ sealed interface TrackingTarget {
         val nextTarget: TrackingTarget? = null,
         /** [nextTarget] 的展示名（通知、首页卡写给人看） */
         val nextTargetName: String = "",
-        override val autoStopAtMillis: Long? = null
+        override val autoStopAtMillis: Long? = null,
+        val cityName: String = ""
     ) : TrackingTarget
 
     /**
@@ -178,7 +179,8 @@ data class TrackingLegParams(
     val targetOrder: Int = 1,
     val source: DataSourceType = DataSourceType.CUSTOM,
     val mygolbsCityCode: String = "",
-    val direction: Int = 0
+    val direction: Int = 0,
+    val cityName: String = ""
 )
 
 /**

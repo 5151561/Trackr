@@ -23,6 +23,7 @@ import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.resolveLineCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.navigation.deeplink.DeepLinkUris
 import com.trackr.data.repository.IRouteGroupRepository
@@ -133,7 +134,8 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
     }
 
     private suspend fun fetchSingleLineReminderSummary(reminder: ScheduledReminder): Pair<String, String> {
-        val city = TransitCity(
+        val city = resolveLineCity(
+            selected = settings.selectedCity.value,
             cityId = reminder.cityId,
             cityName = reminder.cityName,
             mygolbsCityCode = reminder.mygolbsCityCode
@@ -430,6 +432,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             }
             return TrackingTarget.SingleLine(
                 cityId = reminder.cityId,
+                cityName = reminder.cityName,
                 lineId = reminder.lineId,
                 lineName = reminder.lineName,
                 lineNo = reminder.lineName,

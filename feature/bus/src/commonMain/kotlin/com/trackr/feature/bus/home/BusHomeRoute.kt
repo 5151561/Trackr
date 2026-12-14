@@ -43,7 +43,7 @@ fun BusHomeRoute(
             val canNavigate = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             when (event) {
                 BusHomeEvent.OpenSearch -> if (canNavigate) navigator.open(ScreenKey.Search)
-                is BusHomeEvent.OpenLine -> if (canNavigate) navigator.open(event.target.toKey())
+                is BusHomeEvent.OpenLine -> if (canNavigate) navigator.open(event.target)
                 is BusHomeEvent.OpenStop -> if (canNavigate) navigator.open(event.target.toKey())
                 // 「编辑」进编辑收藏页；「新建路线」进自定义多段路线编辑页；路线卡进路线详情
                 BusHomeEvent.EditFavorites -> if (canNavigate) navigator.open(ScreenKey.FavoritesEdit)
@@ -57,15 +57,6 @@ fun BusHomeRoute(
 
     screen(state, onEvent)
 }
-
-private fun LineTarget.toKey(): ScreenKey.LineDetail = ScreenKey.LineDetail(
-    cityId = cityId,
-    lineId = lineId,
-    targetOrder = targetOrder,
-    stopId = stopId,
-    source = source,
-    lineName = lineName
-)
 
 private fun StopTarget.toKey(): ScreenKey.StopDetail = ScreenKey.StopDetail(
     cityId = cityId,

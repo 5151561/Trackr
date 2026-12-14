@@ -31,6 +31,7 @@ import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.resolveLineCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.displayLineName
@@ -221,7 +222,9 @@ class LineDetailViewModel(
     private val enableAutoPolling: Boolean = true,
     private val nowHHmm: () -> String = { shanghaiNowHHmm() },
     /** 单调时钟（毫秒），用于判断恢复页面时数据是否过期；测试可注入 */
-    private val clockMillis: () -> Long = { ProcessMonotonicClock.elapsedMillis() }
+    private val clockMillis: () -> Long = { ProcessMonotonicClock.elapsedMillis() },
+    private val entryCityName: String = "",
+    private val entryCityCode: String = ""
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -395,37 +398,8 @@ class LineDetailViewModel(
         }
     }
 
-    /**
-     * 这条线路所属的城市：当前所选城市是同一个城市时用所选城市（带完整城市名与编码），
-     * 否则（如首页切到了别的城市后，从收藏或通知点进另一城市的线路，issue #62）用入口的 [cityId] 和线路自身携带的城市信息构造，
-     * 避免拿错误的城市编码去请求或生成错误的收藏 id。
-     */
-    private fun effectiveCity(line: BusLineDirection? = currentDetail?.line): TransitCity {
-        val selected = settings.selectedCity.value
-        val lineMgCode = line?.mygolbsCityCode?.takeIf { it.isNotBlank() }
-        val lineMgName = line?.mygolbsCityName?.takeIf { it.isNotBlank() }
-        val isSameAsSelected = when {
-            cityId.isNotBlank() && selected.cityId.isNotBlank() -> selected.cityId == cityId
-            cityId.isNotBlank() && !selected.mygolbsCityCode.isNullOrBlank() -> selected.mygolbsCityCode == cityId
-            lineMgCode != null && !selected.mygolbsCityCode.isNullOrBlank() -> selected.mygolbsCityCode == lineMgCode
-            lineMgName != null && selected.cityName.isNotBlank() ->
-                com.trackr.core.model.ProvinceCityCatalog.cleanCityName(selected.cityName) ==
-                    com.trackr.core.model.ProvinceCityCatalog.cleanCityName(lineMgName)
-            else -> cityId.isBlank()
-        }
-        if (isSameAsSelected) {
-            return if (lineMgCode != null && selected.mygolbsCityCode.isNullOrBlank()) {
-                selected.copy(mygolbsCityCode = lineMgCode)
-            } else {
-                selected
-            }
-        }
-        return TransitCity(
-            cityId = cityId,
-            cityName = lineMgName.orEmpty(),
-            mygolbsCityCode = lineMgCode
-        )
-    }
+    private fun effectiveCity(line: BusLineDirection? = currentDetail?.line): TransitCity =
+        resolveLineCity(settings.selectedCity.value, cityId, entryCityName, entryCityCode, line)
 
     private suspend fun showCachedStops() {
         val city = effectiveCity()
@@ -463,27 +437,31 @@ class LineDetailViewModel(
         pinnedBus: LiveBus? = null,
         nextTarget: TrackingTarget? = null,
         nextTargetName: String = ""
-    ): Boolean = trackingController.start(
-        TrackingTarget.SingleLine(
-            cityId = cityId,
-            lineId = line.lineId,
-            lineName = line.displayLineName,
-            lineNo = line.lineNo,
-            endStopName = line.endStop,
-            targetStopId = targetStop.stopId,
-            targetStopName = targetStop.name,
-            targetOrder = targetStop.order,
-            totalStops = totalStops,
-            alertThresholdStops = alertThresholdStops,
-            source = line.source,
-            mygolbsCityCode = line.mygolbsCityCode,
-            direction = line.direction,
-            pinnedBusId = pinnedBus?.busId.orEmpty(),
-            pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty(),
-            nextTarget = nextTarget,
-            nextTargetName = nextTargetName
+    ): Boolean {
+        val city = effectiveCity(line)
+        return trackingController.start(
+            TrackingTarget.SingleLine(
+                cityId = city.cityId,
+                cityName = city.cityName,
+                lineId = line.lineId,
+                lineName = line.displayLineName,
+                lineNo = line.lineNo,
+                endStopName = line.endStop,
+                targetStopId = targetStop.stopId,
+                targetStopName = targetStop.name,
+                targetOrder = targetStop.order,
+                totalStops = totalStops,
+                alertThresholdStops = alertThresholdStops,
+                source = line.source,
+                mygolbsCityCode = city.mygolbsCityCode.orEmpty(),
+                direction = line.direction,
+                pinnedBusId = pinnedBus?.busId.orEmpty(),
+                pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty(),
+                nextTarget = nextTarget,
+                nextTargetName = nextTargetName
+            )
         )
-    )
+    }
 
     /**
      * 追踪当前候车站（底栏主按钮）。提前几站提醒先固定 [DEFAULT_ALERT_THRESHOLD_STOPS]，
@@ -594,9 +572,6 @@ class LineDetailViewModel(
             trackingController.stopTracking(session.sessionId)
         }
     }
-
-    /** 当前线路所属城市名（保存定时提醒时写进提醒） */
-    fun selectedCityName(): String = effectiveCity().cityName
 
     /**
      * 加载当前线路详情与实时车辆（在 viewModelScope 中发起）
@@ -1027,7 +1002,18 @@ class LineDetailViewModel(
     private fun favoriteIdOf(state: LineDetailUiState): String? {
         val static = state.static ?: return null
         val stop = state.selectedStop ?: return null
-        return "${effectiveCity(static.line).cityId}_${static.line.lineId}_${stop.order}"
+        val line = static.line
+        val city = effectiveCity(line)
+        val id = "${city.cityId}_${line.lineId}_${stop.order}"
+        // 补齐城市 ID 后，旧收藏仍按原主键取消和改分组，避免重复收藏。
+        if (city.cityId.isBlank()) return id
+        val saved = favorites.favorites.value
+        if (saved.any { it.id == id }) return id
+        return saved.firstOrNull { fav ->
+            fav.cityId.isBlank() && fav.source == line.source && fav.lineId == line.lineId &&
+                fav.targetOrder == stop.order &&
+                resolveLineCity(settings.selectedCity.value, fav.cityId, fav.cityName, fav.mygolbsCityCode).cityId == city.cityId
+        }?.id ?: id
     }
 
     /**
@@ -1041,7 +1027,7 @@ class LineDetailViewModel(
         val city = effectiveCity(line)
 
         val favItem = FavoriteStationLine(
-            id = "${city.cityId}_${line.lineId}_${stop.order}",
+            id = favoriteIdOf(state) ?: return,
             cityId = city.cityId,
             cityName = city.cityName,
             lineId = line.lineId,
@@ -1058,7 +1044,7 @@ class LineDetailViewModel(
             wgsLat = stop.wgsLat,
             wgsLng = stop.wgsLng,
             source = line.source,
-            mygolbsCityCode = line.mygolbsCityCode.ifBlank { city.mygolbsCityCode.orEmpty() }
+            mygolbsCityCode = city.mygolbsCityCode.orEmpty()
         )
 
         viewModelScope.launch {
@@ -1160,13 +1146,14 @@ class LineDetailViewModel(
         val stop = state.selectedStop ?: return
         _uiState.update { it.copy(isReminderDialogOpen = false) }
         val line = static.line
+        val city = effectiveCity(line)
         val reminder = ScheduledReminder(
             id = Uuid.random().toString(),
             hour = hour,
             minute = minute,
             daysOfWeek = daysOfWeek,
-            cityId = cityId,
-            cityName = selectedCityName(),
+            cityId = city.cityId,
+            cityName = city.cityName,
             lineId = line.lineId,
             lineName = line.name,
             direction = line.direction,
@@ -1176,7 +1163,7 @@ class LineDetailViewModel(
             targetOrder = stop.order,
             totalStops = static.stops.size,
             dataSourceType = line.source,
-            mygolbsCityCode = line.mygolbsCityCode,
+            mygolbsCityCode = city.mygolbsCityCode,
             autoStartLiveTracking = autoStartTracking,
             endHour = if (autoStartTracking) endHour else null,
             endMinute = if (autoStartTracking) endMinute else null

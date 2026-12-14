@@ -294,8 +294,13 @@ interface RealtimeRepository {
     val lineDetailUpdates: Flow<LineDetailUpdate> get() = emptyFlow()
 }
 
-/** [RealtimeRepository.lineDetailUpdates] 的一项：哪个数据源、哪条线、按哪个候车站查的 */
+/** 线路缓存和追踪共享结果用同一个城市标识。旧收藏缺 ID 时仍能区分不同城市。 */
+internal val TransitCity.lineCityKey: String
+    get() = "${cityId.ifBlank { uniqueKey }}|${mygolbsCityCode.orEmpty()}"
+
+/** [RealtimeRepository.lineDetailUpdates] 的一项：哪个数据源、城市、线路和候车站。 */
 data class LineDetailUpdate(
+    val city: TransitCity,
     val source: DataSourceType,
     val lineId: String,
     val targetOrder: Int?,

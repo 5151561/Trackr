@@ -74,7 +74,8 @@ class TrackingPoller(
             val plan = TrackingEngine.watchPollPlan(session)
             val result: Result<(TrackingSession) -> TrackingEngine.Result> = try {
                 if (target != null && plan != null) {
-                    withContext(requestDispatcher) { watchPoller.poll(target, plan, cityFor(target.cityId, target.mygolbsCityCode, target.cityName)) }.map { poll ->
+                    val city = resolveLineCity(settings.selectedCity.value, target.cityId, target.cityName, target.mygolbsCityCode)
+                    withContext(requestDispatcher) { watchPoller.poll(target, plan, city) }.map { poll ->
                         currentCoroutineContext().ensureActive()
                         if (current() != null) tracking.recordLineBuses(sessionId, generation, poll.lines.mapValues { it.value.buses })
                         operating = LineOperatingState.RUNNING
@@ -90,7 +91,8 @@ class TrackingPoller(
                     val sharedDetail = shared?.takeIf { matchesRequest(it, session) }?.detail
                     shared = null
                     val fetched = if (sharedDetail != null) Result.success(sharedDetail) else withContext(requestDispatcher) { realtime.getLineDetail(
-                        city = cityFor(leg.cityId, leg.mygolbsCityCode), lineId = leg.lineId,
+                        city = leg.requestCity(),
+                        lineId = leg.lineId,
                         targetOrder = requestOrder(session),
                         stationId = state.targetStopId.ifBlank { leg.targetStopId }, source = leg.source,
                         lineNameHint = state.lineName, directionHint = leg.direction
@@ -206,10 +208,14 @@ class TrackingPoller(
         }
     }
 
+    private fun TrackingLegParams.requestCity() =
+        resolveLineCity(settings.selectedCity.value, cityId, cityName, mygolbsCityCode)
+
     private fun matchesRequest(update: LineDetailUpdate, session: TrackingSession): Boolean =
         update.source == session.leg.source &&
             update.lineId == session.leg.lineId &&
-            update.targetOrder == requestOrder(session)
+            update.targetOrder == requestOrder(session) &&
+            update.city.lineCityKey == session.leg.requestCity().lineCityKey
 
     /** 是什么叫醒了下一轮 */
     private sealed interface Wake {
@@ -315,10 +321,6 @@ class TrackingPoller(
         if (stop.wgsLat == state.targetStopLat && stop.wgsLng == state.targetStopLng) return this
         return copy(state = state.copy(targetStopLat = stop.wgsLat, targetStopLng = stop.wgsLng))
     }
-
-    private fun cityFor(id: String, code: String, name: String = ""): TransitCity =
-        settings.selectedCity.value.takeIf { it.cityId == id }
-            ?: TransitCity(cityId = id, cityName = name, mygolbsCityCode = code.takeIf { it.isNotEmpty() })
 
     /** 若设了定时结束时间且处于等车阶段，不让单轮休眠越过结束时刻太久 */
     private fun capIntervalToAutoStop(state: TrackingSessionState, intervalMs: Long, nowMillis: Long): Long {

@@ -51,6 +51,8 @@ val lineModule = module {
     viewModel { (key: ScreenKey.LineDetail) ->
         LineDetailViewModel(
             cityId = key.cityId,
+            entryCityName = key.cityName,
+            entryCityCode = key.mygolbsCityCode,
             initialLineId = key.lineId,
             initialTargetOrder = key.targetOrder.takeIf { it > 0 },
             initialStationId = key.stopId.takeIf { it.isNotBlank() },

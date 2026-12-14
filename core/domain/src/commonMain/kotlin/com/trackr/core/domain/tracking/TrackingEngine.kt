@@ -131,6 +131,7 @@ object TrackingEngine {
                 target = target,
                 leg = TrackingLegParams(
                     cityId = target.cityId,
+                    cityName = target.cityName,
                     lineId = target.lineId,
                     lineName = target.lineName,
                     targetStopId = target.targetStopId,
@@ -209,6 +210,7 @@ object TrackingEngine {
             target = target,
             leg = TrackingLegParams(
                 cityId = line.cityId,
+                cityName = line.cityName,
                 lineId = line.lineId,
                 lineName = line.lineName,
                 targetStopId = leg.toStopId,

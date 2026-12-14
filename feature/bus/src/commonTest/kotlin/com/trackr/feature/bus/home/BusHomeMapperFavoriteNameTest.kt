@@ -44,6 +44,14 @@ class BusHomeMapperFavoriteNameTest {
         BusHomeMapper.favoriteRows(this).filterIsInstance<FavoriteRowUi.Stop>().single()
 
     @Test
+    fun oldFavorite_preservesCityHintsWhenOpeningLine() {
+        val fav = favorite("49路", "49").copy(cityId = "", mygolbsCityCode = "310000")
+        val open = stateOf(fav).stopRow().open
+        assertEquals(fav.cityName, open.cityName)
+        assertEquals(fav.mygolbsCityCode, open.mygolbsCityCode)
+    }
+
+    @Test
     fun favoriteWithoutName_showsLineNo() {
         val row = stateOf(favorite(lineName = "", lineNo = "M200")).stopRow()
 

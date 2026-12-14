@@ -17,6 +17,7 @@ import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.ProvinceCityCatalog
 import com.trackr.core.model.StandardCityCatalog
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.resolveLineCity
 import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.network.provider.model.LineDetailRequest
 import com.trackr.core.network.provider.model.StopDetailRequest
@@ -73,7 +74,7 @@ class DefaultRealtimeRepository(
     fetchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) : RealtimeRepository {
 
-    /** 内存中的静态站表有界 LRU 缓存（sourceKey|cityId|lineId -> List<BusStop>），受 [stopsLock] 保护 */
+    /** 内存中的静态站表有界 LRU 缓存（sourceKey|lineCityKey|lineId -> List<BusStop>），受 [stopsLock] 保护 */
     private val stopsLock = SynchronizedObject()
     private val stopsCache = LinkedHashMap<String, List<BusStop>>(64)
     /** 收藏站序纠偏后的内存缓存（favoriteId -> correctedOrder），避免每 3 秒重复发两次串行请求 */
@@ -84,8 +85,7 @@ class DefaultRealtimeRepository(
      */
     private data class LineDetailKey(
         val source: DataSourceType,
-        val cityId: String,
-        val mygolbsCityCode: String,
+        val cityKey: String,
         val lineId: String,
         val targetOrder: Int?,
         val stationId: String?
@@ -285,8 +285,7 @@ class DefaultRealtimeRepository(
         )
         val key = LineDetailKey(
             source = source,
-            cityId = city.cityId,
-            mygolbsCityCode = city.mygolbsCityCode.orEmpty(),
+            cityKey = city.lineCityKey,
             lineId = lineId,
             targetOrder = targetOrder,
             stationId = stationId
@@ -296,7 +295,7 @@ class DefaultRealtimeRepository(
                 fetchLineDetail(city, request).also { detail ->
                     // 每份真正从上游拿到的数据都广播出去：追踪服务等车时直接用页面刚拿到的这份刷新通知，
                     // 通知和页面就是同一份数据，也不多打一次请求（issue #41）
-                    _lineDetailUpdates.tryEmit(LineDetailUpdate(source, lineId, targetOrder, detail))
+                    _lineDetailUpdates.tryEmit(LineDetailUpdate(city, source, lineId, targetOrder, detail))
                 }
             }
         }
@@ -305,7 +304,7 @@ class DefaultRealtimeRepository(
     private suspend fun fetchLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
         val detail = coordinator.getLineDetail(city, request, settings.engineMode.value)
         val sourceKey = (request.source ?: detail.line.source).let { coordinator.providerFor(it)?.cacheKey }.orEmpty()
-        val cacheKey = "$sourceKey|${city.cityId}|${request.lineId}"
+        val cacheKey = "$sourceKey|${city.lineCityKey}|${request.lineId}"
 
         // 静态站表有界 LRU 内存缓存维护
         val effectiveStops = synchronized(stopsLock) {
@@ -341,7 +340,7 @@ class DefaultRealtimeRepository(
 
     /** 收藏线路没车、线路详情又没给下一班时，用时刻表兜一次（30 秒内同一条线复用） */
     private suspend fun nextDepartureFromTimetable(city: TransitCity, line: BusLineDirection): String? {
-        val key = "${line.source.name}|${line.lineId}|${line.direction}|${city.cityId}|${city.mygolbsCityCode.orEmpty()}"
+        val key = "${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
         val timetable = runCatching {
             favoriteTimetableFlights.get(key) {
                 coordinator.getTimetable(city, line, null, settings.engineMode.value)
@@ -363,10 +362,11 @@ class DefaultRealtimeRepository(
             }
             val tasks = favs.map { fav ->
                 async {
-                    val city = TransitCity(
+                    val city = resolveLineCity(
+                        selected = settings.selectedCity.value,
                         cityId = fav.cityId,
                         cityName = fav.cityName,
-                        mygolbsCityCode = fav.mygolbsCityCode.takeIf { it.isNotBlank() }
+                        mygolbsCityCode = fav.mygolbsCityCode
                     )
                     suspend fun fetch(order: Int) = gate.withPermit {
                         runCatching {

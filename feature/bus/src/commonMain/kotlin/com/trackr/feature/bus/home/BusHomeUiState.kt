@@ -1,6 +1,5 @@
 package com.trackr.feature.bus.home
 
-import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
@@ -131,15 +130,7 @@ data class UserMessage(
     val elderText: String? = null
 )
 
-/** 打开线路页要的参数（和 `ScreenKey.LineDetail` 一一对应） */
-data class LineTarget(
-    val cityId: String,
-    val lineId: String,
-    val targetOrder: Int,
-    val stopId: String,
-    val source: DataSourceType,
-    val lineName: String
-)
+typealias LineTarget = com.trackr.core.navigation.ScreenKey.LineDetail
 
 /**
  * 首页「本城线路」里的一行（数据源支持 `listAllLines` 时直接列全部线路）。

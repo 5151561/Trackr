@@ -43,7 +43,9 @@ sealed interface ScreenKey : NavKey {
          */
         val boardStopName: String = "",
         /** 下车站名：和 [boardStopName] 一起判方向（上车站要在下车站前面） */
-        val alightStopName: String = ""
+        val alightStopName: String = "",
+        val cityName: String = "",
+        val mygolbsCityCode: String = ""
     ) : ScreenKey
 
     @Serializable

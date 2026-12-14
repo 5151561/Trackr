@@ -63,6 +63,8 @@ internal object BusHomeMapper {
 
         val open = LineTarget(
             cityId = state.cityId.ifBlank { session.leg.cityId },
+            cityName = session.leg.cityName,
+            mygolbsCityCode = session.leg.mygolbsCityCode,
             lineId = state.lineId.ifBlank { session.leg.lineId },
             targetOrder = state.targetOrder,
             stopId = state.targetStopId,
@@ -185,6 +187,8 @@ internal object BusHomeMapper {
             detail = detail,
             open = LineTarget(
                 cityId = watch.cityId,
+                cityName = watch.cityName,
+                mygolbsCityCode = watch.mygolbsCityCode,
                 lineId = line.line.lineId,
                 targetOrder = line.line.stopOrder,
                 stopId = line.line.stopIdOnLine.ifBlank { watch.stopId },
@@ -415,6 +419,8 @@ internal object BusHomeMapper {
 
     fun lineTargetOf(fav: FavoriteStationLine, lineName: String = fav.displayLineName): LineTarget = LineTarget(
         cityId = fav.cityId,
+        cityName = fav.cityName,
+        mygolbsCityCode = fav.mygolbsCityCode,
         lineId = fav.lineId,
         targetOrder = fav.targetOrder,
         stopId = fav.targetStopId,
