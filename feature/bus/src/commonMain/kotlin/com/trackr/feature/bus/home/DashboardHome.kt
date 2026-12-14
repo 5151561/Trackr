@@ -151,30 +151,16 @@ internal fun LazyGridScope.dashboardTrackingItems(
                 DashboardTrackingCard(card, onEvent)
             }
         } else {
-            val ordered = group.sortedWith(
-                compareBy<TrackingCardUi>(
-                    { it.arrivalSortRank() },
-                    { it.stopsRemaining.takeIf { s -> s >= 0 } ?: Int.MAX_VALUE }
-                )
-            )
-            val hero = ordered.first()
-            val rest = ordered.drop(1)
+            // 会话已由 WatchTogetherTracker.sortByArrival 按结构化车况稳定排序。
+            val hero = group.first()
+            val rest = group.drop(1)
             fullWidthItem(key = "watch_hero:${hero.sessionId}:${hero.watchLineId}", contentType = "tracking_watch_hero") {
-                DashboardWatchHeroCard(card = hero, watchCount = ordered.size, onEvent = onEvent)
+                DashboardWatchHeroCard(card = hero, watchCount = group.size, onEvent = onEvent)
             }
             items(items = rest, key = { it.key }, contentType = { "tracking_watch_tile" }) { mini ->
                 DashboardWatchMiniTile(card = mini, onEvent = onEvent)
             }
         }
-    }
-}
-
-private fun TrackingCardUi.arrivalSortRank(): Int {
-    val big = arrival.big
-    return when {
-        big == "到站了" -> 0
-        big.endsWith(" 分钟") -> big.removeSuffix(" 分钟").toIntOrNull()?.plus(1) ?: Int.MAX_VALUE
-        else -> Int.MAX_VALUE
     }
 }
 
@@ -432,13 +418,18 @@ internal fun distanceLabel(meters: Int): String = if (meters < 1000) "${meters}M
     "${meters / 1000}.${meters / 100 % 10}KM"
 
 @Composable
-internal fun DashboardShortcuts(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardShortcuts(
+    state: BusHomeUiState,
+    onEvent: (BusHomeEvent) -> Unit,
+    showQuickPay: Boolean,
+    showNearest: Boolean,
+) {
     val nearest = remember(state.nearbyCards) { state.nearbyCards.minByOrNull { it.distanceMeters ?: Int.MAX_VALUE } }
     val colors = MaterialTheme.colorScheme
     val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val shortcuts: @Composable (Modifier) -> Unit = { tile ->
-        if (state.showTransitCodeButton) {
+        if (showQuickPay) {
             Row(
                 tile.clip(shape).background(colors.surface)
                     .clickable { onEvent(BusHomeEvent.TransitCodeClicked) }.testTag(BusHomeTags.QUICK_PAY)
@@ -455,7 +446,7 @@ internal fun DashboardShortcuts(state: BusHomeUiState, onEvent: (BusHomeEvent) -
                 }
             }
         }
-        if (nearest != null) {
+        if (showNearest && nearest != null) {
             Row(
                 tile.heightIn(min = 76.dp).clip(shape).background(colors.surfaceVariant)
                     .clickable { onEvent(BusHomeEvent.OpenStop(nearest.open)) }.testTag(BusHomeTags.NEAREST)

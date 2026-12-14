@@ -103,64 +103,69 @@ fun ReminderEditScreen(
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
-    val dashboard = isDashboard
 
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(ReminderEditEvent.MessageShown(it)) } },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop("编辑定时提醒", "SCHEDULE EDITOR", { onEvent(ReminderEditEvent.Back) }) {
                     if (draft != null) DashIcon(Res.drawable.ic_delete, "删除提醒", Modifier.testTag("btn_delete_reminder"),
                         tint = MaterialTheme.colorScheme.error) { onEvent(ReminderEditEvent.AskDelete) }
                 }
-            } else TopAppBar(
-                title = { Text(text = stringResource(MeRes.string.me_reminder_edit_title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(ReminderEditEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
-                },
-                actions = {
-                    if (draft != null) {
-                        IconButton(
-                            onClick = { onEvent(ReminderEditEvent.AskDelete) },
-                            modifier = Modifier.testTag("btn_delete_reminder")
-                        ) {
+            }, classic = {
+                TopAppBar(
+                    title = { Text(text = stringResource(MeRes.string.me_reminder_edit_title), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { onEvent(ReminderEditEvent.Back) }) {
                             Icon(
-                                imageVector = vectorResource(Res.drawable.ic_delete),
-                                contentDescription = stringResource(MeRes.string.me_reminder_delete),
-                                tint = MaterialTheme.colorScheme.error
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    },
+                    actions = {
+                        if (draft != null) {
+                            IconButton(
+                                onClick = { onEvent(ReminderEditEvent.AskDelete) },
+                                modifier = Modifier.testTag("btn_delete_reminder")
+                            ) {
+                                Icon(
+                                    imageVector = vectorResource(Res.drawable.ic_delete),
+                                    contentDescription = stringResource(MeRes.string.me_reminder_delete),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            })
         },
         bottomBar = {
             if (draft != null) {
-                if (dashboard) DashFooter {
-                    DashButton("SAVE SCHEDULE · 保存定时", Modifier.weight(1f).testTag("btn_save_reminder"),
-                        enabled = state.changed && !state.saving) { onEvent(ReminderEditEvent.Save) }
-                } else TrackrBottomActionBar {
-                    Button(
-                        onClick = { onEvent(ReminderEditEvent.Save) },
-                        enabled = state.changed && !state.saving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("btn_save_reminder")
-                    ) {
-                        Text(stringResource(Res.string.action_save))
+                TrackrTheme.kit.actionBar.Render(bento = {
+                    DashFooter {
+                        DashButton("SAVE SCHEDULE · 保存定时", Modifier.weight(1f).testTag("btn_save_reminder"),
+                            enabled = state.changed && !state.saving) { onEvent(ReminderEditEvent.Save) }
                     }
-                }
+                }, classic = {
+                    TrackrBottomActionBar {
+                        Button(
+                            onClick = { onEvent(ReminderEditEvent.Save) },
+                            enabled = state.changed && !state.saving,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_save_reminder")
+                        ) {
+                            Text(stringResource(Res.string.action_save))
+                        }
+                    }
+                })
             }
         }
     ) { innerPadding ->
@@ -175,159 +180,159 @@ fun ReminderEditScreen(
             return@Scaffold
         }
 
-        if (dashboard) {
+        TrackrTheme.kit.reminderForm.Render(bento = {
             AlarmEditor(state, draft, innerPadding, { showTimePicker = true }, { showEndTimePicker = true }, onEvent)
-            return@Scaffold
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item(key = "time") {
-                TimeCard(
-                    reminder = draft,
-                    onClick = { showTimePicker = true }
-                )
-            }
-
-            item(key = "line") {
-                ReminderTargetCard(
-                    reminder = draft,
-                    onClick = { onEvent(ReminderEditEvent.OpenLine) }
-                )
-            }
-
-            item(key = "options") {
-                TrackrSurfaceCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    RepeatPresetRow(
-                        days = draft.daysOfWeek,
-                        onSelect = { onEvent(ReminderEditEvent.SetDays(it)) },
-                        onToggleDay = { onEvent(ReminderEditEvent.ToggleDay(it)) }
+        }, classic = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    end = 16.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "time") {
+                    TimeCard(
+                        reminder = draft,
+                        onClick = { showTimePicker = true }
                     )
+                }
 
-                    if (state.supportsAutoStart) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                item(key = "line") {
+                    ReminderTargetCard(
+                        reminder = draft,
+                        onClick = { onEvent(ReminderEditEvent.OpenLine) }
+                    )
+                }
+
+                item(key = "options") {
+                    TrackrSurfaceCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        RepeatPresetRow(
+                            days = draft.daysOfWeek,
+                            onSelect = { onEvent(ReminderEditEvent.SetDays(it)) },
+                            onToggleDay = { onEvent(ReminderEditEvent.ToggleDay(it)) }
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(MeRes.string.me_reminder_auto_start),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            TrackrSwitch(
-                                checked = draft.autoStartLiveTracking,
-                                onCheckedChange = { onEvent(ReminderEditEvent.SetAutoStart(it)) }
-                            )
-                        }
 
-                            if (draft.autoStartLiveTracking) {
-                                val endTimeOn = draft.endHour != null && draft.endMinute != null
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 56.dp)
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(MeRes.string.me_reminder_auto_end),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(MeRes.string.me_reminder_auto_end_desc),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    TrackrSwitch(
-                                        checked = endTimeOn,
-                                        onCheckedChange = { onEvent(ReminderEditEvent.SetEndTimeEnabled(it)) },
-                                        modifier = Modifier.testTag("switch_reminder_end_time")
+                        if (state.supportsAutoStart) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(MeRes.string.me_reminder_auto_start),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                TrackrSwitch(
+                                    checked = draft.autoStartLiveTracking,
+                                    onCheckedChange = { onEvent(ReminderEditEvent.SetAutoStart(it)) }
+                                )
+                            }
 
-                                if (endTimeOn) {
-                                    val formattedEnd = draft.formatEndTime().orEmpty()
+                                if (draft.autoStartLiveTracking) {
+                                    val endTimeOn = draft.endHour != null && draft.endMinute != null
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { showEndTimePicker = true }
-                                            .heightIn(min = 52.dp)
-                                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                                            .testTag("row_reminder_end_time"),
+                                            .heightIn(min = 56.dp)
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = stringResource(MeRes.string.me_reminder_end_time),
+                                                text = stringResource(MeRes.string.me_reminder_auto_end),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
-                                            if (!draft.hasEndTime) {
-                                                Text(
-                                                    text = stringResource(MeRes.string.me_reminder_end_time_same_hint),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                            }
+                                            Text(
+                                                text = stringResource(MeRes.string.me_reminder_auto_end_desc),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Text(
-                                            text = formattedEnd,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                                            contentDescription = stringResource(MeRes.string.me_reminder_set_end_time),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        TrackrSwitch(
+                                            checked = endTimeOn,
+                                            onCheckedChange = { onEvent(ReminderEditEvent.SetEndTimeEnabled(it)) },
+                                            modifier = Modifier.testTag("switch_reminder_end_time")
                                         )
                                     }
+
+                                    if (endTimeOn) {
+                                        val formattedEnd = draft.formatEndTime().orEmpty()
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showEndTimePicker = true }
+                                                .heightIn(min = 52.dp)
+                                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                                .testTag("row_reminder_end_time"),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(MeRes.string.me_reminder_end_time),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (!draft.hasEndTime) {
+                                                    Text(
+                                                        text = stringResource(MeRes.string.me_reminder_end_time_same_hint),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = formattedEnd,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                                                contentDescription = stringResource(MeRes.string.me_reminder_set_end_time),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (state.showExactAlarmHint) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                    ExactAlarmHint(onOpenSettings = { onEvent(ReminderEditEvent.OpenExactAlarmSettings) })
                                 }
                             }
-
-                            if (state.showExactAlarmHint) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
-                                ExactAlarmHint(onOpenSettings = { onEvent(ReminderEditEvent.OpenExactAlarmSettings) })
-                            }
-                        }
+                    }
                 }
-            }
 
-        }
+            }
+        })
     }
 
     if (showTimePicker && draft != null) {

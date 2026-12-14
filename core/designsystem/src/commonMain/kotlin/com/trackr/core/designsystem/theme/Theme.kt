@@ -57,13 +57,13 @@ fun TrackrTheme(
     val resolved = remember(uiMode, uxProfile, reducedMotion) {
         ThemeResolver.resolve(uiMode, uxProfile, reducedMotion)
     }
-    val tokens = resolved.tokens
+    val tokens = resolved.appearance
     val baseColorScheme = if (themeColors != null && resolved.supportsDynamicColor) {
         rememberThemeColorScheme(themeColors, darkTheme)
     } else {
-        tokens.colorScheme(darkTheme)
+        resolved.palette.colorScheme(darkTheme)
     }
-    val baseTrackrColors = tokens.colors(darkTheme)
+    val baseTrackrColors = resolved.palette.colors(darkTheme)
     val activeCustom = if (resolved.supportsDynamicColor) customColorTheme else null
     val colorScheme = remember(baseColorScheme, activeCustom, darkTheme) {
         val overrides = activeCustom?.let { if (darkTheme) it.dark else it.light }.orEmpty()
@@ -90,7 +90,7 @@ fun TrackrTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = tokens.motion,
+            motionScheme = resolved.tokens.motion,
             shapes = tokens.shapes,
             typography = tokens.typography,
             content = content,
@@ -120,10 +120,14 @@ object TrackrTheme {
         @ReadOnlyComposable
         get() = LocalUiMode.current
 
-    val resolved: ResolvedTheme
-        @Composable
-        @ReadOnlyComposable
-        get() = LocalResolvedTheme.current
+    val presetName: String
+        @Composable get() = org.jetbrains.compose.resources.stringResource(
+            ThemePackRegistry.get(LocalResolvedTheme.current.baseStyle).displayName
+        )
+
+    val kit: TrackrComponentKit
+        @Composable @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.kit
 
     val specs: TrackrDesignSpecs
         @Composable

@@ -1,5 +1,7 @@
 package com.trackr.core.designsystem.theme
 
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -11,7 +13,6 @@ import com.trackr.core.model.ThemeSeed
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.UxProfile
 import com.trackr.core.model.VisualStyle
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.TabBarStyle
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -260,7 +261,7 @@ class TrackrThemeTest {
     fun elderMode_overridesNothingProfileAndPreservesAccessibilityDefaults() {
         var minTouch = 0.dp
         var primary = Color.Unspecified
-        var cardLayout: CardLayoutStyle? = null
+        var favorites: ComponentStyle? = null
         var iconPack: IconPackStyle? = null
         composeTestRule.setContent {
             TrackrTheme(
@@ -271,14 +272,14 @@ class TrackrThemeTest {
             ) {
                 minTouch = LocalMinimumInteractiveComponentSize.current
                 primary = MaterialTheme.colorScheme.primary
-                cardLayout = TrackrTheme.layout.cardLayout
+                favorites = TrackrTheme.kit[ComponentSlot.Favorites]
                 iconPack = TrackrTheme.iconPack
             }
         }
         composeTestRule.waitForIdle()
         assertEquals(64.dp, minTouch)
         assertEquals(ElderLightColorScheme.primary, primary)
-        assertEquals(CardLayoutStyle.StandardList, cardLayout)
+        assertEquals(ComponentStyle.Classic, favorites)
         assertEquals(IconPackStyle.LineVector, iconPack)
     }
 
@@ -305,5 +306,42 @@ class TrackrThemeTest {
         }
         composeTestRule.waitUntil(timeoutMillis = 3_000) { licenseText.isNotEmpty() }
         assertTrue(licenseText.contains("SIL OPEN FONT LICENSE"))
+    }
+
+    @Test
+    fun actualPaletteChanges_withoutChangingKitOrTypography() {
+        val palette = androidx.compose.runtime.mutableStateOf(VisualStyle.Material)
+        val dark = androidx.compose.runtime.mutableStateOf(false)
+        var actual = Color.Unspecified
+        var tiled = false
+        val colors = ThemeColors(source = ThemeColorSource.Preset, preset = ThemeSeed.Teal)
+        composeTestRule.setContent {
+            TrackrTheme(
+                uxProfile = UxProfile.NothingOs.copy(paletteOverride = palette.value),
+                darkTheme = dark.value,
+                themeColors = colors,
+            ) {
+                actual = MaterialTheme.colorScheme.primary
+                tiled = TrackrTheme.kit.favorites.supportsHalfWidth
+                assertEquals(ThemePackRegistry.get(VisualStyle.Nothing).tokens.typography, MaterialTheme.typography)
+            }
+        }
+        for (night in listOf(false, true)) {
+            for (style in VisualStyle.entries) {
+                composeTestRule.runOnIdle {
+                    palette.value = style
+                    dark.value = night
+                }
+                composeTestRule.runOnIdle {
+                    val expected = if (style == VisualStyle.Nothing) {
+                        ThemePackRegistry.get(style).tokens.colorScheme(night)
+                    } else {
+                        generatedThemeColorScheme(Color(0xFF000000L or ThemeSeed.Teal.rgb.toLong()), colors.style, night)
+                    }
+                    assertEquals(expected.primary, actual)
+                    assertTrue(tiled)
+                }
+            }
+        }
     }
 }

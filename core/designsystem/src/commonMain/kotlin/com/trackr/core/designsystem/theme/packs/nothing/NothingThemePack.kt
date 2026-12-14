@@ -1,5 +1,7 @@
 package com.trackr.core.designsystem.theme.packs.nothing
 
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -26,17 +28,13 @@ import com.trackr.core.designsystem.theme.ThemeTokens
 import com.trackr.core.designsystem.theme.TrackrColors
 import com.trackr.core.designsystem.theme.TrackrTypography
 import org.jetbrains.compose.resources.Font
-import com.trackr.core.designsystem.theme.specs.ControlSpec
-import com.trackr.core.designsystem.theme.specs.HeroStyle
 import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
-import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
 import com.trackr.core.designsystem.theme.specs.PanelMotionSpec
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.ThemeSwitchStyle
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.designsystem.theme.specs.TransitMotionSpec
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -200,13 +198,6 @@ internal object NothingThemePack : ThemePack {
         cardCornerRadius = 26.dp,
         cardBorderWidth = 0.dp,
         tonalElevation = 0.dp,
-        useInvertedHeroSurface = true,
-    )
-    override val controls = ControlSpec(
-        useNativeMaterialSwitch = false,
-        switchTrackWidth = 54.dp,
-        switchTrackHeight = 32.dp,
-        switchAccentDot = true,
     )
     override val motion = TrackrMotionSpec(
         navigation = NavigationMotionSpec(
@@ -234,9 +225,7 @@ internal object NothingThemePack : ThemePack {
         ),
         themeSwitch = ThemeSwitchStyle.SnapshotCrossfade,
     )
-    override val pageStyle = PageStyle.Dashboard
-    override val defaultHeroStyle = HeroStyle.Matrix
-    override val defaultCardLayout = CardLayoutStyle.BentoTiles
+    override val componentDefaults = ComponentSlot.entries.associateWith { ComponentStyle.Bento }
     override val defaultTabBar = TabBarStyle.FloatingCapsule
     override val defaultRouteRail = RouteRailStyle.DottedMatrix
     override val defaultIconPack = IconPackStyle.PixelDotMatrix

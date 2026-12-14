@@ -13,14 +13,37 @@ enum class VisualStyle {
     Nothing,
 }
 
-/** 卡片与列表布局语义形态 */
+/** 独立的组件选择，持久化名称与展示文案无关。 */
 @Serializable
-enum class CardLayoutStyle {
-    @SerialName("standard_list")
-    StandardList,
+enum class ComponentSlot {
+    @SerialName("favorites") Favorites,
+    @SerialName("nearby") Nearby,
+    @SerialName("home_header") HomeHeader,
+    @SerialName("quick_actions") QuickActions,
+    @SerialName("transit_code") TransitCode,
+    @SerialName("hero") Hero,
+    @SerialName("top_bar") TopBar,
+    @SerialName("action_bar") ActionBar,
+    @SerialName("capsule") Capsule,
+    @SerialName("switch") Switch,
+    @SerialName("stop_board") StopBoard,
+    @SerialName("line_panel") LinePanel,
+    @SerialName("route_results") RouteResults,
+    @SerialName("route_search") RouteSearch,
+    @SerialName("route_editor") RouteEditor,
+    @SerialName("route_legs") RouteLegs,
+    @SerialName("favorite_editor") FavoriteEditor,
+    @SerialName("display") Display,
+    @SerialName("settings_rows") SettingsRows,
+    @SerialName("schedule") Schedule,
+    @SerialName("reminder_form") ReminderForm,
+    @SerialName("city_picker") CityPicker,
+}
 
-    @SerialName("bento_tiles")
-    BentoTiles,
+@Serializable
+enum class ComponentStyle {
+    @SerialName("classic") Classic,
+    @SerialName("bento") Bento,
 }
 
 /** 顶层导航底栏形态 */
@@ -64,8 +87,6 @@ enum class IconPackStyle {
 data class UxProfile(
     @SerialName("base_style")
     val baseStyle: VisualStyle = VisualStyle.Material,
-    @SerialName("card_layout")
-    val cardLayoutOverride: CardLayoutStyle? = null,
     @SerialName("tab_bar")
     val tabBarOverride: TabBarStyle? = null,
     @SerialName("route_rail")
@@ -76,6 +97,13 @@ data class UxProfile(
     val sharedElementsOverride: Boolean? = null,
     @SerialName("micro_motion")
     val microMotionOverride: Boolean? = null,
+    /** 字体、形状与尺寸，配色和动效另行解析。 */
+    @SerialName("appearance")
+    val appearanceOverride: VisualStyle? = null,
+    @SerialName("palette")
+    val paletteOverride: VisualStyle? = null,
+    @SerialName("components")
+    val components: Map<ComponentSlot, ComponentStyle> = emptyMap(),
 ) {
     /** 切换整套主题并清空外观组件覆写，保留用户的动效性能开关偏好 */
     fun withBaseStyle(style: VisualStyle): UxProfile = UxProfile(
@@ -88,8 +116,7 @@ data class UxProfile(
     fun resetOverrides(): UxProfile = UxProfile(baseStyle = baseStyle)
 
     val hasOverrides: Boolean
-        get() = cardLayoutOverride != null ||
-            tabBarOverride != null ||
+        get() = appearanceOverride != null || paletteOverride != null || components.isNotEmpty() || tabBarOverride != null ||
             routeRailOverride != null ||
             iconPackOverride != null ||
             sharedElementsOverride != null ||

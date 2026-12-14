@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.routeedit
 
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -124,7 +125,7 @@ fun RouteEditScreen(
     onEvent: (RouteEditEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dashboard = isDashboard
+    val inlineAdd = TrackrTheme.kit.actionBar.addLegInForm
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -135,129 +136,140 @@ fun RouteEditScreen(
             )
         },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(if (state.isEditing) "编辑路线" else "新建路线", "CUSTOM MULTI-LEG ROUTE",
                     { onEvent(RouteEditEvent.Back) }) { Spacer(Modifier.width(44.dp)) }
-            } else TopAppBar(
-                title = {
-                    Text(
-                        text = if (state.isEditing) "编辑路线" else "新建多段路线",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(RouteEditEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
+            }, classic = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = if (state.isEditing) "编辑路线" else "新建多段路线",
+                            fontWeight = FontWeight.Bold
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { onEvent(RouteEditEvent.Back) }) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            })
         },
         bottomBar = {
-            if (dashboard) DashFooter {
-                DashButton(if (state.isSaving) "保存中…" else "SAVE ROUTE · 保存路线",
-                    Modifier.weight(1f).testTag("btn_save_route"), enabled = !state.isSaving) { onEvent(RouteEditEvent.Save) }
-            } else TrackrBottomActionBar {
-                OutlinedButton(
-                    onClick = { onEvent(RouteEditEvent.AddLeg) },
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("btn_add_leg")
-                ) {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_plus),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("添加下一程")
+            TrackrTheme.kit.actionBar.Render(bento = {
+                DashFooter {
+                    DashButton(if (state.isSaving) "保存中…" else "SAVE ROUTE · 保存路线",
+                        Modifier.weight(1f).testTag("btn_save_route"), enabled = !state.isSaving) { onEvent(RouteEditEvent.Save) }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = { onEvent(RouteEditEvent.Save) },
-                    enabled = !state.isSaving,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("btn_save_route")
-                ) {
-                    Text(if (state.isSaving) "保存中…" else stringResource(Res.string.action_save))
+            }, classic = {
+                TrackrBottomActionBar {
+                    OutlinedButton(
+                        onClick = { onEvent(RouteEditEvent.AddLeg) },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("btn_add_leg")
+                    ) {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_plus),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("添加下一程")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onEvent(RouteEditEvent.Save) },
+                        enabled = !state.isSaving,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_save_route")
+                    ) {
+                        Text(if (state.isSaving) "保存中…" else stringResource(Res.string.action_save))
+                    }
                 }
-            }
+            })
         }
     ) { innerPadding ->
-        if (dashboard) RouteDraft(state, innerPadding, onEvent) else LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = state.routeName,
-                        onValueChange = { onEvent(RouteEditEvent.UpdateName(it)) },
-                        label = { Text("路线名称（可选）") },
-                        placeholder = { Text("留空自动命名") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_route_name")
-                    )
-
-                    if (state.favoriteGroups.isNotEmpty()) {
-                        Row(
+        TrackrTheme.kit.routeEditor.Render(bento = {
+            RouteDraft(state, innerPadding, inlineAdd, onEvent)
+        }, classic = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    end = 16.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = state.routeName,
+                            onValueChange = { onEvent(RouteEditEvent.UpdateName(it)) },
+                            label = { Text("路线名称（可选）") },
+                            placeholder = { Text("留空自动命名") },
+                            singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = state.selectedFavoriteGroupId == null,
-                                onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(null)) },
-                                label = { Text(stringResource(Res.string.group_none)) }
-                            )
-                            state.favoriteGroups.forEach { fg ->
+                                .testTag("input_route_name")
+                        )
+
+                        if (state.favoriteGroups.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 FilterChip(
-                                    selected = state.selectedFavoriteGroupId == fg.id,
-                                    onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(fg.id)) },
-                                    label = { Text(fg.name) }
+                                    selected = state.selectedFavoriteGroupId == null,
+                                    onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(null)) },
+                                    label = { Text(stringResource(Res.string.group_none)) }
                                 )
+                                state.favoriteGroups.forEach { fg ->
+                                    FilterChip(
+                                        selected = state.selectedFavoriteGroupId == fg.id,
+                                        onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(fg.id)) },
+                                        label = { Text(fg.name) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            itemsIndexed(
-                items = state.legs,
-                key = { _, leg -> leg.key }
-            ) { index, leg ->
-                DraftLegCard(
-                    index = index,
-                    total = state.legs.size,
-                    leg = leg,
-                    isReversing = state.reversingLegIndex == index,
-                    onPickBoardStop = { onEvent(RouteEditEvent.OpenStopPicker(index)) },
-                    onPickLines = { onEvent(RouteEditEvent.OpenLinePicker(index)) },
-                    onRemoveLine = { lineId -> onEvent(RouteEditEvent.RemoveCandidateLine(index, lineId)) },
-                    onReverseDirection = { onEvent(RouteEditEvent.ReverseLegDirection(index)) },
-                    onPickAlightStop = { onEvent(RouteEditEvent.OpenAlightPicker(index)) },
-                    onMoveUp = { onEvent(RouteEditEvent.MoveLegUp(index)) },
-                    onMoveDown = { onEvent(RouteEditEvent.MoveLegDown(index)) },
-                    onRemove = { onEvent(RouteEditEvent.RemoveLeg(index)) }
-                )
+                itemsIndexed(
+                    items = state.legs,
+                    key = { _, leg -> leg.key }
+                ) { index, leg ->
+                    DraftLegCard(
+                        index = index,
+                        total = state.legs.size,
+                        leg = leg,
+                        isReversing = state.reversingLegIndex == index,
+                        onPickBoardStop = { onEvent(RouteEditEvent.OpenStopPicker(index)) },
+                        onPickLines = { onEvent(RouteEditEvent.OpenLinePicker(index)) },
+                        onRemoveLine = { lineId -> onEvent(RouteEditEvent.RemoveCandidateLine(index, lineId)) },
+                        onReverseDirection = { onEvent(RouteEditEvent.ReverseLegDirection(index)) },
+                        onPickAlightStop = { onEvent(RouteEditEvent.OpenAlightPicker(index)) },
+                        onMoveUp = { onEvent(RouteEditEvent.MoveLegUp(index)) },
+                        onMoveDown = { onEvent(RouteEditEvent.MoveLegDown(index)) },
+                        onRemove = { onEvent(RouteEditEvent.RemoveLeg(index)) }
+                    )
+                }
+                if (inlineAdd) addTransferLeg(onEvent)
             }
-        }
+        })
     }
 
     when (val sheet = state.sheet) {

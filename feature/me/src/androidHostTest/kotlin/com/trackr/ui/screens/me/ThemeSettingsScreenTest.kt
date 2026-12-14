@@ -1,5 +1,8 @@
 package com.trackr.ui.screens.me
 
+import com.trackr.core.designsystem.resources.Res as DsRes
+import com.trackr.core.designsystem.resources.action_back
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
@@ -23,16 +26,41 @@ class ThemeSettingsScreenTest {
     @get:Rule val rule = createComposeRule()
     private val settings = FakeSettingsRepository()
 
+    private var backLabel = ""
+    private val components = androidx.compose.runtime.mutableStateOf(false)
+
+    private fun openComponents() {
+        scrollTo(hasTestTag("theme_open_components"))
+        rule.onNodeWithTag("theme_open_components").performClick()
+        rule.onNodeWithTag("theme_components_list").assertIsDisplayed()
+    }
+
+    private fun back() {
+        rule.onNodeWithContentDescription(backLabel).performClick()
+        rule.onNodeWithTag("theme_settings").assertIsDisplayed()
+    }
+
     private fun show(system: SystemThemeColors? = null) {
         val vm = ThemeSettingsViewModel(settings)
         rule.setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
             TrackrTheme(themeMode = state.mode, themeColors = state.colors, uxProfile = state.uxProfile) {
-                ThemeSettingsScreen(state, vm::onEvent, systemColors = system)
+                backLabel = stringResource(DsRes.string.action_back)
+                val dispatch: (ThemeSettingsEvent) -> Unit = {
+                    when (it) {
+                        ThemeSettingsEvent.OpenComponents -> components.value = true
+                        ThemeSettingsEvent.Back -> components.value = false
+                        else -> vm.onEvent(it)
+                    }
+                }
+                if (components.value) ThemeComponentsScreen(state, dispatch)
+                else ThemeSettingsScreen(state, dispatch, systemColors = system)
             }
         }
     }
-    private fun scrollTo(matcher: SemanticsMatcher) = rule.onNodeWithTag("theme_settings").performScrollToNode(matcher)
+    private fun scrollTo(matcher: SemanticsMatcher) = rule.onNodeWithTag(
+        if (components.value) "theme_components_list" else "theme_settings"
+    ).performScrollToNode(matcher)
 
     @Test
     fun dashboard_tilesMatchAndRailSwitchTogglesBothDirections() {
@@ -75,12 +103,12 @@ class ThemeSettingsScreenTest {
         rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
         rule.runOnIdle {
             settings.setUxProfile(UxProfile.NothingOs.copy(tabBarOverride = TabBarStyle.ClassicDocked,
-                routeRailOverride = RouteRailStyle.ContinuousLine, cardLayoutOverride = CardLayoutStyle.StandardList))
+                routeRailOverride = RouteRailStyle.ContinuousLine))
         }
         rule.onNodeWithTag("theme_preview_rail_ContinuousLine").assertIsDisplayed()
         rule.onNodeWithTag("theme_preview_classic_tab_bar").assertIsDisplayed()
         rule.onNodeWithTag("theme_preview_floating_tab_bar").assertDoesNotExist()
-        rule.onNodeWithTag("theme_preview_subtitle").assertTextEquals("NOTHING · LIST · DOCK")
+        rule.onNodeWithTag("theme_preview_subtitle").assertTextEquals("NOTHING · DOCK")
     }
 
     @Test
@@ -88,9 +116,13 @@ class ThemeSettingsScreenTest {
         show()
         scrollTo(hasTestTag("theme_visual_Nothing"))
         rule.onNodeWithTag("theme_visual_Nothing").performClick()
-        scrollTo(hasTestTag("theme_card_layout_StandardList"))
-        rule.onNodeWithTag("theme_card_layout_StandardList").performClick()
-        assertEquals(CardLayoutStyle.StandardList, settings.uxProfile.value.cardLayoutOverride)
+        openComponents()
+        rule.onNodeWithTag("theme_group_Common").performClick()
+        scrollTo(hasTestTag("theme_route_rail_ContinuousLine"))
+        rule.onNodeWithTag("theme_route_rail_ContinuousLine").performClick()
+        assertEquals(RouteRailStyle.ContinuousLine, settings.uxProfile.value.routeRailOverride)
+        back()
+        scrollTo(hasTestTag("theme_reset_overrides"))
         rule.onNodeWithTag("theme_reset_overrides").performClick()
         assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
     }
@@ -154,21 +186,31 @@ class ThemeSettingsScreenTest {
     }
 
     @Test
-    fun semanticAnchorMapping_alignsMaterialAndDashboardSections() {
-        assertEquals(ThemeSettingsSection.Preview, themeSettingsSectionForKey("preview"))
-        assertEquals(ThemeSettingsSection.VisualStyle, themeSettingsSectionForKey("visual_style"))
-        assertEquals(ThemeSettingsSection.VisualStyle, themeSettingsSectionForKey("profiles"))
-        assertEquals(ThemeSettingsSection.Components, themeSettingsSectionForKey("route_rail"))
-        assertEquals(ThemeSettingsSection.Components, themeSettingsSectionForKey("components"))
-        assertEquals(ThemeSettingsSection.Appearance, themeSettingsSectionForKey("mode"))
-        assertEquals(ThemeSettingsSection.Colors, themeSettingsSectionForKey("colors"))
-
-        assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = true))
-        assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = true))
-        assertEquals(6, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = true))
-        assertEquals(2, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = false))
-        assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = false))
-        assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = false))
+    fun switchingPreset_keepsOneEditorAndAllComponentChoices() {
+        show()
+        for (preset in listOf(VisualStyle.Nothing, VisualStyle.Material)) {
+            val tag = "theme_visual_${preset.name}"
+            scrollTo(hasTestTag(tag))
+            rule.onNodeWithTag(tag).performClick()
+            rule.onNodeWithTag(tag).assertIsDisplayed()
+            rule.onNodeWithTag("theme_Favorites_Bento").assertDoesNotExist()
+            openComponents()
+            val groups = mapOf(
+                "Home" to "Favorites Nearby HomeHeader QuickActions TransitCode CityPicker",
+                "Common" to "Capsule TopBar ActionBar Switch Hero",
+                "Transit" to "StopBoard LinePanel RouteSearch RouteResults RouteEditor RouteLegs",
+                "More" to "SettingsRows Display FavoriteEditor Schedule ReminderForm",
+            )
+            assertEquals(ComponentSlot.entries.map { it.name }.sorted(), groups.values.flatMap { it.split(" ") }.sorted())
+            for ((category, slots) in groups) {
+                rule.onNodeWithTag("theme_group_$category").performClick()
+                for (slot in slots.split(" ")) {
+                    scrollTo(hasTestTag("theme_${slot}_Classic"))
+                    rule.onNodeWithTag("theme_${slot}_Bento").assertExists()
+                }
+            }
+            back()
+        }
     }
 
     @Test
@@ -210,5 +252,49 @@ class ThemeSettingsScreenTest {
         scrollTo(hasTestTag("theme_shared_elements_switch"))
         rule.onNodeWithTag("theme_shared_elements_switch").performClick()
         assertNull(settings.uxProfile.value.sharedElementsOverride)
+    }
+
+    @Test
+    fun componentEditor_preservesPaletteAndMotionAndMixesItsOwnControls() {
+        val original = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing, microMotionOverride = false)
+        settings.setUxProfile(original)
+        show()
+        rule.onNodeWithText("THEME & COLOR").assertDoesNotExist()
+        openComponents()
+        rule.onNodeWithTag("theme_group_More").performClick()
+        rule.onNodeWithTag("theme_SettingsRows_Bento").performClick()
+        back()
+        scrollTo(hasTestTag("theme_open_components"))
+        rule.onNodeWithText("MIX & MATCH").assertIsDisplayed()
+        rule.onNodeWithText("THEME & COLOR").assertDoesNotExist()
+        openComponents()
+        scrollTo(hasTestTag("theme_reset_components"))
+        rule.onNodeWithTag("theme_reset_components").performClick()
+        assertEquals(original, settings.uxProfile.value)
+    }
+
+    @Test
+    fun picker_appliesIndependentComponentsAndPalette() {
+        show()
+        fun choose(tag: String) {
+            scrollTo(hasTestTag(tag))
+            rule.onNodeWithTag(tag).performClick()
+        }
+        openComponents()
+        choose("theme_Favorites_Bento")
+        back()
+        choose("theme_appearance_Nothing")
+        assertEquals(VisualStyle.Nothing, settings.uxProfile.value.appearanceOverride)
+        assertNull(settings.uxProfile.value.paletteOverride)
+        choose("theme_palette_Nothing")
+        val profile = settings.uxProfile.value
+        assertEquals(VisualStyle.Material, profile.baseStyle)
+        assertEquals(VisualStyle.Nothing, profile.paletteOverride)
+        assertEquals(mapOf(ComponentSlot.Favorites to ComponentStyle.Bento), profile.components)
+        scrollTo(hasTestTag("theme_fixed_palette_notice"))
+        choose("theme_visual_Nothing")
+        choose("theme_palette_Material")
+        scrollTo(hasTestTag("theme_seed_Teal"))
+        assertEquals(VisualStyle.Nothing, settings.uxProfile.value.baseStyle)
     }
 }

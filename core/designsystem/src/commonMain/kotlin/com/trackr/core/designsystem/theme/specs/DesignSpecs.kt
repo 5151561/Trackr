@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.RouteRailStyle
 
 /** 主信息卡（追踪/到站 Hero 卡）的渲染形态 */
@@ -31,18 +30,17 @@ data class ControlSpec(
     val switchTrackWidth: Dp = 52.dp,
     val switchTrackHeight: Dp = 32.dp,
     val switchAccentDot: Boolean = false,
-)
-
-/** 页面排版与卡片列数独立，切换单列时保留主题的顶栏、追踪卡和快捷入口。 */
-enum class PageStyle { Standard, Dashboard }
+) {
+    companion object {
+        val Bento = ControlSpec(useNativeMaterialSwitch = false, switchTrackWidth = 54.dp, switchAccentDot = true)
+    }
+}
 
 /** 布局语义规格 */
 @Immutable
 data class LayoutSpec(
-    val cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     val routeRail: RouteRailStyle = RouteRailStyle.ContinuousLine,
     val heroStyle: HeroStyle = HeroStyle.Standard,
-    val pageStyle: PageStyle = PageStyle.Standard,
 )
 
 /** 页面转场风格（由 `:composeApp` 桥接至 `:core:navigation`） */

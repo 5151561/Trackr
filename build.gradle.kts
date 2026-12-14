@@ -14,3 +14,21 @@ plugins {
     alias(libs.plugins.androidx.room) apply false
 }
 
+
+// 使用 Gradle wrapper 自带的 Kotlin PSI，无需在运行时引入编译器依赖。
+val kotlinCompilerLib = requireNotNull(gradle.gradleHomeDir).resolve("lib/*")
+val checkThemeBoundary = tasks.register<Exec>("checkThemeBoundary") {
+    group = "verification"
+    commandLine("java", "-cp", kotlinCompilerLib, "tests/theme-contracts/ThemeBoundary.java")
+}
+
+val checkThemeContracts = tasks.register<Exec>("checkThemeContracts") {
+    group = "verification"
+    dependsOn(checkThemeBoundary)
+    commandLine("python3", "tests/theme-contracts/check.py")
+}
+subprojects {
+    tasks.matching { it.name == "testAndroidHostTest" }.configureEach {
+        dependsOn(checkThemeContracts)
+    }
+}

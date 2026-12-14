@@ -250,13 +250,8 @@ internal fun LazyListScope.dashboardStopItems(
             DashChip("+ 加一条", background = MaterialTheme.colorScheme.surface) { send(StopDetailEvent.AddLine) }
         }
     }
-    val ordered = watch.lines.sortedBy {
-        when {
-            it.arrival.value == "到站了" -> 0
-            it.arrival.unit == "分钟" -> it.arrival.value.toIntOrNull() ?: Int.MAX_VALUE
-            else -> Int.MAX_VALUE
-        }
-    }
+    // 与首页共用领域层的到站顺序，避免从本地化文案反推 ETA。
+    val ordered = watch.orderedLines
     fun open(line: WatchLineUi): (() -> Unit)? = state.rows.firstOrNull { it.lineId == line.lineId && it.lineId.isNotBlank() }
         ?.let { row -> { send(StopDetailEvent.OpenLine(row)) } }
     ordered.firstOrNull()?.let { first ->

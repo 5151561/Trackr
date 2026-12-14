@@ -87,9 +87,9 @@ private val RailNameExtraHeight = 21.dp
 private const val RailDefaultNameLines = 5
 
 // 仪表盘把目标站放在卡片中央，普通走向条沿用目标站前两站作为起点。
-internal fun horizontalRailOffsetPx(index: Int, dashboard: Boolean, viewportPx: Int, density: androidx.compose.ui.unit.Density): Int =
+internal fun horizontalRailOffsetPx(index: Int, dotted: Boolean, viewportPx: Int, density: androidx.compose.ui.unit.Density): Int =
     with(density) {
-        if (dashboard) {
+        if (dotted) {
             val center = RailSidePadding + DashboardColumnWidth * (index + .5f)
             (center.roundToPx() - viewportPx / 2).coerceAtLeast(0)
         } else {
@@ -211,8 +211,8 @@ fun HorizontalRouteRail(
     if (stops.isEmpty()) return
 
     val density = LocalDensity.current
-    val dashboard = isDashboard
-    val columnWidth = if (dashboard) DashboardColumnWidth else HorizontalRailColumnWidth
+    val dotted = (TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix)
+    val columnWidth = if (dotted) DashboardColumnWidth else HorizontalRailColumnWidth
     val nameLines = remember(stops) { railNameLines(stops) }
     val firstIndexByOrder = remember(stops) { firstStopIndexByOrder(stops) }
     val contentWidth = RailSidePadding * 2 + columnWidth * stops.size
@@ -226,11 +226,11 @@ fun HorizontalRouteRail(
     // 磁贴内按实际车标层数和站名内容撑高，避免无车也预留两层车标、每一站都留候车和响应标签。
     val orderHeight = with(density) { 15.sp.toDp() }
     val charHeight = with(density) { RailNameLineHeight.toDp() }
-    val laneHeight = if (dashboard) {
+    val laneHeight = if (dotted) {
         val tiers = placements.maxOfOrNull { it.tier + 1 } ?: 0
         orderHeight + RailChipHeight * tiers
     } else RailBusLaneHeight
-    val railHeight = if (dashboard) null else horizontalRailHeight(nameLines, charHeight)
+    val railHeight = if (dotted) null else horizontalRailHeight(nameLines, charHeight)
     // Dashboard 虚拟化时按字体缩放后的精确规格（与 DashChip(size=9) 行高 13.sp + 上下 6.dp 及条件站 11.sp 一致）
     // 计算全线单列高度上限，确保任意字体缩放与特殊站点叠加下横向滚动高度严格稳定
     val selectedChipHeight = with(density) { (9 + 4).sp.toDp() } + 6.dp
@@ -317,7 +317,7 @@ fun HorizontalRouteRail(
                                                 busColors = busColors
                                             ),
                                             strokeWidthPx = trackStroke,
-                                            hasArrow = !dashboard && i % 3 == 0,
+                                            hasArrow = !dotted && i % 3 == 0,
                                             arrowPath = arrowPath,
                                             arrowStroke = arrowStroke,
                                             arrowGap = arrowGap,
@@ -340,7 +340,7 @@ fun HorizontalRouteRail(
                             nameLines = nameLines,
                             isSelected = stop.order == selectedStop?.order,
                             isPassed = stop.order < selectedOrder,
-                            dashboard = dashboard,
+                            dotted = dotted,
                             orderHeight = orderHeight,
                             onSelectStop = onSelectStop,
                             modifier = Modifier
@@ -377,7 +377,7 @@ private fun RailStopColumn(
     nameLines: Int,
     isSelected: Boolean,
     isPassed: Boolean,
-    dashboard: Boolean,
+    dotted: Boolean,
     orderHeight: Dp,
     onSelectStop: (BusStop) -> Unit,
     modifier: Modifier = Modifier
@@ -397,7 +397,7 @@ private fun RailStopColumn(
             .clickable { onSelect() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (dashboard) {
+        if (dotted) {
             InstrumentLabel(stop.order.toString(), Modifier.height(laneHeight).padding(top = (laneHeight - orderHeight).coerceAtLeast(0.dp)),
                 if (isSelected) MaterialTheme.colorScheme.secondary else nameColor)
         } else Spacer(Modifier.height(laneHeight))
@@ -415,7 +415,7 @@ private fun RailStopColumn(
             color = nameColor,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
-        if (dashboard && isSelected) DashChip("候车", selected = true, size = 9)
+        if (dotted && isSelected) DashChip("候车", selected = true, size = 9)
         if (isConditionStop) {
             Text(
                 text = stringResource(LineRes.string.line_rail_condition),
@@ -595,19 +595,19 @@ private fun RailBusChip(
     )
     val arrived = bus.isArrived
     val containerColor = when {
-        isDashboard -> MaterialTheme.colorScheme.inverseSurface
+        (TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) -> MaterialTheme.colorScheme.inverseSurface
         isSelected -> MaterialTheme.colorScheme.primaryContainer
         arrived -> busColors.busArrivingAmber
         else -> busColors.busChipContainer
     }
     val contentColor = when {
-        isDashboard -> MaterialTheme.colorScheme.inverseOnSurface
+        (TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) -> MaterialTheme.colorScheme.inverseOnSurface
         isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
         arrived -> busColors.busArrivedContent
         else -> busColors.busChipContent
     }
     val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }
-    val distance = if (isDashboard) bus.distanceToTargetMeters?.takeIf { it > 0 }?.let {
+    val distance = if ((TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix)) bus.distanceToTargetMeters?.takeIf { it > 0 }?.let {
         if (it < 1000) "${it}M" else "${it / 1000}.${it / 100 % 10}K"
     } else null
 

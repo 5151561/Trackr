@@ -17,7 +17,6 @@ import com.trackr.core.designsystem.resources.Res as DsRes
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.ResolvedTheme
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.feature.me.resources.*
@@ -28,20 +27,18 @@ import org.jetbrains.compose.resources.stringResource
 internal fun DashboardPreview(resolved: ResolvedTheme) {
     val colors = MaterialTheme.colorScheme
     val layout = resolved.specs.layout
-    val tile = layout.cardLayout == CardLayoutStyle.BentoTiles
     val floating = resolved.tabBar == TabBarStyle.FloatingCapsule
     DashTile(color = colors.surfaceVariant, padding = 14) {
         DashRow {
             InstrumentLabel("LIVE PREVIEW", Modifier.weight(1f), size = 11)
-            val summary = listOf(resolved.baseStyle.name.uppercase(), if (tile) "TILE" else "LIST",
-                if (floating) "FLOAT" else "DOCK").joinToString(" · ")
+            val summary = listOf(resolved.baseStyle.name.uppercase(), if (floating) "FLOAT" else "DOCK").joinToString(" · ")
             InstrumentLabel(summary, Modifier.testTag("theme_preview_subtitle"), colors.onSurface, 11)
         }
-        DashTile(inverse = tile, padding = 14, gap = 9) {
+        DashTile(inverse = true, padding = 14, gap = 9) {
             val ink = LocalContentColor.current
             val muted = ink.copy(alpha = .72f)
             DashRow {
-                SignalDot(if (tile) TrackrTheme.colors.inverseAccent else colors.secondary)
+                SignalDot(TrackrTheme.colors.inverseAccent)
                 DashTitle(stringResource(Res.string.theme_preview_stop), Modifier.weight(1f), 14)
                 DashChip(stringResource(Res.string.theme_preview_favorites), background = ink.copy(alpha = .1f), ink = ink)
             }
@@ -56,12 +53,8 @@ internal fun DashboardPreview(resolved: ResolvedTheme) {
                 }
             }
             PreviewRail(layout.routeRail)
-            if (!tile) {
-                HorizontalDivider(color = colors.surfaceVariant)
-                LastDeparture()
-            }
         }
-        if (tile) DashTile(padding = 14) { LastDeparture() }
+        DashTile(padding = 14) { LastDeparture() }
         DashRow {
             Box(Modifier.weight(1f).background(colors.inverseSurface, CircleShape).heightIn(min = 38.dp),
                 contentAlignment = Alignment.Center) {
@@ -102,8 +95,7 @@ private fun LastDeparture() {
 @Composable
 private fun PreviewRail(style: RouteRailStyle) {
     val ink = LocalContentColor.current
-    val accent = if (TrackrTheme.layout.cardLayout == CardLayoutStyle.BentoTiles)
-        TrackrTheme.colors.inverseAccent else MaterialTheme.colorScheme.secondary
+    val accent = TrackrTheme.colors.inverseAccent
     DashRow(Modifier.testTag("theme_preview_rail_${style.name}")) {
         TrackrTheme.icons.Bus(null, size = 16.dp)
         Canvas(Modifier.weight(1f).height(14.dp)) {

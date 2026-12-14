@@ -61,7 +61,7 @@ import com.trackr.ui.components.common.BusArrivalBadge
 import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.trackrBusOriginSharedBounds
-import com.trackr.ui.screens.linedetail.assignStableBusKeys
+import com.trackr.ui.screens.linedetail.busesForStop
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -130,12 +130,7 @@ fun BusListContent(
         } else {
             // 排序：未过本站（按距离升序）在前，已过本站沉底
             val keyedBuses = remember(lineDetail.buses, currentOrder) {
-                val sorted = lineDetail.buses.sortedWith(
-                    compareBy<LiveBus> { it.order > currentOrder }
-                        .thenBy { if (it.etaSeconds > 0) it.etaSeconds else Int.MAX_VALUE }
-                        .thenBy { currentOrder - it.order }
-                )
-                assignStableBusKeys(sorted)
+                busesForStop(lineDetail.buses, currentOrder)
             }
 
             if (useLazyList) {

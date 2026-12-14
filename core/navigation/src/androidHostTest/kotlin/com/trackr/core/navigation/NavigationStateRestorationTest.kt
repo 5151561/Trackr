@@ -57,7 +57,7 @@ class NavigationStateRestorationTest {
         line49, stop, ScreenKey.More, ScreenKey.About,
         ScreenKey.RouteDetail(groupId = "g1"), ScreenKey.RouteEdit(groupId = "g1"), ScreenKey.FavoritesEdit,
         ScreenKey.ChooseBoardedBus(sessionId = "s-1"),
-        ScreenKey.ReminderEdit(reminderId = "r1"), ScreenKey.AmapKey, ScreenKey.ThemeSettings,
+        ScreenKey.ReminderEdit(reminderId = "r1"), ScreenKey.AmapKey, ScreenKey.ThemeSettings, ScreenKey.ThemeComponents,
         ScreenKey.CustomColorThemes, ScreenKey.ColorTokenEditor(themeId = "t1"),
         ScreenKey.ThemeJsonIo(initialTab = "export", themeId = "t1"),
         ScreenKey.DataSource, ScreenKey.DataSourceImport, ScreenKey.DataSourceDetail(ruleDigest = "d1"),
@@ -259,6 +259,7 @@ class NavigationStateRestorationTest {
             ScreenKey.More -> ScreenKey.More.serializer()
             ScreenKey.About -> ScreenKey.About.serializer()
             ScreenKey.ThemeSettings -> ScreenKey.ThemeSettings.serializer()
+            ScreenKey.ThemeComponents -> ScreenKey.ThemeComponents.serializer()
             ScreenKey.CustomColorThemes -> ScreenKey.CustomColorThemes.serializer()
             is ScreenKey.ColorTokenEditor -> ScreenKey.ColorTokenEditor.serializer()
             is ScreenKey.ThemeJsonIo -> ScreenKey.ThemeJsonIo.serializer()

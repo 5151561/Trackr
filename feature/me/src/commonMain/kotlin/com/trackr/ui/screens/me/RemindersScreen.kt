@@ -121,13 +121,14 @@ fun RemindersScreen(
     var showTargetPicker by rememberSaveable { mutableStateOf(false) }
     var pendingTarget by remember { mutableStateOf<QuickReminderTarget?>(null) }
 
-    val dashboard = isDashboard
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
     val layoutDirection = LocalLayoutDirection.current
 
+    val compactTitle = TrackrTheme.kit.topBar.fixed
+    val schedule = TrackrTheme.kit.schedule
     Scaffold(
-        modifier = if (dashboard) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = if (compactTitle) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = {
             MeMessageHost(
@@ -136,58 +137,60 @@ fun RemindersScreen(
             ) { onEvent(RemindersEvent.MessageShown(it)) }
         },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop("定时", badge = "${state.enabledCount} ACTIVE") {
                     DashIcon(Res.drawable.ic_plus, "新建定时", Modifier.testTag(RemindersTags.FAB_ADD), inverse = true) {
                         showTargetPicker = true
                     }
                 }
-            } else LargeTopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(MeRes.string.reminders_title),
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (state.reminders.isNotEmpty()) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (state.enabledCount > 0) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                            ) {
-                                Text(
-                                    text = if (state.enabledCount > 0) {
-                                        stringResource(MeRes.string.reminders_active_count, state.enabledCount)
-                                    } else {
-                                        stringResource(MeRes.string.reminders_none_active)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
+            }, classic = {
+                LargeTopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(MeRes.string.reminders_title),
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (state.reminders.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
                                     color = if (state.enabledCount > 0) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                        MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (state.enabledCount > 0) {
+                                            stringResource(MeRes.string.reminders_active_count, state.enabledCount)
+                                        } else {
+                                            stringResource(MeRes.string.reminders_none_active)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (state.enabledCount > 0) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
                 )
-            )
+            })
         },
         floatingActionButton = {
-            if (!dashboard) ExtendedFloatingActionButton(
+            if (!compactTitle) ExtendedFloatingActionButton(
                 onClick = { showTargetPicker = true },
                 icon = {
                     Icon(
@@ -213,9 +216,9 @@ fun RemindersScreen(
                 .testTag(RemindersTags.LIST),
             contentPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + if (dashboard) 0.dp else 8.dp,
+                top = innerPadding.calculateTopPadding() + if (compactTitle) 0.dp else 8.dp,
                 end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current + if (dashboard) 16.dp else 88.dp
+                bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current + if (compactTitle) 16.dp else 88.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -237,22 +240,30 @@ fun RemindersScreen(
             } else {
                 state.nextTrigger?.let { next ->
                     item(key = "hero_next", contentType = "hero") {
-                        if (dashboard) NextAlarm(next, state.supportsAutoStart) {
-                            onEvent(RemindersEvent.OpenReminder(next.reminder.id))
-                        } else NextTriggerHeroCard(
-                            info = next,
-                            onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) }
-                        )
+                        TrackrTheme.kit.hero.Render(bento = {
+                            NextAlarm(next, state.supportsAutoStart) {
+                                onEvent(RemindersEvent.OpenReminder(next.reminder.id))
+                            }
+                        }, classic = {
+                            NextTriggerHeroCard(
+                                info = next,
+                                onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) }
+                            )
+                        })
                     }
                 }
 
                 item(key = "section_header", contentType = "section_header") {
-                    if (dashboard) InstrumentLabel("ALL SCHEDULES", Modifier.padding(top = 4.dp), size = 11) else Text(
-                        text = stringResource(MeRes.string.reminders_section_all),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-                    )
+                    schedule.Render(bento = {
+                        InstrumentLabel("ALL SCHEDULES", Modifier.padding(top = 4.dp), size = 11)
+                    }, classic = {
+                        Text(
+                            text = stringResource(MeRes.string.reminders_section_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                        )
+                    })
                 }
 
                 items(
@@ -474,125 +485,125 @@ private fun ReminderCard(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
-    if (isDashboard) {
+    TrackrTheme.kit.schedule.Render(bento = {
         AlarmTile(reminder, supportsAutoStart, onToggle, onClick)
-        return
-    }
-    val contentAlpha = if (reminder.enabled) 1f else 0.52f
-    TrackrSurfaceCard(
-        onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(RemindersTags.card(reminder.id))
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    }, classic = {
+        val contentAlpha = if (reminder.enabled) 1f else 0.52f
+        TrackrSurfaceCard(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(RemindersTags.card(reminder.id))
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .alpha(contentAlpha),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(contentAlpha),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = reminder.formatTime(),
-                        style = MaterialTheme.typography.eta.copy(fontSize = 28.sp, lineHeight = 32.sp),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (reminder.enabled) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = shortRepeatText(reminder.daysOfWeek),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (reminder.enabled) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            text = reminder.formatTime(),
+                            style = MaterialTheme.typography.eta.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                }
-
-                Text(
-                    text = buildReminderLineTitle(reminder),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (reminder.targetStopName.isNotBlank()) {
-                        Text(
-                            text = if (reminder.isRouteReminder) {
-                                "${reminder.targetStopName} 候车"
-                            } else {
-                                "${reminder.targetStopName} 上车"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (supportsAutoStart) {
-                        val chipText = when {
-                            reminder.autoStartLiveTracking && reminder.hasEndTime ->
-                                stringResource(MeRes.string.reminders_auto_track_end_chip, reminder.formatEndTime().orEmpty())
-                            reminder.autoStartLiveTracking ->
-                                stringResource(MeRes.string.reminders_auto_track_chip)
-                            else ->
-                                stringResource(MeRes.string.reminders_notify_only_chip)
-                        }
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (reminder.autoStartLiveTracking) {
-                                TrackrTheme.colors.goContainer
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (reminder.enabled) {
+                                MaterialTheme.colorScheme.secondaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                MaterialTheme.colorScheme.surfaceContainerHighest
                             }
                         ) {
                             Text(
-                                text = chipText,
+                                text = shortRepeatText(reminder.daysOfWeek),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (reminder.autoStartLiveTracking) {
-                                    TrackrTheme.colors.go
+                                fontWeight = FontWeight.Medium,
+                                color = if (reminder.enabled) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
-                }
-            }
 
-            Spacer(Modifier.width(12.dp))
-            TrackrSwitch(
-                checked = reminder.enabled,
-                onCheckedChange = onToggle
-            )
+                    Text(
+                        text = buildReminderLineTitle(reminder),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (reminder.targetStopName.isNotBlank()) {
+                            Text(
+                                text = if (reminder.isRouteReminder) {
+                                    "${reminder.targetStopName} 候车"
+                                } else {
+                                    "${reminder.targetStopName} 上车"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (supportsAutoStart) {
+                            val chipText = when {
+                                reminder.autoStartLiveTracking && reminder.hasEndTime ->
+                                    stringResource(MeRes.string.reminders_auto_track_end_chip, reminder.formatEndTime().orEmpty())
+                                reminder.autoStartLiveTracking ->
+                                    stringResource(MeRes.string.reminders_auto_track_chip)
+                                else ->
+                                    stringResource(MeRes.string.reminders_notify_only_chip)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (reminder.autoStartLiveTracking) {
+                                    TrackrTheme.colors.goContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
+                            ) {
+                                Text(
+                                    text = chipText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (reminder.autoStartLiveTracking) {
+                                        TrackrTheme.colors.go
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+                TrackrSwitch(
+                    checked = reminder.enabled,
+                    onCheckedChange = onToggle
+                )
+            }
         }
-    }
+    })
 }
 
 @Composable

@@ -1,5 +1,7 @@
 # Trackr UX Profile 架构设计与落地计划（`UxProfile` + `TrackrComponentKit` 版）
 
+> 这份原始设计保留作历史参照。实施以[多主题架构规范](../../theming.md)和[重构审计](../theme-architecture-audit.md)为准。文中 `CardLayout` 不再作为列数开关。收藏和附近分别选择真实组件，列数由可用空间和字号决定。禁止恢复 `card_layout` 或用它推断组件选择。
+
 > 目标：在 Trackr 的 KMP + Compose Multiplatform 工程中，采用 Android / Compose 成熟的**「两层分离：配置层 `UxProfile` + 多态渲染器层 `TrackrComponentKit`」**架构，将视觉 Token 与组件交互 UX 彻底解耦，做到**业务页面（`:feature:*`）零 `if (Nothing)` 判断**、支持自由混搭与未来无限扩展新皮肤，并以定稿的 12 页 **Nothing OS 纯色磁贴设计稿**作为首个新 Profile 落地。
 
 ---

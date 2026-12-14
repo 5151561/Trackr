@@ -1,5 +1,7 @@
 package com.trackr.feature.bus.home
 
+import com.trackr.ui.components.arrival.TileName
+import com.trackr.ui.components.arrival.TileBadge
 import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

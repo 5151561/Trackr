@@ -1,5 +1,6 @@
 package com.trackr.di
 
+import com.trackr.ui.screens.me.ThemeJsonIoViewModel
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
@@ -159,6 +160,7 @@ class KoinGraphVerifyTest {
         // 页面里由 koinViewModel() 从导航 entry 带进来；这里手动给一个
         SearchViewModel::class -> parametersOf(SavedStateHandle())
         ChooseBoardedBusViewModel::class -> parametersOf(ScreenKey.ChooseBoardedBus(sessionId = "s-1"))
+        ThemeJsonIoViewModel::class -> parametersOf(ScreenKey.ThemeJsonIo())
         ReminderEditViewModel::class -> parametersOf(ScreenKey.ReminderEdit(reminderId = "rem-1"))
         else -> emptyParametersHolder()
     }

@@ -2,6 +2,9 @@
 
 package com.trackr.ui.screens.me
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.disabled
+import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.designsystem.resources.color_picker_pick_color
 import com.trackr.core.designsystem.component.ColorPickerDialog
@@ -61,25 +64,7 @@ fun ThemeSettingsScreen(
     val resolved = remember(state.elderMode, state.uxProfile, reducedMotion) {
         ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile, reducedMotion)
     }
-    val standardListState = rememberLazyListState()
-    val dashboardListState = rememberLazyListState()
-    val useDashboard = isDashboard && !state.elderMode
-    var previousDashboard by remember { mutableStateOf(useDashboard) }
-    LaunchedEffect(useDashboard) {
-        if (previousDashboard != useDashboard) {
-            val outgoing = if (previousDashboard) dashboardListState else standardListState
-            val incoming = if (useDashboard) dashboardListState else standardListState
-            val visibleKey = outgoing.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-            val anchor = themeSettingsSectionForKey(visibleKey)
-                ?: themeSettingsSectionForIndex(outgoing.firstVisibleItemIndex, previousDashboard)
-            incoming.scrollToItem(themeSettingsIndexForSection(anchor, useDashboard))
-            previousDashboard = useDashboard
-        }
-    }
-    if (useDashboard) {
-        ProfileDashboard(state, resolved, modifier.fillMaxSize(), dashboardListState, onEvent)
-        return
-    }
+    val listState = rememberLazyListState()
     val nativeSystem = colors.source == ThemeColorSource.System && colors.followSystem && systemColors != null
     val seed = themeSeedColor(colors, systemColors)
     val enabled = !state.elderMode
@@ -95,18 +80,11 @@ fun ThemeSettingsScreen(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(Res.string.theme_title)) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(ThemeSettingsEvent.Back) }) {
-                        Icon(vectorResource(DsRes.drawable.ic_back), stringResource(DsRes.string.action_back))
-                    }
-                },
-            )
+            ThemeEditorBar(stringResource(Res.string.theme_title), "THEME & COLOR", onEvent)
         },
     ) { padding ->
         LazyColumn(
-            state = standardListState,
+            state = listState,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).testTag("theme_settings"),
             contentPadding = PaddingValues(dimens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(dimens.spaceXl),
@@ -120,113 +98,69 @@ fun ThemeSettingsScreen(
                         else -> "$seedName · $styleName"
                     }
                 } else {
-                    val packName = stringResource(ThemePackRegistry.get(resolved.baseStyle).displayName)
+                    val packName = stringResource(ThemePackRegistry.get(state.uxProfile.paletteOverride ?: resolved.baseStyle).displayName)
                     "$packName · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
-                    Text(
-                        text = previewSubtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("theme_preview_subtitle"),
-                    )
-                    ThemePreview()
-                }
+                resolved.kit.hero.Render(bento = {
+                    DashboardPreview(resolved)
+                }, classic = {
+                    Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
+                        Text(
+                            text = previewSubtitle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("theme_preview_subtitle"),
+                        )
+                        ThemePreview()
+                    }
+                })
             }
             item("mode") {
                 ThemeSection(stringResource(Res.string.theme_mode)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = state.mode == mode,
-                                onClick = { onEvent(ThemeSettingsEvent.SetMode(mode)) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
-                                modifier = Modifier.testTag("theme_mode_${mode.name}"),
-                            ) { Text(stringResource(modeLabel(mode))) }
-                        }
-                    }
+                    ThemeOptions(ThemeMode.entries, state.mode, true, "theme_mode",
+                        { stringResource(modeLabel(it)) }, { onEvent(ThemeSettingsEvent.SetMode(it)) })
                 }
             }
             item("visual_style") {
-                ThemeSection(stringResource(Res.string.theme_pack)) {
-                    val packs = ThemePackRegistry.all
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        packs.forEachIndexed { index, pack ->
-                            SegmentedButton(
-                                selected = state.uxProfile.baseStyle == pack.style,
-                                onClick = { onEvent(ThemeSettingsEvent.SetVisualStyle(pack.style)) },
-                                enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, packs.size),
-                                modifier = Modifier.testTag("theme_visual_${pack.style.name}"),
-                            ) { Text(stringResource(pack.displayName)) }
+                ThemeSection(
+                    title = stringResource(Res.string.theme_pack),
+                    trailing = if (state.uxProfile.hasOverrides && enabled) {
+                        {
+                            TextButton(
+                                onClick = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) },
+                                modifier = Modifier.testTag("theme_reset_overrides"),
+                            ) { Text(stringResource(Res.string.theme_reset_overrides)) }
                         }
-                    }
+                    } else null,
+                ) {
+                    ThemeOptions(ThemePackRegistry.all.map { it.style }, state.uxProfile.baseStyle, enabled,
+                        "theme_visual", { stringResource(ThemePackRegistry.get(it).displayName) },
+                        { onEvent(ThemeSettingsEvent.SetVisualStyle(it)) })
                 }
             }
-            item("tab_bar") {
-                ThemeSection(stringResource(Res.string.theme_tab_bar)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        TabBarStyle.entries.forEachIndexed { index, tabBar ->
-                            SegmentedButton(
-                                selected = resolved.tabBar == tabBar,
-                                onClick = { onEvent(ThemeSettingsEvent.SetTabBarStyle(tabBar)) },
-                                enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, TabBarStyle.entries.size),
-                                modifier = Modifier.testTag("theme_tab_bar_${tabBar.name}"),
-                            ) { Text(stringResource(tabBarStyleLabel(tabBar))) }
-                        }
-                    }
-                }
+            item("palette") {
+                ComponentChoiceGroup(
+                    label = stringResource(Res.string.theme_palette_only),
+                    options = VisualStyle.entries,
+                    selected = state.uxProfile.paletteOverride ?: resolved.baseStyle,
+                    enabled = enabled,
+                    tagPrefix = "theme_palette",
+                    optionLabel = { stringResource(ThemePackRegistry.get(it).displayName) },
+                    onSelect = { onEvent(ThemeSettingsEvent.SetPalette(it)) },
+                )
             }
-            item("card_layout") {
-                ThemeSection(stringResource(Res.string.theme_card_layout)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        CardLayoutStyle.entries.forEachIndexed { index, layout ->
-                            SegmentedButton(
-                                selected = resolved.specs.layout.cardLayout == layout,
-                                onClick = { onEvent(ThemeSettingsEvent.SetCardLayoutStyle(layout)) },
-                                enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, CardLayoutStyle.entries.size),
-                                modifier = Modifier.testTag("theme_card_layout_${layout.name}"),
-                            ) { Text(stringResource(cardLayoutStyleLabel(layout))) }
-                        }
-                    }
-                }
+            item("appearance") {
+                ComponentChoiceGroup(
+                    label = stringResource(Res.string.theme_appearance_only),
+                    options = VisualStyle.entries,
+                    selected = state.uxProfile.appearanceOverride ?: resolved.baseStyle,
+                    enabled = enabled,
+                    tagPrefix = "theme_appearance",
+                    optionLabel = { stringResource(ThemePackRegistry.get(it).displayName) },
+                    onSelect = { onEvent(ThemeSettingsEvent.SetAppearance(it)) },
+                )
             }
-            item("icon_pack") {
-                ThemeSection(stringResource(Res.string.theme_icon_pack)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        IconPackStyle.entries.forEachIndexed { index, iconPack ->
-                            SegmentedButton(
-                                selected = resolved.iconPack == iconPack,
-                                onClick = { onEvent(ThemeSettingsEvent.SetIconPackStyle(iconPack)) },
-                                enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, IconPackStyle.entries.size),
-                                modifier = Modifier.testTag("theme_icon_pack_${iconPack.name}"),
-                            ) { Text(stringResource(iconPackStyleLabel(iconPack))) }
-                        }
-                    }
-                }
-            }
-            item("route_rail") {
-                ThemeSection(stringResource(Res.string.theme_route_rail)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        RouteRailStyle.entries.forEachIndexed { index, rail ->
-                            SegmentedButton(
-                                selected = resolved.specs.layout.routeRail == rail,
-                                onClick = { onEvent(ThemeSettingsEvent.SetRouteRailStyle(rail)) },
-                                enabled = enabled,
-                                shape = SegmentedButtonDefaults.itemShape(index, RouteRailStyle.entries.size),
-                                modifier = Modifier.testTag("theme_route_rail_${rail.name}"),
-                            ) { Text(stringResource(routeRailStyleLabel(rail))) }
-                        }
-                    }
-                    if (state.uxProfile.hasOverrides && enabled) {
-                        TextButton(
-                            onClick = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) },
-                            modifier = Modifier.testTag("theme_reset_overrides"),
-                        ) { Text(stringResource(Res.string.theme_reset_overrides)) }
-                    }
-                }
+            item("components") {
+                ComponentEntry(state.uxProfile, enabled) { onEvent(ThemeSettingsEvent.OpenComponents) }
             }
             item("motion") {
                 val motionEnabled = enabled && !reducedMotion
@@ -235,7 +169,6 @@ fun ThemeSettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
                             MotionToggleRow(
                                 title = stringResource(Res.string.theme_shared_elements),
-                                subtitle = stringResource(Res.string.theme_shared_elements_desc),
                                 checked = resolved.specs.motion.sharedElementsEnabled,
                                 enabled = motionEnabled,
                                 tag = "theme_shared_elements_switch",
@@ -244,7 +177,6 @@ fun ThemeSettingsScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MotionToggleRow(
                                 title = stringResource(Res.string.theme_micro_motion),
-                                subtitle = stringResource(Res.string.theme_micro_motion_desc),
                                 checked = resolved.specs.motion.microMotionEnabled,
                                 enabled = motionEnabled,
                                 tag = "theme_micro_motion_switch",
@@ -402,62 +334,9 @@ fun ThemeSettingsScreen(
     }
 }
 
-/** 主题设置页跨布局切换时的语义分区锚点（避免不同布局按原始索引错位）。 */
-internal enum class ThemeSettingsSection {
-    Preview,
-    VisualStyle,
-    Components,
-    Appearance,
-    Colors,
-}
-
-internal fun themeSettingsSectionForKey(key: Any?): ThemeSettingsSection? = when (key) {
-    "preview" -> ThemeSettingsSection.Preview
-    "visual_style", "profiles_header", "profiles" -> ThemeSettingsSection.VisualStyle
-    "tab_bar", "card_layout", "icon_pack", "route_rail", "motion", "components_header", "components" -> ThemeSettingsSection.Components
-    "mode" -> ThemeSettingsSection.Appearance
-    "elder_notice", "fixed_palette_notice", "colors", "system_style", "style", "custom_color_library" -> ThemeSettingsSection.Colors
-    else -> null
-}
-
-internal fun themeSettingsSectionForIndex(index: Int, dashboard: Boolean): ThemeSettingsSection = if (dashboard) {
-    when {
-        index <= 0 -> ThemeSettingsSection.Preview
-        index <= 2 -> ThemeSettingsSection.VisualStyle
-        index <= 5 -> ThemeSettingsSection.Components
-        else -> ThemeSettingsSection.Appearance
-    }
-} else {
-    when {
-        index <= 0 -> ThemeSettingsSection.Preview
-        index == 1 -> ThemeSettingsSection.Appearance
-        index == 2 -> ThemeSettingsSection.VisualStyle
-        index <= 7 -> ThemeSettingsSection.Components
-        else -> ThemeSettingsSection.Colors
-    }
-}
-
-internal fun themeSettingsIndexForSection(section: ThemeSettingsSection, dashboard: Boolean): Int = if (dashboard) {
-    when (section) {
-        ThemeSettingsSection.Preview -> 0
-        ThemeSettingsSection.VisualStyle -> 1
-        ThemeSettingsSection.Components -> 3
-        ThemeSettingsSection.Appearance, ThemeSettingsSection.Colors -> 6
-    }
-} else {
-    when (section) {
-        ThemeSettingsSection.Preview -> 0
-        ThemeSettingsSection.Appearance -> 1
-        ThemeSettingsSection.VisualStyle -> 2
-        ThemeSettingsSection.Components -> 3
-        ThemeSettingsSection.Colors -> 8
-    }
-}
-
 @Composable
 private fun MotionToggleRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     enabled: Boolean,
     tag: String,
@@ -468,10 +347,7 @@ private fun MotionToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceM),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         TrackrSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -482,11 +358,83 @@ private fun MotionToggleRow(
 }
 
 @Composable
-private fun ThemeSection(title: String, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun <T : Enum<T>> ComponentChoiceGroup(
+    label: String,
+    options: List<T>,
+    selected: T,
+    enabled: Boolean,
+    tagPrefix: String,
+    optionLabel: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceS)) {
+        ThemeHeading(label)
+        ThemeOptions(options, selected, enabled, tagPrefix, optionLabel, onSelect)
+    }
+}
+
+@Composable
+private fun ThemeHeading(label: String) {
+    TrackrTheme.kit.settingsRows.Render(
+        classic = { Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) },
+        bento = { InstrumentLabel(label.uppercase(), size = 12) },
+    )
+}
+
+@Composable
+private fun <T : Enum<T>> ThemeOptions(
+    options: List<T>,
+    selected: T,
+    enabled: Boolean,
+    tagPrefix: String,
+    optionLabel: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    TrackrTheme.kit.settingsRows.Render(classic = {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    enabled = enabled,
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    modifier = Modifier.testTag("${tagPrefix}_${option.name}"),
+                ) { Text(optionLabel(option)) }
+            }
+        }
+    }, bento = {
+        DashRow(Modifier.fillMaxWidth().selectableGroup()) {
+            options.forEach { option ->
+                val active = selected == option
+                DashTile(
+                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_${option.name}")
+                        .semantics { this.selected = active; role = Role.RadioButton; if (!enabled) disabled() },
+                    inverse = active, padding = 12, gap = 6,
+                    onClick = if (enabled) ({ onSelect(option) }) else null,
+                ) {
+                    if (active) Icon(vectorResource(DsRes.drawable.ic_check), null, Modifier.size(16.dp))
+                    else Spacer(Modifier.size(16.dp))
+                    Text(optionLabel(option), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    })
+}
+
+@Composable
+private fun ThemeSection(
+    title: String,
+    value: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceM)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            if (value != null) Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ThemeHeading(title)
+            when {
+                trailing != null -> trailing()
+                value != null -> Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         content()
     }
@@ -734,10 +682,6 @@ private fun tabBarStyleLabel(style: TabBarStyle): StringResource = when (style) 
     TabBarStyle.ClassicDocked -> Res.string.theme_tab_bar_classic
     TabBarStyle.FloatingCapsule -> Res.string.theme_tab_bar_capsule
 }
-private fun cardLayoutStyleLabel(style: CardLayoutStyle): StringResource = when (style) {
-    CardLayoutStyle.StandardList -> Res.string.theme_card_layout_list
-    CardLayoutStyle.BentoTiles -> Res.string.theme_card_layout_bento
-}
 private fun iconPackStyleLabel(style: IconPackStyle): StringResource = when (style) {
     IconPackStyle.LineVector -> Res.string.theme_icon_pack_line
     IconPackStyle.PixelDotMatrix -> Res.string.theme_icon_pack_pixel
@@ -745,4 +689,127 @@ private fun iconPackStyleLabel(style: IconPackStyle): StringResource = when (sty
 private fun routeRailStyleLabel(style: RouteRailStyle): StringResource = when (style) {
     RouteRailStyle.ContinuousLine -> Res.string.theme_route_rail_continuous
     RouteRailStyle.DottedMatrix -> Res.string.theme_route_rail_dotted
+}
+
+
+@Composable
+private fun ThemeEditorBar(title: String, subtitle: String, onEvent: (ThemeSettingsEvent) -> Unit) {
+    val back = { onEvent(ThemeSettingsEvent.Back) }
+    TrackrTheme.kit.topBar.Render(
+        bento = { DashTop(title, subtitle, back) },
+        classic = {
+            TopAppBar(title = { Text(title) }, navigationIcon = {
+                IconButton(onClick = back) {
+                    Icon(vectorResource(DsRes.drawable.ic_back), stringResource(DsRes.string.action_back))
+                }
+            })
+        },
+    )
+}
+
+private val UxProfile.componentCount: Int
+    get() = components.size + listOfNotNull(tabBarOverride, iconPackOverride, routeRailOverride).size
+
+@Composable
+private fun ComponentEntry(profile: UxProfile, enabled: Boolean, open: () -> Unit) {
+    val title = stringResource(Res.string.theme_components)
+    val summary = if (profile.componentCount == 0) stringResource(Res.string.theme_mix_hint)
+        else stringResource(Res.string.theme_mix_count, profile.componentCount)
+    val entry = Modifier.fillMaxWidth().testTag("theme_open_components")
+    val arrow: @Composable () -> Unit = { Icon(vectorResource(DsRes.drawable.ic_chevron_right), null) }
+    TrackrTheme.kit.settingsRows.Render(
+        classic = {
+            ListItem(onClick = open, enabled = enabled, modifier = entry.clip(MaterialTheme.shapes.large),
+                supportingContent = { Text(summary) }, trailingContent = arrow) { Text(title) }
+        },
+        bento = {
+            DashTile(entry, onClick = if (enabled) open else null) {
+                DashRow {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        InstrumentLabel("MIX & MATCH")
+                        DashTitle(title)
+                        Text(summary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    arrow()
+                }
+            }
+        },
+    )
+}
+
+internal enum class ComponentGroup(val title: StringResource) {
+    Home(Res.string.theme_group_home),
+    Common(Res.string.theme_group_common),
+    Transit(Res.string.theme_group_transit),
+    More(Res.string.theme_group_more),
+}
+
+@Composable
+internal fun ThemeComponentsScreen(state: ThemeSettingsUiState, onEvent: (ThemeSettingsEvent) -> Unit) {
+    val enabled = !state.elderMode
+    val resolved = ThemeResolver.resolve(if (enabled) UiMode.Standard else UiMode.Elder,
+        state.uxProfile, TrackrTheme.motion.reducedMotion)
+    var group by rememberSaveable { mutableStateOf(ComponentGroup.Home) }
+    Scaffold(topBar = {
+        Column {
+            ThemeEditorBar(stringResource(Res.string.theme_components), "MIX & MATCH", onEvent)
+            PrimaryTabRow(selectedTabIndex = group.ordinal) {
+                ComponentGroup.entries.forEach { category ->
+                    Tab(selected = group == category, onClick = { group = category },
+                        modifier = Modifier.testTag("theme_group_${category.name}"),
+                        text = { Text(stringResource(category.title)) })
+                }
+            }
+        }
+    }) { padding ->
+        key(group) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                    .testTag("theme_components_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (group == ComponentGroup.Common) item("navigation") {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ComponentChoiceGroup(
+                            label = stringResource(Res.string.theme_tab_bar),
+                            options = TabBarStyle.entries,
+                            selected = resolved.tabBar,
+                            enabled = enabled,
+                            tagPrefix = "theme_tab_bar",
+                            optionLabel = { stringResource(tabBarStyleLabel(it)) },
+                            onSelect = { onEvent(ThemeSettingsEvent.SetTabBarStyle(it)) },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ComponentChoiceGroup(
+                            label = stringResource(Res.string.theme_icon_pack),
+                            options = IconPackStyle.entries,
+                            selected = resolved.iconPack,
+                            enabled = enabled,
+                            tagPrefix = "theme_icon_pack",
+                            optionLabel = { stringResource(iconPackStyleLabel(it)) },
+                            onSelect = { onEvent(ThemeSettingsEvent.SetIconPackStyle(it)) },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ComponentChoiceGroup(
+                            label = stringResource(Res.string.theme_route_rail),
+                            options = RouteRailStyle.entries,
+                            selected = resolved.specs.layout.routeRail,
+                            enabled = enabled,
+                            tagPrefix = "theme_route_rail",
+                            optionLabel = { stringResource(routeRailStyleLabel(it)) },
+                            onSelect = { onEvent(ThemeSettingsEvent.SetRouteRailStyle(it)) },
+                        )
+                    }
+                }
+                ComponentPicker(group, state.uxProfile, resolved.kit, enabled, onEvent)
+                if (enabled && state.uxProfile.componentCount > 0) item("reset_components") {
+                    TextButton(
+                        onClick = { onEvent(ThemeSettingsEvent.ResetComponents) },
+                        modifier = Modifier.fillMaxWidth().testTag("theme_reset_components"),
+                    ) { Text(stringResource(Res.string.theme_reset_components)) }
+                }
+            }
+        }
+    }
 }

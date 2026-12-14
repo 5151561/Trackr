@@ -48,7 +48,7 @@ fun DashboardTabContent(tab: DashboardTab, selected: Boolean, modifier: Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        if (TrackrTheme.resolved.iconPack == IconPackStyle.PixelDotMatrix) {
+        if (TrackrTheme.iconPack == IconPackStyle.PixelDotMatrix) {
             val glyph = when (tab) {
                 DashboardTab.Bus -> PixelIconPack.busGlyph
                 DashboardTab.Route -> PixelIconPack.routeGlyph

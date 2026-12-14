@@ -112,7 +112,6 @@ fun StopDetailScreen(
     /** 一次性提示（`StopDetailRoute` 传 `UserMessageHost`） */
     messageHost: @Composable () -> Unit = {}
 ) {
-    val dashboard = isDashboard
     val watch = state.watch.takeIf { !state.selecting }
 
     // 选线模式里系统返回 = 退出选线
@@ -122,10 +121,11 @@ fun StopDetailScreen(
         onBackCompleted = { onEvent(StopDetailEvent.CancelSelecting) }
     )
 
+    val stopBoard = TrackrTheme.kit.stopBoard
     Scaffold(
         modifier = modifier,
-        topBar = { if (dashboard) StopTop(state, onEvent) else StopDetailTopBar(state, watch, onEvent) },
-        bottomBar = { if (dashboard) StopFooter(state, watch, onEvent) else StopDetailBottomBar(state, watch, onEvent) },
+        topBar = { TrackrTheme.kit.topBar.Render(bento = { StopTop(state, onEvent) }, classic = { StopDetailTopBar(state, watch, onEvent) }) },
+        bottomBar = { TrackrTheme.kit.actionBar.Render(bento = { StopFooter(state, watch, onEvent) }, classic = { StopDetailBottomBar(state, watch, onEvent) }) },
         snackbarHost = messageHost
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
@@ -163,12 +163,12 @@ fun StopDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
-                    if (dashboard) {
+                    stopBoard.appendItems(bento = {
                         dashboardStopItems(state, watch, onEvent)
-                    } else {
+                    }, classic = {
                         if (watch != null) watchHeader(watch, onEvent)
                         lineItems(state, onEvent)
-                    }
+                    })
                 }
             }
         }
@@ -560,7 +560,7 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
         }
         return
     }
-    val first = watch.lines.firstOrNull()
+    val first = watch.orderedLines.firstOrNull()
     if (first != null) {
         item(key = "watch_hero", contentType = "watch_hero") {
             HeroCard(

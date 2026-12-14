@@ -107,7 +107,7 @@ class TabBarInsetsTest {
         var measuredBarHeightPx by mutableIntStateOf(0)
         var capturedBottomBarHeight: Dp = 0.dp
         var hostView: View? = null
-        val tabBar = FloatingCapsuleTabBar(dashboard = true)
+        val tabBar = FloatingCapsuleTabBar(instrumentTabs = true)
 
         rule.setContent {
             hostView = LocalView.current

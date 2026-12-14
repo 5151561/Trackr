@@ -1,5 +1,13 @@
 package com.trackr
 
+import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsSelected
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
+import androidx.compose.ui.test.onAllNodesWithTag
 import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -461,6 +469,37 @@ class TrackrAppNavigationTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themeComponents_backReturnsToEntryAndReopeningShowsSavedChoice() {
+        val appSettings = GlobalContext.get().get<SettingsRepository>()
+        val before = appSettings.uxProfile.value
+        appSettings.setUxProfile(UxProfile.MaterialDefault)
+        try {
+            launch()
+            clickTab("我的")
+            composeTestRule.waitUntil(timeoutMillis = 5_000) {
+                composeTestRule.onAllNodesWithTag("row_theme_settings").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeTestRule.onNodeWithTag("row_theme_settings").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("theme_settings").performScrollToNode(hasTestTag("theme_open_components"))
+            val entry = composeTestRule.onNodeWithTag("theme_open_components")
+            entry.performClick()
+            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsDisplayed().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsSelected()
+            assertEquals(ComponentStyle.Bento, appSettings.uxProfile.value.components[ComponentSlot.Favorites])
+            pressBack()
+            entry.assertIsDisplayed().performClick()
+            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsSelected()
+            pressBack()
+            pressBack()
+            composeTestRule.onNodeWithText("长辈版").assertExists()
+        } finally {
+            appSettings.setUxProfile(before)
+        }
+    }
+
+    @Test
     fun realTrackrRoot_switchingThemeAndTabBar_preservesCurrentTabSearchInputAndBackStack() {
         val appSettings = GlobalContext.get().get<SettingsRepository>()
         appSettings.setUxProfile(UxProfile.MaterialDefault)
@@ -486,6 +525,10 @@ class TrackrAppNavigationTest {
             // 4. 在「我的」页签切回 Material：仍停在「我的」页签，胶囊底栏退场
             composeTestRule.runOnIdle { appSettings.setUxProfile(UxProfile.MaterialDefault) }
             composeTestRule.waitForIdle()
+            // 主题快照读取可以跨帧完成，等真实底栏退场后再检查导航与轮询。
+            composeTestRule.waitUntil(timeoutMillis = 5_000) {
+                composeTestRule.onAllNodesWithTag("floating_capsule_tab_bar").fetchSemanticsNodes().isEmpty()
+            }
             composeTestRule.onNodeWithTag("floating_capsule_tab_bar").assertDoesNotExist()
             assertFalse("切回 Material 后仍应停在「我的」页签", homeViewModel.isPollingActive)
             composeTestRule.onNodeWithText("长辈版").assertExists()

@@ -164,7 +164,6 @@ fun FavoritesEditScreen(
     onEvent: (FavoritesEditEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dashboard = isDashboard
     var deleteGroup by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<FavoriteGroup?>(null) }
@@ -184,33 +183,36 @@ fun FavoritesEditScreen(
     // 仅在拖动手势回调中读取，用非可观察引用避免每次布局/滚动触发整页重组
     val viewportRef = remember { MutableRef(Rect.Zero) }
 
+    val favoriteEditor = TrackrTheme.kit.favoriteEditor
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop("编辑收藏", "GROUPS · LONG-PRESS TO REORDER", { onEvent(FavoritesEditEvent.Back) }) {
                     DashIcon(Res.drawable.ic_check, "完成", inverse = true) { onEvent(FavoritesEditEvent.Done) }
                 }
-            } else TopAppBar(
-                title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(FavoritesEditEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
-                        Text(stringResource(Res.string.action_done))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+            }, classic = {
+                TopAppBar(
+                    title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { onEvent(FavoritesEditEvent.Back) }) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
+                            Text(stringResource(Res.string.action_done))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            })
         }
     ) { innerPadding ->
         LazyColumn(
@@ -225,21 +227,25 @@ fun FavoritesEditScreen(
                 end = 16.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(if (dashboard) 10.dp else 16.dp)
+            verticalArrangement = Arrangement.spacedBy(favoriteEditor.rowSpacing)
         ) {
             item(key = "groups_title") {
-                if (dashboard) DashRow {
-                    InstrumentLabel("GROUPS · 收藏分组", Modifier.weight(1f), size = 11)
-                    DashChip("+ 新建分组", Modifier.testTag("btn_create_favorite_group"), selected = true) {
-                        showCreateGroup = true
+                favoriteEditor.Render(bento = {
+                    DashRow {
+                        InstrumentLabel("GROUPS · 收藏分组", Modifier.weight(1f), size = 11)
+                        DashChip("+ 新建分组", Modifier.testTag("btn_create_favorite_group"), selected = true) {
+                            showCreateGroup = true
+                        }
                     }
-                } else SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_groups))
+                }, classic = {
+                    SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_groups))
+                })
             }
 
             item(key = "groups_card") {
                 TrackrSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = if (dashboard) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = favoriteEditor.groupContainer,
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     ReorderableColumn(
@@ -249,7 +255,7 @@ fun FavoritesEditScreen(
                         viewportProvider = { viewportRef.value }
                     ) { id, handle, _ ->
                         val group = groupById[id] ?: return@ReorderableColumn
-                        if (dashboard) {
+                        favoriteEditor.Render(bento = {
                             DashRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
                                 Box(handle.width(24.dp).height(44.dp).semantics { contentDescription = "拖动排序" },
                                     contentAlignment = Alignment.Center) {
@@ -273,22 +279,24 @@ fun FavoritesEditScreen(
                             }
                             if (id != groupIds.last()) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
                                 color = MaterialTheme.colorScheme.background)
-                        } else GroupRow(
-                            group = group,
-                            count = itemCountByGroupId[group.id] ?: 0,
-                            handle = handle,
-                            onEdit = { editingGroup = group }
-                        )
+                        }, classic = {
+                            GroupRow(
+                                group = group,
+                                count = itemCountByGroupId[group.id] ?: 0,
+                                handle = handle,
+                                onEdit = { editingGroup = group }
+                            )
+                        })
                     }
 
-                    if (!dashboard && favoriteGroups.isNotEmpty()) {
+                    if (!favoriteEditor.createInHeader && favoriteGroups.isNotEmpty()) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
                     }
 
-                    if (!dashboard) Row(
+                    if (!favoriteEditor.createInHeader) Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreateGroup = true }
@@ -314,10 +322,14 @@ fun FavoritesEditScreen(
             }
 
             item(key = "favorites_title") {
-                if (dashboard) DashRow(Modifier.padding(top = 10.dp)) {
-                    InstrumentLabel("ALL ITEMS · 长按拖拽排序", Modifier.weight(1f), size = 11)
-                    InstrumentLabel("${items.size} TOTAL")
-                } else SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_favorites))
+                favoriteEditor.Render(bento = {
+                    DashRow(Modifier.padding(top = 10.dp)) {
+                        InstrumentLabel("ALL ITEMS · 长按拖拽排序", Modifier.weight(1f), size = 11)
+                        InstrumentLabel("${items.size} TOTAL")
+                    }
+                }, classic = {
+                    SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_favorites))
+                })
             }
 
             if (items.isEmpty()) {
@@ -333,7 +345,7 @@ fun FavoritesEditScreen(
                 item(key = "favorites_card") {
                     TrackrSurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = if (dashboard) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = favoriteEditor.itemContainer,
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         ReorderableColumn(
@@ -343,16 +355,20 @@ fun FavoritesEditScreen(
                             viewportProvider = { viewportRef.value }
                         ) { key, handle, lifted ->
                             val item = itemByKey[key] ?: return@ReorderableColumn
-                            if (dashboard) DashboardFavoriteRow(
-                                item, groupById[item.groupId], handle, lifted,
-                                onClick = { groupingKey = key }, onDelete = { deletingKey = key }
-                            ) else FavoriteRow(
-                                item = item,
-                                groupName = groupNames[item.groupId],
-                                handle = handle,
-                                onClick = { groupingKey = key },
-                                onDelete = { deletingKey = key }
-                            )
+                            favoriteEditor.Render(bento = {
+                                DashboardFavoriteRow(
+                                    item, groupById[item.groupId], handle, lifted,
+                                    onClick = { groupingKey = key }, onDelete = { deletingKey = key }
+                                )
+                            }, classic = {
+                                FavoriteRow(
+                                    item = item,
+                                    groupName = groupNames[item.groupId],
+                                    handle = handle,
+                                    onClick = { groupingKey = key },
+                                    onDelete = { deletingKey = key }
+                                )
+                            })
                         }
                     }
                 }
@@ -951,8 +967,8 @@ private fun ReorderableItemBox(
         dragging -> dragProvider()?.visualOffsetPx ?: 0f
         else -> lettingWayShift.value
     }
+    val editor = TrackrTheme.kit.favoriteEditor
     val lifted = dragging || settling != null
-    val dashboard = isDashboard
     val currentIndex by rememberUpdatedState(index)
     val currentOrder by rememberUpdatedState(order)
 
@@ -967,10 +983,10 @@ private fun ReorderableItemBox(
             .graphicsLayer {
                 translationY = shift
                 shadowElevation = if (lifted) dragElevation else 0f
-                if (dashboard) shape = RoundedCornerShape(24.dp)
+                shape = editor.dragShape
             }
             .background(
-                if (lifted && !dashboard) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+                if (lifted) editor.dragContainer else Color.Transparent
             )
     ) {
         row(

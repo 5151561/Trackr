@@ -61,7 +61,7 @@ SKIP_BUILD=1 scripts/motion-probe.sh '示例线路' 5 scroll
 ## 3. 新主题沿用已有的数据和交互
 
 1. 按[多主题规范](theming.md)先判断改的是配色、排版、组件形态还是布局。仅改外观时，在 `ThemePack` 提供默认值，经 `ThemeResolver` 合并 `UxProfile`。业务组件消费 `MaterialTheme.*` 和 `TrackrTheme.*`，禁止按 `VisualStyle` 分支。
-2. 确实要换布局时，在消费布局规格的位置选中一套实现。两套布局复用同一个 ViewModel、事件和数据源。别同时组合两棵完整页面再用透明度切换。验证混搭，例如换了主题仍由用户覆写走向条样式。
+2. 确实要换布局时，由 TrackrTheme.kit 对应槽位装配局部实现。两套布局复用同一个 ViewModel、事件和数据源。别同时组合两棵完整页面再用透明度切换。验证混搭，例如换了主题仍由用户覆写走向条样式。
 3. 缓存重复的文字分段、样式构造和形状时，把所有影响结果的值列入键。[Dashboard.kt](../core/designsystem/src/commonMain/kotlin/com/trackr/core/designsystem/component/dashboard/Dashboard.kt) 的 `MatrixTitle` 依赖文本、字号和主题文字样式，`DashTile` 的圆角只依赖半径。只记文本会在切主题后沿用旧字体，用整个页面状态作键又会让轮询冲掉缓存。简单取值无需逐个包 `remember`。
 4. [TrackrRoot](../composeApp/src/commonMain/kotlin/com/trackr/app/TrackrRoot.kt) 将共享元素和微动效偏好排除在整屏快照的触发条件之外。切开关时保持 `NavDisplay` 和共享布局结构稳定。[ThemeTransitionHost](../composeApp/src/commonMain/kotlin/com/trackr/app/ThemeTransitionHost.kt) 只在需要切换时捕获旧画面，原生地图、可见原生底栏等不适合快照的场景直接切换。
 

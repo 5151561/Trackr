@@ -15,13 +15,11 @@ import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.RailMode
 
 @Composable
 internal fun DisplayTiles(state: MeUiState, send: (MeEvent) -> Unit) {
     val vertical = state.railMode == RailMode.Vertical
-    val tile = TrackrTheme.layout.cardLayout == CardLayoutStyle.BentoTiles
     val appearance = { send(MeEvent.OpenThemeSettings) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DashTile(inverse = true, onClick = appearance) {
@@ -32,10 +30,9 @@ internal fun DisplayTiles(state: MeUiState, send: (MeEvent) -> Unit) {
                         InstrumentLabel("THEME & UX", color = LocalContentColor.current.copy(alpha = .7f), size = 11)
                     }
                     DashRow {
-                        MatrixMetric(TrackrTheme.resolved.baseStyle.name.uppercase(), 20)
+                        MatrixMetric(TrackrTheme.presetName, 20)
                         val palette = if (TrackrTheme.isDark) "深色" else "浅色"
-                        val layout = if (tile) "磁贴" else "列表"
-                        InstrumentLabel("$palette$layout · ${if (vertical) "竖向" else "横向"}走向",
+                        InstrumentLabel("${palette} · ${if (vertical) "竖向" else "横向"}走向",
                             color = LocalContentColor.current.copy(alpha = .7f), size = 11)
                     }
                 }

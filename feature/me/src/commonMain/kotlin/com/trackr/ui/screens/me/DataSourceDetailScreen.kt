@@ -59,7 +59,6 @@ import com.trackr.core.designsystem.component.dashboard.DashTile
 import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
-import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
@@ -82,7 +81,6 @@ fun DataSourceDetailScreen(
     onEvent: (DataSourceEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dashboard = isDashboard
     val colors = MaterialTheme.colorScheme
     val rule = ruleDigest?.let { digest -> state.rules.firstOrNull { it.digest == digest } }
     val isProtocol = ruleDigest == null
@@ -114,7 +112,7 @@ fun DataSourceDetailScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(DataSourceEvent.MessageShown(it)) } },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(
                     title = pageTitle,
                     subtitle = pageSubtitle,
@@ -133,7 +131,7 @@ fun DataSourceDetailScreen(
                         }
                     }
                 )
-            } else {
+            }, classic = {
                 TopAppBar(
                     title = {
                         Text(
@@ -167,7 +165,7 @@ fun DataSourceDetailScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
                 )
-            }
+            })
         }
     ) { innerPadding ->
         LazyColumn(

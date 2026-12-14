@@ -1,5 +1,7 @@
 # 测试策略与指南
 
+主题改动先运行 `./gradlew checkThemeContracts`，全量测试后运行 `python3 tests/theme-contracts/check.py --results`。参见[组件边界和反例](theming.md)。
+
 本项目测试涵盖核心算法、ViewModel 业务逻辑、Navigation 3 路由、Compose 界面行为与 JaCoCo 代码覆盖率。
 
 ---

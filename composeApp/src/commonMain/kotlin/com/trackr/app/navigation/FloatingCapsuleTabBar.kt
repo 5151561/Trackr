@@ -44,10 +44,10 @@ import com.trackr.core.navigation.ScreenKey
  * 透明背景 + 悬浮胶囊 + 主题底部间距 + 系统导航栏安全区；
  * 图标消费 当前主题的图标包，完整实现 [Role.Tab] 无障碍语义。
  */
-internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : AppTabBar {
-    private val bottomGap = if (dashboard) 16.dp else 12.dp
+internal class FloatingCapsuleTabBar(private val instrumentTabs: Boolean = false) : AppTabBar {
+    private val bottomGap = if (instrumentTabs) 16.dp else 12.dp
     override val collapsesOnScroll: Boolean = true
-    private val barHeight = if (dashboard) DashboardBarHeight else 68.dp
+    private val barHeight = if (instrumentTabs) DashboardBarHeight else 68.dp
     override val initialContentHeight = barHeight + bottomGap
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -63,7 +63,7 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                 .testTag("floating_capsule_tab_bar")
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = if (dashboard) 16.dp else 20.dp)
+                .padding(horizontal = if (instrumentTabs) 16.dp else 20.dp)
                 .padding(bottom = bottomGap),
             contentAlignment = Alignment.Center,
         ) {
@@ -80,7 +80,7 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (dashboard) 12.dp else 8.dp)
+                        .padding(horizontal = if (instrumentTabs) 12.dp else 8.dp)
                         .selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -91,11 +91,11 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                         val onTabClick = dropUnlessResumed { onSelect(key) }
                         val tabModifier = Modifier
                             .weight(1f)
-                            .height(if (dashboard) barHeight else 56.dp)
+                            .height(if (instrumentTabs) barHeight else 56.dp)
                             .clip(CircleShape)
                             .selectable(selected = isSelected, onClick = onTabClick, role = Role.Tab)
                             .testTag("floating_tab_${key::class.simpleName}")
-                        if (dashboard) {
+                        if (instrumentTabs) {
                             DashboardTabContent(dashboardTab(key), isSelected, tabModifier, label)
                             return@forEach
                         }

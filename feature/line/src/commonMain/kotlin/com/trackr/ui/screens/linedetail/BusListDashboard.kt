@@ -88,12 +88,7 @@ internal fun BusListDashboard(
     val colors = MaterialTheme.colorScheme
     val currentOrder = selectedStop?.order ?: 1
     val keyedBuses = remember(lineDetail.buses, currentOrder) {
-        val sorted = lineDetail.buses.sortedWith(
-            compareBy<LiveBus> { it.order > currentOrder }
-                .thenBy { if (it.etaSeconds > 0) it.etaSeconds else Int.MAX_VALUE }
-                .thenBy { currentOrder - it.order }
-        )
-        assignStableBusKeys(sorted)
+        busesForStop(lineDetail.buses, currentOrder)
     }
     val incoming = remember(keyedBuses, currentOrder) {
         keyedBuses.filter { it.bus.order <= currentOrder }

@@ -215,15 +215,17 @@ fun LineDetailScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val dashboard = isDashboard
+    val panel = TrackrTheme.kit.linePanel
+    val dotted = TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix
+    val compactTitle = TrackrTheme.kit.topBar.fixed
     val static = state.static
 
     // 走向条样式是「我的」里的全局设置，线路页不提供切换入口
     val isHorizontalRail = state.railMode == RailMode.Horizontal
     suspend fun railOffset(index: Int): Int {
         // 首帧还没完成测量时 viewportSize 为 0，此时计算偏移会把候车站推到最左边。
-        val width = if (dashboard) snapshotFlow { stripScrollState.viewportSize }.first { it > 0 } else 0
-        return horizontalRailOffsetPx(index, dashboard, width, density)
+        val width = if (dotted) snapshotFlow { stripScrollState.viewportSize }.first { it > 0 } else 0
+        return horizontalRailOffsetPx(index, dotted, width, density)
     }
     // 从某个站点点进来：走向条直接跳到那一站，只跳一次。主卡固定在顶部，不会跟着跳走。
     // 没带站序（搜索、收藏等）就保持从顶部开始；选站、轮询都不会再跳（换向另有滚动，见下）
@@ -291,7 +293,7 @@ fun LineDetailScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(
                     title = static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
                     subtitle = static?.line?.endStop?.let { "开往  $it" }.orEmpty(),
@@ -319,15 +321,17 @@ fun LineDetailScreen(
                         DashIcon(Res.drawable.ic_clock, "定时提醒", onClick = onOpenReminder)
                     }
                 }
-            } else LineTopBar(
-                title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
-                isFavorite = state.isFavorite,
-                actionsEnabled = static != null && state.selectedStop != null,
-                sharedLineKey = sharedLineKey,
-                onBack = onBackClick,
-                onReminder = onOpenReminder,
-                onToggleFavorite = onToggleFavorite
-            )
+            }, classic = {
+                LineTopBar(
+                    title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
+                    isFavorite = state.isFavorite,
+                    actionsEnabled = static != null && state.selectedStop != null,
+                    sharedLineKey = sharedLineKey,
+                    onBack = onBackClick,
+                    onReminder = onOpenReminder,
+                    onToggleFavorite = onToggleFavorite
+                )
+            })
         },
         bottomBar = {
             if (static != null) {
@@ -413,7 +417,7 @@ fun LineDetailScreen(
                     }
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (!dashboard) DirectionHeader(
+                            if (!compactTitle) DirectionHeader(
                                 static = static,
                                 onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) }
                             )
@@ -435,7 +439,7 @@ fun LineDetailScreen(
                                     }
                                 }
                             }
-                            if (dashboard) {
+                            panel.Render(bento = {
                                 // Dashboard 顶卡仅在到站卡与全部车辆之间切换；
                                 // 进入单车跟随时保持 followBackTo，避免外层退场期间内层同时切回 STATION_CARD。
                                 val dashCardMode = when (state.panelMode) {
@@ -491,21 +495,23 @@ fun LineDetailScreen(
                                         )
                                     }
                                 }
-                            } else HeroCard(
-                                state = state,
-                                static = static,
-                                onEvent = onEvent,
-                                onPickStop = pickStop,
-                                modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
-                                // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
-                                scrollable = !isHorizontalRail,
-                                collapsed = cardCollapsed,
-                                onToggleCollapsed = { cardCollapsed = !cardCollapsed }
-                            )
+                            }, classic = {
+                                HeroCard(
+                                    state = state,
+                                    static = static,
+                                    onEvent = onEvent,
+                                    onPickStop = pickStop,
+                                    modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
+                                    // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
+                                    scrollable = !isHorizontalRail,
+                                    collapsed = cardCollapsed,
+                                    onToggleCollapsed = { cardCollapsed = !cardCollapsed }
+                                )
+                            })
                         }
                     }
 
-                    if (dashboard) {
+                    panel.Render(bento = {
                         val detail = rememberLineDetail(static, state.live)
                         val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
                         val followedBusTransition = rememberFollowedBusTransitionState(
@@ -591,69 +597,71 @@ fun LineDetailScreen(
                                 }
                             }
                         }
-                    } else if (isHorizontalRail) {
-                        // 横排只有一条横线，没有竖排站点列表；用自定义 Layout 在单次测量流程中将横条居中于剩余高度，
-                        // 消除原先 onGloballyPositioned 回写 topBlockHeightPx 导致的首帧高度跳动与二次布局。
-                        val availableViewportHeightPx = with(density) {
-                            (viewportHeight - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp).roundToPx()
-                        }
-                        Layout(
-                            modifier = contentModifier,
-                            content = {
+                    }, classic = {
+                        if (isHorizontalRail) {
+                            // 横排只有一条横线，没有竖排站点列表；用自定义 Layout 在单次测量流程中将横条居中于剩余高度，
+                            // 消除原先 onGloballyPositioned 回写 topBlockHeightPx 导致的首帧高度跳动与二次布局。
+                            val availableViewportHeightPx = with(density) {
+                                (viewportHeight - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp).roundToPx()
+                            }
+                            Layout(
+                                modifier = contentModifier,
+                                content = {
+                                    topBlock()
+                                    HorizontalRouteRail(
+                                        stops = static.stops,
+                                        buses = live?.buses.orEmpty(),
+                                        selectedStop = state.selectedStop,
+                                        selectedBusId = state.followedBusId,
+                                        scrollState = stripScrollState,
+                                        onSelectStop = onSelectStop,
+                                        onSelectBus = onFollowBus,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            ) { measurables, constraints ->
+                                val childConstraints = constraints.copy(minHeight = 0)
+                                val topPlaceable = measurables[0].measure(childConstraints)
+                                // 走向条始终使用稳定的 minHeight = 0 约束测量，把剩余空间居中推迟到 Placement 阶段，
+                                // 避免主卡高度动画期间每帧改变走向条输入约束导致重复测量。
+                                // 站表为空时 HorizontalRouteRail 会提前 return 不产出节点，需用 getOrNull(1) 防越界。
+                                val railPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
+                                val remainingHeight = (availableViewportHeightPx - topPlaceable.height).coerceAtLeast(0)
+                                val railHeight = railPlaceable?.height ?: 0
+                                val railOffsetY = topPlaceable.height +
+                                    ((remainingHeight - railHeight) / 2).coerceAtLeast(0)
+                                val totalHeight = maxOf(
+                                    availableViewportHeightPx,
+                                    topPlaceable.height + railHeight,
+                                )
+                                layout(constraints.maxWidth, totalHeight) {
+                                    topPlaceable.placeRelative(0, 0)
+                                    railPlaceable?.placeRelative(0, railOffsetY)
+                                }
+                            }
+                        } else {
+                            Column(modifier = contentModifier) {
                                 topBlock()
-                                HorizontalRouteRail(
-                                    stops = static.stops,
-                                    buses = live?.buses.orEmpty(),
-                                    selectedStop = state.selectedStop,
-                                    selectedBusId = state.followedBusId,
-                                    scrollState = stripScrollState,
-                                    onSelectStop = onSelectStop,
-                                    onSelectBus = onFollowBus,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        ) { measurables, constraints ->
-                            val childConstraints = constraints.copy(minHeight = 0)
-                            val topPlaceable = measurables[0].measure(childConstraints)
-                            // 走向条始终使用稳定的 minHeight = 0 约束测量，把剩余空间居中推迟到 Placement 阶段，
-                            // 避免主卡高度动画期间每帧改变走向条输入约束导致重复测量。
-                            // 站表为空时 HorizontalRouteRail 会提前 return 不产出节点，需用 getOrNull(1) 防越界。
-                            val railPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
-                            val remainingHeight = (availableViewportHeightPx - topPlaceable.height).coerceAtLeast(0)
-                            val railHeight = railPlaceable?.height ?: 0
-                            val railOffsetY = topPlaceable.height +
-                                ((remainingHeight - railHeight) / 2).coerceAtLeast(0)
-                            val totalHeight = maxOf(
-                                availableViewportHeightPx,
-                                topPlaceable.height + railHeight,
-                            )
-                            layout(constraints.maxWidth, totalHeight) {
-                                topPlaceable.placeRelative(0, 0)
-                                railPlaceable?.placeRelative(0, railOffsetY)
+                                LazyColumn(
+                                    state = listState,
+                                    // 底部 = 底栏 + 系统导航栏（Scaffold 已算进 innerPadding），不用 consumeWindowInsets，避免被吃成 0（issue #2）
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = innerPadding.calculateBottomPadding() + 16.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    routeRailItems(
+                                        stops = static.stops,
+                                        busesByOrder = busesByOrder,
+                                        selectedOrder = state.selectedStop?.order,
+                                        selectedBusId = state.followedBusId,
+                                        onSelectStop = onSelectStop,
+                                        onSelectBus = onFollowBus
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        Column(modifier = contentModifier) {
-                            topBlock()
-                            LazyColumn(
-                                state = listState,
-                                // 底部 = 底栏 + 系统导航栏（Scaffold 已算进 innerPadding），不用 consumeWindowInsets，避免被吃成 0（issue #2）
-                                contentPadding = PaddingValues(top = 4.dp, bottom = innerPadding.calculateBottomPadding() + 16.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            ) {
-                                routeRailItems(
-                                    stops = static.stops,
-                                    busesByOrder = busesByOrder,
-                                    selectedOrder = state.selectedStop?.order,
-                                    selectedBusId = state.followedBusId,
-                                    onSelectStop = onSelectStop,
-                                    onSelectBus = onFollowBus
-                                )
-                            }
-                        }
-                    }
+                    })
                 }
             }
         }
@@ -1108,7 +1116,7 @@ private fun LineBottomBar(
     onSwitchDirection: () -> Unit,
     onOpenTransitCode: () -> Unit
 ) {
-    if (isDashboard) {
+    TrackrTheme.kit.actionBar.Render(bento = {
         DashFooter {
             DashButton(if (isTracking) "结束追踪" else "追踪",
                 Modifier.weight(1f), enabled = isTracking || canTrack, onClick = onToggleTracking)
@@ -1124,108 +1132,108 @@ private fun LineBottomBar(
                 }
             }
         }
-        return
-    }
-    val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
-    val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            // 三钮并排时缝隙收窄，320dp 小屏也放得下「追踪这班车」
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    }, classic = {
+        val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
+        val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp
         ) {
-            if (isTracking) {
-                OutlinedButton(
-                    onClick = onToggleTracking,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                ) {
-                    Text(
-                        text = stringResource(Res.string.action_end_tracking),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onToggleTracking,
-                    enabled = canTrack,
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                ) {
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_play),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(LineRes.string.line_detail_track_this),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
-            if (canSwitchDirection) {
-                FilledTonalIconButton(
-                    onClick = onSwitchDirection,
-                    enabled = !isSwitchingDirection,
-                    shape = CircleShape,
-                    // 语义挂在按钮上：转圈时图标没了，读屏也还能读出「换向 · 换向中」
-                    modifier = Modifier
-                        .size(52.dp)
-                        .semantics {
-                            contentDescription = switchDirectionLabel
-                            if (isSwitchingDirection) stateDescription = switchingDirectionLabel
-                        }
-                ) {
-                    if (isSwitchingDirection) {
-                        // 换向要重新拉反向线路：转圈 + 禁用，挡住连点（否则会连改两次线路）
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clearAndSetSemantics { }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                // 三钮并排时缝隙收窄，320dp 小屏也放得下「追踪这班车」
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isTracking) {
+                    OutlinedButton(
+                        onClick = onToggleTracking,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.action_end_tracking),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
-                    } else {
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleTracking,
+                        enabled = canTrack,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                    ) {
                         Icon(
-                            imageVector = vectorResource(Res.drawable.ic_swap),
+                            imageVector = vectorResource(Res.drawable.ic_play),
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(LineRes.string.line_detail_track_this),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (canSwitchDirection) {
+                    FilledTonalIconButton(
+                        onClick = onSwitchDirection,
+                        enabled = !isSwitchingDirection,
+                        shape = CircleShape,
+                        // 语义挂在按钮上：转圈时图标没了，读屏也还能读出「换向 · 换向中」
+                        modifier = Modifier
+                            .size(52.dp)
+                            .semantics {
+                                contentDescription = switchDirectionLabel
+                                if (isSwitchingDirection) stateDescription = switchingDirectionLabel
+                            }
+                    ) {
+                        if (isSwitchingDirection) {
+                            // 换向要重新拉反向线路：转圈 + 禁用，挡住连点（否则会连改两次线路）
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clearAndSetSemantics { }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_swap),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+                if (showTransitCode) {
+                    FilledTonalIconButton(
+                        onClick = onOpenTransitCode,
+                        shape = CircleShape,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        TrackrTheme.icons.Qr(
+                            contentDescription = stringResource(Res.string.transit_code),
+                            size = 24.dp,
                         )
                     }
                 }
             }
-            if (showTransitCode) {
-                FilledTonalIconButton(
-                    onClick = onOpenTransitCode,
-                    shape = CircleShape,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    TrackrTheme.icons.Qr(
-                        contentDescription = stringResource(Res.string.transit_code),
-                        size = 24.dp,
-                    )
-                }
-            }
         }
-    }
+    })
 }

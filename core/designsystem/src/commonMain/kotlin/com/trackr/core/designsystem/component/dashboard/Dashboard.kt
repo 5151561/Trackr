@@ -27,11 +27,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import com.trackr.core.designsystem.theme.eta
-import com.trackr.core.designsystem.theme.specs.PageStyle
 import org.jetbrains.compose.resources.DrawableResource
-
-val isDashboard: Boolean
-    @Composable get() = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
 
 @Composable
 fun SignalDot(color: Color = MaterialTheme.colorScheme.secondary, modifier: Modifier = Modifier) {

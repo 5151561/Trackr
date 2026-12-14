@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.SolidColor
 import com.trackr.core.designsystem.theme.groupAccentColor
 
 @Composable
-internal fun RouteDraft(state: RouteEditUiState, padding: PaddingValues, send: (RouteEditEvent) -> Unit) {
+internal fun RouteDraft(state: RouteEditUiState, padding: PaddingValues, inlineAdd: Boolean, send: (RouteEditEvent) -> Unit) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -100,12 +100,7 @@ internal fun RouteDraft(state: RouteEditUiState, padding: PaddingValues, send: (
                 }
             }
         }
-        item {
-            Box(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceVariant)
-                .clickable { send(RouteEditEvent.AddLeg) }.testTag("btn_add_leg").heightIn(min = 48.dp), Alignment.Center) {
-                InstrumentLabel("+ ADD TRANSFER LEG · 添加换乘段", color = colors.onSurface, size = 12)
-            }
-        }
+        if (inlineAdd) addTransferLeg(send)
     }
 }
 
@@ -118,5 +113,16 @@ private fun DraftField(label: String, value: String, tag: String, enabled: Boole
             DashTitle(value, size = 14)
         }
         Icon(vectorResource(Res.drawable.ic_chevron_right), null, Modifier.size(16.dp))
+    }
+}
+
+
+internal fun LazyListScope.addTransferLeg(send: (RouteEditEvent) -> Unit) {
+    item("add_transfer") {
+        val colors = MaterialTheme.colorScheme
+        Box(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceVariant)
+            .clickable { send(RouteEditEvent.AddLeg) }.testTag("btn_add_leg").heightIn(min = 48.dp), Alignment.Center) {
+            InstrumentLabel("+ ADD TRANSFER LEG · 添加换乘段", color = colors.onSurface, size = 12)
+        }
     }
 }

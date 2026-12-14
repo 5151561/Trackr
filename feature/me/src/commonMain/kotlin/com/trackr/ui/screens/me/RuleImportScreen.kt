@@ -59,7 +59,6 @@ import com.trackr.core.designsystem.component.dashboard.DashTile
 import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
-import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
@@ -86,7 +85,6 @@ fun RuleImportScreen(
     canPickFile: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val dashboard = isDashboard
     val colors = MaterialTheme.colorScheme
     var selectedTab by rememberSaveable { mutableStateOf(AddSourceTab.RULE) }
 
@@ -106,14 +104,14 @@ fun RuleImportScreen(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(
                     title = "添加数据源",
                     subtitle = "ADD DATA SOURCE",
                     back = { onEvent(RuleImportEvent.Back) },
                     actions = { Spacer(Modifier.size(44.dp)) }
                 )
-            } else {
+            }, classic = {
                 TopAppBar(
                     title = { Text(text = "添加数据源", fontWeight = FontWeight.Bold) },
                     navigationIcon = {
@@ -126,7 +124,7 @@ fun RuleImportScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
                 )
-            }
+            })
         },
         bottomBar = {
             Box(

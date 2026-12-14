@@ -110,6 +110,13 @@ internal data class KeyedLiveBus(
     val allowSharedAnchor: Boolean,
 )
 
+internal fun busesForStop(buses: List<LiveBus>, currentOrder: Int): List<KeyedLiveBus> =
+    assignStableBusKeys(buses.sortedWith(
+        compareBy<LiveBus> { it.order > currentOrder }
+            .thenBy { if (it.etaSeconds > 0) it.etaSeconds else Int.MAX_VALUE }
+            .thenBy { currentOrder - it.order }
+    ))
+
 /**
  * 为整份车辆列表一次性分配稳定组合身份与共享元素资格（Standard 与 Dashboard 共用）。
  */

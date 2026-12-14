@@ -93,8 +93,12 @@ data class WatchTogetherUi(
     val lines: List<WatchLineUi>,
     val isOnBoard: Boolean = false,
     val boardedTitle: String = "",
-    val boardedDetail: String = ""
-)
+    val boardedDetail: String = "",
+    /** 实时会话由领域层排好。仅有站数的离线展示数据按站距稳定排序。 */
+    val hasArrivalOrder: Boolean = false,
+) {
+    val orderedLines = if (hasArrivalOrder) lines else lines.sortedBy { it.stopsAway ?: Int.MAX_VALUE }
+}
 
 /**
  * 一起等里的一条线。

@@ -68,6 +68,9 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object ThemeSettings : ScreenKey
 
+    @Serializable
+    data object ThemeComponents : ScreenKey
+
     /** 自定义配色库（多套 Material 颜色 Token 方案管理） */
     @Serializable
     data object CustomColorThemes : ScreenKey

@@ -150,7 +150,8 @@ internal fun watchUiOf(session: TrackingSession?, pageStopId: String, stops: Lis
     }
     return WatchTogetherUi(
         lineCount = target.lines.size,
-        lines = session.watchedLines.map { watchLineUiOf(it, target.stopName) }
+        lines = session.watchedLines.map { watchLineUiOf(it, target.stopName) },
+        hasArrivalOrder = true,
     )
 }
 

@@ -1,5 +1,8 @@
 package com.trackr.feature.bus.home
 
+import com.trackr.ui.components.arrival.TileName
+import com.trackr.ui.components.arrival.TileBadge
+import com.trackr.ui.components.arrival.FavoriteBusTileContent
 import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,7 +44,6 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_edit
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.groupAccentColor
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_favorites_all
@@ -57,7 +59,7 @@ import com.trackr.ui.motion.trackrPreActivateLineAnchor
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, onEvent: (BusHomeEvent) -> Unit, showCreate: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -85,6 +87,12 @@ internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, on
             Group(null)
             state.favoriteGroups.forEach { Group(it) }
         }
+        if (showCreate) {
+            androidx.compose.material3.TextButton(
+                onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                modifier = Modifier.testTag("btn_home_create_route")
+            ) { Text("新建路线") }
+        }
         if (hasAny) {
             val edit = stringResource(Res.string.action_edit)
             InstrumentLabel("EDIT", Modifier.clickable { onEvent(BusHomeEvent.EditFavorites) }
@@ -97,13 +105,12 @@ internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, on
 /** 保留每条收藏的 key 和顺序。整站另起一行，占满全部列。 */
 internal fun LazyGridScope.dashboardFavorites(
     rows: List<FavoriteRowUi>,
-    layout: CardLayoutStyle,
+    compact: Boolean,
     colors: ColorScheme,
     cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit,
 ) {
-    val compact = layout == CardLayoutStyle.BentoTiles
     items(
         items = rows, key = { it.key },
         span = { GridItemSpan(if (it is FavoriteRowUi.Station) maxLineSpan else 1) },
@@ -145,32 +152,17 @@ internal fun LazyGridScope.dashboardFavorites(
             ) {
                 when (row) {
                     is FavoriteRowUi.Stop -> {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.weight(1f)) {
-                                TileBadge(
-                                    text = row.lineName,
-                                    background = colors.inverseSurface,
-                                    ink = colors.inverseOnSurface,
-                                    modifier = Modifier.trackrLineOriginSharedBounds(
-                                        key = stopSharedKey,
-                                        originRegistry = originRegistry,
-                                        clipShape = CircleShape,
-                                    ),
-                                )
-                            }
-                            row.groupColor?.let { SignalDot(groupAccentColor(it)) }
-                            InstrumentLabel("BUS")
-                        }
-                        Column(Modifier.padding(vertical = 6.dp)) {
-                            TileName(row.stopName)
-                            Text(row.direction, fontSize = 12.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val metric = row.arrival.readout()
-                            if (metric == "NOW") SignalDot()
-                            MatrixMetric(metric, 22, description = row.arrival.big)
-                        }
+                        FavoriteBusTileContent(
+                            lineName = row.lineName,
+                            stopName = row.stopName,
+                            direction = row.direction,
+                            arrival = row.arrival,
+                            metric = row.arrival.readout(),
+                            accent = row.groupColor?.let { groupAccentColor(it) },
+                            badgeModifier = Modifier.trackrLineOriginSharedBounds(
+                                key = stopSharedKey, originRegistry = originRegistry, clipShape = CircleShape,
+                            ),
+                        )
                     }
                     is FavoriteRowUi.Route -> {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -201,23 +193,6 @@ internal fun LazyGridScope.dashboardFavorites(
             }
         }
     }
-}
-
-@Composable
-internal fun TileName(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-internal fun TileBadge(
-    text: String,
-    background: Color = MaterialTheme.colorScheme.background,
-    ink: Color = MaterialTheme.colorScheme.onSurface,
-    modifier: Modifier = Modifier,
-) {
-    InstrumentLabel(text, modifier.background(background, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
-        color = ink, size = 11)
 }
 
 @Composable

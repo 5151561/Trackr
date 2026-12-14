@@ -64,7 +64,6 @@ import com.trackr.core.designsystem.component.dashboard.DashButton
 import com.trackr.core.designsystem.component.dashboard.DashFooter
 import com.trackr.core.designsystem.component.dashboard.DashIcon
 import com.trackr.core.designsystem.component.dashboard.DashTop
-import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
@@ -216,7 +215,6 @@ fun RouteDetailScreen(
 
     val isWatchRoute = group != null && WatchTogetherRoute.isWatchRoute(group)
     val session = activeSession?.takeIf { it.groupId == group?.id && !it.isCompleted }
-    val dashboard = isDashboard
 
     Scaffold(
         modifier = modifier,
@@ -228,7 +226,7 @@ fun RouteDetailScreen(
             )
         },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(
                     title = group?.name ?: stringResource(RouteRes.string.route_detail_title),
                     subtitle = group?.let { routeDetailDashboardSubtitle(it) }.orEmpty(),
@@ -284,88 +282,90 @@ fun RouteDetailScreen(
                         Spacer(Modifier.width(44.dp))
                     }
                 }
-            } else TopAppBar(
-                title = {
-                    Text(
-                        text = group?.name ?: stringResource(RouteRes.string.route_detail_title),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(RouteDetailEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
+            }, classic = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = group?.name ?: stringResource(RouteRes.string.route_detail_title),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
-                    }
-                },
-                actions = {
-                    if (group != null && !group.isTemporary) {
-                        IconButton(
-                            onClick = { showReminder = true },
-                            modifier = Modifier.testTag("btn_route_reminder")
-                        ) {
-                            TrackrTheme.icons.Timer(
-                                contentDescription = stringResource(RouteRes.string.route_detail_reminder)
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { onEvent(RouteDetailEvent.Back) }) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
                             )
                         }
-                        Box {
-                            IconButton(onClick = { showMore = true }) {
-                                Icon(
-                                    imageVector = vectorResource(Res.drawable.ic_more),
-                                    contentDescription = stringResource(Res.string.more_actions)
+                    },
+                    actions = {
+                        if (group != null && !group.isTemporary) {
+                            IconButton(
+                                onClick = { showReminder = true },
+                                modifier = Modifier.testTag("btn_route_reminder")
+                            ) {
+                                TrackrTheme.icons.Timer(
+                                    contentDescription = stringResource(RouteRes.string.route_detail_reminder)
                                 )
                             }
-                            DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("编辑路线") },
-                                    onClick = { showMore = false; onEvent(RouteDetailEvent.EditRoute) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(RouteRes.string.route_detail_rename)) },
-                                    onClick = { showMore = false; showRename = true }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(RouteRes.string.route_detail_change_group)) },
-                                    onClick = { showMore = false; showMoveGroup = true }
-                                )
-                                if (!isWatchRoute) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(RouteRes.string.route_detail_reverse)) },
-                                        onClick = { showMore = false; onEvent(RouteDetailEvent.CreateReverse) }
+                            Box {
+                                IconButton(onClick = { showMore = true }) {
+                                    Icon(
+                                        imageVector = vectorResource(Res.drawable.ic_more),
+                                        contentDescription = stringResource(Res.string.more_actions)
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(RouteRes.string.route_detail_delete), color = MaterialTheme.colorScheme.error) },
-                                    onClick = { showMore = false; showDelete = true }
-                                )
+                                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("编辑路线") },
+                                        onClick = { showMore = false; onEvent(RouteDetailEvent.EditRoute) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RouteRes.string.route_detail_rename)) },
+                                        onClick = { showMore = false; showRename = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RouteRes.string.route_detail_change_group)) },
+                                        onClick = { showMore = false; showMoveGroup = true }
+                                    )
+                                    if (!isWatchRoute) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(RouteRes.string.route_detail_reverse)) },
+                                            onClick = { showMore = false; onEvent(RouteDetailEvent.CreateReverse) }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(RouteRes.string.route_detail_delete), color = MaterialTheme.colorScheme.error) },
+                                        onClick = { showMore = false; showDelete = true }
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+            })
         },
         bottomBar = {
             if (group != null) {
-                if (dashboard) {
+                TrackrTheme.kit.actionBar.Render(bento = {
                     DashBottomBar(
                         group = group,
                         session = session,
                         onEvent = onEvent,
                         onSave = { showSave = true }
                     )
-                } else {
+                }, classic = {
                     BottomBar(
                         group = group,
                         session = session,
                         onEvent = onEvent,
                         onSave = { showSave = true }
                     )
-                }
+                })
             }
         }
     ) { innerPadding ->
@@ -385,7 +385,7 @@ fun RouteDetailScreen(
             return@Scaffold
         }
 
-        if (dashboard) {
+        TrackrTheme.kit.routeLegs.Render(bento = {
             RouteDetailDashboard(
                 group = group,
                 session = session,
@@ -397,65 +397,67 @@ fun RouteDetailScreen(
                 padding = innerPadding,
                 onEvent = onEvent
             )
-        } else LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "meta", contentType = "route_meta") {
-                Text(
-                    text = metaText(group),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-
-            if (session != null) {
-                item(key = "tracking", contentType = "route_tracking") {
-                    TrackingCard(
-                        session = session,
-                        boardChoiceSessionId = boardChoiceSessionId,
-                        onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) }
+        }, classic = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    end = 16.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "meta", contentType = "route_meta") {
+                    Text(
+                        text = metaText(group),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
-            }
 
-            group.legs.forEachIndexed { index, leg ->
-                item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
-                    val legKey = "${group.id}_${leg.legIndex}"
-                    LegBlock(
-                        group = group,
-                        leg = leg,
-                        index = index,
-                        isWatchLeg = WatchTogetherRoute.isWatchLeg(leg),
-                        selectedLineId = selectedLineKeys[legKey],
-                        selectedLineIds = selectedLineIdsByLeg[legKey],
-                        infoOf = { candidate ->
-                            candidateRealtimeMap["${group.id}_${leg.legIndex}_${candidate.lineId}"]
-                                ?: candidateRealtimeMap["${candidate.lineId}_${candidate.toStopOrder}"]
-                        },
-                        fallbackEtaOf = { candidate ->
-                            realtimeSummaries["${candidate.lineId}_${candidate.toStopOrder}"]
-                        },
-                        onSelect = { lineId -> onEvent(RouteDetailEvent.SelectLine(leg.legIndex, lineId)) },
-                        onAdd = { onEvent(RouteDetailEvent.OpenAddLinePicker(leg.legIndex)) },
-                        onChangeAlightStop = { onEvent(RouteDetailEvent.OpenAlightStopPicker(leg.legIndex)) },
-                        onOpenLine = { onEvent(RouteDetailEvent.OpenLine(it)) }
-                    )
+                if (session != null) {
+                    item(key = "tracking", contentType = "route_tracking") {
+                        TrackingCard(
+                            session = session,
+                            boardChoiceSessionId = boardChoiceSessionId,
+                            onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) }
+                        )
+                    }
                 }
-                if (index < group.legs.lastIndex) {
-                    item(key = "walk_${leg.legIndex}", contentType = "route_walk") {
-                        WalkBlock(legs = listOf(leg, group.legs[index + 1]))
+
+                group.legs.forEachIndexed { index, leg ->
+                    item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
+                        val legKey = "${group.id}_${leg.legIndex}"
+                        LegBlock(
+                            group = group,
+                            leg = leg,
+                            index = index,
+                            isWatchLeg = WatchTogetherRoute.isWatchLeg(leg),
+                            selectedLineId = selectedLineKeys[legKey],
+                            selectedLineIds = selectedLineIdsByLeg[legKey],
+                            infoOf = { candidate ->
+                                candidateRealtimeMap["${group.id}_${leg.legIndex}_${candidate.lineId}"]
+                                    ?: candidateRealtimeMap["${candidate.lineId}_${candidate.toStopOrder}"]
+                            },
+                            fallbackEtaOf = { candidate ->
+                                realtimeSummaries["${candidate.lineId}_${candidate.toStopOrder}"]
+                            },
+                            onSelect = { lineId -> onEvent(RouteDetailEvent.SelectLine(leg.legIndex, lineId)) },
+                            onAdd = { onEvent(RouteDetailEvent.OpenAddLinePicker(leg.legIndex)) },
+                            onChangeAlightStop = { onEvent(RouteDetailEvent.OpenAlightStopPicker(leg.legIndex)) },
+                            onOpenLine = { onEvent(RouteDetailEvent.OpenLine(it)) }
+                        )
+                    }
+                    if (index < group.legs.lastIndex) {
+                        item(key = "walk_${leg.legIndex}", contentType = "route_walk") {
+                            WalkBlock(legs = listOf(leg, group.legs[index + 1]))
+                        }
                     }
                 }
             }
-        }
+        })
     }
 
     if (addLinePicker != null) {

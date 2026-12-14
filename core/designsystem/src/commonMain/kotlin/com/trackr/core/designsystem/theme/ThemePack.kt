@@ -1,5 +1,7 @@
 package com.trackr.core.designsystem.theme
 
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
@@ -9,12 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import com.trackr.core.designsystem.theme.specs.ControlSpec
 import com.trackr.core.designsystem.theme.specs.HeroStyle
-import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.LayoutSpec
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -46,11 +46,8 @@ interface ThemePack {
     val tokens: ThemeTokens
     val supportsDynamicColor: Boolean
     val surface: SurfaceSpec
-    val controls: ControlSpec
     val motion: TrackrMotionSpec
-    val pageStyle: PageStyle get() = PageStyle.Standard
-    val defaultHeroStyle: HeroStyle
-    val defaultCardLayout: CardLayoutStyle
+    val componentDefaults: Map<ComponentSlot, ComponentStyle> get() = emptyMap()
     val defaultTabBar: TabBarStyle
     val defaultRouteRail: RouteRailStyle
     val defaultIconPack: IconPackStyle
@@ -70,27 +67,37 @@ data class ResolvedTheme(
     val iconPack: IconPackStyle,
     val tabBar: TabBarStyle,
     val supportsDynamicColor: Boolean,
+    val appearance: ThemeTokens = tokens,
+    val palette: ThemeTokens = tokens,
+    val kit: TrackrComponentKit = TrackrComponentKit(),
 )
 
-internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme = ResolvedTheme(
-    uiMode = UiMode.Standard,
-    baseStyle = style,
-    tokens = tokens,
-    specs = TrackrDesignSpecs(
-        surface = surface,
-        controls = controls,
-        layout = LayoutSpec(
-            cardLayout = profile.cardLayoutOverride ?: defaultCardLayout,
-            routeRail = profile.routeRailOverride ?: defaultRouteRail,
-            heroStyle = defaultHeroStyle,
-            pageStyle = pageStyle,
+internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme {
+    val appearancePack = profile.appearanceOverride?.let(ThemePackRegistry::get) ?: this
+    val colors = profile.paletteOverride?.let(ThemePackRegistry::get) ?: this
+    val kit = TrackrComponentKit(componentDefaults, profile.components)
+    val hero = if (kit[ComponentSlot.Hero] == ComponentStyle.Bento) HeroStyle.Matrix else HeroStyle.Standard
+    return ResolvedTheme(
+        uiMode = UiMode.Standard,
+        baseStyle = style,
+        tokens = tokens,
+        specs = TrackrDesignSpecs(
+            surface = appearancePack.surface.copy(useInvertedHeroSurface = hero == HeroStyle.Matrix),
+            controls = if (kit[ComponentSlot.Switch] == ComponentStyle.Bento) ControlSpec.Bento else ControlSpec(),
+            layout = LayoutSpec(
+                routeRail = profile.routeRailOverride ?: defaultRouteRail,
+                heroStyle = hero,
+            ),
+            motion = motion.copy(
+                sharedElementsEnabled = profile.sharedElementsOverride ?: motion.sharedElementsEnabled,
+                microMotionEnabled = profile.microMotionOverride ?: motion.microMotionEnabled,
+            ),
         ),
-        motion = motion.copy(
-            sharedElementsEnabled = profile.sharedElementsOverride ?: motion.sharedElementsEnabled,
-            microMotionEnabled = profile.microMotionOverride ?: motion.microMotionEnabled,
-        ),
-    ),
-    iconPack = profile.iconPackOverride ?: defaultIconPack,
-    tabBar = profile.tabBarOverride ?: defaultTabBar,
-    supportsDynamicColor = supportsDynamicColor,
-)
+        iconPack = profile.iconPackOverride ?: defaultIconPack,
+        tabBar = profile.tabBarOverride ?: defaultTabBar,
+        supportsDynamicColor = colors.supportsDynamicColor,
+        appearance = appearancePack.tokens,
+        palette = colors.tokens,
+        kit = kit,
+    )
+}

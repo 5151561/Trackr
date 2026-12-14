@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.me
 
+import com.trackr.core.designsystem.theme.TrackrTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +61,6 @@ import com.trackr.core.designsystem.component.dashboard.DashTitle
 import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
-import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -85,7 +85,6 @@ fun DataSourceScreen(
     onEvent: (DataSourceEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dashboard = isDashboard
     val colors = MaterialTheme.colorScheme
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
 
@@ -100,14 +99,14 @@ fun DataSourceScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(DataSourceEvent.MessageShown(it)) } },
         topBar = {
-            if (dashboard) {
+            TrackrTheme.kit.topBar.Render(bento = {
                 DashTop(
                     title = stringResource(MeRes.string.me_data_source),
                     subtitle = if (totalCount > 0) "DATA SOURCES · $totalCount" else "DATA SOURCES",
                     back = { onEvent(DataSourceEvent.Back) },
                     actions = { Spacer(Modifier.size(44.dp)) }
                 )
-            } else {
+            }, classic = {
                 TopAppBar(
                     title = { Text(text = stringResource(MeRes.string.me_data_source), fontWeight = FontWeight.Bold) },
                     navigationIcon = {
@@ -120,7 +119,7 @@ fun DataSourceScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
                 )
-            }
+            })
         },
         bottomBar = {
             Box(

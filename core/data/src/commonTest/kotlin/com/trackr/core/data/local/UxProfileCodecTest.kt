@@ -1,6 +1,7 @@
 package com.trackr.core.data.local
 
-import com.trackr.core.model.CardLayoutStyle
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -20,7 +21,6 @@ class UxProfileCodecTest {
             UxProfile.NothingOs,
             UxProfile(
                 baseStyle = VisualStyle.Nothing,
-                cardLayoutOverride = CardLayoutStyle.StandardList,
                 tabBarOverride = TabBarStyle.FloatingCapsule,
                 routeRailOverride = RouteRailStyle.DottedMatrix,
                 iconPackOverride = IconPackStyle.PixelDotMatrix,
@@ -29,6 +29,7 @@ class UxProfileCodecTest {
             ),
             UxProfile(
                 baseStyle = VisualStyle.Material,
+                appearanceOverride = VisualStyle.Nothing,
                 sharedElementsOverride = true,
                 microMotionOverride = false,
             ),
@@ -78,7 +79,6 @@ class UxProfileCodecTest {
         assertEquals(
             UxProfile(
                 baseStyle = VisualStyle.Nothing,
-                cardLayoutOverride = CardLayoutStyle.BentoTiles,
                 sharedElementsOverride = null,
                 microMotionOverride = null,
             ),
@@ -101,7 +101,6 @@ class UxProfileCodecTest {
         assertEquals(
             UxProfile(
                 baseStyle = VisualStyle.Nothing,
-                cardLayoutOverride = null,
                 tabBarOverride = TabBarStyle.FloatingCapsule,
                 routeRailOverride = null,
                 iconPackOverride = null,
@@ -124,7 +123,6 @@ class UxProfileCodecTest {
         assertEquals(
             UxProfile(
                 baseStyle = VisualStyle.Material,
-                cardLayoutOverride = CardLayoutStyle.BentoTiles,
                 tabBarOverride = null,
                 routeRailOverride = RouteRailStyle.DottedMatrix,
                 iconPackOverride = null,
@@ -159,5 +157,19 @@ class UxProfileCodecTest {
         val reset = customized.resetOverrides()
         assertEquals(UxProfile.MaterialDefault, reset)
         assertFalse(reset.hasOverrides)
+    }
+
+    @Test
+    fun componentChoices_roundTripAndIgnoreLegacyColumns() {
+        val chosen = UxProfile.NothingOs.copy(
+            paletteOverride = VisualStyle.Material,
+            components = mapOf(ComponentSlot.Favorites to ComponentStyle.Classic),
+        )
+        assertEquals(chosen, UxProfileCodec.decode(UxProfileCodec.encode(chosen)))
+        for (old in listOf("standard_list", "bento_tiles")) {
+            val json = """{"base_style":"nothing","card_layout":"$old","palette":"material",
+                "components":{"favorites":"classic","nearby":"unknown","future":"bento"}}"""
+            assertEquals(chosen, UxProfileCodec.decode(json))
+        }
     }
 }

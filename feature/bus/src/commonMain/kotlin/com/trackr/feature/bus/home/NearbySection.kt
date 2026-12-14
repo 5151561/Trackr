@@ -1,5 +1,7 @@
 package com.trackr.feature.bus.home
 
+import com.trackr.core.designsystem.theme.SlotRenderer
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,9 +34,9 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
 import com.trackr.core.designsystem.resources.action_retry
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import androidx.compose.foundation.lazy.grid.items
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_nearby_empty
 import com.trackr.feature.bus.resources.bus_nearby_stop_detail
@@ -42,7 +44,6 @@ import com.trackr.feature.bus.resources.bus_nearby_title
 import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.components.arrival.arrivalToneColor
 import com.trackr.ui.components.sort.LineSortToggle
-import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
 import com.trackr.ui.layout.trackrAnimateItemPlacement
 import com.trackr.ui.motion.SharedOrigin
@@ -58,10 +59,7 @@ import org.jetbrains.compose.resources.vectorResource
  */
 internal fun LazyGridScope.nearbySection(
     state: BusHomeUiState,
-    dashboard: Boolean,
-    cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
-    horizontalPadding: Dp = 12.dp,
-    itemSpacing: Dp = 8.dp,
+    style: SlotRenderer,
     wideText: Boolean = false,
     colors: ColorScheme,
     cardShape: Shape,
@@ -69,20 +67,24 @@ internal fun LazyGridScope.nearbySection(
     onEvent: (BusHomeEvent) -> Unit
 ) {
     fullWidthItem(key = "nearby_header", contentType = "section_header") {
-        if (dashboard) DashboardNearbyHeader(state, onEvent) else SectionHeader(
-            title = stringResource(BusRes.string.bus_nearby_title),
-            modifier = Modifier.testTag(BusHomeTags.NEARBY_HEADER),
-            trailing = if (state.nearbyCards.isNotEmpty()) {
-                {
-                    LineSortToggle(
-                        sortByArrival = state.sortNearbyByArrival,
-                        onChange = { onEvent(BusHomeEvent.SetNearbySortByArrival(it)) }
-                    )
+        style.Render(bento = {
+            DashboardNearbyHeader(state, onEvent)
+        }, classic = {
+            SectionHeader(
+                title = stringResource(BusRes.string.bus_nearby_title),
+                modifier = Modifier.testTag(BusHomeTags.NEARBY_HEADER),
+                trailing = if (state.nearbyCards.isNotEmpty()) {
+                    {
+                        LineSortToggle(
+                            sortByArrival = state.sortNearbyByArrival,
+                            onChange = { onEvent(BusHomeEvent.SetNearbySortByArrival(it)) }
+                        )
+                    }
+                } else {
+                    null
                 }
-            } else {
-                null
-            }
-        )
+            )
+        })
     }
 
     when {
@@ -101,34 +103,32 @@ internal fun LazyGridScope.nearbySection(
                 TextButton(onClick = { onEvent(BusHomeEvent.RetryLocation) }) { Text(stringResource(Res.string.action_relocate)) }
             }
         }
-        dashboard -> state.nearbyCards.forEach { stop ->
-            fullWidthItem(stop.key, "nearby_stop") {
+        else -> items(
+            items = state.nearbyCards,
+            key = { it.key },
+            span = { GridItemSpan(maxLineSpan) },
+            contentType = { "nearby_stop" },
+        ) { stop ->
+            style.Render(bento = {
                 DashboardNearbyStop(
                     stop = stop,
                     onEvent = onEvent,
                     colors = colors,
                     cardShape = cardShape,
-                    modifier = Modifier.then(trackrAnimateItemPlacement()),
+                    modifier = trackrAnimateItemPlacement(),
                     wideText = wideText,
                     originRegistry = originRegistry,
                 )
-            }
-        }
-        else -> adaptiveTileItems(
-            items = state.nearbyCards,
-            cardLayout = cardLayout,
-            key = { it.key },
-            contentType = { "nearby_stop" },
-            horizontalPadding = horizontalPadding,
-            itemSpacing = itemSpacing,
-        ) { stop, isCompactTile ->
-            NearbyStopCard(
-                stop = stop,
-                isCompactTile = isCompactTile,
-                originRegistry = originRegistry,
-                onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
-                onOpenLine = { line, sharedKey -> onEvent(BusHomeEvent.OpenLine(line.open, sharedKey)) }
-            )
+            }, classic = {
+                Box(trackrAnimateItemPlacement()) {
+                    NearbyStopCard(
+                        stop = stop,
+                        originRegistry = originRegistry,
+                        onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
+                        onOpenLine = { line, sharedKey -> onEvent(BusHomeEvent.OpenLine(line.open, sharedKey)) }
+                    )
+                }
+            })
         }
     }
 }
@@ -136,19 +136,18 @@ internal fun LazyGridScope.nearbySection(
 @Composable
 private fun NearbyStopCard(
     stop: NearbyStopUi,
-    isCompactTile: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
     onOpenStop: () -> Unit,
     onOpenLine: (NearbyLineUi, TrackrSharedKey.LineBadge?) -> Unit
 ) {
     val dimens = TrackrTheme.dimens
-    val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
+    val horizontalInset = dimens.cardPadding
     TrackrSurfaceCard(
         containerColor = MaterialTheme.colorScheme.surface,
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isCompactTile) Modifier else Modifier.padding(horizontal = dimens.screenPadding))
+            .padding(horizontal = dimens.screenPadding)
             .testTag(BusHomeTags.nearbyStop(stop.key))
     ) {
         Column {
@@ -187,7 +186,6 @@ private fun NearbyStopCard(
                     NearbyLineRow(
                         stopKey = stop.key,
                         line = line,
-                        isCompactTile = isCompactTile,
                         originRegistry = originRegistry,
                         onClick = { sharedKey -> onOpenLine(line, sharedKey) }
                     )
@@ -198,17 +196,15 @@ private fun NearbyStopCard(
     }
 }
 
-/** 到站时间独占一行。窄磁贴中线路名和方向也分行，避免长线路名挤掉时间单位。 */
+/** 到站时间独占一行，避免长线路名或方向挤掉时间单位。 */
 @Composable
 private fun NearbyLineRow(
     stopKey: String,
     line: NearbyLineUi,
-    isCompactTile: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
     onClick: (TrackrSharedKey.LineBadge?) -> Unit,
 ) {
     val dimens = TrackrTheme.dimens
-    val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
     val sharedKey = line.open.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
         TrackrSharedKey.LineBadge(
             origin = SharedOrigin.HomeNearby,
@@ -222,78 +218,50 @@ private fun NearbyLineRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick(sharedKey) }
-            .padding(horizontal = horizontalInset, vertical = dimens.spaceS)
+            .padding(horizontal = dimens.cardPadding, vertical = dimens.spaceS)
     ) {
-        if (isCompactTile) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LineBadge(
                 name = line.lineName,
-                modifier = Modifier.trackrLineOriginSharedBounds(
-                    key = sharedKey,
-                    originRegistry = originRegistry,
-                    clipShape = MaterialTheme.shapes.small,
-                ),
+                modifier = Modifier
+                    .widthIn(max = 200.dp)
+                    .trackrLineOriginSharedBounds(
+                        key = sharedKey,
+                        originRegistry = originRegistry,
+                        clipShape = MaterialTheme.shapes.small,
+                    ),
             )
-            if (line.direction.isNotBlank()) {
-                Spacer(modifier = Modifier.height(dimens.spaceXs))
+            Spacer(modifier = Modifier.width(dimens.spaceS))
+            Text(
+                text = line.direction,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(dimens.spaceXs))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = line.arrival.big,
+                style = MaterialTheme.typography.item,
+                color = arrivalToneColor(line.arrival.tone),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (line.arrival.small.isNotBlank()) {
+                Spacer(modifier = Modifier.width(dimens.spaceS))
                 Text(
-                    text = line.direction,
+                    text = line.arrival.small,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            Spacer(modifier = Modifier.height(dimens.spaceXs))
-            Text(
-                text = line.arrival.big,
-                style = MaterialTheme.typography.labelLarge,
-                color = arrivalToneColor(line.arrival.tone),
-                modifier = Modifier.align(Alignment.End)
-            )
-        } else {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LineBadge(
-                    name = line.lineName,
-                    modifier = Modifier
-                        .widthIn(max = 200.dp)
-                        .trackrLineOriginSharedBounds(
-                            key = sharedKey,
-                            originRegistry = originRegistry,
-                            clipShape = MaterialTheme.shapes.small,
-                        ),
-                )
-                Spacer(modifier = Modifier.width(dimens.spaceS))
-                Text(
-                    text = line.direction,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(dimens.spaceXs))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = line.arrival.big,
-                    style = MaterialTheme.typography.item,
-                    color = arrivalToneColor(line.arrival.tone),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (line.arrival.small.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(dimens.spaceS))
-                    Text(
-                        text = line.arrival.small,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

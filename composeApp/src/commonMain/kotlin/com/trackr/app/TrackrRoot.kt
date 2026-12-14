@@ -58,7 +58,6 @@ import com.trackr.core.designsystem.theme.ThemeResolver
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.rememberSystemReducedMotion
 import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
-import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
@@ -287,8 +286,8 @@ private fun TrackrNavApp(
     }
 
     val platformTabBar = koinInject<AppTabBar>()
-    val dashboard = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
-    val floatingCapsuleTabBar = remember(dashboard) { FloatingCapsuleTabBar(dashboard) }
+    val instrumentTabs = TrackrTheme.kit.instrumentTabs
+    val floatingCapsuleTabBar = remember(instrumentTabs) { FloatingCapsuleTabBar(instrumentTabs) }
     val tabBar: AppTabBar = when (TrackrTheme.tabBar) {
         TabBarStyle.ClassicDocked -> platformTabBar
         TabBarStyle.FloatingCapsule -> floatingCapsuleTabBar

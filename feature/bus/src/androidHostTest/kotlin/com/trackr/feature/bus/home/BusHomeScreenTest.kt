@@ -1,5 +1,7 @@
 package com.trackr.feature.bus.home
 
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -22,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasText
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
@@ -664,11 +665,11 @@ class BusHomeScreenTest {
     @Test
     @Config(qualifiers = "w390dp-h926dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun cardLayoutOverride_onlyChangesColumns_notThemeActions() {
+    fun themeSwitch_updatesColumnsAndThemeActions() {
         val raw = stateOf()
         val second = FavoriteItem.Stop(fav.copy(id = "f2"), groupId = null, sortOrder = 1)
         val state = BusHomeMapper.derive(raw, raw.copy(favoriteItems = raw.favoriteItems + second))
-        val profile = mutableStateOf(UxProfile.MaterialDefault.copy(cardLayoutOverride = CardLayoutStyle.BentoTiles))
+        val profile = mutableStateOf(UxProfile.MaterialDefault)
         composeTestRule.setContent {
             TrackrTheme(uxProfile = profile.value) {
                 BusHomeScreen(state, { events += it })
@@ -677,13 +678,13 @@ class BusHomeScreenTest {
         fun tile(id: String) = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow(id)).getUnclippedBoundsInRoot()
         composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertIsDisplayed()
         composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertDoesNotExist()
-        assertEquals(tile("stop_f1").top, tile(second.key).top)
+        assertTrue(tile("stop_f1").bottom < tile(second.key).top)
         composeTestRule.runOnIdle {
-            profile.value = UxProfile.NothingOs.copy(cardLayoutOverride = CardLayoutStyle.StandardList)
+            profile.value = UxProfile.NothingOs
         }
         composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertDoesNotExist()
         composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertIsDisplayed()
-        assertTrue(tile("stop_f1").bottom < tile(second.key).top)
+        assertEquals(tile("stop_f1").top, tile(second.key).top)
         composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).performClick()
         composeTestRule.onNodeWithTag(LineSortToggleTags.BY_ARRIVAL).performClick()
         assertEquals(BusHomeEvent.SetNearbySortByArrival(true), events.last())
@@ -824,5 +825,81 @@ class BusHomeScreenTest {
         assertEquals(BusHomeEvent.StopTracking("x", null), events.last())
         stops[1].performClick()
         assertEquals(BusHomeEvent.StopTracking("x", "w2"), events.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mixedCollections_renderRealTemplatesAcrossPresets() {
+        val raw = stateOf()
+        val route = FavoriteItem.Route(TransitGroup("r", "家 → 公司"), null, 1)
+        val state = BusHomeMapper.derive(raw, raw.copy(favoriteItems = raw.favoriteItems + route))
+        val profile = mutableStateOf(UxProfile.MaterialDefault.copy(
+            components = mapOf(ComponentSlot.Favorites to ComponentStyle.Bento)))
+        val scale = mutableStateOf(1f)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
+                TrackrTheme(uxProfile = profile.value) { BusHomeScreen(state, { events += it }) }
+            }
+        }
+        fun bounds(text: String) = composeTestRule.onNodeWithText(text, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        fun row(key: String) = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow(key))
+        composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertIsDisplayed()
+        assertTrue(bounds("BUS").top < bounds("科技园站").top)
+        assertTrue(bounds("ROUTE").top < bounds("家 → 公司").top)
+        assertEquals(row("stop_f1").getUnclippedBoundsInRoot().top, row(route.key).getUnclippedBoundsInRoot().top)
+        composeTestRule.onNodeWithText("1 LINE", substring = true).assertDoesNotExist()
+        row(route.key).performClick()
+        assertEquals(BusHomeEvent.OpenRoute("r"), events.single())
+        composeTestRule.runOnIdle { scale.value = 1.35f }
+        assertTrue(row("stop_f1").getUnclippedBoundsInRoot().bottom < row(route.key).getUnclippedBoundsInRoot().top)
+        assertTrue(bounds("BUS").top < bounds("科技园站").top)
+        composeTestRule.runOnIdle {
+            scale.value = 1f
+            profile.value = UxProfile.NothingOs.copy(components = mapOf(ComponentSlot.Favorites to ComponentStyle.Classic))
+        }
+        composeTestRule.onNodeWithText("BUS", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("ROUTE", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("1 LINE", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertIsDisplayed()
+        assertTrue(row("stop_f1").getUnclippedBoundsInRoot().bottom < row(route.key).getUnclippedBoundsInRoot().top)
+        row(route.key).performClick()
+        assertEquals(listOf(BusHomeEvent.OpenRoute("r"), BusHomeEvent.OpenRoute("r")), events)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    fun mixedHeaderAndActions_keepExactlyOneEntryForEachEnabledAction() {
+        val state = stateOf()
+        val profile = mutableStateOf(UxProfile.MaterialDefault)
+        val enabled = mutableStateOf(true)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = profile.value) {
+                BusHomeScreen(state.copy(showTransitCodeButton = enabled.value), { events += it })
+            }
+        }
+        for (header in ComponentStyle.entries) for (code in ComponentStyle.entries) {
+            composeTestRule.runOnIdle {
+                events.clear()
+                enabled.value = true
+                profile.value = UxProfile(components = mapOf(
+                    ComponentSlot.HomeHeader to header,
+                    ComponentSlot.TransitCode to code,
+                    ComponentSlot.QuickActions to ComponentStyle.Classic,
+                    ComponentSlot.Favorites to if (header == ComponentStyle.Classic) ComponentStyle.Bento else ComponentStyle.Classic,
+                ))
+            }
+            composeTestRule.onNodeWithTag(BusHomeTags.NEAREST).assertDoesNotExist()
+            composeTestRule.onNodeWithTag("btn_home_create_route").performClick()
+            composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).performClick()
+            val inline = code == ComponentStyle.Bento
+            composeTestRule.onNodeWithTag(if (inline) TRANSIT_CODE_FAB_TAG else BusHomeTags.QUICK_PAY).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(if (inline) BusHomeTags.QUICK_PAY else TRANSIT_CODE_FAB_TAG).performClick()
+            assertEquals(listOf(BusHomeEvent.CreateRoute, BusHomeEvent.OpenSearch, BusHomeEvent.TransitCodeClicked), events)
+            composeTestRule.runOnIdle { enabled.value = false }
+            composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertDoesNotExist()
+        }
     }
 }

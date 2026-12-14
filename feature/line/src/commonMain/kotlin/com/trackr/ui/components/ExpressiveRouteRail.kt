@@ -208,7 +208,7 @@ private fun RouteRailStopItem(
         busColors.routeTrackActive
     }
 
-    if (isDashboard && TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) {
+    if (TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) {
         DashboardStation(stop, isSelected, stationBuses, isLast, onSelectStop, onSelectBus)
         return
     }

@@ -1,10 +1,10 @@
 package com.trackr.core.designsystem.theme
 
+import com.trackr.core.model.ComponentSlot
+import com.trackr.core.model.ComponentStyle
 import com.trackr.core.designsystem.theme.specs.HeroStyle
-import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -25,10 +25,9 @@ class ThemeResolverTest {
         assertEquals(UiMode.Standard, resolved.uiMode)
         assertEquals(VisualStyle.Material, resolved.baseStyle)
         assertTrue(resolved.supportsDynamicColor)
-        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
-        assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
+        assertEquals(ComponentStyle.Classic, resolved.kit[ComponentSlot.Favorites])
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertTrue(resolved.specs.controls.useNativeMaterialSwitch)
@@ -45,10 +44,9 @@ class ThemeResolverTest {
         assertEquals(UiMode.Standard, resolved.uiMode)
         assertEquals(VisualStyle.Nothing, resolved.baseStyle)
         assertFalse(resolved.supportsDynamicColor)
-        assertEquals(CardLayoutStyle.BentoTiles, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
-        assertEquals(PageStyle.Dashboard, resolved.specs.layout.pageStyle)
+        assertEquals(ComponentStyle.Bento, resolved.kit[ComponentSlot.Favorites])
         assertEquals(TabBarStyle.FloatingCapsule, resolved.tabBar)
         assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
         assertFalse(resolved.specs.controls.useNativeMaterialSwitch)
@@ -63,25 +61,22 @@ class ThemeResolverTest {
         val profile = UxProfile(
             baseStyle = VisualStyle.Nothing,
             tabBarOverride = TabBarStyle.ClassicDocked,
-            cardLayoutOverride = CardLayoutStyle.StandardList,
         )
         val resolved = ThemeResolver.resolve(UiMode.Standard, profile)
 
         assertEquals(VisualStyle.Nothing, resolved.baseStyle)
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
-        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
         // 未覆写的槽位保持 Nothing 默认
         assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
         assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
         assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
-        assertEquals(PageStyle.Dashboard, resolved.specs.layout.pageStyle)
+        assertEquals(ComponentStyle.Bento, resolved.kit[ComponentSlot.Favorites])
     }
 
     @Test
     fun elderMode_overridesNothingAndAllCustomOverrides() {
         val heavilyCustomizedNothing = UxProfile(
             baseStyle = VisualStyle.Nothing,
-            cardLayoutOverride = CardLayoutStyle.BentoTiles,
             tabBarOverride = TabBarStyle.FloatingCapsule,
             routeRailOverride = RouteRailStyle.DottedMatrix,
             iconPackOverride = IconPackStyle.PixelDotMatrix,
@@ -92,10 +87,9 @@ class ThemeResolverTest {
         assertEquals(UiMode.Elder, resolved.uiMode)
         assertEquals(VisualStyle.Material, resolved.baseStyle)
         assertFalse(resolved.supportsDynamicColor)
-        assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
-        assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
+        assertEquals(ComponentStyle.Classic, resolved.kit[ComponentSlot.Favorites])
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertEquals(ElderDimens, resolved.tokens.dimens)
@@ -127,8 +121,7 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun exhaustiveMatrix_all324Combinations_respectPrecedenceAndOverrides() {
-        val cardOverrides: List<CardLayoutStyle?> = listOf(null) + CardLayoutStyle.entries
+    fun exhaustiveMatrix_all108Combinations_respectPrecedenceAndOverrides() {
         val tabBarOverrides: List<TabBarStyle?> = listOf(null) + TabBarStyle.entries
         val railOverrides: List<RouteRailStyle?> = listOf(null) + RouteRailStyle.entries
         val iconOverrides: List<IconPackStyle?> = listOf(null) + IconPackStyle.entries
@@ -137,50 +130,105 @@ class ThemeResolverTest {
         for (uiMode in UiMode.entries) {
             for (baseStyle in VisualStyle.entries) {
                 val pack = ThemePackRegistry.get(baseStyle)
-                for (card in cardOverrides) {
-                    for (tabBar in tabBarOverrides) {
-                        for (rail in railOverrides) {
-                            for (icon in iconOverrides) {
-                                count++
-                                val profile = UxProfile(
-                                    baseStyle = baseStyle,
-                                    cardLayoutOverride = card,
-                                    tabBarOverride = tabBar,
-                                    routeRailOverride = rail,
-                                    iconPackOverride = icon,
-                                )
-                                val resolved = ThemeResolver.resolve(uiMode, profile)
-                                if (uiMode == UiMode.Elder) {
-                                    assertEquals(UiMode.Elder, resolved.uiMode)
-                                    assertEquals(VisualStyle.Material, resolved.baseStyle)
-                                    assertFalse(resolved.supportsDynamicColor)
-                                    assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
-                                    assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
-                                    assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
-                                    assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
-                                    assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
-                                    assertEquals(IconPackStyle.LineVector, resolved.iconPack)
-                                    assertEquals(ElderDimens, resolved.tokens.dimens)
-                                } else {
-                                    assertEquals(UiMode.Standard, resolved.uiMode)
-                                    assertEquals(baseStyle, resolved.baseStyle)
-                                    assertEquals(pack.supportsDynamicColor, resolved.supportsDynamicColor)
-                                    assertEquals(card ?: pack.defaultCardLayout, resolved.specs.layout.cardLayout)
-                                    assertEquals(rail ?: pack.defaultRouteRail, resolved.specs.layout.routeRail)
-                                    assertEquals(pack.defaultHeroStyle, resolved.specs.layout.heroStyle)
-                                    assertEquals(pack.pageStyle, resolved.specs.layout.pageStyle)
-                                    assertEquals(tabBar ?: pack.defaultTabBar, resolved.tabBar)
-                                    assertEquals(icon ?: pack.defaultIconPack, resolved.iconPack)
-                                    assertEquals(pack.surface, resolved.specs.surface)
-                                    assertEquals(pack.controls, resolved.specs.controls)
-                                    assertEquals(pack.motion, resolved.specs.motion)
-                                }
+                for (tabBar in tabBarOverrides) {
+                    for (rail in railOverrides) {
+                        for (icon in iconOverrides) {
+                            count++
+                            val profile = UxProfile(
+                                baseStyle = baseStyle,
+                                tabBarOverride = tabBar,
+                                routeRailOverride = rail,
+                                iconPackOverride = icon,
+                            )
+                            val resolved = ThemeResolver.resolve(uiMode, profile)
+                            if (uiMode == UiMode.Elder) {
+                                assertEquals(UiMode.Elder, resolved.uiMode)
+                                assertEquals(VisualStyle.Material, resolved.baseStyle)
+                                assertFalse(resolved.supportsDynamicColor)
+                                assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
+                                assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+                                assertEquals(ComponentStyle.Classic, resolved.kit[ComponentSlot.Favorites])
+                                assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
+                                assertEquals(IconPackStyle.LineVector, resolved.iconPack)
+                                assertEquals(ElderDimens, resolved.tokens.dimens)
+                            } else {
+                                assertEquals(UiMode.Standard, resolved.uiMode)
+                                assertEquals(baseStyle, resolved.baseStyle)
+                                assertEquals(pack.supportsDynamicColor, resolved.supportsDynamicColor)
+                                assertEquals(rail ?: pack.defaultRouteRail, resolved.specs.layout.routeRail)
+                                val matrix = pack.componentDefaults[ComponentSlot.Hero] == ComponentStyle.Bento
+                                assertEquals(if (matrix) HeroStyle.Matrix else HeroStyle.Standard, resolved.specs.layout.heroStyle)
+                                assertEquals(pack.componentDefaults[ComponentSlot.Favorites] ?: ComponentStyle.Classic, resolved.kit[ComponentSlot.Favorites])
+                                assertEquals(tabBar ?: pack.defaultTabBar, resolved.tabBar)
+                                assertEquals(icon ?: pack.defaultIconPack, resolved.iconPack)
+                                assertEquals(pack.surface.copy(useInvertedHeroSurface = matrix), resolved.specs.surface)
+                                assertEquals(pack.componentDefaults[ComponentSlot.Switch] != ComponentStyle.Bento,
+                                    resolved.specs.controls.useNativeMaterialSwitch)
+                                assertEquals(pack.motion, resolved.specs.motion)
                             }
                         }
                     }
                 }
             }
         }
-        assertEquals(324, count)
+        assertEquals(108, count)
+    }
+
+    @Test
+    fun singleComponentOverride_isLocal() {
+        for (preset in listOf(UxProfile.MaterialDefault, UxProfile.NothingOs)) {
+            val base = ThemeResolver.resolve(UiMode.Standard, preset)
+            for (slot in ComponentSlot.entries) {
+                val style = if (preset == UxProfile.MaterialDefault) ComponentStyle.Bento else ComponentStyle.Classic
+                val profile = preset.copy(components = mapOf(slot to style))
+                val result = ThemeResolver.resolve(UiMode.Standard, profile)
+                assertEquals(base.tokens, result.tokens)
+                assertEquals(base.tabBar, result.tabBar)
+                assertEquals(base.specs.motion, result.specs.motion)
+                for (other in ComponentSlot.entries) {
+                    assertEquals(if (slot == other) style else base.kit[other], result.kit[other])
+                    assertEquals(ComponentStyle.Classic, ThemeResolver.resolve(UiMode.Elder, profile).kit[other])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun paletteOverride_preservesAllComponents() {
+        for (source in VisualStyle.entries) {
+            val preset = UxProfile.NothingOs.copy(
+                appearanceOverride = VisualStyle.Material,
+                components = mapOf(ComponentSlot.Nearby to ComponentStyle.Classic),
+            )
+            val result = ThemeResolver.resolve(UiMode.Standard, preset.copy(paletteOverride = source))
+            val original = ThemeResolver.resolve(UiMode.Standard, preset)
+            assertEquals(original.kit, result.kit)
+            assertEquals(original.specs, result.specs)
+            assertEquals(original.tokens, result.tokens)
+            assertEquals(StandardTokens, result.appearance)
+            assertEquals(ComponentStyle.Bento, result.kit[ComponentSlot.Hero])
+            assertEquals(ComponentStyle.Classic, result.kit[ComponentSlot.Nearby])
+            assertEquals(source == VisualStyle.Material, result.supportsDynamicColor)
+            assertEquals(ThemePackRegistry.get(source).tokens, result.palette)
+        }
+    }
+
+    @Test
+    fun thirdPreset_canUseMixedDefaultsWithoutAnyPageSelector() {
+        val pack = object : ThemePack by ThemePackRegistry.get(VisualStyle.Material) {
+            override val componentDefaults = mapOf(
+                ComponentSlot.Nearby to ComponentStyle.Bento,
+                ComponentSlot.Switch to ComponentStyle.Bento,
+            )
+        }
+        val resolved = pack.resolveWith(UxProfile.MaterialDefault)
+        assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+        assertTrue(resolved.specs.controls.switchAccentDot)
+        val rendered = mutableListOf<String>()
+        resolved.kit.favorites.appendItems(
+            classic = { rendered += "favorite list" }, bento = { rendered += "favorite tiles" })
+        resolved.kit.nearby.appendItems(
+            classic = { rendered += "nearby list" }, bento = { rendered += "nearby tiles" })
+        assertEquals(listOf("favorite list", "nearby tiles"), rendered)
     }
 }

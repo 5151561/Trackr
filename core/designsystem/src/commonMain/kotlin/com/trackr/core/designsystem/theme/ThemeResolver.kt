@@ -13,7 +13,6 @@ import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.designsystem.theme.specs.TransitMotionSpec
-import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -23,15 +22,15 @@ import com.trackr.core.model.VisualStyle
 
 /** 静态主题包注册表：新增主题时只需在 VisualStyle 与此处登记。 */
 object ThemePackRegistry {
-    fun get(style: VisualStyle): ThemePack = when (style) {
-        VisualStyle.Material -> MaterialThemePack
-        VisualStyle.Nothing -> NothingThemePack
-    }
-
     val all: List<ThemePack> = listOf(
         MaterialThemePack,
         NothingThemePack,
     )
+    private val byStyle = all.associateBy { it.style }.also { packs ->
+        require(packs.size == all.size && packs.keys == VisualStyle.entries.toSet())
+    }
+
+    fun get(style: VisualStyle): ThemePack = byStyle.getValue(style)
 }
 
 /**
@@ -50,7 +49,6 @@ object ThemeResolver {
             surface = SurfaceSpec(),
             controls = ControlSpec(useNativeMaterialSwitch = true),
             layout = LayoutSpec(
-                cardLayout = CardLayoutStyle.StandardList,
                 routeRail = RouteRailStyle.ContinuousLine,
                 heroStyle = HeroStyle.Standard,
             ),

@@ -96,7 +96,7 @@ class ThemeSwitchNavigationTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun dashboard_accentsOnlySelectedIconAndLeavesLabelAreaClear() {
         val tabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
-        val bar = FloatingCapsuleTabBar(dashboard = true)
+        val bar = FloatingCapsuleTabBar(instrumentTabs = true)
         var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
         var profile by mutableStateOf(UxProfile.NothingOs)
         rule.setContent {
@@ -129,7 +129,7 @@ class ThemeSwitchNavigationTest {
     fun floatingCapsuleTabBar_exposesTabRoleAndSwitchesTabs() {
         var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
         val tabs = listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More)
-        val tabBar = FloatingCapsuleTabBar(dashboard = true)
+        val tabBar = FloatingCapsuleTabBar(instrumentTabs = true)
 
         rule.setContent {
             TrackrTheme(uxProfile = UxProfile.NothingOs) {

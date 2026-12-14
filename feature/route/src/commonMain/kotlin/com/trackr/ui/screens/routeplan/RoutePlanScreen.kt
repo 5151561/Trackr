@@ -1,5 +1,9 @@
 package com.trackr.ui.screens.routeplan
 
+import androidx.compose.material3.Scaffold
+import com.trackr.core.designsystem.resources.Res as DsRes
+import com.trackr.core.designsystem.resources.ic_plus
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -103,49 +107,51 @@ fun RoutePlanScreen(
         }
     }
 
-    if (isDashboard) {
-        RouteDashboard(state, pagerState, snackbarHostState, modifier, onEvent) { index ->
-            scope.launch { pagerState.animateScrollToPage(index) }
-        }
-    } else Box(modifier = modifier.fillMaxSize()) {
-        if (state.canShowMap) {
-            RouteMap(
-                state = state.map,
-                modifier = Modifier.fillMaxSize(),
-                bottomInset = { sheetHeight.value }
-            )
-        } else {
-            NoMapBackground()
-        }
-
+    val select: (Int) -> Unit = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+    val console: @Composable (Modifier) -> Unit = { placement ->
         SearchConsole(
-            originText = state.originText,
-            destText = state.destText,
-            tipsField = state.tipsField,
-            tips = state.tips,
-            onEvent = onEvent,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(top = 10.dp, start = 16.dp, end = 16.dp)
+            state.originText, state.destText, state.tipsField, state.tips, onEvent,
+            modifier = placement, schemeCount = state.schemeTabs.size,
         )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        ) {
-            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.fillMaxWidth())
-            BottomSheetCard(
-                state = state,
-                pagerState = pagerState,
-                onEvent = onEvent,
-                onSelectTab = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                onHeightChanged = { height -> sheetHeight.value = height }
-            )
-        }
+    }
+    val bottom = LocalBottomBarHeight.current
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        topBar = {
+            TrackrTheme.kit.topBar.Render(classic = {}, bento = {
+                DashTop("路线", badge = "AMAP") {
+                    DashIcon(DsRes.drawable.ic_plus, "新建路线") { onEvent(RoutePlanEvent.CreateCustomRoute) }
+                }
+            })
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
+    ) { padding ->
+        TrackrTheme.kit.routeResults.Render(bento = {
+            RouteResultTiles(state, pagerState, padding, console, onEvent, select)
+        }, classic = {
+            Box(Modifier.fillMaxSize()) {
+                if (state.canShowMap) {
+                    RouteMap(state = state.map, modifier = Modifier.fillMaxSize(), bottomInset = { sheetHeight.value })
+                } else {
+                    NoMapBackground()
+                }
+                console(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(padding)
+                    .padding(top = 10.dp, start = 16.dp, end = 16.dp))
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                ) {
+                    BottomSheetCard(
+                        state = state,
+                        pagerState = pagerState,
+                        onEvent = onEvent,
+                        onSelectTab = select,
+                        onHeightChanged = { height -> sheetHeight.value = height }
+                    )
+                }
+            }
+        })
     }
 
     val saveScheme = state.currentScheme
