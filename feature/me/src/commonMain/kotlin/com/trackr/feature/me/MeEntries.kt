@@ -21,6 +21,7 @@ import com.trackr.ui.screens.me.AboutViewModel
 import com.trackr.ui.screens.me.AmapKeyEvent
 import com.trackr.ui.screens.me.AmapKeyScreen
 import com.trackr.ui.screens.me.AmapKeyViewModel
+import com.trackr.ui.screens.me.DataSourceDetailScreen
 import com.trackr.ui.screens.me.DataSourceEvent
 import com.trackr.ui.screens.me.DataSourceScreen
 import com.trackr.ui.screens.me.DataSourceViewModel
@@ -72,6 +73,13 @@ fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
 
     entry<ScreenKey.DataSourceImport> {
         RuleImportRoute(viewModel = koinViewModel(), navigator = navigator)
+    }
+    entry<ScreenKey.DataSourceDetail> { key ->
+        DataSourceDetailRoute(
+            ruleDigest = key.ruleDigest,
+            viewModel = koinViewModel(),
+            navigator = navigator
+        )
     }
 
     entry<ScreenKey.ThemeSettings> {
@@ -225,6 +233,37 @@ private fun DataSourceRoute(viewModel: DataSourceViewModel, navigator: TrackrNav
             when (event) {
                 DataSourceEvent.Back -> back()
                 DataSourceEvent.AddRule -> addRule()
+                is DataSourceEvent.OpenRuleDetail -> navigator.open(ScreenKey.DataSourceDetail(ruleDigest = event.digest))
+                DataSourceEvent.OpenProtocolDetail -> navigator.open(ScreenKey.DataSourceDetail(ruleDigest = null))
+                else -> viewModel.onEvent(event)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DataSourceDetailRoute(
+    ruleDigest: String?,
+    viewModel: DataSourceViewModel,
+    navigator: TrackrNavigator
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val back = dropUnlessResumed { navigator.popChildPage() }
+
+    DataSourceDetailScreen(
+        ruleDigest = ruleDigest,
+        state = state,
+        onEvent = { event ->
+            when (event) {
+                DataSourceEvent.Back -> back()
+                is DataSourceEvent.DeleteRule -> {
+                    viewModel.onEvent(event)
+                    back()
+                }
+                DataSourceEvent.DeleteProtocol -> {
+                    viewModel.onEvent(event)
+                    back()
+                }
                 else -> viewModel.onEvent(event)
             }
         }

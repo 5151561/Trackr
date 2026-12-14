@@ -251,14 +251,6 @@ fun BusHomeScreen(
                     onEvent = onEvent
                 )
 
-                if (dashboard) {
-                    fullWidthItem(key = "create_route", contentType = "action") {
-                        TextButton(
-                            onClick = { onEvent(BusHomeEvent.CreateRoute) },
-                            modifier = Modifier.fillMaxWidth().testTag("btn_home_create_route")
-                        ) { Text("+ 新建路线") }
-                    }
-                }
                 cityLinesSection(
                     state = state,
                     expanded = cityLinesExpanded,

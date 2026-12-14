@@ -50,6 +50,7 @@ import com.trackr.core.designsystem.resources.action_end
 import com.trackr.core.designsystem.resources.action_relocate
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_my_location
+import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.TrackrTheme
@@ -98,6 +99,10 @@ internal fun DashboardTopBar(state: BusHomeUiState, onEvent: (BusHomeEvent) -> U
                 Icon(vectorResource(Res.drawable.ic_chevron_right), stringResource(BusRes.string.bus_home_switch_city),
                     Modifier.size(18.dp).rotate(90f), tint = colors.onSurfaceVariant)
             }
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(colors.surface)
+            .clickable { onEvent(BusHomeEvent.CreateRoute) }.testTag("btn_home_create_route"), Alignment.Center) {
+            Icon(vectorResource(Res.drawable.ic_plus), "新建路线", Modifier.size(20.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(colors.surface)
             .clickable { onEvent(BusHomeEvent.OpenSearch) }.testTag(BusHomeTags.SEARCH), Alignment.Center) {

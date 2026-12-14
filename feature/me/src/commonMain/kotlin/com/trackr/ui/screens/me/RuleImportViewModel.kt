@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.PendingRuleImport
 import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.model.CustomSourceConfig
+import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.network.provider.rule.RuleInspection
 import com.trackr.core.network.provider.rule.RuleUrlFetchResult
 import com.trackr.core.network.provider.rule.RuleUrlFetcher
@@ -61,7 +62,11 @@ data class RuleImportUiState(
     val alreadyApproved: Boolean = false,
     val libraryFull: Boolean = false,
     val confirming: Boolean = false,
-    val closed: Boolean = false
+    val closed: Boolean = false,
+    val protocolBaseUrl: String = "",
+    val protocolToken: String = "",
+    val protocolUrlError: Boolean = false,
+    val canSaveProtocol: Boolean = false
 ) {
     val canFetchUrl: Boolean get() = urlFetchSupported && !fetchingUrl && urlInput.isNotBlank()
     val canSubmit: Boolean get() = summary != null && !libraryFull && !closed
@@ -79,6 +84,11 @@ sealed interface RuleImportEvent {
     data object Submit : RuleImportEvent
     data object ConfirmHosts : RuleImportEvent
     data object DismissConfirm : RuleImportEvent
+
+    /** 统一添加页的「自建服务」分支 */
+    data class EditProtocolBaseUrl(val text: String) : RuleImportEvent
+    data class EditProtocolToken(val text: String) : RuleImportEvent
+    data object SaveProtocol : RuleImportEvent
 
     /** 调起文件选择器（Route 处理） */
     data object PickFile : RuleImportEvent
@@ -100,7 +110,9 @@ private data class ImportInput(
     val fileName: String? = null,
     val fileError: String? = null,
     val confirming: Boolean = false,
-    val closed: Boolean = false
+    val closed: Boolean = false,
+    val protocolBaseUrl: String = "",
+    val protocolToken: String = ""
 )
 
 class RuleImportViewModel(
@@ -209,6 +221,9 @@ class RuleImportViewModel(
                 currentInspection()?.let(::save)
             }
             RuleImportEvent.DismissConfirm -> input.update { it.copy(confirming = false) }
+            is RuleImportEvent.EditProtocolBaseUrl -> input.update { it.copy(protocolBaseUrl = event.text) }
+            is RuleImportEvent.EditProtocolToken -> input.update { it.copy(protocolToken = event.text) }
+            RuleImportEvent.SaveProtocol -> saveProtocol()
             RuleImportEvent.PickFile, RuleImportEvent.Back -> Unit
         }
     }
@@ -275,9 +290,26 @@ class RuleImportViewModel(
             library.size >= CustomSourceConfig.MAX_SAVED_RULES
     }
 
+    private fun saveProtocol() {
+        val state = input.value
+        if (state.closed) return
+        val url = state.protocolBaseUrl.trim()
+        val token = state.protocolToken.trim()
+        val candidate = CustomSourceConfig(mode = CustomSourceMode.PROTOCOL_V1, baseUrl = url, token = token)
+        if (!candidate.isConfigured) return
+        switcher.save(saveProtocolSource(switcher.current, url, token))
+        notices.post("已切换到自建服务 ${protocolHost(url)}")
+        input.update { it.copy(closed = true) }
+    }
+
     private fun buildState(input: ImportInput, check: RuleCheck?, source: CustomSourceConfig): RuleImportUiState {
         val result = check?.takeIf { it.json == input.ruleJson }?.result
         val inspection = (result as? RuleValidationResult.Valid)?.inspection
+        val protocolCandidate = CustomSourceConfig(
+            mode = CustomSourceMode.PROTOCOL_V1,
+            baseUrl = input.protocolBaseUrl,
+            token = input.protocolToken
+        )
         return RuleImportUiState(
             urlFetchSupported = ruleUrlFetcher != null,
             urlInput = input.urlInput,
@@ -293,7 +325,11 @@ class RuleImportViewModel(
             alreadyApproved = inspection != null && isRuleApproved(source.ruleLibrary, inspection),
             libraryFull = inspection != null && isLibraryFull(source, inspection),
             confirming = input.confirming && inspection != null,
-            closed = input.closed
+            closed = input.closed,
+            protocolBaseUrl = input.protocolBaseUrl,
+            protocolToken = input.protocolToken,
+            protocolUrlError = input.protocolBaseUrl.isNotBlank() && !protocolCandidate.isConfigured,
+            canSaveProtocol = protocolCandidate.isConfigured && !input.closed
         )
     }
 }

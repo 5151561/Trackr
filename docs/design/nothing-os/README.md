@@ -1,6 +1,6 @@
 # Trackr × Nothing OS 设计稿与 UX Profile 规范
 
-本目录存放 Trackr **Nothing OS 纯色磁贴 + 像素点阵** 主题的全量 18 页定稿设计资源与落地规范。
+本目录存放 Trackr **Nothing OS 纯色磁贴 + 像素点阵** 主题的全量 21 页定稿设计资源与落地规范。
 
 ## 快速浏览
 
@@ -12,7 +12,7 @@
 
 ![Trackr × Nothing OS 12-Screen Artboard](artboard_overview.png)
 
-## 18 页清单
+## 21 页清单
 
 | 编号 | 页面 | 高清图 | 实时 HTML |
 |---|---|---|---|
@@ -34,3 +34,6 @@
 | 07B | 新建 / 编辑定时提醒 | [10_reminder_edit.png](screens/10_reminder_edit.png) | [10_reminder_edit.html](html/10_reminder_edit.html) |
 | 08A | 我的 | [11_me_settings.png](screens/11_me_settings.png) | [11_me_settings.html](html/11_me_settings.html) |
 | 08B | 外观与 UX Profile 组合页 | [12_ux_profile.png](screens/12_ux_profile.png) | [12_ux_profile.html](html/12_ux_profile.html) |
+| 08C | 数据源（统一列表） | [19_data_source.png](screens/19_data_source.png) | [19_data_source.html](html/19_data_source.html) |
+| 08D | 添加数据源（规则 / 自建） | [20_rule_import.png](screens/20_rule_import.png) | [20_rule_import.html](html/20_rule_import.html) |
+| 08E | 数据源详情 | [21_data_source_detail.png](screens/21_data_source_detail.png) | [21_data_source_detail.html](html/21_data_source_detail.html) |

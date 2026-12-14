@@ -100,14 +100,14 @@ class LineDetailBottomBarTest {
         composeTestRule.runOnIdle { mode.value = RailMode.Vertical }
         composeTestRule.onNodeWithText("ROUTE TIMELINE · VERTICAL").assertIsDisplayed()
         composeTestRule.onNodeWithText("第4站").performClick()
-        composeTestRule.onNodeWithText("HOURS").performClick()
+        composeTestRule.onNodeWithTag("line_meta_pill").performClick()
         assertEquals(listOf(LineDetailEvent.SwitchDirection, LineDetailEvent.ToggleTracking,
             LineDetailEvent.SelectStop(stops[3]), LineDetailEvent.OpenTimetable), events)
     }
 
     @Test
     @Config(qualifiers = "zh-rCN-w320dp-h700dp")
-    fun dashboard_ordersFactsFleetAndRailAndKeepsTrackingButtonOnOneLine() {
+    fun dashboard_ordersMetaPillAndRailWithoutApproachingFleetAndKeepsTrackingButtonOnOneLine() {
         val bus = LiveBus("b1", "闽B07881D", 1, etaSeconds = 480)
         val state = stateOf(reverseLine).copy(
             live = LineLive(listOf(bus)),
@@ -120,20 +120,17 @@ class LineDetailBottomBarTest {
             }
         }
         composeTestRule.onNodeWithTag("line_live_indicator", useUnmergedTree = true).assertIsDisplayed()
-        val fleet = composeTestRule.onNodeWithTag("line_approaching_fleet").assertIsDisplayed().getUnclippedBoundsInRoot()
-        listOf("HOURS", "FARE", "STOPS").forEach { label ->
-            val tile = composeTestRule.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertTrue(tile.bottom < fleet.top)
-        }
+        composeTestRule.onNodeWithTag("line_approaching_fleet").assertDoesNotExist()
+        composeTestRule.onNodeWithText("← 左右滑动 →").assertDoesNotExist()
+        val metaPill = composeTestRule.onNodeWithTag("line_meta_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
         val timeline = composeTestRule.onNodeWithText("ROUTE TIMELINE · HORIZONTAL").getUnclippedBoundsInRoot()
-        assertTrue(fleet.bottom < timeline.top)
+        assertTrue(metaPill.bottom < timeline.top)
         val button = composeTestRule.onNodeWithText("结束追踪").assertIsDisplayed()
         val bounds = button.getUnclippedBoundsInRoot()
         assertEquals(56f, (bounds.bottom - bounds.top).value, 1f)
-        composeTestRule.onNode(hasText("闽B07881D") and hasAnyAncestor(hasTestTag("line_approaching_fleet"))).performClick()
-        composeTestRule.onNodeWithText("HOURS").performClick()
+        composeTestRule.onNodeWithTag("line_meta_pill").performClick()
         button.performClick()
-        assertEquals(listOf(LineDetailEvent.FollowBus(bus), LineDetailEvent.OpenTimetable, LineDetailEvent.ToggleTracking), events)
+        assertEquals(listOf(LineDetailEvent.OpenTimetable, LineDetailEvent.ToggleTracking), events)
     }
 
     @Test

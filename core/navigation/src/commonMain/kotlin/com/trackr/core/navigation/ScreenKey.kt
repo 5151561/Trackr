@@ -80,9 +80,13 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object DataSource : ScreenKey
 
-    /** 导入一份本地规则（从 [DataSource] 进来）：选文件或粘贴、校验、确认域名 */
+    /** 添加数据源（从 [DataSource] 进来）：导入本地 JSON 规则或配置自建服务 */
     @Serializable
     data object DataSourceImport : ScreenKey
+
+    /** 数据源详情（[ruleDigest] 非空为本地规则，为 null 为自建服务） */
+    @Serializable
+    data class DataSourceDetail(val ruleDigest: String? = null) : ScreenKey
 
     /** 路线详情（§3.1 公交页签子页，第 22 步做页面；第 17 步只占位） */
     @Serializable

@@ -2,41 +2,37 @@
 
 package com.trackr.ui.screens.me
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,25 +40,32 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.dashboard.DashChip
+import com.trackr.core.designsystem.component.dashboard.DashRow
+import com.trackr.core.designsystem.component.dashboard.DashTile
+import com.trackr.core.designsystem.component.dashboard.DashTitle
+import com.trackr.core.designsystem.component.dashboard.DashTop
+import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
+import com.trackr.core.designsystem.component.dashboard.SignalDot
+import com.trackr.core.designsystem.component.dashboard.isDashboard
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_back
-import com.trackr.core.designsystem.resources.ic_more
+import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_data_source
@@ -70,11 +73,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 「数据源」子页（原来「我的」里的对话框）。在用哪个看列表里的「使用中」，不另做状态卡片：
- * 1. 本地规则：已导入的规则，点一份就切过去，右边菜单改令牌 / 停用 / 删除，最后一行去「导入规则」页；
- * 2. 自建服务：实现了 Trackr 数据源协议 v1 的服务地址和令牌，点保存才生效；在用时旁边能停用。
- *
- * 无状态，只有哪个对话框开着是本地状态。
+ * 「数据源」统一列表页（08C）：
+ * - 本地 JSON 规则与自建服务一视同仁，统一呈现为数据源列表；
+ * - 当前在用的数据源置顶为反色 Hero 磁贴，直接提供「停用」与「查看详情」；
+ * - 其余已添加的数据源列于下方，点左侧圆点一键切换，点卡片进入详情页；
+ * - 底部悬浮统一主按钮「添加数据源」。
  */
 @Composable
 fun DataSourceScreen(
@@ -82,109 +85,194 @@ fun DataSourceScreen(
     onEvent: (DataSourceEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var tokenEditing by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val dashboard = isDashboard
+    val colors = MaterialTheme.colorScheme
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
+
+    val totalCount = state.rules.size + if (state.protocolConfigured) 1 else 0
+    val activeRule = state.rules.firstOrNull { it.active }
+    val inactiveRules = state.rules.filterNot { it.active }
+    val showInactiveProtocol = state.protocolConfigured && !state.protocolInUse
 
     Scaffold(
         modifier = modifier,
+        containerColor = colors.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(DataSourceEvent.MessageShown(it)) } },
         topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(MeRes.string.me_data_source), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(DataSourceEvent.Back) }) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_back),
-                            contentDescription = stringResource(Res.string.action_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-            )
+            if (dashboard) {
+                DashTop(
+                    title = stringResource(MeRes.string.me_data_source),
+                    subtitle = if (totalCount > 0) "DATA SOURCES · $totalCount" else "DATA SOURCES",
+                    back = { onEvent(DataSourceEvent.Back) },
+                    actions = { Spacer(Modifier.size(44.dp)) }
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(text = stringResource(MeRes.string.me_data_source), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { onEvent(DataSourceEvent.Back) }) {
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.ic_back),
+                                contentDescription = stringResource(Res.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
+                )
+            }
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.background)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(CircleShape)
+                        .background(colors.inverseSurface)
+                        .clickable { onEvent(DataSourceEvent.AddRule) }
+                        .testTag("btn_add_rule"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_plus),
+                        contentDescription = null,
+                        tint = colors.inverseOnSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    InstrumentLabel(
+                        text = "ADD SOURCE · 添加数据源",
+                        color = colors.inverseOnSurface,
+                        size = 12
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding()),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 end = 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + 32.dp
+                bottom = 16.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "rules") {
-                Section(
-                    title = "本地规则",
-                    trailing = if (state.rules.isEmpty()) null else "${state.rules.size} / ${state.maxRules}",
-                    footer = null
-                ) {
-                    state.rules.forEachIndexed { index, rule ->
-                        if (index > 0) RowDivider()
-                        SavedRuleRow(
-                            rule = rule,
-                            onUse = { onEvent(DataSourceEvent.UseRule(rule.digest)) },
-                            onEditToken = { tokenEditing = rule.digest },
-                            onDisconnect = { confirmDisconnect = true },
-                            onDelete = { deleting = rule.digest }
+            // 1. 当前使用中的数据源（反色 Hero 卡）
+            if (activeRule != null) {
+                item(key = "active_rule_${activeRule.digest}") {
+                    ActiveSourceHeroTile(
+                        title = activeRule.name,
+                        subtitle = if (activeRule.hostCount > 1) {
+                            "${activeRule.hosts.substringBefore("、")} · ${activeRule.hostCount} HOSTS"
+                        } else {
+                            activeRule.hosts
+                        },
+                        typeBadge = "JSON 规则",
+                        testTag = "saved_rule_${activeRule.digest}",
+                        onDisconnect = { confirmDisconnect = true },
+                        onOpenDetail = { onEvent(DataSourceEvent.OpenRuleDetail(activeRule.digest)) }
+                    )
+                }
+            } else if (state.protocolInUse) {
+                item(key = "active_protocol") {
+                    ActiveSourceHeroTile(
+                        title = state.protocolHost.ifBlank { "自建服务" },
+                        subtitle = state.protocolBaseUrl,
+                        typeBadge = "PROTOCOL V1",
+                        testTag = "saved_protocol",
+                        onDisconnect = { confirmDisconnect = true },
+                        onOpenDetail = { onEvent(DataSourceEvent.OpenProtocolDetail) }
+                    )
+                }
+            } else if (totalCount == 0) {
+                item(key = "empty_sources") {
+                    DashTile(padding = 20, gap = 8) {
+                        InstrumentLabel("NO DATA SOURCE · 未配置", size = 11)
+                        DashTitle("还没有添加数据源", size = 17)
+                        Text(
+                            text = "点击下方「添加数据源」，导入本地 JSON 规则或连接自建 Trackr Protocol v1 服务即可查车。",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = colors.onSurfaceVariant
                         )
                     }
-                    if (state.rules.isNotEmpty()) RowDivider()
-                    AddRuleRow(
-                        enabled = state.canAddRule,
-                        maxRules = state.maxRules,
-                        onClick = { onEvent(DataSourceEvent.AddRule) }
-                    )
                 }
             }
 
-            item(key = "protocol") {
-                Section(
-                    title = "自建服务",
-                    trailing = null,
-                    footer = "Trackr 不内置任何公交数据源，数据的来源与合规性由你自行负责。"
-                ) {
-                    ProtocolForm(state = state, onEvent = onEvent, onDisconnect = { confirmDisconnect = true })
+            // 2. 其他已添加的数据源（未启用规则 + 未启用自建服务）
+            if (inactiveRules.isNotEmpty() || showInactiveProtocol) {
+                item(key = "other_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InstrumentLabel(
+                            text = if (state.active != null) "OTHER SOURCES · 已添加" else "SOURCES · 已添加",
+                            size = 11
+                        )
+                        InstrumentLabel("点圆点切换 · 点卡片看详情", size = 10)
+                    }
                 }
+
+                items(items = inactiveRules, key = { "inactive_rule_${it.digest}" }) { rule ->
+                    InactiveSourceTile(
+                        title = rule.name,
+                        subtitle = rule.hosts,
+                        typeBadge = "规则",
+                        rowTag = "saved_rule_${rule.digest}",
+                        switchTag = "switch_rule_${rule.digest}",
+                        onSwitch = { onEvent(DataSourceEvent.UseRule(rule.digest)) },
+                        onOpenDetail = { onEvent(DataSourceEvent.OpenRuleDetail(rule.digest)) }
+                    )
+                }
+
+                if (showInactiveProtocol) {
+                    item(key = "inactive_protocol") {
+                        InactiveSourceTile(
+                            title = state.protocolHost.ifBlank { "自建服务" },
+                            subtitle = state.protocolBaseUrl,
+                            typeBadge = "PROTOCOL V1",
+                            rowTag = "saved_protocol",
+                            switchTag = "switch_protocol",
+                            onSwitch = { onEvent(DataSourceEvent.UseProtocol) },
+                            onOpenDetail = { onEvent(DataSourceEvent.OpenProtocolDetail) }
+                        )
+                    }
+                }
+            }
+
+            // 3. 合规说明
+            item(key = "disclaimer") {
+                Text(
+                    text = "Trackr 不内置任何公交数据源，数据的来源与合规性由你自行负责。",
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
             }
         }
     }
 
-    // 规则在别处被删了就不显示（不在组合里改状态）
-    state.rules.firstOrNull { it.digest == tokenEditing }?.let { rule ->
-        RuleTokenDialog(
-            rule = rule,
-            onSave = {
-                onEvent(DataSourceEvent.SetRuleToken(rule.digest, it))
-                tokenEditing = null
-            },
-            onDismiss = { tokenEditing = null }
-        )
-    }
-
-    state.rules.firstOrNull { it.digest == deleting }?.let { rule ->
-        ConfirmDialog(
-            title = "删除规则「${rule.name}」？",
-            text = if (rule.active) "这份规则正在使用，删除后要重新导入或换一个数据源才能查车。" else "删除后要用的话得重新导入。",
-            confirmLabel = "删除",
-            destructive = true,
-            onConfirm = {
-                onEvent(DataSourceEvent.DeleteRule(rule.digest))
-                deleting = null
-            },
-            onDismiss = { deleting = null }
-        )
-    }
-
     val activeToStop = state.active
     if (confirmDisconnect && activeToStop != null) {
-        val active = activeToStop
         ConfirmDialog(
             title = "停用数据源？",
             text = when {
-                active.isRule -> "规则「${active.title}」会留在列表里，随时可以再选。停用后查不了实时公交。"
+                activeToStop.isRule -> "规则「${activeToStop.title}」会留在列表里，随时可以再选。停用后查不了实时公交。"
                 else -> "会清掉自建服务的地址和令牌。停用后查不了实时公交。"
             },
             confirmLabel = "停用",
@@ -198,294 +286,171 @@ fun DataSourceScreen(
     }
 }
 
-/** 一节：标题（右边可选小字）+ 卡片 + 卡片下的说明 */
 @Composable
-private fun Section(
+private fun ActiveSourceHeroTile(
     title: String,
-    trailing: String?,
-    footer: String?,
-    content: @Composable ColumnScope.() -> Unit
+    subtitle: String,
+    typeBadge: String,
+    testTag: String,
+    onDisconnect: () -> Unit,
+    onOpenDetail: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    val ink = MaterialTheme.colorScheme.inverseOnSurface
+    val muted = ink.copy(alpha = 0.68f)
+    val chipBg = ink.copy(alpha = 0.12f)
+    val divider = ink.copy(alpha = 0.12f)
+
+    DashTile(
+        modifier = Modifier
+            .testTag(testTag)
+            .selectable(selected = true, role = Role.RadioButton, onClick = onOpenDetail),
+        inverse = true,
+        padding = 18,
+        gap = 12
+    ) {
+        DashRow {
+            SignalDot()
+            InstrumentLabel("ACTIVE · 使用中", Modifier.weight(1f), color = ink.copy(alpha = 0.85f), size = 10)
+            DashChip(label = typeBadge, background = chipBg, ink = ink, size = 10)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
-            if (trailing != null) {
-                Text(
-                    text = trailing,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            content = content
-        )
-        if (footer != null) {
-            Text(
-                text = footer,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    )
-}
-
-/** 一份已导入的规则：整行点 = 用它；右边「⋮」改令牌 / 停用（在用的那份）/ 删除 */
-@Composable
-private fun SavedRuleRow(
-    rule: SavedRuleUi,
-    onUse: () -> Unit,
-    onEditToken: () -> Unit,
-    onDisconnect: () -> Unit,
-    onDelete: () -> Unit
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("saved_rule_${rule.digest}")
-            .selectable(selected = rule.active, role = Role.RadioButton, onClick = onUse)
-            .heightIn(min = 64.dp)
-            .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(selected = rule.active, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = rule.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (rule.active) FontWeight.SemiBold else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (rule.active) {
-                    Spacer(Modifier.width(8.dp))
-                    StatusPill("使用中")
-                }
-            }
-            Text(
-                text = rule.hosts,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 19.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp)
+                overflow = TextOverflow.Ellipsis
             )
-            if (rule.token.isNotBlank()) {
-                Text(
-                    text = "已填访问令牌",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                fontFamily = FontFamily.Monospace,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Box {
-            IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("rule_menu_${rule.digest}")) {
-                Icon(
-                    imageVector = vectorResource(Res.drawable.ic_more),
-                    contentDescription = "更多操作",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(if (rule.token.isBlank()) "填写访问令牌" else "修改访问令牌") },
-                    onClick = {
-                        menuOpen = false
-                        onEditToken()
-                    }
-                )
-                if (rule.active) {
-                    DropdownMenuItem(
-                        text = { Text("停用") },
-                        onClick = {
-                            menuOpen = false
-                            onDisconnect()
-                        },
-                        modifier = Modifier.testTag("btn_disconnect_source")
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        menuOpen = false
-                        onDelete()
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusPill(text: String) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-        )
-    }
-}
-
-/** 列表最后一行：去「导入规则」页 */
-@Composable
-private fun AddRuleRow(
-    enabled: Boolean,
-    maxRules: Int,
-    onClick: () -> Unit
-) {
-    val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("btn_add_rule")
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = vectorResource(Res.drawable.ic_plus),
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(24.dp)
-        )
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(text = "导入规则", style = MaterialTheme.typography.bodyLarge, color = color)
-            if (!enabled) {
-                Text(
-                    text = "最多 $maxRules 份，先删掉一份再导入",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-/** 自建服务：地址、令牌、保存 */
-@Composable
-private fun ProtocolForm(
-    state: DataSourceUiState,
-    onEvent: (DataSourceEvent) -> Unit,
-    onDisconnect: () -> Unit
-) {
-    Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        OutlinedTextField(
-            value = state.baseUrlInput,
-            onValueChange = { onEvent(DataSourceEvent.EditBaseUrl(it)) },
-            label = { Text("服务地址") },
-            placeholder = { Text("https://example.com/trackr") },
-            singleLine = true,
-            isError = state.baseUrlError,
-            supportingText = if (state.baseUrlError) {
-                { Text("需为 https:// 开头的地址") }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth().testTag("input_base_url")
-        )
-        OutlinedTextField(
-            value = state.protocolTokenInput,
-            onValueChange = { onEvent(DataSourceEvent.EditProtocolToken(it)) },
-            label = { Text("访问令牌（可选）") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (state.protocolInUse) {
-                StatusPill("使用中")
-                TextButton(onClick = onDisconnect, modifier = Modifier.testTag("btn_disconnect_protocol")) {
-                    Text("停用")
-                }
+        HorizontalDivider(color = divider)
+        DashRow {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(chipBg)
+                    .clickable(onClick = onDisconnect)
+                    .testTag("btn_disconnect_source")
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                InstrumentLabel("停用", color = ink, size = 11)
             }
             Spacer(Modifier.weight(1f))
-            Button(
-                onClick = { onEvent(DataSourceEvent.SaveProtocol) },
-                enabled = state.canSaveProtocol,
-                modifier = Modifier.testTag("btn_save_protocol")
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenDetail)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(if (state.protocolInUse) "保存" else "保存并使用")
+                InstrumentLabel("查看详情", color = ink, size = 11)
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
 }
 
-/** 改某份规则的访问令牌（规则里的 `{{token}}`）；留空保存 = 清除 */
 @Composable
-private fun RuleTokenDialog(
-    rule: SavedRuleUi,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit
+private fun InactiveSourceTile(
+    title: String,
+    subtitle: String,
+    typeBadge: String,
+    rowTag: String,
+    switchTag: String,
+    onSwitch: () -> Unit,
+    onOpenDetail: () -> Unit
 ) {
-    var token by rememberSaveable(rule.digest) { mutableStateOf(rule.token) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("访问令牌") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "「${rule.name}」里用 {{token}} 引用它；只发给这份规则的域名。不需要就留空。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text("访问令牌") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
+    val colors = MaterialTheme.colorScheme
+    DashTile(
+        modifier = Modifier.testTag(rowTag),
+        padding = 0,
+        gap = 0
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // 左侧圆点：一键切换启用（独立点击热区，不与右侧进详情合并语义）
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .selectable(selected = false, role = Role.RadioButton, onClick = onSwitch)
+                    .testTag(switchTag),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .border(1.5.dp, colors.outline, CircleShape)
                 )
             }
-        },
-        confirmButton = { TextButton(onClick = { onSave(token) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } }
-    )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenDetail)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        DashChip(label = typeBadge, background = colors.background, ink = colors.onSurfaceVariant, size = 9)
+                    }
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_chevron_right),
+                    contentDescription = "查看详情",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     text: String,
     confirmLabel: String,

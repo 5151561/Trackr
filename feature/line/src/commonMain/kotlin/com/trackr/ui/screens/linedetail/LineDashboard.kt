@@ -57,7 +57,6 @@ internal fun LineDashboard(
     val fareText = remember(static.line.price) { static.fare }
     val onOpenTimetable = remember(onEvent) { { onEvent(LineDetailEvent.OpenTimetable) } }
     val onOpenBusList = remember(onEvent) { { onEvent(LineDetailEvent.OpenBusList) } }
-    val onFollowBus = remember(onEvent) { { bus: LiveBus -> onEvent(LineDetailEvent.FollowBus(bus)) } }
     val eta = when (arrival) {
         is ArrivalState.Arriving -> "NOW"
         is ArrivalState.OnTheWay -> arrival.minutes?.let { "$it MIN" } ?: display.headline
@@ -73,7 +72,6 @@ internal fun LineDashboard(
             .joinToString(" · ")
     }
     val liveBusCount = live?.buses?.size ?: 0
-    val approachingTwo = remember(buses) { buses.take(2) }
 
     Column(modifier.trackrLayoutTrace("line_dashboard"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LineDashboardHeroTile(
@@ -97,23 +95,12 @@ internal fun LineDashboard(
             onOpenBusList = onOpenBusList,
         )
         TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_metrics") {
-            Column {
-                LineDashboardStaticMetrics(
-                    hoursText = hoursText,
-                    fareText = fareText,
-                    stopCount = static.stops.size,
-                    onOpenTimetable = onOpenTimetable,
-                )
-                TrackrExpandableSection(
-                    expanded = state.railMode == RailMode.Horizontal && buses.isNotEmpty(),
-                    label = "line_dashboard_approaching_fleet",
-                ) {
-                    Column {
-                        Spacer(Modifier.height(12.dp))
-                        ApproachingFleet(order, approachingTwo, showLive, onFollowBus)
-                    }
-                }
-            }
+            LineDashboardMetaPill(
+                hoursText = hoursText,
+                fareText = fareText,
+                stopCount = static.stops.size,
+                onOpenTimetable = onOpenTimetable,
+            )
         }
     }
 }
@@ -214,65 +201,47 @@ private fun LineDashboardHeroTile(
     }
 }
 
-/** 静态运营信息三格（HOURS / FARE / STOPS）：仅依赖基础类型参数，实时车辆轮询时完整跳过重组。 */
+/** 静态运营信息单行胶囊（运营时间 · 票价 · 站数 + 时刻表入口）：仅依赖基础类型参数，实时车辆轮询时完整跳过重组。 */
 @Composable
-private fun LineDashboardStaticMetrics(
+private fun LineDashboardMetaPill(
     hoursText: String,
     fareText: String,
     stopCount: Int,
     onOpenTimetable: () -> Unit,
 ) {
-    val contentColor = LocalContentColor.current
-    DashRow(gap = 8) {
-        DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
-            InstrumentLabel("HOURS")
-            InstrumentLabel(hoursText, color = contentColor, size = 11)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .background(colors.surface)
+            .clickable(onClick = onOpenTimetable)
+            .testTag("line_meta_pill")
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            InstrumentLabel(hoursText, color = colors.onSurface, size = 11)
+            InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel(fareText, color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel("$stopCount 站", color = colors.onSurfaceVariant, size = 11)
         }
-        DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
-            InstrumentLabel("FARE")
-            InstrumentLabel(fareText, color = contentColor, size = 11)
-        }
-        DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
-            InstrumentLabel("STOPS")
-            InstrumentLabel("$stopCount 站", color = contentColor, size = 11)
-        }
+        InstrumentLabel("时刻表 →", color = colors.onSurfaceVariant, size = 10)
     }
 }
 
 @Composable
 internal fun TimelineLabel(horizontal: Boolean) {
-    DashRow(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp)) {
-        InstrumentLabel(if (horizontal) "ROUTE TIMELINE · HORIZONTAL" else "ROUTE TIMELINE · VERTICAL",
-            Modifier.weight(1f), size = 11)
-        InstrumentLabel(if (horizontal) "← 左右滑动 →" else "上下滑动")
-    }
-}
-
-@Composable
-private fun ApproachingFleet(
-    order: Int,
-    approaching: List<LiveBus>,
-    showLive: Boolean,
-    onFollowBus: (LiveBus) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val contentColor = LocalContentColor.current
-    DashTile(Modifier.testTag("line_approaching_fleet"), padding = 12, gap = 8) {
-        InstrumentLabel("APPROACHING FLEET", size = 11)
-        approaching.forEachIndexed { index, bus ->
-            DashRow(
-                Modifier.fillMaxWidth().clip(CircleShape).background(colors.background)
-                    .clickable { onFollowBus(bus) }.padding(horizontal = 12.dp, vertical = 9.dp)
-            ) {
-                SignalDot(if (index == 0 && showLive) colors.secondary else contentColor)
-                InstrumentLabel(bus.friendlyPlate, color = contentColor, size = 11)
-                val arrival = ArrivalText.format(ArrivalText.stateForBus(order, bus))
-                InstrumentLabel(
-                    listOf(arrival.detail, bus.distanceLabel()).filter { it.isNotEmpty() }.joinToString(" · "),
-                    Modifier.weight(1f),
-                )
-                MatrixMetric(if (arrival.unit == "分钟") "${arrival.value} MIN" else arrival.headline, 20)
-            }
-        }
-    }
+    InstrumentLabel(
+        text = if (horizontal) "ROUTE TIMELINE · HORIZONTAL" else "ROUTE TIMELINE · VERTICAL",
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
+        size = 11,
+    )
 }

@@ -569,11 +569,17 @@ fun LineDetailScreen(
                                             )
                                         }
                                     } else {
-                                        DashTile(Modifier.weight(1f, fill = false)
-                                            .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp)
-                                            .heightIn(max = 340.dp), padding = 0) {
+                                        DashTile(
+                                            Modifier
+                                                .weight(1f, fill = false)
+                                                .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
+                                            padding = 0,
+                                        ) {
                                             TimelineLabel(false)
-                                            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
+                                            LazyColumn(
+                                                state = listState,
+                                                contentPadding = PaddingValues(bottom = 12.dp),
+                                            ) {
                                                 routeRailItems(
                                                     static.stops, busesByOrder, state.selectedStop?.order, state.followedBusId,
                                                     onSelectStop,

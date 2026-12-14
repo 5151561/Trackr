@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
+import com.trackr.core.network.provider.rule.RuleValidationResult
+import com.trackr.core.network.provider.rule.RuleValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,17 +26,20 @@ data class SavedRuleUi(
     val digest: String,
     val name: String,
     val hosts: String,
+    val hostCount: Int = 0,
     val active: Boolean,
-    val token: String
+    val token: String,
+    val summary: RuleSummaryUi? = null
 )
 
 /**
- * 「数据源」页状态（原来「我的」里的对话框改成子页）。
+ * 「数据源」页状态（统一列表 + 详情页）。
  *
- * 选规则、删规则、改令牌、停用都是点了就生效（删除和停用先确认）；自建服务的地址和令牌要点「保存」。
+ * 选规则、切换自建服务、删规则、改令牌、停用都是点了就生效（删除和停用先确认）；自建服务的地址和令牌要点「保存」。
  *
  * @param active 当前在用的数据源；没接入为 null
  * @param canAddRule 规则没存满 [CustomSourceConfig.MAX_SAVED_RULES] 份
+ * @param protocolConfigured 已保存过自建服务地址（即使当前正在使用本地规则，也会出现在统一列表中）
  * @param protocolInUse 当前在用的是自建服务
  * @param canSaveProtocol 地址合法，且和在用的不一样（或自建服务没在用）
  */
@@ -43,6 +48,9 @@ data class DataSourceUiState(
     val rules: List<SavedRuleUi> = emptyList(),
     val canAddRule: Boolean = true,
     val maxRules: Int = CustomSourceConfig.MAX_SAVED_RULES,
+    val protocolConfigured: Boolean = false,
+    val protocolHost: String = "",
+    val protocolBaseUrl: String = "",
     val baseUrlInput: String = "",
     val protocolTokenInput: String = "",
     val baseUrlError: Boolean = false,
@@ -58,11 +66,19 @@ sealed interface DataSourceEvent {
     data class EditBaseUrl(val text: String) : DataSourceEvent
     data class EditProtocolToken(val text: String) : DataSourceEvent
     data object SaveProtocol : DataSourceEvent
+    /** 一键切换到已保存的自建服务 */
+    data object UseProtocol : DataSourceEvent
+    /** 删除已保存的自建服务配置 */
+    data object DeleteProtocol : DataSourceEvent
     /** 停用当前数据源（页面先确认） */
     data object Disconnect : DataSourceEvent
     data class MessageShown(val id: Long) : DataSourceEvent
 
-    /** 去「导入规则」页（Route 处理） */
+    /** 打开规则详情页（Route 处理） */
+    data class OpenRuleDetail(val digest: String) : DataSourceEvent
+    /** 打开自建服务详情页（Route 处理） */
+    data object OpenProtocolDetail : DataSourceEvent
+    /** 去「添加数据源」页（Route 处理） */
     data object AddRule : DataSourceEvent
     data object Back : DataSourceEvent
 }
@@ -73,6 +89,8 @@ class DataSourceViewModel(
 ) : ViewModel() {
 
     private val config: CustomSourceConfig get() = switcher.current
+
+    private val summaryCache = mutableMapOf<String, RuleSummaryUi?>()
 
     private val baseUrlInput = MutableStateFlow(config.baseUrl)
 
@@ -118,6 +136,23 @@ class DataSourceViewModel(
             is DataSourceEvent.EditBaseUrl -> baseUrlInput.value = event.text
             is DataSourceEvent.EditProtocolToken -> protocolTokenInput.value = event.text
             DataSourceEvent.SaveProtocol -> saveProtocol()
+            DataSourceEvent.UseProtocol -> {
+                val url = config.normalizedBaseUrl
+                if (url.isBlank()) return
+                if (config.mode == CustomSourceMode.PROTOCOL_V1 && config.isConfigured) return
+                switcher.save(saveProtocolSource(config, url, protocolTokenInput.value.trim()))
+                notices.post("已切换到自建服务 ${protocolHost(url)}")
+            }
+            DataSourceEvent.DeleteProtocol -> {
+                val wasActive = config.mode == CustomSourceMode.PROTOCOL_V1 && config.isConfigured
+                switcher.save(
+                    if (config.mode == CustomSourceMode.PROTOCOL_V1) config.copy(baseUrl = "", token = "")
+                    else config.copy(baseUrl = "")
+                )
+                baseUrlInput.value = ""
+                protocolTokenInput.value = ""
+                notices.post(if (wasActive) "已删除自建服务，现在没有在用的数据源" else "已删除自建服务")
+            }
             DataSourceEvent.Disconnect -> {
                 if (!config.isConfigured) return
                 val wasProtocol = config.mode == CustomSourceMode.PROTOCOL_V1
@@ -129,7 +164,10 @@ class DataSourceViewModel(
                 notices.post("已停用数据源")
             }
             is DataSourceEvent.MessageShown -> notices.consume(event.id)
-            DataSourceEvent.AddRule, DataSourceEvent.Back -> Unit
+            is DataSourceEvent.OpenRuleDetail,
+            DataSourceEvent.OpenProtocolDetail,
+            DataSourceEvent.AddRule,
+            DataSourceEvent.Back -> Unit
         }
     }
 
@@ -152,6 +190,9 @@ class DataSourceViewModel(
     ): DataSourceUiState {
         val library = source.ruleLibrary
         val protocolInUse = source.mode == CustomSourceMode.PROTOCOL_V1 && source.isConfigured
+        val savedProtocolUrl = source.normalizedBaseUrl
+        val protocolConfigured = savedProtocolUrl.isNotBlank() &&
+            CustomSourceConfig(mode = CustomSourceMode.PROTOCOL_V1, baseUrl = savedProtocolUrl).isConfigured
         val candidate = CustomSourceConfig(mode = CustomSourceMode.PROTOCOL_V1, baseUrl = url, token = token)
         val changed = !protocolInUse ||
             candidate.normalizedBaseUrl != source.normalizedBaseUrl ||
@@ -159,15 +200,23 @@ class DataSourceViewModel(
         return DataSourceUiState(
             active = activeSource(source),
             rules = library.map { rule ->
+                val summary = summaryCache.getOrPut(rule.ruleDigest) {
+                    (RuleValidator.inspect(rule.ruleJson) as? RuleValidationResult.Valid)?.inspection?.toSummary()
+                }
                 SavedRuleUi(
                     digest = rule.ruleDigest,
                     name = rule.displayName(),
                     hosts = rule.approvedHosts.joinToString("、"),
+                    hostCount = rule.approvedHosts.size,
                     active = source.isActiveRule(rule),
-                    token = rule.token
+                    token = rule.token,
+                    summary = summary
                 )
             },
             canAddRule = library.size < CustomSourceConfig.MAX_SAVED_RULES,
+            protocolConfigured = protocolConfigured,
+            protocolHost = protocolHost(savedProtocolUrl),
+            protocolBaseUrl = savedProtocolUrl,
             baseUrlInput = url,
             protocolTokenInput = token,
             baseUrlError = url.isNotBlank() && !candidate.isConfigured,

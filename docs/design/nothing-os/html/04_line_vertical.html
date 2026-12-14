@@ -109,27 +109,33 @@ html, body {
       </div>
     </section>
     
-    <div class="grid grid-cols-3 gap-2.5">
-      <div class="nt-tile-light p-3.5">
-        <div class="font-mono text-[10px] text-[#6B6E73] uppercase">HOURS</div>
-        <div class="font-mono text-[12px] font-medium mt-1">06:30–22:30</div>
+    <button class="w-full h-[40px] px-4 rounded-full bg-white flex items-center justify-between">
+      <div class="flex items-center gap-1.5 font-mono text-[11px]">
+        <span class="text-[#111113] font-medium">06:30–22:30</span>
+        <span class="text-[#9A9DA3]">·</span>
+        <span class="text-[#6B6E73]">¥2.00</span>
+        <span class="text-[#9A9DA3]">·</span>
+        <span class="text-[#6B6E73]">24 站</span>
       </div>
-      <div class="nt-tile-light p-3.5">
-        <div class="font-mono text-[10px] text-[#6B6E73] uppercase">FARE</div>
-        <div class="font-mono text-[13px] font-medium mt-1">¥2.00</div>
-      </div>
-      <div class="nt-tile-light p-3.5">
-        <div class="font-mono text-[10px] text-[#6B6E73] uppercase">STOPS</div>
-        <div class="font-mono text-[13px] font-medium mt-1">24 站</div>
-      </div>
-    </div>
-    
-    <section class="nt-tile-light p-5">
-      <div class="flex items-center justify-between mb-4">
+      <span class="font-mono text-[10px] text-[#6B6E73] uppercase tracking-[0.04em]">时刻表 →</span>
+    </button>
+
+    <section class="nt-tile-light px-5 pt-4 pb-5">
+      <div class="flex items-center justify-between mb-3">
         <span class="font-mono text-[11px] text-[#6B6E73] uppercase tracking-[0.08em]">ROUTE TIMELINE · VERTICAL</span>
-        <span class="font-mono text-[10px] text-[#6B6E73]">刚刚更新</span>
       </div>
       <div class="flex flex-col">
+        <div class="flex items-center gap-3.5 h-8">
+          <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
+          <span class="font-mono text-[11px] text-[#6B6E73] w-5">11</span>
+          <span class="text-[14px] text-[#6B6E73]">高科中路</span>
+        </div>
+        <div class="flex items-center gap-3.5 py-0.5">
+          <div class="w-5 flex flex-col items-center gap-1">
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+          </div>
+        </div>
         <div class="flex items-center gap-3.5 h-8">
           <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
           <span class="font-mono text-[11px] text-[#6B6E73] w-5">12</span>
@@ -151,7 +157,7 @@ html, body {
           <span class="font-mono text-[11px] text-[#111113] w-5">13</span>
           <span class="text-[14px] text-[#111113]">张江高科</span>
         </div>
-        <div class="flex items-center gap-3.5 py-1">
+        <div class="flex items-center gap-3.5 py-0.5">
           <div class="w-5 flex flex-col items-center gap-1">
             <span class="w-1 h-1 rounded-full bg-[#141416]"></span>
             <span class="w-1 h-1 rounded-full bg-[#141416]"></span>
@@ -169,7 +175,7 @@ html, body {
           </div>
           <span class="px-2.5 py-0.5 rounded-full bg-[#F0F1F3] font-mono text-[10px] text-[#111113]">候车站</span>
         </div>
-        <div class="flex items-center gap-3.5 py-1">
+        <div class="flex items-center gap-3.5 py-0.5">
           <div class="w-5 flex flex-col items-center gap-1">
             <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
             <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
@@ -180,7 +186,7 @@ html, body {
           <span class="font-mono text-[11px] text-[#6B6E73] w-5">15</span>
           <span class="text-[14px] text-[#6B6E73]">金科路</span>
         </div>
-        <div class="flex items-center gap-3.5 py-1">
+        <div class="flex items-center gap-3.5 py-0.5">
           <div class="w-5 flex flex-col items-center gap-1">
             <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
             <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
@@ -190,6 +196,39 @@ html, body {
           <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
           <span class="font-mono text-[11px] text-[#6B6E73] w-5">16</span>
           <span class="text-[14px] text-[#6B6E73]">广兰路</span>
+        </div>
+        <div class="flex items-center gap-3.5 py-0.5">
+          <div class="w-5 flex flex-col items-center gap-1">
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-3.5 h-8">
+          <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
+          <span class="font-mono text-[11px] text-[#6B6E73] w-5">17</span>
+          <span class="text-[14px] text-[#6B6E73]">丹桂路</span>
+        </div>
+        <div class="flex items-center gap-3.5 py-0.5">
+          <div class="w-5 flex flex-col items-center gap-1">
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-3.5 h-8">
+          <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
+          <span class="font-mono text-[11px] text-[#6B6E73] w-5">18</span>
+          <span class="text-[14px] text-[#6B6E73]">张江路</span>
+        </div>
+        <div class="flex items-center gap-3.5 py-0.5">
+          <div class="w-5 flex flex-col items-center gap-1">
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+            <span class="w-1 h-1 rounded-full bg-[#D0D3D8]"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-3.5 h-8">
+          <div class="w-5 flex justify-center"><span class="w-2.5 h-2.5 rounded-full bg-[#C8CBD0]"></span></div>
+          <span class="font-mono text-[11px] text-[#6B6E73] w-5">19</span>
+          <span class="text-[14px] text-[#6B6E73]">川沙路</span>
         </div>
       </div>
     </section>
