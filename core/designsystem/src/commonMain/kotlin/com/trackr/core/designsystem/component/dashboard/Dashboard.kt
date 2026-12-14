@@ -12,8 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.*
@@ -64,6 +67,84 @@ fun MatrixMetric(
     Text(
         value, modifier.semantics { contentDescription = description }, color = color,
         style = style, maxLines = if (numeric) 1 else 2, overflow = TextOverflow.Ellipsis
+    )
+}
+
+internal data class MatrixTextSegment(val text: String, val isMatrix: Boolean)
+
+private fun isMatrixCore(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9'
+
+private fun isMatrixConnector(c: Char): Boolean = c in " .-:/+"
+
+/**
+ * 将标题拆分为点阵段（ASCII 字母/数字及夹在其中的连接符）与常规段（中文及其他符号），
+ * 使中英混排线路名（如「23号夜班」「B1-2路」）保留英文数字的点阵风格，中文自然回落系统无衬线字体。
+ */
+internal fun splitMatrixText(text: String): List<MatrixTextSegment> {
+    if (text.isEmpty()) return emptyList()
+    val flags = BooleanArray(text.length) { i ->
+        val c = text[i]
+        when {
+            isMatrixCore(c) -> true
+            isMatrixConnector(c) -> {
+                var left = i - 1
+                while (left >= 0 && isMatrixConnector(text[left])) left--
+                var right = i + 1
+                while (right < text.length && isMatrixConnector(text[right])) right++
+                left >= 0 && right < text.length && isMatrixCore(text[left]) && isMatrixCore(text[right])
+            }
+            else -> false
+        }
+    }
+    val segments = mutableListOf<MatrixTextSegment>()
+    var start = 0
+    for (i in 1..text.length) {
+        if (i == text.length || flags[i] != flags[start]) {
+            segments += MatrixTextSegment(text.substring(start, i), flags[start])
+            start = i
+        }
+    }
+    return segments
+}
+
+@Composable
+fun MatrixTitle(
+    text: String,
+    size: Int,
+    modifier: Modifier = Modifier,
+    description: String = text,
+    color: Color = LocalContentColor.current,
+) {
+    val etaStyle = MaterialTheme.typography.eta
+    val matrixSpan = SpanStyle(
+        fontFamily = etaStyle.fontFamily,
+        fontWeight = etaStyle.fontWeight,
+        fontSize = size.sp,
+        letterSpacing = (-size * 0.04f).sp,
+        fontFeatureSettings = etaStyle.fontFeatureSettings,
+    )
+    val cjkSpan = SpanStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = (size * 0.78f).sp,
+        letterSpacing = 0.sp,
+    )
+    val styled = remember(text, matrixSpan, cjkSpan) {
+        buildAnnotatedString {
+            for (segment in splitMatrixText(text)) {
+                withStyle(if (segment.isMatrix) matrixSpan else cjkSpan) {
+                    append(segment.text)
+                }
+            }
+        }
+    }
+    Text(
+        text = styled,
+        modifier = modifier.semantics { contentDescription = description },
+        color = color,
+        lineHeight = (size + 4).sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -135,7 +216,7 @@ fun DashTop(
         } else {
             DashIcon(Res.drawable.ic_back, stringResource(Res.string.action_back), onClick = back)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (matrix) MatrixMetric(title, 24, titleModifier) else DashTitle(title, titleModifier, size = 18)
+                if (matrix) MatrixTitle(title, 24, titleModifier) else DashTitle(title, titleModifier, size = 18)
                 if (subtitle.isNotBlank()) InstrumentLabel(subtitle, Modifier.padding(top = 3.dp), size = 11)
             }
         }
