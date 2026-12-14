@@ -1,5 +1,7 @@
 package com.trackr.ui.screens.me
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -22,13 +24,18 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import com.trackr.core.designsystem.theme.ResolvedTheme
 import com.trackr.core.designsystem.theme.ThemePackRegistry
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.specs.HeroStyle
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.theme_fixed_palette_notice
 
 @Composable
 internal fun ProfileDashboard(
-    state: ThemeSettingsUiState, resolved: ResolvedTheme, modifier: Modifier, send: (ThemeSettingsEvent) -> Unit
+    state: ThemeSettingsUiState,
+    resolved: ResolvedTheme,
+    modifier: Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    send: (ThemeSettingsEvent) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val layout = resolved.specs.layout
@@ -39,11 +46,13 @@ internal fun ProfileDashboard(
             }
         }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("theme_settings"),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding).testTag("theme_settings"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("preview") { DashboardPreview(resolved) }
-            item { InstrumentLabel("PRESET PROFILES · 预设方案", size = 11) }
+            item("profiles_header") { InstrumentLabel("PRESET PROFILES · 预设方案", size = 11) }
             item("profiles") {
                 DashRow(gap = 12) {
                     ThemePackRegistry.all.sortedByDescending { it.style == resolved.baseStyle }.forEach { pack ->
@@ -63,7 +72,7 @@ internal fun ProfileDashboard(
                     }
                 }
             }
-            item { InstrumentLabel("MIX & MATCH · 自由组合组件 UX", size = 11) }
+            item("components_header") { InstrumentLabel("MIX & MATCH · 自由组合组件 UX", size = 11) }
             item("components") {
                 DashTile(gap = 16) {
                     ProfileChoice("SURFACE & CARDS · 卡片形态", "theme_card_layout", layout.cardLayout,
@@ -98,20 +107,33 @@ internal fun ProfileDashboard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T : Enum<T>> ProfileChoice(
     label: String, tag: String, current: T, choices: List<Pair<T, String>>, choose: (T) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val motion = TrackrTheme.motion
+    val animateChoice = motion.microMotionEnabled && !motion.reducedMotion
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         InstrumentLabel(label, size = 11)
         Row(Modifier.fillMaxWidth().background(colors.background, CircleShape).padding(4.dp).selectableGroup()) {
             choices.forEach { (value, title) ->
                 val active = current == value
-                Box(Modifier.weight(1f).clip(CircleShape).background(if (active) colors.inverseSurface else Color.Transparent)
+                val bgColor by animateColorAsState(
+                    targetValue = if (active) colors.inverseSurface else Color.Transparent,
+                    animationSpec = if (animateChoice) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
+                    label = "profile_choice_bg_${value.name}",
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (active) colors.inverseOnSurface else colors.onSurfaceVariant,
+                    animationSpec = if (animateChoice) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
+                    label = "profile_choice_text_${value.name}",
+                )
+                Box(Modifier.weight(1f).clip(CircleShape).background(bgColor)
                     .testTag("${tag}_${value.name}").selectable(active, role = Role.RadioButton) { choose(value) }
                     .heightIn(min = 36.dp).padding(horizontal = 4.dp), Alignment.Center) {
-                    Text(title, fontSize = 12.sp, color = if (active) colors.inverseOnSurface else colors.onSurfaceVariant)
+                    Text(title, fontSize = 12.sp, color = textColor)
                 }
             }
         }

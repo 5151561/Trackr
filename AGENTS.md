@@ -12,6 +12,7 @@
 4. **组件解耦与依赖注入**：坚持单一职责与依赖倒置原则，面向接口/抽象编程，保障模块高内聚低耦合与高可测试性。
 5. **现代 Jetpack 库生态**：积极采用最新的 AndroidX / Jetpack 推荐组件，避免引入已废弃（Deprecated）或过时的旧 API。
 6. **多主题架构约束**：视觉主题与组件交互形态统一走 `ThemePack + UxProfile` 体系（详见 [多主题架构与扩展规范](docs/theming.md)）。业务页面（`:feature:*`、`:core:ui`）严禁按 `VisualStyle` 写 `if/else`，只能消费 `MaterialTheme.*` 与 `TrackrTheme.*`；新增主题只需在 `VisualStyle`、`ThemePack` 与 `ThemePackRegistry` 注册。
+7. **动效规范**：遵循[动效架构与扩展规范](docs/motion.md)。优先复用 `TrackrPanelTransition` 和 `TrackrExpandableSection`，用稳定键区分面板切换与实时数据更新。轮询不重播面板动画，关闭动效不影响业务结果。
 
 ## 测试策略
 

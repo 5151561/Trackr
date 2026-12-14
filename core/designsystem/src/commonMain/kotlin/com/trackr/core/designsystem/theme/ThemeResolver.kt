@@ -80,6 +80,7 @@ object ThemeResolver {
                 ),
                 sharedElementsEnabled = false,
                 microMotionEnabled = false,
+                themeSwitch = com.trackr.core.designsystem.theme.specs.ThemeSwitchStyle.None,
             ),
         ),
         iconPack = IconPackStyle.LineVector,

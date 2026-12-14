@@ -33,6 +33,7 @@ import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
 import com.trackr.core.designsystem.theme.specs.PanelMotionSpec
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
+import com.trackr.core.designsystem.theme.specs.ThemeSwitchStyle
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.designsystem.theme.specs.TransitMotionSpec
 import com.trackr.core.model.CardLayoutStyle
@@ -231,6 +232,7 @@ internal object NothingThemePack : ThemePack {
             pulseEnabled = true,
             animateBusMovement = true,
         ),
+        themeSwitch = ThemeSwitchStyle.SnapshotCrossfade,
     )
     override val pageStyle = PageStyle.Dashboard
     override val defaultHeroStyle = HeroStyle.Matrix

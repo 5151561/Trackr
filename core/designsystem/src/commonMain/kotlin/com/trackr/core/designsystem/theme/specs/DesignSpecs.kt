@@ -123,7 +123,7 @@ data class TrackrMotionSpec(
     val navigation: NavigationMotionSpec = NavigationMotionSpec(),
     val panel: PanelMotionSpec = PanelMotionSpec(),
     val transit: TransitMotionSpec = TransitMotionSpec(),
-    val themeSwitch: ThemeSwitchStyle = ThemeSwitchStyle.None,
+    val themeSwitch: ThemeSwitchStyle = ThemeSwitchStyle.SnapshotCrossfade,
     val sharedElementsEnabled: Boolean = true,
     val microMotionEnabled: Boolean = true,
     val reducedMotion: Boolean = false,

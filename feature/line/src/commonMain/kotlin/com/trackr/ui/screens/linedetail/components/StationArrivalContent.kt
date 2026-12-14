@@ -28,7 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -204,7 +207,11 @@ fun StationArrivalContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        ArrivalHeadline(arrival = arrival, color = arrivalToneColor(arrival.tone))
+        ArrivalHeadline(
+            arrival = arrival,
+            color = arrivalToneColor(arrival.tone),
+            transitionKey = "${static.line.lineId}:${selectedStop?.order}",
+        )
 
         // 小字：「还有 2 站」· 距离 · 车牌 · 车速（各自一段，信息多时换行；#68）
         val busFacts = remember(upcomingBus) { upcomingBus?.let(::busFacts).orEmpty() }
@@ -333,44 +340,73 @@ private fun CollapseButton(expanded: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 到站大字（[ArrivalText] 的输出） */
+private data class ArrivalHeadlineSnapshot(
+    val value: String,
+    val unit: String?,
+    val color: Color,
+)
+
+/**
+ * 到站大字（[ArrivalText] 的输出）：
+ * - 后台轮询更新同一站（[transitionKey] 不变）时静默立即替换数字，不触发交叉动画；
+ * - 主动切换站点或方向（[transitionKey] 变化）时执行淡入淡出，退场层读取旧站快照保留原数字与颜色，离组合后立即释放快照。
+ */
 @Composable
-private fun ArrivalHeadline(arrival: ArrivalDisplay, color: Color) {
+private fun ArrivalHeadline(
+    arrival: ArrivalDisplay,
+    color: Color,
+    transitionKey: String,
+) {
     val etaStyle = MaterialTheme.typography.eta
     val motion = TrackrTheme.motion
     val transitionDuration = motion.panel.durationMillis
-    val renderValue: @Composable (String, String?) -> Unit = { value, unit ->
+    val renderValue: @Composable (String, String?, Color) -> Unit = { value, unit, valueColor ->
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
                 style = if (unit != null) etaStyle else etaStyle.copy(fontSize = 28.sp, lineHeight = 34.sp),
-                color = color
+                color = valueColor
             )
             if (unit != null) {
                 Text(
                     text = unit,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Medium,
-                    color = color,
+                    color = valueColor,
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                 )
             }
         }
     }
     if (motion.reducedMotion || !motion.microMotionEnabled || transitionDuration <= 0) {
-        renderValue(arrival.value, arrival.unit)
+        renderValue(arrival.value, arrival.unit, color)
         return
     }
-    // 只包住大字，轮询时卡片其余部分不跟着做动画（§4.4）
+    val snapshots = remember { mutableMapOf<String, ArrivalHeadlineSnapshot>() }
+    val activeSnapshot = ArrivalHeadlineSnapshot(arrival.value, arrival.unit, color)
+    snapshots[transitionKey] = activeSnapshot
+    val latestKey by rememberUpdatedState(transitionKey)
+    val latestSnapshot by rememberUpdatedState(activeSnapshot)
+
     AnimatedContent(
-        targetState = arrival.value to arrival.unit,
+        targetState = transitionKey,
         transitionSpec = {
             fadeIn(tween(transitionDuration)) togetherWith
                 fadeOut(tween((transitionDuration * 0.65f).toInt().coerceAtLeast(80)))
         },
         label = "arrival_headline"
-    ) { (value, unit) ->
-        renderValue(value, unit)
+    ) { renderedKey ->
+        DisposableEffect(renderedKey) {
+            onDispose {
+                if (renderedKey != latestKey) snapshots.remove(renderedKey)
+            }
+        }
+        val displayed = if (renderedKey == latestKey) {
+            latestSnapshot
+        } else {
+            snapshots[renderedKey] ?: latestSnapshot
+        }
+        renderValue(displayed.value, displayed.unit, displayed.color)
     }
 }
 

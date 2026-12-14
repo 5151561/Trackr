@@ -45,6 +45,7 @@ import com.trackr.feature.bus.resources.bus_favorites_all
 import com.trackr.feature.bus.resources.bus_favorites_title
 import com.trackr.feature.bus.resources.bus_station_loading
 import com.trackr.feature.bus.resources.bus_station_not_found
+import com.trackr.ui.layout.trackrAnimateItemPlacement
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -98,7 +99,9 @@ internal fun LazyGridScope.dashboardFavorites(
     ) { row ->
         val colors = MaterialTheme.colorScheme
         val compact = layout == CardLayoutStyle.BentoTiles
-        val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
+        val modifier = trackrAnimateItemPlacement()
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
             .background(colors.surface).clickable {
                 onEvent(when (row) {
                     is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open)

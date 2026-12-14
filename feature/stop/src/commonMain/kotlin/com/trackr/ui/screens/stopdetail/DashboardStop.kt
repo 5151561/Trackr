@@ -18,6 +18,7 @@ import com.trackr.core.designsystem.resources.*
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.*
 import com.trackr.core.designsystem.component.TrackrProximityDots
+import com.trackr.ui.components.common.FavoriteStarIcon
 import com.trackr.ui.icons.TrackrIcons
 
 @Composable
@@ -28,9 +29,22 @@ internal fun StopTop(state: StopDetailUiState, send: (StopDetailEvent) -> Unit) 
     DashTop(state.stopName, if (state.selecting) "已选 ${state.selectedLineKeys.size} 条" else info,
         { send(if (state.selecting) StopDetailEvent.CancelSelecting else StopDetailEvent.Back) }) {
         if (!state.selecting && stop != null) {
-            DashIcon(if (state.isStationFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star,
-                if (state.isStationFavorite) "取消收藏整站" else "收藏整站", Modifier.testTag(StopDetailTags.STATION_FAVORITE)) {
-                send(StopDetailEvent.ToggleStationFavorite)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .testTag(StopDetailTags.STATION_FAVORITE)
+                    .clickable(role = Role.Button) { send(StopDetailEvent.ToggleStationFavorite) },
+                contentAlignment = Alignment.Center,
+            ) {
+                FavoriteStarIcon(
+                    isFavorite = state.isStationFavorite,
+                    contentDescription = if (state.isStationFavorite) "取消收藏整站" else "收藏整站",
+                    activeTint = MaterialTheme.colorScheme.primary,
+                    inactiveTint = MaterialTheme.colorScheme.onSurface,
+                    size = 20.dp,
+                )
             }
             Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
                 .testTag(StopDetailTags.NAVIGATE).clickable { send(StopDetailEvent.OpenExternalMap) }, Alignment.Center) {

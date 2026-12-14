@@ -13,6 +13,8 @@ import com.trackr.core.navigation.ScreenKey
 internal interface AppTabBar {
     val collapsesOnScroll: Boolean
     val initialContentHeight: Dp
+    /** 是否支持根级 Compose 全屏快照捕获；原生视图（如 iOS UIKitView）返回 false 自动降级为直接切换。 */
+    val supportsThemeSnapshot: Boolean get() = true
 
     @Composable
     fun Content(

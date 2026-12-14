@@ -31,6 +31,7 @@ import platform.UIKit.*
 internal class UIKitAppTabBar : AppTabBar {
     override val collapsesOnScroll = false
     override val initialContentHeight = 49.dp
+    override val supportsThemeSnapshot = false
 
     @Composable
     override fun Content(tabs: List<ScreenKey>, selected: ScreenKey, onSelect: (ScreenKey) -> Unit, modifier: Modifier) {

@@ -42,6 +42,7 @@ import com.trackr.ui.components.arrival.arrivalToneColor
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
+import com.trackr.ui.layout.trackrAnimateItemPlacement
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -91,7 +92,9 @@ internal fun LazyGridScope.nearbySection(
             }
         }
         dashboard -> state.nearbyCards.forEach { stop ->
-            fullWidthItem(stop.key, "nearby_stop") { DashboardNearbyStop(stop, onEvent) }
+            fullWidthItem(stop.key, "nearby_stop") {
+                DashboardNearbyStop(stop, onEvent, Modifier.then(trackrAnimateItemPlacement()))
+            }
         }
         else -> adaptiveTileItems(
             items = state.nearbyCards,

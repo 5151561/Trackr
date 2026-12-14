@@ -8,7 +8,7 @@
 
 1. **业务页面零皮肤 `if/else`**：`:feature:*`、`:core:ui` 与 `:composeApp` 的业务代码**严禁**读取或分支判断 `VisualStyle`（例如禁止出现 `if (baseStyle == VisualStyle.Nothing)` 或 `when (visualStyle)`）。
 2. **只消费语义 Token 与 Spec**：UI 组件只能读取 `MaterialTheme.*`（`colorScheme` / `typography` / `shapes` / `motionScheme`）和 `TrackrTheme.*`（`colors` / `dimens` / `specs` / `layout` / `motion` / `iconPack` / `icons` / `tabBar` / `supportsDynamicColor`）。
-3. **单一裁决点**：主题解析只发生在纯函数 `ThemeResolver.resolve(uiMode, uxProfile)`，优先级固定为：
+3. **单一裁决点**：主题由纯函数 `ThemeResolver.resolve(uiMode, profile, reducedMotion)` 解析。系统弱动效优先于主题动效，详见[动效架构与扩展规范](motion.md)。视觉与布局的优先级如下。
    ```
    UiMode.Elder  >  主题包（含是否允许动态色） + 用户可选正交覆写
    ```
@@ -25,7 +25,8 @@ Trackr 采用**「配置层 `UxProfile` + 主题包注册层 `ThemePack` + 纯�
 flowchart TD
     A["DataStore: UxProfile\n(baseStyle + 4 个可空正交覆写)"]
     B["AppShellViewModel\n根级收集 uiMode + themeMode + themeColors + uxProfile"]
-    C["ThemeResolver.resolve(uiMode, uxProfile)\n唯一裁决点，产出 ResolvedTheme"]
+    C["ThemeResolver.resolve(uiMode, profile, reducedMotion)\n唯一裁决点，产出 ResolvedTheme"]
+    R["系统弱动效设置"] --> C
     D["ThemePackRegistry\nMaterialThemePack / NothingThemePack / 新主题包..."]
     E["TrackrTheme 根装配\nCompositionLocalProvider + MaterialExpressiveTheme"]
     F["MaterialTheme.* & TrackrTheme.*\nColorScheme / TrackrColors / Typography / Dimens / Specs / Icons"]
@@ -61,7 +62,8 @@ flowchart TD
 | 主题感知图标 | `TrackrTheme.icons.Bus / Route / Timer / Me / Qr / Radar / DragGrip` | `TrackrTheme.iconPack` → `iconPackFor(...)` |
 | 顶层底栏 | `TrackrRoot` 自动装配 | `TrackrTheme.tabBar`（`ClassicDocked` / `FloatingCapsule`） |
 | 线路走向条 | `RouteRailDrawUtils` + 走向条组件 | `TrackrTheme.layout.routeRail`（`ContinuousLine` / `DottedMatrix`） |
-| 业务动效 | `TrackrTheme.motion.busChipSpring()` / `rotateSpring()` | `TrackrTheme.motion` |
+| 面板切换与折叠 | `TrackrPanelTransition` / `TrackrExpandableSection` | `TrackrTheme.motion.panel` |
+| 车辆移动与站点脉冲 | `busChipSpring()` / `animateBusMovement` / `pulseEnabled` | `TrackrTheme.motion.transit` |
 
 ---
 

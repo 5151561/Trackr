@@ -2,6 +2,7 @@ package com.trackr.ui.screens.linedetail
 
 import com.trackr.core.designsystem.component.TrackrPanelTransition
 import com.trackr.core.designsystem.component.dashboard.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,8 +84,6 @@ import com.trackr.core.designsystem.resources.action_unfavorite
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_play
-import com.trackr.core.designsystem.resources.ic_star
-import com.trackr.core.designsystem.resources.ic_star_filled
 import com.trackr.core.designsystem.resources.ic_swap
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.busColors
@@ -114,6 +112,8 @@ import com.trackr.feature.line.resources.line_detail_track_this
 import com.trackr.feature.line.resources.line_follow_next_none
 import com.trackr.feature.line.resources.line_follow_next_picker_desc
 import com.trackr.feature.line.resources.line_follow_next_picker_title
+import com.trackr.ui.components.common.FavoriteStarIcon
+import com.trackr.ui.components.common.TrackrPullToRefreshBox
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.ui.components.horizontalRailOffsetPx
@@ -280,8 +280,24 @@ fun LineDetailScreen(
                 DashTop(static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
                     static?.line?.endStop?.let { "开往  $it" }.orEmpty(), { onEvent(LineDetailEvent.Back) }, matrix = true) {
                     if (static != null && state.selectedStop != null) {
-                        DashIcon(if (state.isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star,
-                            if (state.isFavorite) "取消收藏" else "收藏") { onEvent(LineDetailEvent.ToggleFavorite) }
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    onEvent(LineDetailEvent.ToggleFavorite)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FavoriteStarIcon(
+                                isFavorite = state.isFavorite,
+                                contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
+                                activeTint = MaterialTheme.colorScheme.primary,
+                                inactiveTint = MaterialTheme.colorScheme.onSurface,
+                                size = 20.dp,
+                            )
+                        }
                         DashIcon(Res.drawable.ic_clock, "定时提醒") { onEvent(LineDetailEvent.OpenReminder) }
                     }
                 }
@@ -342,7 +358,7 @@ fun LineDetailScreen(
                 onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
             )
 
-            else -> PullToRefreshBox(
+            else -> TrackrPullToRefreshBox(
                 isRefreshing = state.isPullRefreshing,
                 onRefresh = { onEvent(LineDetailEvent.Refresh(fromPull = true)) },
                 modifier = Modifier
@@ -757,10 +773,9 @@ private fun LineTopBar(
                 )
             }
             IconButton(onClick = onToggleFavorite, enabled = actionsEnabled) {
-                Icon(
-                    imageVector = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),
+                FavoriteStarIcon(
+                    isFavorite = isFavorite,
                     contentDescription = if (isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },

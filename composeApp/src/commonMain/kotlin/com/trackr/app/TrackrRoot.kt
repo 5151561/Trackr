@@ -48,7 +48,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.designsystem.theme.ThemeResolver
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.rememberSystemReducedMotion
 import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
 import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
@@ -98,60 +100,92 @@ fun TrackrRoot(
     // 界面模式在 NavDisplay 之上读（§8.2）：决定主题和导航结构（标准版 / 长辈版，§8.4）
     val shellViewModel = koinViewModel<AppShellViewModel>()
     val shell by shellViewModel.shell.collectAsStateWithLifecycle()
-    TrackrTheme(
-        uiMode = shell.uiMode,
-        themeMode = shell.themeMode,
-        themeColors = shell.themeColors,
-        uxProfile = shell.uxProfile,
-    ) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            // 原来在 NavDisplay 外取、跨页共享的 ViewModel（首页、搜索、规划 / 收藏）仍挂在这一层
-            val appViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
-                "TrackrRoot 要放在有 ViewModelStoreOwner 的地方（Activity / ComposeUIViewController）"
-            }
-            CompositionLocalProvider(LocalAppViewModelStoreOwner provides appViewModelStoreOwner) {
-                // Android：地图会话（切页签不销毁地图）；iOS：直接显示
-                val amapKeys = koinInject<AmapKeyRepository>()
-                val privacyConsent by amapKeys.privacyConsent.collectAsStateWithLifecycle()
-                // 长辈版没有地图规划，不建地图会话
-                PlatformHost(enabled = privacyConsent == true && shell.uiMode == UiMode.Standard) {
-                    // 标准版 3 个页签各一条栈；长辈版一条栈、没有底栏（§8.4）。切换模式时新模式从首页开始（Q9）
-                    UiModeNavHost(
-                        uiMode = shell.uiMode,
-                        standard = {
-                            TrackrNavApp(
-                                deepLink = deepLink,
-                                onDeepLinkConsumed = onDeepLinkConsumed,
-                                onAmapPrivacyAccepted = onAmapPrivacyAccepted
-                            )
-                        },
-                        elder = {
-                            ElderNavApp(
-                                deepLink = deepLink,
-                                onDeepLinkConsumed = onDeepLinkConsumed
-                            )
-                        }
-                    )
+    val reducedMotion = rememberSystemReducedMotion()
+    val resolvedTarget = remember(shell.uiMode, shell.uxProfile, reducedMotion) {
+        ThemeResolver.resolve(shell.uiMode, shell.uxProfile, reducedMotion)
+    }
+    // 路线规划页含原生地图视图（AndroidView / UIKitView），处于该页签时关闭全屏快照捕获，自动降级为直接切换
+    var allowThemeSnapshot by remember { mutableStateOf(true) }
+    val themeVisualState = remember(shell.uiMode, shell.themeMode, shell.themeColors, shell.uxProfile) {
+        ThemeVisualState(
+            uiMode = shell.uiMode,
+            themeMode = shell.themeMode,
+            themeColors = shell.themeColors,
+            uxProfile = shell.uxProfile,
+        )
+    }
+    ThemeTransitionHost(
+        targetState = themeVisualState,
+        style = resolvedTarget.specs.motion.themeSwitch,
+        allowSnapshot = allowThemeSnapshot,
+        reducedMotion = reducedMotion,
+    ) { displayed ->
+        TrackrTheme(
+            uiMode = displayed.uiMode,
+            themeMode = displayed.themeMode,
+            themeColors = displayed.themeColors,
+            uxProfile = displayed.uxProfile,
+            reducedMotion = reducedMotion,
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                // 原来在 NavDisplay 外取、跨页共享的 ViewModel（首页、搜索、规划 / 收藏）仍挂在这一层
+                val appViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
+                    "TrackrRoot 要放在有 ViewModelStoreOwner 的地方（Activity / ComposeUIViewController）"
                 }
-                // 申请定位与通知权限（Android：首次打开时弹说明再申请；iOS：直接申请使用期间定位）。
-                // 说明对话框和系统权限弹窗都关掉后，系统字体 ≥ 1.3 倍时再提示一次「试试长辈版」，两个对话框不叠在一起
-                PermissionOnboarding {
-                    FontScalePrompt(
-                        dismissed = shell.fontScalePromptDismissed,
-                        onEnableElder = shellViewModel::enableElderFromPrompt,
-                        onDismiss = shellViewModel::dismissFontScalePrompt
-                    )
+                CompositionLocalProvider(LocalAppViewModelStoreOwner provides appViewModelStoreOwner) {
+                    // Android：地图会话（切页签不销毁地图）；iOS：直接显示
+                    val amapKeys = koinInject<AmapKeyRepository>()
+                    val privacyConsent by amapKeys.privacyConsent.collectAsStateWithLifecycle()
+                    // 长辈版没有地图规划，不建地图会话
+                    PlatformHost(enabled = privacyConsent == true && displayed.uiMode == UiMode.Standard) {
+                        // 标准版 3 个页签各一条栈；长辈版一条栈、没有底栏（§8.4）。切换模式时新模式从首页开始（Q9）
+                        UiModeNavHost(
+                            uiMode = displayed.uiMode,
+                            standard = {
+                                TrackrNavApp(
+                                    deepLink = deepLink,
+                                    onDeepLinkConsumed = onDeepLinkConsumed,
+                                    onAmapPrivacyAccepted = onAmapPrivacyAccepted,
+                                    onAllowThemeSnapshotChanged = { allowThemeSnapshot = it },
+                                )
+                            },
+                            elder = {
+                                LaunchedEffect(Unit) { allowThemeSnapshot = true }
+                                ElderNavApp(
+                                    deepLink = deepLink,
+                                    onDeepLinkConsumed = onDeepLinkConsumed
+                                )
+                            }
+                        )
+                    }
+                    // 申请定位与通知权限（Android：首次打开时弹说明再申请；iOS：直接申请使用期间定位）。
+                    // 说明对话框和系统权限弹窗都关掉后，系统字体 ≥ 1.3 倍时再提示一次「试试长辈版」，两个对话框不叠在一起
+                    PermissionOnboarding {
+                        FontScalePrompt(
+                            dismissed = shell.fontScalePromptDismissed,
+                            onEnableElder = shellViewModel::enableElderFromPrompt,
+                            onDismiss = shellViewModel::dismissFontScalePrompt
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+private data class ThemeVisualState(
+    val uiMode: UiMode,
+    val themeMode: com.trackr.core.model.ThemeMode,
+    val themeColors: com.trackr.core.model.ThemeColors?,
+    val uxProfile: com.trackr.core.model.UxProfile,
+)
+
 @Composable
 private fun TrackrNavApp(
     deepLink: DeepLink?,
     onDeepLinkConsumed: () -> Unit,
-    onAmapPrivacyAccepted: () -> Unit
+    onAmapPrivacyAccepted: () -> Unit,
+    onAllowThemeSnapshotChanged: (Boolean) -> Unit = {},
 ) {
     // 3 个页签各一条返回栈 + 当前页签，跨进程重建恢复（:core:navigation，重构计划 §3.3）
     val navigationState = rememberNavigationState()
@@ -303,6 +337,14 @@ private fun TrackrNavApp(
         }
         !keyboardVisible
     }
+    val allowThemeSnapshot = shouldAllowThemeSnapshot(
+        topLevel = navigationState.topLevel,
+        showTabBar = showTabBar,
+        tabBarSupportsSnapshot = tabBar.supportsThemeSnapshot,
+    )
+    LaunchedEffect(allowThemeSnapshot) {
+        onAllowThemeSnapshotChanged(allowThemeSnapshot)
+    }
     val tabBarContentHeight = computeBottomBarContentHeight(
         showTabBar = showTabBar,
         navBarHeightPx = navBarHeightPx,
@@ -435,6 +477,17 @@ internal fun computeBottomBarCollapseOffsetPx(
     navBarHeightPx: Int,
     systemNavBarInsetPx: Int,
 ): Float = translationFraction * (navBarHeightPx - systemNavBarInsetPx).coerceAtLeast(0)
+
+/**
+ * 是否允许执行根级主题快照捕获：
+ * - 路线规划页含原生地图视图（AndroidView / UIKitView），禁止快照；
+ * - 可见底栏不支持 Compose 快照（如 iOS 原生 UIKitAppTabBar）时禁止快照。
+ */
+internal fun shouldAllowThemeSnapshot(
+    topLevel: ScreenKey,
+    showTabBar: Boolean,
+    tabBarSupportsSnapshot: Boolean,
+): Boolean = topLevel != ScreenKey.RoutePlan && (!showTabBar || tabBarSupportsSnapshot)
 
 /** 将 `:core:designsystem` 的导航动效规格桥接为 `:core:navigation` 的纯配置，保持模块边界单向。 */
 internal fun NavigationMotionSpec.toNavTransitionConfig(): NavTransitionConfig = NavTransitionConfig(

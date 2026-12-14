@@ -55,11 +55,15 @@ internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent
 }
 
 @Composable
-internal fun DashboardNearbyStop(stop: NearbyStopUi, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardNearbyStop(
+    stop: NearbyStopUi,
+    onEvent: (BusHomeEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val wideText = LocalDensity.current.fontScale > 1.25f
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
             .background(colors.surface).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

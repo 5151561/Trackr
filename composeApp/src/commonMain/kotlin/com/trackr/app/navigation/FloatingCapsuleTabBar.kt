@@ -1,5 +1,8 @@
 package com.trackr.app.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -29,6 +35,7 @@ import com.trackr.app.bottomTabLabel
 import com.trackr.core.designsystem.component.dashboard.DashboardBarHeight
 import com.trackr.core.designsystem.component.dashboard.DashboardTab
 import com.trackr.core.designsystem.component.dashboard.DashboardTabContent
+import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.navigation.ScreenKey
 
 /**
@@ -43,6 +50,7 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
     private val barHeight = if (dashboard) DashboardBarHeight else 68.dp
     override val initialContentHeight = barHeight + bottomGap
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     override fun Content(
         tabs: List<ScreenKey>,
@@ -91,7 +99,18 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                             DashboardTabContent(dashboardTab(key), isSelected, tabModifier, label)
                             return@forEach
                         }
-                        val tint = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = if (isSelected) 1f else .56f)
+                        val motion = TrackrTheme.motion
+                        val animateTab = motion.microMotionEnabled && !motion.reducedMotion
+                        val tint by animateColorAsState(
+                            targetValue = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = if (isSelected) 1f else .56f),
+                            animationSpec = if (animateTab) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
+                            label = "floating_tab_tint_${key::class.simpleName}",
+                        )
+                        val dotScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0f,
+                            animationSpec = if (animateTab) MaterialTheme.motionScheme.fastSpatialSpec() else snap(),
+                            label = "floating_tab_dot_${key::class.simpleName}",
+                        )
                         Column(
                             modifier = tabModifier,
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -102,16 +121,17 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                             Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                             Spacer(Modifier.height(3.dp))
                             val dotSize = 4.dp
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(dotSize)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.secondary),
-                                )
-                            } else {
-                                Spacer(Modifier.size(dotSize))
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(dotSize)
+                                    .graphicsLayer {
+                                        scaleX = dotScale
+                                        scaleY = dotScale
+                                        alpha = dotScale.coerceIn(0f, 1f)
+                                    }
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondary),
+                            )
                         }
                     }
                 }

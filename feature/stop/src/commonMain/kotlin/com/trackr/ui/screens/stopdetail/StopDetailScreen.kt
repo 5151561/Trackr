@@ -43,7 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,9 +84,12 @@ import com.trackr.feature.stop.resources.stop_pick_lines
 import com.trackr.feature.stop.resources.stop_selected_count
 import com.trackr.feature.stop.resources.stop_watch_count
 import com.trackr.feature.stop.resources.stop_watch_these
+import com.trackr.ui.components.common.FavoriteStarIcon
+import com.trackr.ui.components.common.TrackrPullToRefreshBox
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.transitcode.TransitCodeChooserSheet
 import com.trackr.ui.icons.TrackrIcons
+import com.trackr.ui.layout.trackrAnimateItemPlacement
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -147,7 +149,7 @@ fun StopDetailScreen(
                 Button(onClick = { onEvent(StopDetailEvent.Retry) }) { Text(stringResource(Res.string.action_retry)) }
             }
 
-            else -> PullToRefreshBox(
+            else -> TrackrPullToRefreshBox(
                 isRefreshing = state.isPullRefreshing,
                 onRefresh = { onEvent(StopDetailEvent.PullRefresh) },
                 modifier = Modifier.fillMaxSize()
@@ -252,12 +254,12 @@ private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, 
 @Composable
 internal fun StationFavoriteButton(isFavorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier.testTag(StopDetailTags.STATION_FAVORITE)) {
-        Icon(
-            imageVector = if (isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
+        FavoriteStarIcon(
+            isFavorite = isFavorite,
             contentDescription = stringResource(
                 if (isFavorite) StopRes.string.stop_unfavorite_station else StopRes.string.stop_favorite_station
             ),
-            tint = if (isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
+            inactiveTint = LocalContentColor.current,
         )
     }
 }
@@ -387,7 +389,8 @@ internal fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDet
                 row = row,
                 selecting = state.selecting,
                 checked = row.key in state.selectedLineKeys,
-                onEvent = onEvent
+                onEvent = onEvent,
+                modifier = trackrAnimateItemPlacement(),
             )
         }
     }
@@ -421,7 +424,8 @@ private fun StopLineRow(
     row: StopLineRowUi,
     selecting: Boolean,
     checked: Boolean,
-    onEvent: (StopDetailEvent) -> Unit
+    onEvent: (StopDetailEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // 能点开线路页只看 lineId（部分数据源的站点行不带站序）；勾进「一起等」仍然要有站序
     val onClick: (() -> Unit)? = when {
@@ -438,7 +442,7 @@ private fun StopLineRow(
     TrackrSurfaceCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -508,10 +512,9 @@ private fun StopLineRow(
                     onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
                     enabled = row.lineId.isNotBlank()
                 ) {
-                    Icon(
-                        imageVector = if (row.isFavorite) TrackrIcons.StarFilled else TrackrIcons.Star,
+                    FavoriteStarIcon(
+                        isFavorite = row.isFavorite,
                         contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                        tint = if (row.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

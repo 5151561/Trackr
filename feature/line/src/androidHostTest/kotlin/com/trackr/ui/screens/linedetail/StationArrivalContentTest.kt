@@ -1,5 +1,9 @@
 package com.trackr.ui.screens.linedetail
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -386,5 +390,67 @@ class StationArrivalContentTest {
         val layout = results.single()
         assertEquals(1, layout.lineCount)
         assertFalse("站名被截成省略号", layout.isLineEllipsized(0))
+    }
+
+    @Test
+    fun arrivalHeadline_sameStopPollingReplacesSilently_andCrossStopRetainsExitingContent() {
+        val stop1 = BusStop(stopId = "s1", name = "站一", order = 5)
+        val stop2 = BusStop(stopId = "s2", name = "站二", order = 6)
+        val static = LineStatic(
+            line = lineDirection,
+            stops = listOf(stop1, stop2),
+            reverseDirection = null,
+        )
+        var selectedStop by androidx.compose.runtime.mutableStateOf(stop1)
+        var live by androidx.compose.runtime.mutableStateOf(
+            LineLive(
+                buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "", order = 3, etaSeconds = 300)),
+                operatingState = LineOperatingState.RUNNING,
+                updatedAtMillis = 1_000L,
+            )
+        )
+
+        composeTestRule.setContent {
+            com.trackr.core.designsystem.theme.TrackrTheme {
+                StationArrivalContent(
+                    static = static,
+                    live = live,
+                    selectedStop = selectedStop,
+                    isTrackingActive = false,
+                    onPickStop = {},
+                    onOpenBusList = {},
+                    now = kotlinx.datetime.LocalTime(10, 0),
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("5").assertIsDisplayed()
+
+        // 同站后台轮询 ETA 从 5 分钟更新为 4 分钟：静默替换，不应出现 5 和 4 同时存在的交叉淡入淡出
+        composeTestRule.mainClock.autoAdvance = false
+        live = live.copy(
+            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "", order = 3, etaSeconds = 240)),
+            updatedAtMillis = 2_000L,
+        )
+        Snapshot.sendApplyNotifications()
+        composeTestRule.mainClock.advanceTimeBy(40L)
+        composeTestRule.onNodeWithText("4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("5").assertDoesNotExist()
+
+        // 主动切换站点：从 4 分钟切到 2 分钟，中间帧应同时保留退场的 4 与进场的 2
+        selectedStop = stop2
+        live = live.copy(
+            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "", order = 5, etaSeconds = 120)),
+            updatedAtMillis = 3_000L,
+        )
+        Snapshot.sendApplyNotifications()
+        composeTestRule.mainClock.advanceTimeBy(48L)
+        composeTestRule.onNodeWithText("4").assertExists()
+        composeTestRule.onNodeWithText("2").assertExists()
+
+        // 动画结束后退场的 4 离开组合，仅保留 2
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("2").assertIsDisplayed()
+        composeTestRule.onNodeWithText("4").assertDoesNotExist()
     }
 }

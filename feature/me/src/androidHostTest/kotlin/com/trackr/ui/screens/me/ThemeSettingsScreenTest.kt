@@ -152,4 +152,39 @@ class ThemeSettingsScreenTest {
         scrollTo(hasTestTag("theme_preview_floating_tab_bar"))
         rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
     }
+
+    @Test
+    fun semanticAnchorMapping_alignsMaterialAndDashboardSections() {
+        assertEquals(ThemeSettingsSection.Preview, themeSettingsSectionForKey("preview"))
+        assertEquals(ThemeSettingsSection.VisualStyle, themeSettingsSectionForKey("visual_style"))
+        assertEquals(ThemeSettingsSection.VisualStyle, themeSettingsSectionForKey("profiles"))
+        assertEquals(ThemeSettingsSection.Components, themeSettingsSectionForKey("route_rail"))
+        assertEquals(ThemeSettingsSection.Components, themeSettingsSectionForKey("components"))
+        assertEquals(ThemeSettingsSection.Appearance, themeSettingsSectionForKey("mode"))
+        assertEquals(ThemeSettingsSection.Colors, themeSettingsSectionForKey("colors"))
+
+        assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = true))
+        assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = true))
+        assertEquals(5, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = true))
+        assertEquals(2, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = false))
+        assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = false))
+        assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = false))
+    }
+
+    @Test
+    fun switchingLayout_preservesSemanticSectionAnchor() {
+        show()
+        // 在 Material 布局滚到视觉主题并切换到 Nothing
+        scrollTo(hasTestTag("theme_visual_Nothing"))
+        rule.onNodeWithTag("theme_visual_Nothing").performClick()
+        rule.waitForIdle()
+        // 切到 Dashboard 后仍停留在预设方案区域，而不是回顶或错位
+        rule.onNodeWithTag("theme_visual_Nothing").assertIsDisplayed()
+        rule.onNodeWithTag("theme_visual_Material").assertIsDisplayed()
+
+        // 在 Dashboard 布局点击 Material 切回，仍停留在视觉主题区域附近
+        rule.onNodeWithTag("theme_visual_Material").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("theme_visual_Material").assertIsDisplayed()
+    }
 }

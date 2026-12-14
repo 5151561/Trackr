@@ -28,10 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
+import com.trackr.ui.components.common.TrackrPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,20 +163,12 @@ fun BusHomeScreen(
         } else TrackrTheme.layout.cardLayout
         val gutter = if (dashboard) 16.dp else 0.dp
         val gap = if (dashboard) 12.dp else dimens.spaceS
-        PullToRefreshBox(
+        TrackrPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onEvent(BusHomeEvent.Refresh) },
             state = pullState,
             modifier = Modifier.fillMaxSize(),
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    state = pullState,
-                    isRefreshing = state.isRefreshing,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = innerPadding.calculateTopPadding())
-                )
-            }
+            indicatorTopPadding = innerPadding.calculateTopPadding(),
         ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (cardLayout == CardLayoutStyle.BentoTiles) 2 else 1),

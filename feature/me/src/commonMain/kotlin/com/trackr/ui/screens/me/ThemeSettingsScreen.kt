@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -58,8 +59,23 @@ fun ThemeSettingsScreen(
     val resolved = remember(state.elderMode, state.uxProfile) {
         ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile)
     }
-    if (isDashboard && !state.elderMode) {
-        ProfileDashboard(state, resolved, modifier, onEvent)
+    val standardListState = rememberLazyListState()
+    val dashboardListState = rememberLazyListState()
+    val useDashboard = isDashboard && !state.elderMode
+    var previousDashboard by remember { mutableStateOf(useDashboard) }
+    LaunchedEffect(useDashboard) {
+        if (previousDashboard != useDashboard) {
+            val outgoing = if (previousDashboard) dashboardListState else standardListState
+            val incoming = if (useDashboard) dashboardListState else standardListState
+            val visibleKey = outgoing.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+            val anchor = themeSettingsSectionForKey(visibleKey)
+                ?: themeSettingsSectionForIndex(outgoing.firstVisibleItemIndex, previousDashboard)
+            incoming.scrollToItem(themeSettingsIndexForSection(anchor, useDashboard))
+            previousDashboard = useDashboard
+        }
+    }
+    if (useDashboard) {
+        ProfileDashboard(state, resolved, modifier.fillMaxSize(), dashboardListState, onEvent)
         return
     }
     val nativeSystem = colors.source == ThemeColorSource.System && colors.followSystem && systemColors != null
@@ -74,7 +90,7 @@ fun ThemeSettingsScreen(
     }
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
@@ -88,6 +104,7 @@ fun ThemeSettingsScreen(
         },
     ) { padding ->
         LazyColumn(
+            state = standardListState,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).testTag("theme_settings"),
             contentPadding = PaddingValues(dimens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(dimens.spaceXl),
@@ -300,6 +317,58 @@ fun ThemeSettingsScreen(
                 }
             }
         }
+    }
+}
+
+/** 主题设置页跨布局切换时的语义分区锚点（避免不同布局按原始索引错位）。 */
+internal enum class ThemeSettingsSection {
+    Preview,
+    VisualStyle,
+    Components,
+    Appearance,
+    Colors,
+}
+
+internal fun themeSettingsSectionForKey(key: Any?): ThemeSettingsSection? = when (key) {
+    "preview" -> ThemeSettingsSection.Preview
+    "visual_style", "profiles_header", "profiles" -> ThemeSettingsSection.VisualStyle
+    "tab_bar", "card_layout", "icon_pack", "route_rail", "components_header", "components" -> ThemeSettingsSection.Components
+    "mode" -> ThemeSettingsSection.Appearance
+    "elder_notice", "fixed_palette_notice", "colors", "system_style", "style" -> ThemeSettingsSection.Colors
+    else -> null
+}
+
+internal fun themeSettingsSectionForIndex(index: Int, dashboard: Boolean): ThemeSettingsSection = if (dashboard) {
+    when {
+        index <= 0 -> ThemeSettingsSection.Preview
+        index <= 2 -> ThemeSettingsSection.VisualStyle
+        index <= 4 -> ThemeSettingsSection.Components
+        else -> ThemeSettingsSection.Appearance
+    }
+} else {
+    when {
+        index <= 0 -> ThemeSettingsSection.Preview
+        index == 1 -> ThemeSettingsSection.Appearance
+        index == 2 -> ThemeSettingsSection.VisualStyle
+        index <= 6 -> ThemeSettingsSection.Components
+        else -> ThemeSettingsSection.Colors
+    }
+}
+
+internal fun themeSettingsIndexForSection(section: ThemeSettingsSection, dashboard: Boolean): Int = if (dashboard) {
+    when (section) {
+        ThemeSettingsSection.Preview -> 0
+        ThemeSettingsSection.VisualStyle -> 1
+        ThemeSettingsSection.Components -> 3
+        ThemeSettingsSection.Appearance, ThemeSettingsSection.Colors -> 5
+    }
+} else {
+    when (section) {
+        ThemeSettingsSection.Preview -> 0
+        ThemeSettingsSection.Appearance -> 1
+        ThemeSettingsSection.VisualStyle -> 2
+        ThemeSettingsSection.Components -> 3
+        ThemeSettingsSection.Colors -> 7
     }
 }
 

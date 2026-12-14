@@ -772,4 +772,33 @@ class BusHomeScreenTest {
         checkSwitch(42, UxProfile.NothingOs, leaveHome = true)
         checkSwitch(19, UxProfile.MaterialDefault, leaveHome = true)
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun dashboardFavorites_reorderingUpdatesTilePositionsCleanly() {
+        val first = FavoriteRowUi.Route("route_a", "a", "路线A", "1路")
+        val second = FavoriteRowUi.Route("route_b", "b", "路线B", "2路")
+        val state = mutableStateOf(
+            BusHomeUiState(
+                isFavoritesExpanded = true,
+                favoriteRows = listOf(first, second),
+            )
+        )
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                BusHomeScreen(state = state.value, onEvent = {})
+            }
+        }
+        val leftBefore = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_a")).getUnclippedBoundsInRoot().left
+        val rightBefore = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_b")).getUnclippedBoundsInRoot().left
+        assertTrue(leftBefore < rightBefore)
+
+        composeTestRule.runOnIdle {
+            state.value = state.value.copy(favoriteRows = listOf(second, first))
+        }
+        composeTestRule.waitForIdle()
+        val aAfter = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_a")).getUnclippedBoundsInRoot().left
+        val bAfter = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_b")).getUnclippedBoundsInRoot().left
+        assertTrue("重排后 route_b 应在左侧，实际 b=$bAfter, a=$aAfter", bAfter < aAfter)
+    }
 }
