@@ -285,7 +285,7 @@ private fun DashboardWatchMiniTile(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(colors.surface)
+            .background(colors.surfaceContainer)
             .clickable { onEvent(BusHomeEvent.OpenLine(card.open)) }
             .testTag(BusHomeTags.TRACKING_CARD)
             .padding(16.dp),
@@ -431,7 +431,7 @@ internal fun DashboardShortcuts(
     val shortcuts: @Composable (Modifier) -> Unit = { tile ->
         if (showQuickPay) {
             Row(
-                tile.clip(shape).background(colors.surface)
+                tile.clip(shape).background(colors.surfaceContainer)
                     .clickable { onEvent(BusHomeEvent.TransitCodeClicked) }.testTag(BusHomeTags.QUICK_PAY)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)

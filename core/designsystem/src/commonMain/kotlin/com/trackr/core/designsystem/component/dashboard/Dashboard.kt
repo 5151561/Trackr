@@ -212,7 +212,7 @@ fun DashTile(
     inverse: Boolean = false,
     padding: Int = 16,
     gap: Int = 10,
-    color: Color = if (inverse) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surface,
+    color: Color = if (inverse) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainer,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {

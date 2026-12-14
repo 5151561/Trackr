@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.resources.theme_pack_nothing_caption
+import com.trackr.core.designsystem.theme.PresetBadge
 import com.trackr.core.designsystem.resources.ndot47_regular
 import com.trackr.core.designsystem.resources.theme_pack_nothing
 import com.trackr.core.designsystem.theme.StandardDimens
@@ -192,6 +194,7 @@ internal object NothingTokens : ThemeTokens {
 internal object NothingThemePack : ThemePack {
     override val style = VisualStyle.Nothing
     override val displayName = Res.string.theme_pack_nothing
+    override val badge = PresetBadge(Res.string.theme_pack_nothing_caption, NothingRed, matrixTitle = true)
     override val tokens = NothingTokens
     override val supportsDynamicColor = false
     override val surface = SurfaceSpec(

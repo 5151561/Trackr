@@ -9,6 +9,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import com.trackr.core.designsystem.theme.specs.ControlSpec
 import com.trackr.core.designsystem.theme.specs.HeroStyle
 import com.trackr.core.designsystem.theme.specs.LayoutSpec
@@ -39,10 +40,19 @@ interface ThemeTokens {
     fun rememberTrackrTypography(): TrackrTypography = trackrTypography
 }
 
+/** 仅用于预设选择器，描述整套方案，不随当前用户的局部覆写变化。 */
+@Immutable
+data class PresetBadge(
+    val caption: StringResource,
+    val accent: Color,
+    val matrixTitle: Boolean = false,
+)
+
 /** 一套完整视觉主题包的注册契约：自带展示名、默认配套与规格。 */
 interface ThemePack {
     val style: VisualStyle
     val displayName: StringResource
+    val badge: PresetBadge
     val tokens: ThemeTokens
     val supportsDynamicColor: Boolean
     val surface: SurfaceSpec

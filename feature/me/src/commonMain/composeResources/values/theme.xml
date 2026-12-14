@@ -44,6 +44,7 @@
     <string name="theme_preview_bus">公交</string>
     <string name="theme_preview_route">路线</string>
     <string name="theme_preview_me">我的</string>
+    <string name="theme_profiles">PRESET PROFILES · 预设方案</string>
     <string name="theme_pack">应用整套预设</string>
     <string name="theme_components">组件样式</string>
     <string name="theme_tab_bar">底栏样式</string>

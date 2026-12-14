@@ -100,11 +100,12 @@ enum class VisualStyle {
 
 ### 第 2 步：补充主题包名称与字体资源
 
-1. 在以下两份资源文件中添加主题包展示名（由 `ThemePack.displayName` 引用，设置页自动展示）：
+1. 在以下两份资源文件中添加主题包展示名和预设磁贴的简短说明：
    - `core/designsystem/src/commonMain/composeResources/values/strings.xml`
    - `core/designsystem/src/commonMain/composeResources/values-en/strings.xml`
    ```xml
    <string name="theme_pack_eink">水墨极简</string>
+   <string name="theme_pack_eink_caption">水墨配色 · 标准列表</string>
    ```
 2. 若主题需要自定义字体，将字体文件放到 `core/designsystem/src/commonMain/composeResources/font/`，并在 `ThemeTokens` 中覆写 `rememberTrackrTypography()`（参考 `NothingTokens`）。
    - **字体安全约束**：装饰性/点阵字体仅用于大数字 `eta` 与英文/数字微标签 `monoLabel`；中文正文、长站名与 M3 正文层级保持系统无衬线字体，避免中英混排基线错位与大字号裁剪。
@@ -119,6 +120,7 @@ enum class VisualStyle {
   - `typography`、`trackrTypography`（或覆写 `rememberTrackrTypography()`）、`shapes`、`dimens`、`motion`。
 - 实现 `ThemePack`：
   - `style`、`displayName`、`tokens`
+  - `badge`（`PresetBadge`）提供预设说明、色点和标题字形，仅在预设磁贴内使用。
   - `supportsDynamicColor`：若主题依赖固定品牌色板（如 Nothing / 水墨），设为 `false`；允许用户自定义动态配色种子时设为 `true`。
   - `surface`（`SurfaceSpec`）、`motion`（`TrackrMotionSpec`）
   - `componentDefaults` 只指定该预设要覆盖的组件，未声明时为 Classic。主卡反色和开关由各自组件选择解析。
@@ -140,6 +142,8 @@ val all: List<ThemePack> = listOf(MaterialThemePack, NothingThemePack, EInkTheme
 - `UxProfileCodec`：基于 `@SerialName` 自动编解码，旧版本降级时自动回退为 `VisualStyle.Material`。
 - DataStore / Room：无需改存储 key，**不要**升 Room 数据库版本号。
 - `ThemeSettingsScreen` 从 `ThemePackRegistry.all` 读取预设，保留模式、配色、字体与形状、动效和整套重置。预览跟随主信息卡，标题跟随顶栏，选项和组件入口跟随设置行。禁止根据预设切换整页。
+- 直接放在页面上的普通磁贴用 `surfaceContainer`，反色磁贴用 `inverseSurface`。Material 动态配色下 `surface` 和 `background` 可能同色。混搭测试需检查浅色和深色下未选中磁贴与页面的实际像素。
+- 设置行选择 Bento 时，整套预设用 `PresetTiles`，当前方案置前并反色。选择 Classic 时使用分段按钮。两者共用 `SetVisualStyle`，单独切换色板或字体不会改变预设选中项。
 - 「我的 → 主题与颜色 → 组件样式」使用独立的 `ScreenKey.ThemeComponents`。首页、通用、出行、其他四组共用同一份仓库配置。新组件要在 `ComponentPicker.kt` 归入一组并补齐双向可达性测试。子页重置只清除组件、底栏、图标和走向条覆写，保留配色、字体形状和动效。
 - `compose_stability.conf`：`VisualStyle` 已登记，新增枚举值无需修改。
 - 所有 `:feature:*` 业务页面：零改动。

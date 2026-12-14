@@ -71,7 +71,7 @@ internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, on
             fun Group(group: FavoriteGroup?) {
                 val selected = group?.id == state.selectedGroupId
                 Row(
-                    Modifier.clip(CircleShape).background(if (selected) colors.inverseSurface else colors.surface)
+                    Modifier.clip(CircleShape).background(if (selected) colors.inverseSurface else colors.surfaceContainer)
                         .selectable(selected) { onEvent(BusHomeEvent.SelectGroup(group?.id)) }
                         .testTag(BusHomeTags.groupChip(group?.id)).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -134,7 +134,7 @@ internal fun LazyGridScope.dashboardFavorites(
         val modifier = trackrAnimateItemPlacement()
             .fillMaxWidth()
             .clip(cardShape)
-            .background(colors.surface)
+            .background(colors.surfaceContainer)
             .trackrPreActivateLineAnchor(stopSharedKey, originRegistry)
             .clickable {
                 onEvent(when (row) {

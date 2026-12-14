@@ -602,7 +602,7 @@ private fun DashboardFavoriteRow(
             if (item.route.legs.size > 1) " · 换乘 ${item.route.legs.size - 1} 次" else "")
     }
     DashRow(Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .background(if (lifted) colors.inverseSurface else colors.surface)
+        .background(if (lifted) colors.inverseSurface else colors.surfaceContainer)
         .clickable(onClick = onClick).testTag("favorite_row_${item.key}")
         .heightIn(min = 66.dp).padding(horizontal = 6.dp), 3) {
         DragHandle(handle)

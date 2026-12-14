@@ -38,4 +38,6 @@
     <!-- 主题包展示名（由 ThemePack 提供，设置页从 ThemePackRegistry 动态读取） -->
     <string name="theme_pack_material">Material</string>
     <string name="theme_pack_nothing">Nothing</string>
+    <string name="theme_pack_material_caption">动态配色 · 标准列表</string>
+    <string name="theme_pack_nothing_caption">纯色磁贴 · 像素点阵</string>
 </resources>

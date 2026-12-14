@@ -80,7 +80,7 @@ internal fun DashboardNearbyStop(
     }
     Column(
         modifier.fillMaxWidth().clip(resolvedShape)
-            .background(colors.surface).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
+            .background(colors.surfaceContainer).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val info = remember(stop.distanceMeters, stop.lines.size, stop.subway) {

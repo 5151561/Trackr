@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.resources.ic_reset
 import com.trackr.core.designsystem.resources.Res as DsRes
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
@@ -121,21 +122,34 @@ fun ThemeSettingsScreen(
                 }
             }
             item("visual_style") {
-                ThemeSection(
-                    title = stringResource(Res.string.theme_pack),
-                    trailing = if (state.uxProfile.hasOverrides && enabled) {
-                        {
-                            TextButton(
-                                onClick = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) },
-                                modifier = Modifier.testTag("theme_reset_overrides"),
-                            ) { Text(stringResource(Res.string.theme_reset_overrides)) }
-                        }
-                    } else null,
-                ) {
-                    ThemeOptions(ThemePackRegistry.all.map { it.style }, state.uxProfile.baseStyle, enabled,
-                        "theme_visual", { stringResource(ThemePackRegistry.get(it).displayName) },
-                        { onEvent(ThemeSettingsEvent.SetVisualStyle(it)) })
-                }
+                val packs = ThemePackRegistry.all
+                val selected = state.uxProfile.baseStyle
+                val applyPreset: (VisualStyle) -> Unit = { onEvent(ThemeSettingsEvent.SetVisualStyle(it)) }
+                val canReset = state.uxProfile.hasOverrides && enabled
+                val reset = { onEvent(ThemeSettingsEvent.ResetProfileOverrides) }
+                val resetButton: (@Composable () -> Unit)? = if (canReset) {
+                    {
+                        TextButton(
+                            onClick = reset,
+                            modifier = Modifier.testTag("theme_reset_overrides"),
+                        ) { Text(stringResource(Res.string.theme_reset_overrides)) }
+                    }
+                } else null
+                TrackrTheme.kit.settingsRows.Render(classic = {
+                    ThemeSection(stringResource(Res.string.theme_pack), trailing = resetButton) {
+                        SegmentedOptions(packs.map { it.style }, selected, enabled, "theme_visual",
+                            { stringResource(ThemePackRegistry.get(it).displayName) }, applyPreset)
+                    }
+                }, bento = {
+                    ThemeSection(stringResource(Res.string.theme_profiles), trailing = {
+                        if (canReset) DashIcon(
+                            DsRes.drawable.ic_reset, stringResource(Res.string.theme_reset_overrides),
+                            Modifier.testTag("theme_reset_overrides"), size = 48, onClick = reset,
+                        )
+                    }) {
+                        PresetTiles(packs, selected, enabled, applyPreset)
+                    }
+                })
             }
             item("palette") {
                 ComponentChoiceGroup(
@@ -165,25 +179,27 @@ fun ThemeSettingsScreen(
             item("motion") {
                 val motionEnabled = enabled && !reducedMotion
                 ThemeSection(stringResource(Res.string.theme_motion)) {
-                    TrackrSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
-                            MotionToggleRow(
-                                title = stringResource(Res.string.theme_shared_elements),
-                                checked = resolved.specs.motion.sharedElementsEnabled,
-                                enabled = motionEnabled,
-                                tag = "theme_shared_elements_switch",
-                                onCheckedChange = { onEvent(ThemeSettingsEvent.SetSharedElementsEnabled(it)) },
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            MotionToggleRow(
-                                title = stringResource(Res.string.theme_micro_motion),
-                                checked = resolved.specs.motion.microMotionEnabled,
-                                enabled = motionEnabled,
-                                tag = "theme_micro_motion_switch",
-                                onCheckedChange = { onEvent(ThemeSettingsEvent.SetMicroMotionEnabled(it)) },
-                            )
-                        }
+                    val toggles: @Composable ColumnScope.() -> Unit = {
+                        MotionToggleRow(
+                            title = stringResource(Res.string.theme_shared_elements),
+                            checked = resolved.specs.motion.sharedElementsEnabled,
+                            enabled = motionEnabled,
+                            tag = "theme_shared_elements_switch",
+                            onCheckedChange = { onEvent(ThemeSettingsEvent.SetSharedElementsEnabled(it)) },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        MotionToggleRow(
+                            title = stringResource(Res.string.theme_micro_motion),
+                            checked = resolved.specs.motion.microMotionEnabled,
+                            enabled = motionEnabled,
+                            tag = "theme_micro_motion_switch",
+                            onCheckedChange = { onEvent(ThemeSettingsEvent.SetMicroMotionEnabled(it)) },
+                        )
                     }
+                    TrackrTheme.kit.settingsRows.Render(
+                        classic = { toggles() },
+                        bento = { DashTile(gap = 12, content = toggles) },
+                    )
                 }
             }
             if (state.elderMode) item("elder_notice") {
@@ -382,6 +398,28 @@ private fun ThemeHeading(label: String) {
 }
 
 @Composable
+private fun <T : Enum<T>> SegmentedOptions(
+    options: List<T>,
+    selected: T,
+    enabled: Boolean,
+    tagPrefix: String,
+    optionLabel: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = selected == option,
+                onClick = { onSelect(option) },
+                enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                modifier = Modifier.testTag("${tagPrefix}_${option.name}"),
+            ) { Text(optionLabel(option)) }
+        }
+    }
+}
+
+@Composable
 private fun <T : Enum<T>> ThemeOptions(
     options: List<T>,
     selected: T,
@@ -391,17 +429,7 @@ private fun <T : Enum<T>> ThemeOptions(
     onSelect: (T) -> Unit,
 ) {
     TrackrTheme.kit.settingsRows.Render(classic = {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = selected == option,
-                    onClick = { onSelect(option) },
-                    enabled = enabled,
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    modifier = Modifier.testTag("${tagPrefix}_${option.name}"),
-                ) { Text(optionLabel(option)) }
-            }
-        }
+        SegmentedOptions(options, selected, enabled, tagPrefix, optionLabel, onSelect)
     }, bento = {
         DashRow(Modifier.fillMaxWidth().selectableGroup()) {
             options.forEach { option ->

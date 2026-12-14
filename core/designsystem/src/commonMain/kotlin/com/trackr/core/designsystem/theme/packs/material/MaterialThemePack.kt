@@ -1,6 +1,9 @@
 package com.trackr.core.designsystem.theme.packs.material
 
+import androidx.compose.ui.graphics.Color
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.resources.theme_pack_material_caption
+import com.trackr.core.designsystem.theme.PresetBadge
 import com.trackr.core.designsystem.resources.theme_pack_material
 import com.trackr.core.designsystem.theme.StandardTokens
 import com.trackr.core.designsystem.theme.ThemePack
@@ -14,6 +17,7 @@ import com.trackr.core.model.VisualStyle
 internal object MaterialThemePack : ThemePack {
     override val style = VisualStyle.Material
     override val displayName = Res.string.theme_pack_material
+    override val badge = PresetBadge(Res.string.theme_pack_material_caption, Color(0xFF4082FF))
     override val tokens = StandardTokens
     override val supportsDynamicColor = true
     override val surface = SurfaceSpec()

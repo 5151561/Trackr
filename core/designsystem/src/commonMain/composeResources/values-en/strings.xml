@@ -11,4 +11,6 @@
     <string name="group_color_blue">Blue</string>
     <string name="group_color_purple">Purple</string>
     <string name="group_color_pink">Pink</string>
+    <string name="theme_pack_material_caption">Dynamic · List</string>
+    <string name="theme_pack_nothing_caption">Tiles · Dots</string>
 </resources>

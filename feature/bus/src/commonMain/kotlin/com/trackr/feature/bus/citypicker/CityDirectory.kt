@@ -55,7 +55,7 @@ internal fun CityDirectory(
         val unreachable = city.cityName in offline
         val fg = if (selected) colors.inverseOnSurface else colors.onSurface
         DashRow(Modifier.padding(start = if (city.isCountyLevel) 12.dp else 0.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)).background(if (selected) colors.inverseSurface else colors.surface)
+            .clip(RoundedCornerShape(20.dp)).background(if (selected) colors.inverseSurface else colors.surfaceContainer)
             .clickable { select(city) }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp), 5) {
             if (selected) SignalDot()
             Text(city.cityName, Modifier.weight(1f), color = fg, fontWeight = FontWeight.Medium,
@@ -129,7 +129,7 @@ internal fun CityDirectory(
                         items(groups.keys.toList(), key = { it }) { name ->
                             val selected = name == active
                             DashRow(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) colors.inverseSurface else colors.surface)
+                                .background(if (selected) colors.inverseSurface else colors.surfaceContainer)
                                 .clickable { selectProvince(name) }.heightIn(min = 40.dp).padding(horizontal = 10.dp), 3) {
                                 Text(name, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 17.sp,
                                     color = if (selected) colors.inverseOnSurface else colors.onSurfaceVariant)

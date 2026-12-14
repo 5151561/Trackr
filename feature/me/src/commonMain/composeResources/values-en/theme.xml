@@ -55,6 +55,7 @@
     <string name="theme_show">Show</string>
     <string name="theme_material_list">Material list</string>
     <string name="theme_nothing_tiles">Nothing tiles</string>
+    <string name="theme_profiles">PRESET PROFILES</string>
     <string name="theme_pack">Apply preset</string>
     <string name="theme_fixed_palette_notice">This palette has fixed colors. Switch to Material colors to restore your saved choices.</string>
     <string name="theme_slot_favorites">Favorites</string>

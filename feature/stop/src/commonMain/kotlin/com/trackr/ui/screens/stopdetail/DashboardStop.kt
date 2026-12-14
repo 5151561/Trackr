@@ -441,7 +441,7 @@ private fun DashboardStopLineRow(
     val containerColor = when {
         inverted -> colors.inverseSurface
         disabledSelect -> colors.surfaceVariant
-        else -> colors.surface
+        else -> colors.surfaceContainer
     }
     val contentColor = if (inverted) colors.inverseOnSurface else colors.onSurface
     val secondaryColor = if (inverted) colors.inverseOnSurface.copy(alpha = 0.7f) else colors.onSurfaceVariant

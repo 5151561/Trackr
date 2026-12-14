@@ -5,6 +5,7 @@ import com.trackr.core.designsystem.resources.action_back
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,6 +215,64 @@ class ThemeSettingsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN-w360dp-h800dp")
+    fun bentoSettingsOnMaterial_showFullPresetTilesAndMoveSelectionFirst() {
+        settings.setUxProfile(UxProfile.MaterialDefault.copy(
+            components = mapOf(ComponentSlot.SettingsRows to ComponentStyle.Bento),
+        ))
+        show()
+        fun checkTiles(first: String, second: String) {
+            scrollTo(hasTestTag("theme_visual_$first"))
+            val active = rule.onNodeWithTag("theme_visual_$first").assertIsSelected().assertHasClickAction()
+            val other = rule.onNodeWithTag("theme_visual_$second").assertIsNotSelected().assertHasClickAction()
+            active.assert(hasText("ACTIVE"))
+            other.assert(hasText("DEFAULT"))
+            val left = active.getUnclippedBoundsInRoot()
+            val right = other.getUnclippedBoundsInRoot()
+            assertTrue(left.right < right.left)
+            assertEquals(left.top, right.top)
+            assertEquals(left.bottom, right.bottom)
+            assertTrue((left.bottom - left.top).value >= 90f)
+            rule.onNodeWithTag("theme_visual_Nothing").assert(hasText("纯色磁贴 · 像素点阵"))
+            rule.onNodeWithTag("theme_visual_Material").assert(hasText("动态配色 · 标准列表"))
+        }
+        checkTiles("Material", "Nothing")
+        rule.onNodeWithTag("theme_visual_Nothing").performClick()
+        checkTiles("Nothing", "Material")
+        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp")
+    fun narrowPresetTiles_stackAndRemainSelectable() {
+        settings.setUxProfile(UxProfile.NothingOs)
+        show()
+        scrollTo(hasTestTag("theme_visual_Material"))
+        val active = rule.onNodeWithTag("theme_visual_Nothing").getUnclippedBoundsInRoot()
+        val material = rule.onNodeWithTag("theme_visual_Material")
+        assertTrue(active.bottom < material.getUnclippedBoundsInRoot().top)
+        material.performClick()
+        rule.waitForIdle()
+        assertEquals(UxProfile.MaterialDefault, settings.uxProfile.value)
+    }
+
+    @Test
+    fun classicSettingsOnNothing_keepSegmentedPresetActions() {
+        settings.setUxProfile(UxProfile.NothingOs.copy(
+            components = mapOf(ComponentSlot.SettingsRows to ComponentStyle.Classic),
+        ))
+        show()
+        scrollTo(hasTestTag("theme_visual_Material"))
+        val material = rule.onNodeWithTag("theme_visual_Material").assertIsNotSelected()
+        val nothing = rule.onNodeWithTag("theme_visual_Nothing").assertIsSelected()
+        rule.onNodeWithText("ACTIVE").assertDoesNotExist()
+        assertTrue(material.getUnclippedBoundsInRoot().left < nothing.getUnclippedBoundsInRoot().left)
+        material.performClick()
+        rule.waitForIdle()
+        assertEquals(UxProfile.MaterialDefault, settings.uxProfile.value)
+    }
+
+    @Test
     fun switchingLayout_preservesSemanticSectionAnchor() {
         show()
         // 在 Material 布局滚到视觉主题并切换到 Nothing
@@ -228,6 +287,70 @@ class ThemeSettingsScreenTest {
         rule.onNodeWithTag("theme_visual_Material").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("theme_visual_Material").assertIsDisplayed()
+    }
+
+    @Test
+    fun materialPaletteOnBento_keepsUnselectedTilesVisibleInLightAndDark() {
+        settings.setUxProfile(UxProfile.NothingOs)
+        show()
+        scrollTo(hasTestTag("theme_palette_Material"))
+        rule.onNodeWithTag("theme_palette_Material").performClick()
+        rule.waitForIdle()
+        assertEquals(UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material), settings.uxProfile.value)
+
+        fun checkTile(tag: String, selected: Boolean): Color {
+            scrollTo(hasTestTag(tag))
+            val tile = rule.onNodeWithTag(tag).performScrollTo()
+            if (selected) tile.assertIsSelected() else tile.assertIsNotSelected()
+            val bounds = tile.fetchSemanticsNode().boundsInRoot
+            val image = rule.onRoot().captureToImage().toPixelMap()
+            // 取圆角之间、文字左侧的内边距，和同一行页面底色对比。
+            val y = bounds.center.y.toInt()
+            val fill = image[(bounds.left + bounds.width * .05f).toInt(), y]
+            assertNotEquals(tag, image[0, y], fill)
+            return fill
+        }
+
+        for (mode in listOf(ThemeMode.Light, ThemeMode.Dark)) {
+            settings.setThemeMode(mode)
+            rule.waitForIdle()
+            val normal = checkTile("theme_visual_Material", selected = false)
+            assertNotEquals(normal, checkTile("theme_visual_Nothing", selected = true))
+            assertEquals(normal, checkTile("theme_palette_Nothing", selected = false))
+            assertEquals(normal, checkTile("theme_appearance_Material", selected = false))
+        }
+    }
+
+    @Test
+    fun motionBackgroundAndInsets_followSettingsRowsIndependentlyOfSwitches() {
+        show()
+        fun checkRows(profile: UxProfile, card: Boolean) {
+            settings.setUxProfile(profile)
+            rule.waitForIdle()
+            scrollTo(hasTestTag("theme_open_components"))
+            val edge = rule.onNodeWithTag("theme_open_components").getUnclippedBoundsInRoot().right
+            for (tag in listOf("theme_shared_elements_switch", "theme_micro_motion_switch")) {
+                scrollTo(hasTestTag(tag))
+                val toggle = rule.onNodeWithTag(tag).performScrollTo()
+                val inset = edge - toggle.getUnclippedBoundsInRoot().right
+                assertEquals(if (card) 16f else 0f, inset.value, 1f)
+                // 取文字和开关之间的空白，与同一高度的页面边缘比较。
+                val pixels = rule.onRoot().captureToImage().toPixelMap()
+                val y = toggle.fetchSemanticsNode().boundsInRoot.center.y.toInt()
+                val background = pixels[0, y]
+                val row = pixels[pixels.width * 2 / 3, y]
+                if (!card) assertEquals(background, row)
+                else if (profile == UxProfile.NothingOs) assertNotEquals(background, row)
+            }
+        }
+        checkRows(UxProfile.MaterialDefault, card = false)
+        checkRows(UxProfile.MaterialDefault.copy(
+            components = mapOf(ComponentSlot.SettingsRows to ComponentStyle.Bento),
+        ), card = true)
+        checkRows(UxProfile.NothingOs, card = true)
+        checkRows(UxProfile.NothingOs.copy(
+            components = mapOf(ComponentSlot.SettingsRows to ComponentStyle.Classic),
+        ), card = false)
     }
 
     @Test
