@@ -9,6 +9,7 @@ import com.trackr.data.remote.amap.AmapSdkKeySync
 import com.trackr.data.repository.ITransitRepository
 import com.trackr.di.AppScopeQualifier
 import com.trackr.di.appModules
+import com.trackr.ui.perf.TrackrLayoutTracing
 import com.trackr.widget.FavoritesShortcutWidgetSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ class TrackrApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TrackrLayoutTracing.enabled = BuildConfig.ENABLE_LAYOUT_TRACE
 
         // 网络客户端、数据源、存储和仓库由 Koin 懒构建。startKoin 只登记定义，不触发磁盘 I/O
         startKoinOnce()

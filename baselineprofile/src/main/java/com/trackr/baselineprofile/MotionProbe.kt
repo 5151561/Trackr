@@ -18,7 +18,9 @@ class MotionProbe {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val args = InstrumentationRegistry.getArguments()
     private val device by lazy { UiDevice.getInstance(instrumentation) }
-    private val pkg = "com.github.u5151561.trackr.debug"
+    private val pkg: String by lazy {
+        args.getString("targetPkg")?.takeIf { it.isNotBlank() } ?: targetPackage
+    }
     private fun text(pattern: String) = By.pkg(pkg).text(Pattern.compile(pattern))
     private fun desc(label: String) = By.pkg(pkg).desc(label)
     private fun now() = SystemClock.elapsedRealtime()
@@ -125,6 +127,11 @@ class MotionProbe {
                 error("首页未找到可点击的线路，请先让目标收藏可见")
             }
             if ("line" in scenarios) series("line", rounds) {
+                openLine() to measure(home) { check(device.pressBack()) }
+            }
+            if ("line_expired" in scenarios) series("line_expired", rounds) {
+                // 等待超过 LINE_DETAIL_CACHE_TTL_MS (2000ms)，稳定命中「仅静态缓存 + 实时返回展开」路径
+                SystemClock.sleep(2300)
                 openLine() to measure(home) { check(device.pressBack()) }
             }
             if ("panel" in scenarios) {

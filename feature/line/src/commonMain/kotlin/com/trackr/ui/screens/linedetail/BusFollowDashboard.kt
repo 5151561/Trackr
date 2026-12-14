@@ -68,6 +68,7 @@ import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.screens.linedetail.components.FollowTrackAction
 import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.perf.trackrLayoutTrace
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -94,6 +95,7 @@ internal fun BusFollowDashboard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .trackrLayoutTrace("bus_follow_dashboard")
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

@@ -17,6 +17,7 @@ import com.trackr.core.model.*
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.ui.perf.trackrLayoutTrace
 
 private fun LiveBus.distanceLabel() = RouteProjectionMath.formatDistanceText(distanceToTargetMeters)
     .replace("公里", "KM").replace("米", "M")
@@ -64,7 +65,7 @@ internal fun LineDashboard(
     }
     val ink = MaterialTheme.colorScheme.inverseOnSurface
     val muted = ink.copy(alpha = .68f)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.trackrLayoutTrace("line_dashboard"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DashTile(inverse = true, padding = 16, gap = 10, onClick = toggle) {
             DashRow {
                 if (showLive) SignalDot(modifier = Modifier.testTag("line_live_indicator"))

@@ -64,6 +64,7 @@ import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.trackrBusOriginSharedBounds
+import com.trackr.ui.perf.trackrLayoutTrace
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -97,7 +98,7 @@ internal fun BusListDashboard(
         keyedBuses.filter { it.bus.order > currentOrder }
     }
 
-    DashTile(modifier = modifier, padding = 16, gap = 12) {
+    DashTile(modifier = modifier.trackrLayoutTrace("bus_list_dashboard"), padding = 16, gap = 12) {
         // 顶栏：状态标签 + 站名标题 + 返回胶囊
         DashRow(gap = 8) {
             Column(modifier = Modifier.weight(1f)) {

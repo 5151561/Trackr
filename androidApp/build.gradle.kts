@@ -1,3 +1,4 @@
+import com.android.build.api.variant.BuildConfigField
 import java.io.RandomAccessFile
 import java.util.Properties
 
@@ -48,6 +49,7 @@ android {
             providers.gradleProperty("trackr.useNewStore").getOrElse("true").toBooleanStrict().toString()
         )
         buildConfigField("String", "AMAP_ANDROID_KEY", "\"$amapAndroidKeyRelease\"")
+        buildConfigField("boolean", "ENABLE_LAYOUT_TRACE", "false")
         manifestPlaceholders["AMAP_ANDROID_KEY"] = amapAndroidKeyRelease
 
         vectorDrawables {
@@ -82,6 +84,7 @@ android {
             applicationIdSuffix = ".debug"
             enableUnitTestCoverage = true
             buildConfigField("String", "AMAP_ANDROID_KEY", "\"$amapAndroidKeyDebug\"")
+            buildConfigField("boolean", "ENABLE_LAYOUT_TRACE", "true")
             manifestPlaceholders["AMAP_ANDROID_KEY"] = amapAndroidKeyDebug
         }
         release {
@@ -192,6 +195,20 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.runtime.tracing)
+}
+
+configurations.matching { it.name == "benchmarkReleaseImplementation" }.configureEach {
+    dependencies.add(project.dependencies.create(libs.androidx.compose.runtime.tracing.get()))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("benchmarkRelease")) { variant ->
+        variant.buildConfigFields?.put(
+            "ENABLE_LAYOUT_TRACE",
+            BuildConfigField("boolean", "true", "Enable lightweight layout tracing in benchmarkRelease")
+        )
+    }
 }
 
 /*

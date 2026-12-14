@@ -119,6 +119,7 @@ import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.rememberBusSharedOriginState
 import com.trackr.ui.motion.rememberOnDemandSharedLauncher
 import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.perf.trackrLayoutTrace
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.ui.components.horizontalRailOffsetPx
@@ -296,7 +297,7 @@ fun LineDetailScreen(
                     subtitle = static?.line?.endStop?.let { "开往  $it" }.orEmpty(),
                     back = onBackClick,
                     matrix = true,
-                    titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey),
+                    titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey).trackrLayoutTrace("shared_line_title"),
                 ) {
                     if (static != null && state.selectedStop != null) {
                         Box(
@@ -813,7 +814,7 @@ private fun LineTopBar(
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.trackrSharedBounds(key = sharedLineKey)
+                modifier = Modifier.trackrSharedBounds(key = sharedLineKey).trackrLayoutTrace("shared_line_title")
             )
         },
         navigationIcon = {

@@ -83,6 +83,7 @@ import com.trackr.ui.bottombar.LocalBottomBarCollapseOffset
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.motion.rememberSharedOriginRegistry
+import com.trackr.ui.perf.trackrLayoutTrace
 import com.trackr.app.navigation.AppTabBar
 import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.feature.bus.home.BusHomeViewModel
@@ -474,7 +475,7 @@ private fun TrackrNavApp(
                         extraDecorators = decorators,
                     ),
                     onBack = { navigator.back() },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().trackrLayoutTrace("nav_display"),
                     // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
                     sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
                     transitionSpec = navTransitions.push,

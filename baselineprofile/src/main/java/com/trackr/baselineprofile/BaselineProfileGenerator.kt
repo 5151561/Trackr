@@ -28,7 +28,7 @@ class BaselineProfileGenerator {
     ) {
         startAndWaitForHome()
         scrollHome()
-        openLineDetail()
+        openLineDetailAndPanels()
         switchToMeAndBack()
     }
 }

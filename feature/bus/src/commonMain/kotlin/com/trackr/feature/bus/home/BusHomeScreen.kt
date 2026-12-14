@@ -32,6 +32,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.ui.components.common.TrackrPullToRefreshBox
 import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.perf.trackrLayoutTrace
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -176,6 +177,7 @@ fun BusHomeScreen(
                 columns = GridCells.Fixed(if (cardLayout == CardLayoutStyle.BentoTiles) 2 else 1),
                 modifier = Modifier
                     .fillMaxSize()
+                    .trackrLayoutTrace("bus_home_grid")
                     .testTag(BusHomeTags.LIST),
                 contentPadding = PaddingValues(
                     start = innerPadding.calculateStartPadding(layoutDirection) + gutter,

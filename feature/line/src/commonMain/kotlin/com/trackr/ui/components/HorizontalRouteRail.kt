@@ -57,6 +57,7 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
+import com.trackr.ui.perf.trackrLayoutTrace
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_rail_arrived
 import com.trackr.feature.line.resources.line_rail_condition
@@ -268,6 +269,7 @@ fun HorizontalRouteRail(
         modifier = modifier
             .fillMaxWidth()
             .then(outer)
+            .trackrLayoutTrace("horizontal_route_rail")
             .testTag(HorizontalRailTags.ROOT),
         contentAlignment = Alignment.Center
     ) {

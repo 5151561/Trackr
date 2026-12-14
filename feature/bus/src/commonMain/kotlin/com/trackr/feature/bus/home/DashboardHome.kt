@@ -54,6 +54,7 @@ import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_home_search_hint
 import com.trackr.feature.bus.resources.bus_home_switch_city
 import com.trackr.ui.components.arrival.ArrivalUi
+import com.trackr.ui.perf.trackrLayoutTrace
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -218,9 +219,9 @@ internal fun DashboardShortcuts(state: BusHomeUiState, onEvent: (BusHomeEvent) -
         }
     }
     if (LocalDensity.current.fontScale > 1.25f) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { shortcuts(Modifier.fillMaxWidth()) }
+        Column(Modifier.trackrLayoutTrace("dashboard_shortcuts"), verticalArrangement = Arrangement.spacedBy(12.dp)) { shortcuts(Modifier.fillMaxWidth()) }
     } else {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).trackrLayoutTrace("dashboard_shortcuts"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             shortcuts(Modifier.weight(1f).fillMaxHeight())
         }
     }
