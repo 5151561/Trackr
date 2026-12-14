@@ -2,7 +2,7 @@
   "versionCode": 27,
   "versionName": "0.2.5-beta.1",
   "minSupportedVersionCode": 1,
-  "changelog": "chore(release): 升级版本号至 0.2.5-beta.1 (27)",
+  "changelog": "> 本版本为测试版（Pre-release），包含多主题架构、Nothing 视觉风格、动效系统与性能优化等大幅改动，欢迎试用并反馈问题。\n\n## 更新内容\n\n- **多主题架构与 Nothing 风格**：全面落地 Nothing 仪表盘风格与悬浮胶囊底栏，覆盖首页、线路详情、站点详情、路线规划与详情、单车跟随、数据源与高德 Key 等核心页面；视觉主题与组件样式解耦，可在「主题设置」中自由混搭。\n- **自定义配色库与颜色编辑器**：Material 主题新增自定义配色库、全量颜色 Token 编辑器，并支持配色方案的 JSON 导入与导出。\n- **统一动效与共享元素过渡**：新增分级导航转场、面板展开过渡、跨页共享元素动画与主题切换快照过渡，支持在设置中开关动效。\n- **性能与流畅度优化**：接入 Baseline Profile，优化首页网格复用、线路详情大卡片实时数据区平滑展开、横排走向条布局与车辆列表虚拟化滚动。\n- **数据源与出行体验增强**：导入规则页支持直接填写 HTTPS 链接获取规则 JSON；路线添加候选线路时自动检测同起终点可直达线路；关于页新增 Telegram 群组与频道入口。\n- **问题修复**：修复旧收藏追踪时城市参数为空、同站重复「一起等」堆叠与底栏裁切、空站表下横排走向条越界、自定义配色编辑器布局挤压等问题。\n\n## 安装说明\n\n- 大多数 Android 手机请选择 `arm64-v8a`，仅支持 32 位 ARM 的设备请选择 `armeabi-v7a`。使用 `v0.2.1` 至 `v0.2.4` 的用户可直接覆盖升级。\n- 在应用内开启「接收测试版」后，后续测试版更新将通过测试通道推送（不影响未开启该选项的正式版用户）。\n- 安装包不含内置数据源和高德 Key。首次使用请在「我的 → 数据源」导入本地 JSON 规则或配置自建服务。\n- 注册高德 Android Key 时请使用官方签名 SHA-1 `73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`。\n- iOS 暂不提供预编译 IPA，可按 [iOS 构建指南](https://github.com/5151561/Trackr/blob/v0.2.5-beta.1/docs/ios.md) 自行构建。",
   "downloadUrl": "https://github.com/5151561/Trackr/releases/tag/v0.2.5-beta.1",
   "downloadUrls": {
     "arm64-v8a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.1/trackr-0.2.5-beta.1-arm64-v8a.apk",
