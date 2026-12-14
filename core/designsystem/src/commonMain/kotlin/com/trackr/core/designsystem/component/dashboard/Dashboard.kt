@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,21 @@ fun SignalDot(color: Color = MaterialTheme.colorScheme.secondary, modifier: Modi
     Box(modifier.size(7.dp).background(color, CircleShape))
 }
 
+private val InstrumentStyle9 = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.sp, lineHeight = 13.sp, letterSpacing = 0.2.sp)
+private val InstrumentStyle10 = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.2.sp)
+private val InstrumentStyle11 = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.2.sp)
+private val InstrumentStyle12 = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp)
+private val InstrumentStyle13 = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp)
+
+private fun instrumentTextStyle(size: Int): TextStyle = when (size) {
+    9 -> InstrumentStyle9
+    10 -> InstrumentStyle10
+    11 -> InstrumentStyle11
+    12 -> InstrumentStyle12
+    13 -> InstrumentStyle13
+    else -> TextStyle(fontFamily = FontFamily.Monospace, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = 0.2.sp)
+}
+
 @Composable
 fun InstrumentLabel(
     text: String,
@@ -45,8 +61,12 @@ fun InstrumentLabel(
     size: Int = 10,
 ) {
     Text(
-        text, modifier, color = color, fontFamily = FontFamily.Monospace, fontSize = size.sp,
-        lineHeight = (size + 4).sp, letterSpacing = 0.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+        text = text,
+        modifier = modifier,
+        color = color,
+        style = instrumentTextStyle(size),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -68,8 +88,13 @@ fun MatrixMetric(
             bodyMedium.copy(fontWeight = FontWeight.Medium)
         }
     }
+    val semanticsModifier = if (description != value) {
+        modifier.semantics { contentDescription = description }
+    } else {
+        modifier
+    }
     Text(
-        value, modifier.semantics { contentDescription = description }, color = color,
+        value, semanticsModifier, color = color,
         style = style, maxLines = if (numeric) 1 else 2, overflow = TextOverflow.Ellipsis
     )
 }
@@ -142,9 +167,14 @@ fun MatrixTitle(
             }
         }
     }
+    val semanticsModifier = if (description != text) {
+        modifier.semantics { contentDescription = description }
+    } else {
+        modifier
+    }
     Text(
         text = styled,
-        modifier = modifier.semantics { contentDescription = description },
+        modifier = semanticsModifier,
         color = color,
         lineHeight = (size + 4).sp,
         maxLines = 1,
@@ -152,11 +182,22 @@ fun MatrixTitle(
     )
 }
 
+private val DashTitleStyle15 = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+private val DashTitleStyle16 = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+private val DashTitleStyle18 = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+private val DashTitleStyle26 = TextStyle(fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
+
+private fun dashTitleStyle(size: Int): TextStyle = when (size) {
+    15 -> DashTitleStyle15
+    16 -> DashTitleStyle16
+    18 -> DashTitleStyle18
+    26 -> DashTitleStyle26
+    else -> TextStyle(fontSize = size.sp, lineHeight = (size + 5).sp, fontWeight = FontWeight.SemiBold)
+}
 
 @Composable
 fun DashTitle(text: String, modifier: Modifier = Modifier, size: Int = 15, color: Color = LocalContentColor.current) {
-    Text(text, modifier, fontSize = size.sp, lineHeight = (size + 5).sp, fontWeight = FontWeight.SemiBold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
+    Text(text, modifier, style = dashTitleStyle(size), maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
 }
 
 @Composable

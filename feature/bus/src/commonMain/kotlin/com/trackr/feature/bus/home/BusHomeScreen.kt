@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
@@ -36,6 +37,7 @@ import com.trackr.ui.perf.trackrLayoutTrace
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,6 +163,9 @@ fun BusHomeScreen(
         val pullState = rememberPullToRefreshState()
         val layoutDirection = LocalLayoutDirection.current
         val dimens = TrackrTheme.dimens
+        val colors = MaterialTheme.colorScheme
+        val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+        val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
         val cardLayout = if (dashboard && wideText) {
             CardLayoutStyle.StandardList
         } else TrackrTheme.layout.cardLayout
@@ -223,6 +228,8 @@ fun BusHomeScreen(
                     cardLayout = cardLayout,
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
+                    colors = colors,
+                    cardShape = cardShape,
                     originRegistry = originRegistry,
                     onEvent = onEvent
                 )
@@ -234,6 +241,8 @@ fun BusHomeScreen(
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
                     wideText = wideText,
+                    colors = colors,
+                    cardShape = cardShape,
                     originRegistry = originRegistry,
                     onEvent = onEvent
                 )

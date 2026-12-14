@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -95,18 +97,23 @@ internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, on
 internal fun LazyGridScope.dashboardFavorites(
     rows: List<FavoriteRowUi>,
     layout: CardLayoutStyle,
+    colors: ColorScheme,
+    cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit,
 ) {
+    val compact = layout == CardLayoutStyle.BentoTiles
     items(
         items = rows, key = { it.key },
         span = { GridItemSpan(if (it is FavoriteRowUi.Station) maxLineSpan else 1) },
-        contentType = { "dashboard_favorite" }
+        contentType = {
+            when (it) {
+                is FavoriteRowUi.Stop -> "dashboard_fav_stop"
+                is FavoriteRowUi.Route -> "dashboard_fav_route"
+                is FavoriteRowUi.Station -> "dashboard_fav_station"
+            }
+        }
     ) { row ->
-        val colors = MaterialTheme.colorScheme
-        val compact = layout == CardLayoutStyle.BentoTiles
-        val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
-        val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
         val stopSharedKey = (row as? FavoriteRowUi.Stop)?.open?.lineId?.takeIf { originRegistry != null && it.isNotBlank() }?.let { lineId ->
             TrackrSharedKey.LineBadge(
                 origin = SharedOrigin.HomeFavorite,

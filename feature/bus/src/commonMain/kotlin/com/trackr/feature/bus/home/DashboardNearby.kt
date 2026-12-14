@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,15 +66,18 @@ internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent
 internal fun DashboardNearbyStop(
     stop: NearbyStopUi,
     onEvent: (BusHomeEvent) -> Unit,
+    colors: ColorScheme = MaterialTheme.colorScheme,
+    cardShape: Shape? = null,
     modifier: Modifier = Modifier,
     wideText: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
-    val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val resolvedShape = cardShape ?: run {
+        val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+        remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    }
     Column(
-        modifier.fillMaxWidth().clip(cardShape)
+        modifier.fillMaxWidth().clip(resolvedShape)
             .background(colors.surface).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

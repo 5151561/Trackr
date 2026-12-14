@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -96,6 +98,8 @@ internal fun LazyGridScope.favoritesSection(
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
+    colors: ColorScheme,
+    cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit
 ) {
@@ -178,7 +182,7 @@ internal fun LazyGridScope.favoritesSection(
         }
 
         if (dashboard) {
-            dashboardFavorites(visibleRows, cardLayout, originRegistry, onEvent)
+            dashboardFavorites(visibleRows, cardLayout, colors, cardShape, originRegistry, onEvent)
         } else adaptiveTileItems(
             items = visibleRows,
             cardLayout = cardLayout,

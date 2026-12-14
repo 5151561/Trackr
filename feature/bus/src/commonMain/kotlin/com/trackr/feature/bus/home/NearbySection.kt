@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,6 +63,8 @@ internal fun LazyGridScope.nearbySection(
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
     wideText: Boolean = false,
+    colors: ColorScheme,
+    cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit
 ) {
@@ -102,6 +106,8 @@ internal fun LazyGridScope.nearbySection(
                 DashboardNearbyStop(
                     stop = stop,
                     onEvent = onEvent,
+                    colors = colors,
+                    cardShape = cardShape,
                     modifier = Modifier.then(trackrAnimateItemPlacement()),
                     wideText = wideText,
                     originRegistry = originRegistry,

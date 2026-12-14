@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -181,9 +182,10 @@ internal fun distanceLabel(meters: Int): String = if (meters < 1000) "${meters}M
 
 @Composable
 internal fun DashboardShortcuts(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
-    val nearest = state.nearbyCards.minByOrNull { it.distanceMeters ?: Int.MAX_VALUE }
+    val nearest = remember(state.nearbyCards) { state.nearbyCards.minByOrNull { it.distanceMeters ?: Int.MAX_VALUE } }
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
+    val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val shortcuts: @Composable (Modifier) -> Unit = { tile ->
         if (state.showTransitCodeButton) {
             Row(
@@ -219,9 +221,14 @@ internal fun DashboardShortcuts(state: BusHomeUiState, onEvent: (BusHomeEvent) -
         }
     }
     if (LocalDensity.current.fontScale > 1.25f) {
-        Column(Modifier.trackrLayoutTrace("dashboard_shortcuts"), verticalArrangement = Arrangement.spacedBy(12.dp)) { shortcuts(Modifier.fillMaxWidth()) }
+        Column(Modifier.trackrLayoutTrace("dashboard_shortcuts"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            shortcuts(Modifier.fillMaxWidth())
+        }
     } else {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).trackrLayoutTrace("dashboard_shortcuts"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).trackrLayoutTrace("dashboard_shortcuts"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             shortcuts(Modifier.weight(1f).fillMaxHeight())
         }
     }
