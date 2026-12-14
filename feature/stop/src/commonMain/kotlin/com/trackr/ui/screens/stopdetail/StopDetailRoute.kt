@@ -19,6 +19,8 @@ import com.trackr.feature.stop.resources.stop_default_platform_accept
 import com.trackr.feature.stop.resources.stop_default_platform_prompt
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.rememberOnDemandSharedLauncher
 import org.jetbrains.compose.resources.getString
 
 /**
@@ -82,6 +84,8 @@ internal fun StopDetailRoute(
 
     // 只在 RESUMED 时导航：防连点重复入栈、防转场中再点（同 dropUnlessResumed）
     val lifecycleOwner = LocalLifecycleOwner.current
+    val originRegistry = LocalSharedOriginRegistry.current
+    val launchShared = rememberOnDemandSharedLauncher()
     fun resumed() = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     screen(
@@ -89,17 +93,29 @@ internal fun StopDetailRoute(
         { event ->
             when (event) {
                 StopDetailEvent.Back -> if (resumed() && !viewModel.handleBack()) navigator.popChildPage()
-                is StopDetailEvent.OpenLine -> if (resumed()) {
+                is StopDetailEvent.OpenLine -> {
                     val row = event.row
-                    navigator.open(
-                        ScreenKey.LineDetail(
-                            cityId = viewModel.cityId,
-                            lineId = row.lineId,
-                            targetOrder = row.targetOrder,
-                            stopId = row.stopId,
-                            source = row.source,
-                            lineName = row.lineName
-                        )
+                    val sharedKey = event.sharedKey
+                    launchShared(
+                        sharedKey != null && originRegistry != null,
+                        { if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey) },
+                        ::resumed,
+                        {
+                            originRegistry?.clearIfCurrent(sharedKey)
+                            originRegistry?.releaseActiveAnchor(sharedKey)
+                        },
+                        {
+                            navigator.open(
+                                ScreenKey.LineDetail(
+                                    cityId = viewModel.cityId,
+                                    lineId = row.lineId,
+                                    targetOrder = row.targetOrder,
+                                    stopId = row.stopId,
+                                    source = row.source,
+                                    lineName = row.lineName
+                                )
+                            )
+                        },
                     )
                 }
                 else -> viewModel.onEvent(event)

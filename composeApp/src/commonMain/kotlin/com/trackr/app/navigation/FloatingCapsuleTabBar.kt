@@ -99,45 +99,72 @@ internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : A
                             DashboardTabContent(dashboardTab(key), isSelected, tabModifier, label)
                             return@forEach
                         }
-                        val motion = TrackrTheme.motion
-                        val animateTab = motion.microMotionEnabled && !motion.reducedMotion
-                        val tint by animateColorAsState(
-                            targetValue = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = if (isSelected) 1f else .56f),
-                            animationSpec = if (animateTab) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
-                            label = "floating_tab_tint_${key::class.simpleName}",
-                        )
-                        val dotScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1f else 0f,
-                            animationSpec = if (animateTab) MaterialTheme.motionScheme.fastSpatialSpec() else snap(),
-                            label = "floating_tab_dot_${key::class.simpleName}",
-                        )
-                        Column(
+                        FloatingCapsuleTabItem(
+                            key = key,
+                            label = label,
+                            isSelected = isSelected,
                             modifier = tabModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            AppTabIcon(key, contentDescription = null, tint = tint, size = 20.dp)
-                            Spacer(Modifier.height(3.dp))
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
-                            Spacer(Modifier.height(3.dp))
-                            val dotSize = 4.dp
-                            Box(
-                                modifier = Modifier
-                                    .size(dotSize)
-                                    .graphicsLayer {
-                                        scaleX = dotScale
-                                        scaleY = dotScale
-                                        alpha = dotScale.coerceIn(0f, 1f)
-                                    }
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondary),
-                            )
-                        }
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FloatingCapsuleTabItem(
+    key: ScreenKey,
+    label: String,
+    isSelected: Boolean,
+    modifier: Modifier,
+) {
+    val motion = TrackrTheme.motion
+    val animateTab = motion.microMotionEnabled && !motion.reducedMotion
+    val tintState = animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = if (isSelected) 1f else .56f),
+        animationSpec = if (animateTab) MaterialTheme.motionScheme.fastEffectsSpec() else snap(),
+        label = "floating_tab_tint_${key::class.simpleName}",
+    )
+    val dotScaleState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = if (animateTab) MaterialTheme.motionScheme.fastSpatialSpec() else snap(),
+        label = "floating_tab_dot_${key::class.simpleName}",
+    )
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        FloatingCapsuleTabTintContent(key = key, label = label, tintProvider = { tintState.value })
+        Spacer(Modifier.height(3.dp))
+        val dotSize = 4.dp
+        Box(
+            modifier = Modifier
+                .size(dotSize)
+                .graphicsLayer {
+                    val scale = dotScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = scale.coerceIn(0f, 1f)
+                }
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondary),
+        )
+    }
+}
+
+@Composable
+private fun FloatingCapsuleTabTintContent(
+    key: ScreenKey,
+    label: String,
+    tintProvider: () -> androidx.compose.ui.graphics.Color,
+) {
+    val tint = tintProvider()
+    AppTabIcon(key, contentDescription = null, tint = tint, size = 20.dp)
+    Spacer(Modifier.height(3.dp))
+    Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
 }
 
 private fun dashboardTab(key: ScreenKey): DashboardTab = when (key) {

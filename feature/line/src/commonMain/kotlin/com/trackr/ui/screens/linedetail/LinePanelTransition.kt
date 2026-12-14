@@ -83,11 +83,38 @@ internal fun rememberFollowedBusTransitionState(
 
 /** 绑定到渲染中的 [LinePanelKey] 生命周期：当该退场帧彻底离开组合时释放其只读快照。 */
 @Composable
-internal fun FollowedBusTransitionState.ReleaseExitSnapshotOnDispose(renderedKey: LinePanelKey) {
+internal fun FollowedBusTransitionState.ReleaseExitSnapshotOnDispose(
+    renderedKey: LinePanelKey,
+    onBusFollowDisposed: ((String) -> Unit)? = null,
+) {
     val keyBusId = renderedKey.followedBusId
     if (renderedKey.mode == PanelMode.BUS_FOLLOW && keyBusId != null) {
         DisposableEffect(keyBusId) {
-            onDispose { release(keyBusId) }
+            onDispose {
+                release(keyBusId)
+                onBusFollowDisposed?.invoke(keyBusId)
+            }
         }
+    }
+}
+
+/**
+ * 为车辆列表生成稳定的组合身份键（Standard 与 Dashboard 共用）：
+ * - 优先使用非空 `busId`；
+ * - 重复 `busId` 按出现序号消歧，避免 Compose `key()` 冲突；
+ * - 空 `busId` 按车牌、站序与序号兜底。
+ */
+internal fun assignStableBusKeys(buses: List<LiveBus>): List<Pair<String, LiveBus>> {
+    val seen = HashMap<String, Int>(buses.size)
+    return buses.map { bus ->
+        val base = when {
+            bus.busId.isNotBlank() -> "id:${bus.busId}"
+            bus.plateOrFleetNo.isNotBlank() -> "plate:${bus.plateOrFleetNo}:${bus.order}"
+            else -> "anon:${bus.order}:${bus.etaSeconds}"
+        }
+        val count = seen[base] ?: 0
+        seen[base] = count + 1
+        val uniqueKey = if (count == 0) base else "$base#$count"
+        uniqueKey to bus
     }
 }

@@ -9,10 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
@@ -108,9 +113,55 @@ fun rememberSharedOriginRegistry(denseListsEnabled: Boolean = false): SharedOrig
     remember(denseListsEnabled) { SharedOriginRegistry(denseListsEnabled) }
 
 /**
+ * 按需共享元素触发器：
+ * - 共享元素启用时，先点亮源端这 1 个锚点，等待 1 帧让 `SharedTransitionScope` 记录起点几何边界，
+ *   再在下一帧执行 [action]，避免同帧切换导致正向过渡缺少起点 bounds 而跳变；
+ * - 若等待期间被取消或 [canProceed] 变为 false，自动调用 [release] 清理源端锚点；
+ * - 弱动效、关闭共享元素或无共享作用域时直接同步执行 [action]，零额外帧延迟。
+ */
+@Composable
+fun rememberOnDemandSharedLauncher(): (
+    hasAnchor: Boolean,
+    activate: () -> Unit,
+    canProceed: () -> Boolean,
+    release: () -> Unit,
+    action: () -> Unit,
+) -> Unit {
+    val scope = rememberCoroutineScope()
+    val motion = TrackrTheme.motion
+    val sharedScope = LocalSharedTransitionScope.current
+    val sharedActive = sharedScope != null && motion.sharedElementsEnabled && !motion.reducedMotion
+    val jobHolder = remember { arrayOfNulls<Job>(1) }
+    val releaseHolder = remember { arrayOfNulls<(() -> Unit)>(1) }
+    return remember(scope, sharedActive) {
+        { hasAnchor, activate, canProceed, release, action ->
+            if (!canProceed()) {
+                // 生命周期未就绪时直接丢弃，不登记来源锚点
+            } else if (!hasAnchor || !sharedActive) {
+                action()
+            } else {
+                jobHolder[0]?.cancel()
+                releaseHolder[0]?.invoke()
+                releaseHolder[0] = release
+                activate()
+                jobHolder[0] = scope.launch {
+                    withFrameNanos { }
+                    releaseHolder[0] = null
+                    if (canProceed()) {
+                        action()
+                    } else {
+                        release()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * 列表源端专用的按需共享边界修饰符：
  * 仅在 [originRegistry] 登记的当前活跃目标等于 [key] 时（最多 1 个节点）挂载 `sharedBounds`，
- * 避免长列表滚动与预取阶段为所有未点击卡片实例化 `SharedElement` 与读取作用域。
+ * 并通过 [derivedStateOf] 将观察结果收敛为当前节点自身的布尔值，点击 A 时无关行 B/C/D 不触发重组。
  */
 @Composable
 fun Modifier.trackrLineOriginSharedBounds(
@@ -118,7 +169,57 @@ fun Modifier.trackrLineOriginSharedBounds(
     originRegistry: SharedOriginRegistry?,
     clipShape: Shape? = null,
 ): Modifier {
-    if (key == null || originRegistry == null || !originRegistry.isActiveLineKey(key)) return this
+    if (key == null || originRegistry == null) return this
+    val isActive by remember(key, originRegistry) {
+        derivedStateOf { originRegistry.isActiveLineKey(key) }
+    }
+    if (!isActive) return this
+    return trackrSharedBounds(key = key, clipShape = clipShape)
+}
+
+/**
+ * 页内车辆列表 ↔ 单车跟随的按需共享元素状态：
+ * - 列表静止时为 `null`，N 辆车均不挂载 `sharedBounds`；
+ * - 仅在用户点击进入某辆车、以及从单车跟随返回列表的过渡期间激活该 1 辆车；
+ * - 快速切车 A → B 时新键覆盖旧键，A 退场释放不会误清 B。
+ */
+@Stable
+class BusSharedOriginState {
+    private var activeBusKey by mutableStateOf<TrackrSharedKey.BusItem?>(null)
+
+    fun activate(key: TrackrSharedKey.BusItem?) {
+        activeBusKey = key
+    }
+
+    fun isActive(key: TrackrSharedKey.BusItem): Boolean = activeBusKey == key
+
+    fun release(key: TrackrSharedKey.BusItem?) {
+        if (key != null && activeBusKey == key) activeBusKey = null
+    }
+
+    fun clear() {
+        activeBusKey = null
+    }
+}
+
+@Composable
+fun rememberBusSharedOriginState(): BusSharedOriginState = remember { BusSharedOriginState() }
+
+/**
+ * 车辆列表源端专用的按需共享边界修饰符：
+ * 按 [key] 隔离状态订阅，仅当前活跃的那 1 辆车挂载 `sharedBounds`，其余车辆保持零开销。
+ */
+@Composable
+fun Modifier.trackrBusOriginSharedBounds(
+    key: TrackrSharedKey.BusItem?,
+    originState: BusSharedOriginState?,
+    clipShape: Shape? = null,
+): Modifier {
+    if (key == null || originState == null) return this
+    val isActive by remember(key, originState) {
+        derivedStateOf { originState.isActive(key) }
+    }
+    if (!isActive) return this
     return trackrSharedBounds(key = key, clipShape = clipShape)
 }
 

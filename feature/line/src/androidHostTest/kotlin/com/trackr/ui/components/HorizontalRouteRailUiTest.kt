@@ -277,4 +277,64 @@ class HorizontalRouteRailUiTest {
             horizontalRailHeight(long, lineHeight)
         )
     }
+
+    @Test
+    fun firstStopIndexByOrder_preservesFirstOccurrenceForDuplicateOrders() {
+        val dupStops = listOf(
+            BusStop(stopId = "a", name = "首站", order = 1),
+            BusStop(stopId = "b", name = "重复站一", order = 2),
+            BusStop(stopId = "c", name = "重复站二", order = 2),
+            BusStop(stopId = "d", name = "末站", order = 3),
+        )
+        val map = firstStopIndexByOrder(dupStops)
+        assertEquals(0, map[1])
+        assertEquals(1, map[2])
+        assertEquals(3, map[3])
+
+        val bus = LiveBus(
+            busId = "b1",
+            plateOrFleetNo = "沪A1111",
+            order = 2,
+            isArrived = true,
+            wgsLat = 31.0,
+            wgsLng = 121.0,
+        )
+        assertEquals(1f, busRailPosition(map, bus))
+    }
+
+    @Test
+    fun longLine_virtualizesOffscreenStopsAndRendersOnScroll() {
+        val sixtyStops = (1..60).map { i ->
+            BusStop(stopId = "s$i", name = "站点$i", order = i)
+        }
+        lateinit var scrollState: androidx.compose.foundation.ScrollState
+
+        composeTestRule.setContent {
+            scrollState = rememberScrollState()
+            TrackrTheme {
+                HorizontalRouteRail(
+                    stops = sixtyStops,
+                    buses = emptyList(),
+                    selectedStop = sixtyStops[0],
+                    selectedBusId = null,
+                    scrollState = scrollState,
+                    onSelectStop = {},
+                    onSelectBus = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 起始视口（360dp ≈ 6 列 + 缓冲）渲染前段站点，末段站不参与组合
+        composeTestRule.onNodeWithContentDescription("站点1").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("站点60").assertDoesNotExist()
+
+        // 滚到末尾后，末段站按需组合并可见，首站退出组合
+        composeTestRule.runOnIdle {
+            kotlinx.coroutines.runBlocking { scrollState.scrollTo(scrollState.maxValue) }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("站点60").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("站点1").assertDoesNotExist()
+    }
 }

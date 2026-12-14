@@ -198,7 +198,7 @@ internal fun LazyGridScope.favoritesSection(
                     row = row,
                     isCompactTile = isCompactTile,
                     originRegistry = originRegistry,
-                    onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) }
+                    onClick = { sharedKey -> onEvent(BusHomeEvent.OpenLine(row.open, sharedKey)) }
                 )
                 is FavoriteRowUi.Route -> FavoriteRouteRow(
                     row = row,
@@ -373,11 +373,11 @@ private fun FavoriteStopRow(
     row: FavoriteRowUi.Stop,
     isCompactTile: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
-    onClick: () -> Unit,
+    onClick: (TrackrSharedKey.LineBadge?) -> Unit,
 ) {
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
-    val sharedKey = row.open.lineId.takeIf { it.isNotBlank() }?.let { lineId ->
+    val sharedKey = row.open.lineId.takeIf { originRegistry != null && it.isNotBlank() }?.let { lineId ->
         TrackrSharedKey.LineBadge(
             origin = SharedOrigin.HomeFavorite,
             cityId = row.open.cityId,
@@ -386,10 +386,7 @@ private fun FavoriteStopRow(
             instanceKey = row.key,
         )
     }
-    val handleClick = {
-        if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
-        onClick()
-    }
+    val handleClick = { onClick(sharedKey) }
     val badgeModifier = Modifier.trackrLineOriginSharedBounds(
         key = sharedKey,
         originRegistry = originRegistry,

@@ -24,8 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.theme.TrackrTheme
 
@@ -81,12 +83,12 @@ fun TrackrSwitch(
     val thumbSize = trackHeight - 8.dp
     val maxOffset = trackWidth - thumbSize - 8.dp
     val reducedMotion = TrackrTheme.motion.reducedMotion
-    val thumbOffset by animateDpAsState(
+    val thumbOffsetState = animateDpAsState(
         targetValue = if (checked) maxOffset else 0.dp,
         animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "trackrSwitchThumbOffset",
     )
-    val trackColor by animateColorAsState(
+    val trackColorState = animateColorAsState(
         targetValue = if (checked) {
             MaterialTheme.colorScheme.inverseSurface
         } else {
@@ -124,7 +126,7 @@ fun TrackrSwitch(
             modifier = Modifier
                 .size(width = trackWidth, height = trackHeight)
                 .clip(CircleShape)
-                .background(trackColor)
+                .drawBehind { drawRect(trackColorState.value) }
                 .border(
                     width = 1.dp,
                     color = if (checked) Color.Transparent else MaterialTheme.colorScheme.outline,
@@ -134,7 +136,7 @@ fun TrackrSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = 4.dp + thumbOffset)
+                    .offset { IntOffset((4.dp + thumbOffsetState.value).roundToPx(), 0) }
                     .size(thumbSize)
                     .clip(CircleShape)
                     .background(thumbColor),

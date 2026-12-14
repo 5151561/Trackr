@@ -24,12 +24,66 @@ class UxProfileCodecTest {
                 tabBarOverride = TabBarStyle.FloatingCapsule,
                 routeRailOverride = RouteRailStyle.DottedMatrix,
                 iconPackOverride = IconPackStyle.PixelDotMatrix,
+                sharedElementsOverride = false,
+                microMotionOverride = false,
+            ),
+            UxProfile(
+                baseStyle = VisualStyle.Material,
+                sharedElementsOverride = true,
+                microMotionOverride = false,
+            ),
+            UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                sharedElementsOverride = null,
+                microMotionOverride = true,
             ),
         )
         for (profile in cases) {
             val encoded = UxProfileCodec.encode(profile)
             assertEquals(profile, UxProfileCodec.decode(encoded))
         }
+    }
+
+    @Test
+    fun decode_legacyJsonWithoutMotionFlags_defaultsMotionOverridesToNull() {
+        val raw = """
+            {
+              "base_style": "nothing",
+              "tab_bar": "floating_capsule"
+            }
+        """.trimIndent()
+        val decoded = UxProfileCodec.decode(raw)
+        assertEquals(
+            UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                tabBarOverride = TabBarStyle.FloatingCapsule,
+                sharedElementsOverride = null,
+                microMotionOverride = null,
+            ),
+            decoded,
+        )
+    }
+
+    @Test
+    fun decode_malformedMotionFlags_fallsBackPerFieldWithoutBreakingOtherFields() {
+        val raw = """
+            {
+              "base_style": "nothing",
+              "card_layout": "bento_tiles",
+              "shared_elements": "false",
+              "micro_motion": 1
+            }
+        """.trimIndent()
+        val decoded = UxProfileCodec.decode(raw)
+        assertEquals(
+            UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                cardLayoutOverride = CardLayoutStyle.BentoTiles,
+                sharedElementsOverride = null,
+                microMotionOverride = null,
+            ),
+            decoded,
+        )
     }
 
     @Test

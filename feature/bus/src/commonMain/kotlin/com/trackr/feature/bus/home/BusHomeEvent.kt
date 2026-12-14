@@ -2,13 +2,17 @@ package com.trackr.feature.bus.home
 
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
+import com.trackr.ui.motion.TrackrSharedKey
 
 /** 首页发出的事件。导航类由 [BusHomeRoute] 处理，其余交给 [BusHomeViewModel.onEvent] */
 sealed interface BusHomeEvent {
 
     // ---- 导航（Route 处理）----
     data object OpenSearch : BusHomeEvent
-    data class OpenLine(val target: LineTarget) : BusHomeEvent
+    data class OpenLine(
+        val target: LineTarget,
+        val sharedKey: TrackrSharedKey.LineBadge? = null,
+    ) : BusHomeEvent
     data class OpenStop(val target: StopTarget) : BusHomeEvent
 
     /** 点了收藏的路线（进路线详情） */

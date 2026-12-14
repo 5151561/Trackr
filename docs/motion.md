@@ -92,8 +92,21 @@ TrackrPanelTransition(
 - **跨布局锚点保持**：[ThemeSettingsScreen](../feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/ThemeSettingsScreen.kt) 为标准与 Dashboard 布局各持独立 `LazyListState`，按语义分区锚点（预览 / 视觉主题 / 组件组合 / 深浅色 / 配色）对齐滚动位置，且不再叠加页面级 `TrackrPanelTransition`。
 - **微交互一致性**：列表项重排统一经 `trackrAnimateItemPlacement()` 仅开位置动画；收藏星标统一走 `FavoriteStarIcon`（首帧不播）；主动下拉刷新走 `TrackrPullToRefreshBox` 提供主题色指示器与轻量触觉反馈。
 - **共享元素过渡**：[TrackrRoot](../composeApp/src/commonMain/kotlin/com/trackr/app/TrackrRoot.kt) 仅在 Scaffold 内容区包裹 NavDisplay，底栏不参与共享测量。以 `SharedTransitionLayout` 提供 `LocalSharedTransitionScope`，并通过 `NavEntryDecorator` 桥接 Navigation 3 的 `LocalNavAnimatedContentScope` 至 `LocalSharedAnimatedVisibilityScope`；页内 `TrackrPanelTransition` 默认覆盖提供局部动画作用域。所有锚点均走 [TrackrSharedElements.kt](../core/ui/src/commonMain/kotlin/com/trackr/ui/motion/TrackrSharedElements.kt) 的 `trackrSharedBounds`（默认 `RemeasureToBounds` 防字体拉伸）与强类型消歧 `TrackrSharedKey`：
-  - 页内试点：`BusListContent` / `BusListDashboard` ↔ `BusFollowContent` / `BusFollowDashboard`（`TrackrSharedKey.BusItem`）。只共享车牌文字，不把整行或遥测卡加入逐帧测量。行程流使用有限高度的 LazyColumn，第一次直接定位，正常前进才滚动。
-  - 跨页锚点：首页收藏线路徽标 ↔ 线路详情顶栏标题。详情 entry 记住来源后清理待交接记录。附近和站点详情的大批量锚点默认关闭，仍保留普通进退场。
+  - 页内试点：`BusListContent` / `BusListDashboard` ↔ `BusFollowContent` / `BusFollowDashboard`（`TrackrSharedKey.BusItem`）。经 `BusSharedOriginState` + `trackrBusOriginSharedBounds` 按需激活，列表静止时 0 挂载，仅被点击或返回中的 1 辆车挂载 `sharedBounds`，且只共享车牌文字。行程流使用有限高度的 LazyColumn，第一次直接定位，正常前进才滚动。
+  - 跨页锚点：首页收藏、首页附近站点（含 Dashboard）与站点详情的线路徽标 ↔ 线路详情顶栏标题。经 `SharedOriginRegistry` + `trackrLineOriginSharedBounds`（`derivedStateOf` 按键隔离）实现静止/滚动 0 挂载，仅在导航被生命周期放行时登记 1 个来源节点；详情 entry 记住来源后清理待交接记录，退出销毁时释放活跃锚点。
+  - 动效偏好与导航宿主稳定：修改 `sharedElementsOverride` / `microMotionOverride` 不触发整屏主题快照，也不销毁重建 `NavDisplay`。
+
+### 无损优化约束
+
+- 不通过缩短动画时间提升性能指标。
+- 不通过降低动画帧率提升性能指标。
+- 不通过删除共享元素降低节点数量。
+- 不通过减少动画层次、取消弹簧、取消过渡进行优化。
+- 不通过降低实时数据刷新频率掩盖渲染问题。
+- 不通过减少站点、车辆或文字展示数量降低负载。
+- 优先减少无效组合、测量、绘制、状态订阅、对象分配和图层复制。
+- 性能改善与视觉一致性必须分别验收。
+- 系统弱动效、长辈模式和用户主动关闭动效的偏好继续尊重。
 
 ## 5. 扩展与验证
 

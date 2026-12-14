@@ -121,7 +121,7 @@ internal fun LazyGridScope.nearbySection(
                 isCompactTile = isCompactTile,
                 originRegistry = originRegistry,
                 onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
-                onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
+                onOpenLine = { line, sharedKey -> onEvent(BusHomeEvent.OpenLine(line.open, sharedKey)) }
             )
         }
     }
@@ -133,7 +133,7 @@ private fun NearbyStopCard(
     isCompactTile: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
     onOpenStop: () -> Unit,
-    onOpenLine: (NearbyLineUi) -> Unit
+    onOpenLine: (NearbyLineUi, TrackrSharedKey.LineBadge?) -> Unit
 ) {
     val dimens = TrackrTheme.dimens
     val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
@@ -183,7 +183,7 @@ private fun NearbyStopCard(
                         line = line,
                         isCompactTile = isCompactTile,
                         originRegistry = originRegistry,
-                        onClick = { onOpenLine(line) }
+                        onClick = { sharedKey -> onOpenLine(line, sharedKey) }
                     )
                 }
                 Spacer(modifier = Modifier.padding(bottom = dimens.spaceXs))
@@ -199,7 +199,7 @@ private fun NearbyLineRow(
     line: NearbyLineUi,
     isCompactTile: Boolean = false,
     originRegistry: SharedOriginRegistry? = null,
-    onClick: () -> Unit,
+    onClick: (TrackrSharedKey.LineBadge?) -> Unit,
 ) {
     val dimens = TrackrTheme.dimens
     val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
@@ -215,10 +215,7 @@ private fun NearbyLineRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
-                onClick()
-            }
+            .clickable { onClick(sharedKey) }
             .padding(horizontal = horizontalInset, vertical = dimens.spaceS)
     ) {
         if (isCompactTile) {

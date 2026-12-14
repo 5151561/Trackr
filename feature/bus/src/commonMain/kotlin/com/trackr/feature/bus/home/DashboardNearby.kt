@@ -118,8 +118,7 @@ internal fun DashboardNearbyStop(
             )
             val rowModifier = Modifier.fillMaxWidth().clip(NearbyLineRowShape).background(colors.background)
                 .clickable {
-                    if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
-                    onEvent(BusHomeEvent.OpenLine(line.open))
+                    onEvent(BusHomeEvent.OpenLine(line.open, sharedKey))
                 }
                 .padding(horizontal = 14.dp, vertical = 7.5.dp)
             val content: @Composable RowScope.() -> Unit = {

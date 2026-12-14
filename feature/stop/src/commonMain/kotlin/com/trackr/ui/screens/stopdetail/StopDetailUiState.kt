@@ -133,7 +133,10 @@ sealed interface StopDetailEvent {
     data object Back : StopDetailEvent
 
     /** 点开线路页（由 Route 处理导航） */
-    data class OpenLine(val row: StopLineRowUi) : StopDetailEvent
+    data class OpenLine(
+        val row: StopLineRowUi,
+        val sharedKey: com.trackr.ui.motion.TrackrSharedKey.LineBadge? = null,
+    ) : StopDetailEvent
 
     data object PullRefresh : StopDetailEvent
 

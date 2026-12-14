@@ -43,6 +43,8 @@ object UxProfileCodec {
         val tabBar = obj.decodeEnumOrNull("tab_bar", TabBarStyle.serializer())
         val routeRail = obj.decodeEnumOrNull("route_rail", RouteRailStyle.serializer())
         val iconPack = obj.decodeEnumOrNull("icon_pack", IconPackStyle.serializer())
+        val sharedElements = obj.decodeBooleanOrNull("shared_elements")
+        val microMotion = obj.decodeBooleanOrNull("micro_motion")
 
         return UxProfile(
             baseStyle = baseStyle,
@@ -50,6 +52,8 @@ object UxProfileCodec {
             tabBarOverride = tabBar,
             routeRailOverride = routeRail,
             iconPackOverride = iconPack,
+            sharedElementsOverride = sharedElements,
+            microMotionOverride = microMotion,
         )
     }
 
@@ -57,5 +61,15 @@ object UxProfileCodec {
         val primitive = this[key] as? JsonPrimitive ?: return null
         if (!primitive.isString) return null
         return runCatching { json.decodeFromJsonElement(serializer, primitive) }.getOrNull()
+    }
+
+    private fun JsonObject.decodeBooleanOrNull(key: String): Boolean? {
+        val primitive = this[key] as? JsonPrimitive ?: return null
+        if (primitive.isString) return null
+        return when (primitive.content) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
     }
 }

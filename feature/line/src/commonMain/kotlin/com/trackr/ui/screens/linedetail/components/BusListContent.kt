@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +56,10 @@ import com.trackr.feature.line.resources.line_list_passed_stop
 import com.trackr.feature.line.resources.line_list_title
 import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.components.common.BusArrivalBadge
+import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrBusOriginSharedBounds
+import com.trackr.ui.screens.linedetail.assignStableBusKeys
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -69,7 +72,8 @@ fun BusListContent(
     selectedStop: BusStop?,
     onBack: () -> Unit,
     onSelectBus: (LiveBus) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busSharedOrigin: BusSharedOriginState? = null,
 ) {
     val busColors = MaterialTheme.busColors
     val currentOrder = selectedStop?.order ?: 1
@@ -122,16 +126,18 @@ fun BusListContent(
             }
         } else {
             // 排序：未过本站（按距离升序）在前，已过本站沉底
-            val sortedBuses = remember(lineDetail.buses, currentOrder) {
-                lineDetail.buses.sortedWith(
+            val keyedBuses = remember(lineDetail.buses, currentOrder) {
+                val sorted = lineDetail.buses.sortedWith(
                     compareBy<LiveBus> { it.order > currentOrder }
                         .thenBy { if (it.etaSeconds > 0) it.etaSeconds else Int.MAX_VALUE }
                         .thenBy { currentOrder - it.order }
                 )
+                assignStableBusKeys(sorted)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sortedBuses.forEach { bus ->
+                keyedBuses.forEach { (stableKey, bus) ->
+                    key(stableKey) {
                     val isPassed = bus.order > currentOrder
                     val isAtStop = bus.order == currentOrder && bus.isArrived
                     val stopsLeft = currentOrder - bus.order
@@ -186,10 +192,11 @@ fun BusListContent(
                                         color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier
                                             .weight(1f, fill = false)
-                                            .trackrSharedBounds(
+                                            .trackrBusOriginSharedBounds(
                                                 key = bus.busId.takeIf { it.isNotBlank() }?.let {
                                                     TrackrSharedKey.BusItem(lineDetail.line.lineId, it)
-                                                }
+                                                },
+                                                originState = busSharedOrigin,
                                             )
                                     )
                                     if (bus.speedKmh > 0 && !isPassed) {
@@ -252,6 +259,7 @@ fun BusListContent(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
                     }
                 }
             }

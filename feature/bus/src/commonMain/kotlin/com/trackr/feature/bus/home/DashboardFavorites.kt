@@ -107,7 +107,7 @@ internal fun LazyGridScope.dashboardFavorites(
         val compact = layout == CardLayoutStyle.BentoTiles
         val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
         val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-        val stopSharedKey = (row as? FavoriteRowUi.Stop)?.open?.lineId?.takeIf { it.isNotBlank() }?.let { lineId ->
+        val stopSharedKey = (row as? FavoriteRowUi.Stop)?.open?.lineId?.takeIf { originRegistry != null && it.isNotBlank() }?.let { lineId ->
             TrackrSharedKey.LineBadge(
                 origin = SharedOrigin.HomeFavorite,
                 cityId = row.open.cityId,
@@ -120,9 +120,8 @@ internal fun LazyGridScope.dashboardFavorites(
             .fillMaxWidth()
             .clip(cardShape)
             .background(colors.surface).clickable {
-                if (stopSharedKey != null) originRegistry?.recordLineOpen(stopSharedKey)
                 onEvent(when (row) {
-                    is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open)
+                    is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open, stopSharedKey)
                     is FavoriteRowUi.Route -> BusHomeEvent.OpenRoute(row.routeId)
                     is FavoriteRowUi.Station -> BusHomeEvent.OpenStop(row.open)
                 })

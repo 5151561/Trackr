@@ -114,7 +114,10 @@ import com.trackr.feature.line.resources.line_follow_next_picker_desc
 import com.trackr.feature.line.resources.line_follow_next_picker_title
 import com.trackr.ui.components.common.FavoriteStarIcon
 import com.trackr.ui.components.common.TrackrPullToRefreshBox
+import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.rememberBusSharedOriginState
+import com.trackr.ui.motion.rememberOnDemandSharedLauncher
 import com.trackr.ui.motion.trackrSharedBounds
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
@@ -393,6 +396,9 @@ fun LineDetailScreen(
                     } else {
                         Modifier.fillMaxSize()
                     }
+                    val busSharedOrigin = rememberBusSharedOriginState()
+                    val launchBusShared = rememberOnDemandSharedLauncher()
+                    LaunchedEffect(static.line.lineId) { busSharedOrigin.clear() }
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!dashboard) DirectionHeader(
@@ -436,9 +442,21 @@ fun LineDetailScreen(
                                             lineDetail = rememberLineDetail(static, state.live),
                                             selectedStop = state.selectedStop,
                                             onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                                            onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
+                                            onSelectBus = { bus ->
+                                                val key = bus.busId.takeIf { it.isNotBlank() }?.let {
+                                                    TrackrSharedKey.BusItem(static.line.lineId, it)
+                                                }
+                                                launchBusShared(
+                                                    key != null,
+                                                    { busSharedOrigin.activate(key) },
+                                                    { true },
+                                                    { busSharedOrigin.release(key) },
+                                                    { onEvent(LineDetailEvent.FollowBus(bus)) },
+                                                )
+                                            },
                                             modifier = if (isHorizontalRail) Modifier else
-                                                Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState())
+                                                Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
+                                            busSharedOrigin = busSharedOrigin,
                                         )
 
                                         else -> LineDashboard(
@@ -482,7 +500,9 @@ fun LineDetailScreen(
                             modifier = Modifier.fillMaxSize(),
                             label = "dashboard_body_transition",
                         ) { renderedKey ->
-                            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey)
+                            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey) { disposedBusId ->
+                                busSharedOrigin.release(TrackrSharedKey.BusItem(static.line.lineId, disposedBusId))
+                            }
                             if (renderedKey.mode == PanelMode.BUS_FOLLOW) {
                                 val followedBus = followedBusTransition.busFor(renderedKey)
                                 Column(
@@ -910,6 +930,9 @@ private fun HeroCard(
     val innerScrollState = rememberScrollState()
     val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val detail = rememberLineDetail(static, state.live)
+    val busSharedOrigin = rememberBusSharedOriginState()
+    val launchBusShared = rememberOnDemandSharedLauncher()
+    LaunchedEffect(static.line.lineId) { busSharedOrigin.clear() }
     val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
     val followedBusTransition = rememberFollowedBusTransitionState(
         activeMode = state.panelMode,
@@ -939,7 +962,9 @@ private fun HeroCard(
                 .clip(RoundedCornerShape(cardCornerRadius))
                 .then(if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier)
         ) { renderedKey ->
-            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey)
+            followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey) { disposedBusId ->
+                busSharedOrigin.release(TrackrSharedKey.BusItem(static.line.lineId, disposedBusId))
+            }
             when (renderedKey.mode) {
                 PanelMode.STATION_CARD -> StationArrivalContent(
                     static = static,
@@ -956,7 +981,19 @@ private fun HeroCard(
                     lineDetail = detail,
                     selectedStop = state.selectedStop,
                     onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                    onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) }
+                    onSelectBus = { bus ->
+                        val key = bus.busId.takeIf { it.isNotBlank() }?.let {
+                            TrackrSharedKey.BusItem(static.line.lineId, it)
+                        }
+                        launchBusShared(
+                            key != null,
+                            { busSharedOrigin.activate(key) },
+                            { true },
+                            { busSharedOrigin.release(key) },
+                            { onEvent(LineDetailEvent.FollowBus(bus)) },
+                        )
+                    },
+                    busSharedOrigin = busSharedOrigin,
                 )
 
                 PanelMode.BUS_FOLLOW -> {

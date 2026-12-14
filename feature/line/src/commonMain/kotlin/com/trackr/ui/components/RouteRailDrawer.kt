@@ -425,7 +425,7 @@ internal object DottedMatrixRailDrawer : RouteRailDrawer {
 private fun SelectedStationPulseHalo() {
     val motion = TrackrTheme.motion
     val pulseEnabled = motion.transit.pulseEnabled && !motion.reducedMotion
-    val pulseScale = if (pulseEnabled) {
+    val pulseScaleState = if (pulseEnabled) {
         val pulseTransition = rememberInfiniteTransition(label = "node_pulse")
         pulseTransition.animateFloat(
             initialValue = 1.0f,
@@ -435,17 +435,18 @@ private fun SelectedStationPulseHalo() {
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "pulse_scale",
-        ).value
+        )
     } else {
-        1.12f
+        null
     }
 
     Box(
         modifier = Modifier
             .size(22.dp)
             .graphicsLayer {
-                scaleX = pulseScale
-                scaleY = pulseScale
+                val scale = pulseScaleState?.value ?: 1.12f
+                scaleX = scale
+                scaleY = scale
             }
             .background(
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),

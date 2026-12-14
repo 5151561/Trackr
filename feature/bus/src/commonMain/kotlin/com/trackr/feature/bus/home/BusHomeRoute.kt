@@ -10,6 +10,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.core.navigation.ScreenKey
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.rememberOnDemandSharedLauncher
 
 /**
  * 公交首页的 Route：接 ViewModel、轮询开关和导航，页面本身是无状态的 [BusHomeScreen]。
@@ -36,20 +38,34 @@ fun BusHomeRoute(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val originRegistry = LocalSharedOriginRegistry.current
+    val launchShared = rememberOnDemandSharedLauncher()
 
-    val onEvent: (BusHomeEvent) -> Unit = remember(viewModel, navigator, lifecycleOwner) {
+    val onEvent: (BusHomeEvent) -> Unit = remember(viewModel, navigator, lifecycleOwner, originRegistry, launchShared) {
         { event ->
             // 导航只在 RESUMED 时执行：防快速连点压两个页面（原 dropUnlessResumed）
-            val canNavigate = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            fun canNavigate() = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             when (event) {
-                BusHomeEvent.OpenSearch -> if (canNavigate) navigator.open(ScreenKey.Search)
-                is BusHomeEvent.OpenLine -> if (canNavigate) navigator.open(event.target)
-                is BusHomeEvent.OpenStop -> if (canNavigate) navigator.open(event.target.toKey())
+                BusHomeEvent.OpenSearch -> if (canNavigate()) navigator.open(ScreenKey.Search)
+                is BusHomeEvent.OpenLine -> {
+                    val sharedKey = event.sharedKey
+                    launchShared(
+                        sharedKey != null && originRegistry != null,
+                        { if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey) },
+                        ::canNavigate,
+                        {
+                            originRegistry?.clearIfCurrent(sharedKey)
+                            originRegistry?.releaseActiveAnchor(sharedKey)
+                        },
+                        { navigator.open(event.target) },
+                    )
+                }
+                is BusHomeEvent.OpenStop -> if (canNavigate()) navigator.open(event.target.toKey())
                 // 「编辑」进编辑收藏页；「新建路线」进自定义多段路线编辑页；路线卡进路线详情
-                BusHomeEvent.EditFavorites -> if (canNavigate) navigator.open(ScreenKey.FavoritesEdit)
-                BusHomeEvent.CreateRoute -> if (canNavigate) navigator.open(ScreenKey.RouteEdit(null))
-                is BusHomeEvent.OpenRoute -> if (canNavigate) navigator.open(ScreenKey.RouteDetail(event.routeId))
-                BusHomeEvent.OpenSettings -> if (canNavigate) navigator.open(ScreenKey.More)
+                BusHomeEvent.EditFavorites -> if (canNavigate()) navigator.open(ScreenKey.FavoritesEdit)
+                BusHomeEvent.CreateRoute -> if (canNavigate()) navigator.open(ScreenKey.RouteEdit(null))
+                is BusHomeEvent.OpenRoute -> if (canNavigate()) navigator.open(ScreenKey.RouteDetail(event.routeId))
+                BusHomeEvent.OpenSettings -> if (canNavigate()) navigator.open(ScreenKey.More)
                 else -> viewModel.onEvent(event)
             }
         }

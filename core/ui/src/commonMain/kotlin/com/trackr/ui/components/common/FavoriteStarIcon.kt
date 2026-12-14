@@ -58,21 +58,36 @@ fun FavoriteStarIcon(
         scale.animateTo(1f, animationSpec = spatialSpec)
     }
 
-    val tint by animateColorAsState(
+    val tintState = animateColorAsState(
         targetValue = if (isFavorite) activeTint else inactiveTint,
         animationSpec = if (animateMicro) effectsSpec else snap(),
         label = "favorite_star_tint",
     )
 
-    Icon(
-        imageVector = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),
+    FavoriteStarGlyph(
+        isFavorite = isFavorite,
         contentDescription = contentDescription,
-        tint = tint,
+        tintProvider = { tintState.value },
         modifier = modifier
             .size(size)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
             },
+    )
+}
+
+@Composable
+private fun FavoriteStarGlyph(
+    isFavorite: Boolean,
+    contentDescription: String?,
+    tintProvider: () -> Color,
+    modifier: Modifier,
+) {
+    Icon(
+        imageVector = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),
+        contentDescription = contentDescription,
+        tint = tintProvider(),
+        modifier = modifier,
     )
 }

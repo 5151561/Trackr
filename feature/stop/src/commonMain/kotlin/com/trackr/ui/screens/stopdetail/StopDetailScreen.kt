@@ -445,8 +445,7 @@ private fun StopLineRow(
     val onClick: (() -> Unit)? = when {
         selecting -> if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null
         row.lineId.isNotBlank() -> ({
-            if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
-            onEvent(StopDetailEvent.OpenLine(row))
+            onEvent(StopDetailEvent.OpenLine(row, sharedKey))
         })
         else -> null
     }

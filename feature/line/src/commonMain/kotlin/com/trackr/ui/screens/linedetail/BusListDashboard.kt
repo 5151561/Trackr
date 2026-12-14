@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +61,9 @@ import com.trackr.feature.line.resources.line_list_passed
 import com.trackr.feature.line.resources.line_list_passed_stop
 import com.trackr.feature.line.resources.line_list_title
 import com.trackr.feature.line.resources.line_no_prediction
+import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrBusOriginSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -75,7 +77,8 @@ internal fun BusListDashboard(
     selectedStop: BusStop?,
     onBack: () -> Unit,
     onSelectBus: (LiveBus) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busSharedOrigin: BusSharedOriginState? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val currentOrder = selectedStop?.order ?: 1
@@ -86,8 +89,12 @@ internal fun BusListDashboard(
                 .thenBy { currentOrder - it.order }
         )
     }
-    val incoming = remember(sortedBuses, currentOrder) { sortedBuses.filter { it.order <= currentOrder } }
-    val passed = remember(sortedBuses, currentOrder) { sortedBuses.filter { it.order > currentOrder } }
+    val incoming = remember(sortedBuses, currentOrder) {
+        assignStableBusKeys(sortedBuses.filter { it.order <= currentOrder })
+    }
+    val passed = remember(sortedBuses, currentOrder) {
+        assignStableBusKeys(sortedBuses.filter { it.order > currentOrder })
+    }
 
     DashTile(modifier = modifier, padding = 16, gap = 12) {
         // 顶栏：状态标签 + 站名标题 + 返回胶囊
@@ -145,15 +152,18 @@ internal fun BusListDashboard(
         // 未过站车辆：首班用反色主胶囊突出，其余用柔和凹槽
         if (incoming.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                incoming.forEachIndexed { idx, bus ->
-                    DashBusRow(
-                        lineId = lineDetail.line.lineId,
-                        bus = bus,
-                        currentOrder = currentOrder,
-                        isPassed = false,
-                        isPrimaryHero = idx == 0,
-                        onClick = { onSelectBus(bus) }
-                    )
+                incoming.forEachIndexed { idx, (stableKey, bus) ->
+                    key(stableKey) {
+                        DashBusRow(
+                            lineId = lineDetail.line.lineId,
+                            bus = bus,
+                            currentOrder = currentOrder,
+                            isPassed = false,
+                            isPrimaryHero = idx == 0,
+                            busSharedOrigin = busSharedOrigin,
+                            onClick = { onSelectBus(bus) }
+                        )
+                    }
                 }
             }
         }
@@ -173,15 +183,18 @@ internal fun BusListDashboard(
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                passed.forEach { bus ->
-                    DashBusRow(
-                        lineId = lineDetail.line.lineId,
-                        bus = bus,
-                        currentOrder = currentOrder,
-                        isPassed = true,
-                        isPrimaryHero = false,
-                        onClick = { onSelectBus(bus) }
-                    )
+                passed.forEach { (stableKey, bus) ->
+                    key(stableKey) {
+                        DashBusRow(
+                            lineId = lineDetail.line.lineId,
+                            bus = bus,
+                            currentOrder = currentOrder,
+                            isPassed = true,
+                            isPrimaryHero = false,
+                            busSharedOrigin = busSharedOrigin,
+                            onClick = { onSelectBus(bus) }
+                        )
+                    }
                 }
             }
         }
@@ -195,6 +208,7 @@ private fun DashBusRow(
     currentOrder: Int,
     isPassed: Boolean,
     isPrimaryHero: Boolean,
+    busSharedOrigin: BusSharedOriginState?,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -283,8 +297,9 @@ private fun DashBusRow(
                     color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).trackrSharedBounds(
+                    modifier = Modifier.weight(1f, fill = false).trackrBusOriginSharedBounds(
                         key = bus.busId.takeIf { it.isNotBlank() }?.let { TrackrSharedKey.BusItem(lineId, it) },
+                        originState = busSharedOrigin,
                     )
                 )
                 if (bus.speedKmh > 0 && !isPassed) {

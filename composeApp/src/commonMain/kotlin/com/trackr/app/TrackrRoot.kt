@@ -114,12 +114,19 @@ fun TrackrRoot(
     }
     // 路线规划页含原生地图视图（AndroidView / UIKitView），处于该页签时关闭全屏快照捕获，自动降级为直接切换
     var allowThemeSnapshot by remember { mutableStateOf(false) }
-    val themeVisualState = remember(shell.uiMode, shell.themeMode, shell.themeColors, shell.uxProfile) {
+    // 仅将影响视觉外观的字段纳入快照触发键；修改动效开关不触发整屏主题快照，保留开关自身流畅动画
+    val visualUxProfile = remember(shell.uxProfile) {
+        shell.uxProfile.copy(
+            sharedElementsOverride = null,
+            microMotionOverride = null,
+        )
+    }
+    val themeVisualState = remember(shell.uiMode, shell.themeMode, shell.themeColors, visualUxProfile) {
         ThemeVisualState(
             uiMode = shell.uiMode,
             themeMode = shell.themeMode,
             themeColors = shell.themeColors,
-            uxProfile = shell.uxProfile,
+            uxProfile = visualUxProfile,
         )
     }
     ThemeTransitionHost(
@@ -128,11 +135,21 @@ fun TrackrRoot(
         allowSnapshot = ENABLE_THEME_SNAPSHOT && allowThemeSnapshot,
         reducedMotion = reducedMotion,
     ) { displayed ->
+        val effectiveUxProfile = remember(
+            displayed.uxProfile,
+            shell.uxProfile.sharedElementsOverride,
+            shell.uxProfile.microMotionOverride,
+        ) {
+            displayed.uxProfile.copy(
+                sharedElementsOverride = shell.uxProfile.sharedElementsOverride,
+                microMotionOverride = shell.uxProfile.microMotionOverride,
+            )
+        }
         TrackrTheme(
             uiMode = displayed.uiMode,
             themeMode = displayed.themeMode,
             themeColors = displayed.themeColors,
-            uxProfile = displayed.uxProfile,
+            uxProfile = effectiveUxProfile,
             reducedMotion = reducedMotion,
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
@@ -184,7 +201,7 @@ fun TrackrRoot(
 // 独立的构建期性能对照开关。禁用共享布局时不创建 Lookahead 作用域和导航装饰器。
 private const val ENABLE_THEME_SNAPSHOT = true
 private const val ENABLE_SHARED_LAYOUT = true
-private const val ENABLE_DENSE_ANCHORS = false
+private const val ENABLE_DENSE_ANCHORS = true
 
 private data class ThemeVisualState(
     val uiMode: UiMode,
@@ -442,9 +459,11 @@ private fun TrackrNavApp(
                 }
             }
         ) { _ ->
-            val useSharedLayout = ENABLE_SHARED_LAYOUT && motion.sharedElementsEnabled && !motion.reducedMotion
-            val decorators = remember(sharedScopeDecorator, useSharedLayout) {
-                if (useSharedLayout) listOf(sharedScopeDecorator) else emptyList()
+            // 保持导航宿主组合结构稳定：动态开关共享元素或系统弱动效时，不销毁重建 NavDisplay，
+            // 仅通过 LocalSharedTransitionScope 与 TrackrTheme.motion 控制共享元素是否挂载。
+            val sharedElementsActive = ENABLE_SHARED_LAYOUT && motion.sharedElementsEnabled && !motion.reducedMotion
+            val decorators = remember(sharedScopeDecorator) {
+                if (ENABLE_SHARED_LAYOUT) listOf(sharedScopeDecorator) else emptyList()
             }
             val display: @Composable () -> Unit = {
                 NavDisplay(
@@ -463,9 +482,13 @@ private fun TrackrNavApp(
                     predictivePopTransitionSpec = navTransitions.predictivePop
                 )
             }
-            if (useSharedLayout) {
+            if (ENABLE_SHARED_LAYOUT) {
                 SharedTransitionLayout(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalSharedTransitionScope provides this) { display() }
+                    CompositionLocalProvider(
+                        LocalSharedTransitionScope provides if (sharedElementsActive) this else null
+                    ) {
+                        display()
+                    }
                 }
             } else {
                 display()
