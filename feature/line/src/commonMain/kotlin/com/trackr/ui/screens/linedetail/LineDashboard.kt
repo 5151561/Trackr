@@ -83,9 +83,14 @@ internal fun LineDashboard(
                 }
             }
             TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_hero_body") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column {
                     DashRow {
-                        MatrixMetric(eta, 40, Modifier.weight(1f), display.headline)
+                        Box(
+                            modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            MatrixMetric(eta, 40, Modifier.fillMaxWidth(), display.headline)
+                        }
                         Column(Modifier.weight(1f).clickable(onClick = pick), horizontalAlignment = Alignment.End) {
                             DashTitle(state.selectedStop?.name ?: "选择候车站")
                             val away = (arrival as? ArrivalState.OnTheWay)?.stopsAway
@@ -94,23 +99,31 @@ internal fun LineDashboard(
                                 Modifier.padding(top = 4.dp), muted, 11)
                         }
                     }
-                    if (!live?.buses.isNullOrEmpty()) {
-                        HorizontalDivider(color = ink.copy(alpha = .14f))
-                        DashRow {
-                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }.forEachIndexed { i, minutes ->
-                                    DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
+                    val liveBuses = live?.buses.orEmpty()
+                    TrackrExpandableSection(
+                        expanded = liveBuses.isNotEmpty(),
+                        label = "line_dashboard_hero_footer",
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            HorizontalDivider(color = ink.copy(alpha = .14f))
+                            Spacer(Modifier.height(10.dp))
+                            DashRow {
+                                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }.forEachIndexed { i, minutes ->
+                                        DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
+                                    }
                                 }
+                                InstrumentLabel("ALL ${liveBuses.size} BUSES →", Modifier.clickable(onClick = onOpenBusList)
+                                    .padding(vertical = 5.dp), ink, 11)
                             }
-                            InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable(onClick = onOpenBusList)
-                                .padding(vertical = 5.dp), ink, 11)
                         }
                     }
                 }
             }
         }
         TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_metrics") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
                 DashRow(gap = 8) {
                     DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
                         InstrumentLabel("HOURS")
@@ -125,8 +138,14 @@ internal fun LineDashboard(
                         InstrumentLabel(stopsCountText, color = LocalContentColor.current, size = 11)
                     }
                 }
-                if (state.railMode == RailMode.Horizontal && buses.isNotEmpty()) {
-                    ApproachingFleet(order, buses.take(2), showLive, onEvent)
+                TrackrExpandableSection(
+                    expanded = state.railMode == RailMode.Horizontal && buses.isNotEmpty(),
+                    label = "line_dashboard_approaching_fleet",
+                ) {
+                    Column {
+                        Spacer(Modifier.height(12.dp))
+                        ApproachingFleet(order, buses.take(2), showLive, onEvent)
+                    }
                 }
             }
         }
