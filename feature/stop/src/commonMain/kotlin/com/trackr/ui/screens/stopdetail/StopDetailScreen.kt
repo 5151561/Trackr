@@ -93,7 +93,7 @@ import com.trackr.ui.layout.trackrAnimateItemPlacement
 import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.motion.SharedOrigin
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrLineOriginSharedBounds
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -500,7 +500,11 @@ private fun StopLineRow(
                         row.lineName,
                         modifier = Modifier
                             .widthIn(max = 200.dp)
-                            .trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+                            .trackrLineOriginSharedBounds(
+                                key = sharedKey,
+                                originRegistry = originRegistry,
+                                clipShape = MaterialTheme.shapes.small,
+                            ),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(

@@ -72,9 +72,17 @@ data class UxProfile(
     val routeRailOverride: RouteRailStyle? = null,
     @SerialName("icon_pack")
     val iconPackOverride: IconPackStyle? = null,
+    @SerialName("shared_elements")
+    val sharedElementsOverride: Boolean? = null,
+    @SerialName("micro_motion")
+    val microMotionOverride: Boolean? = null,
 ) {
-    /** 切换整套主题并清空所有局部覆写，以获得新主题的完整默认设计 */
-    fun withBaseStyle(style: VisualStyle): UxProfile = UxProfile(baseStyle = style)
+    /** 切换整套主题并清空外观组件覆写，保留用户的动效性能开关偏好 */
+    fun withBaseStyle(style: VisualStyle): UxProfile = UxProfile(
+        baseStyle = style,
+        sharedElementsOverride = sharedElementsOverride,
+        microMotionOverride = microMotionOverride,
+    )
 
     /** 恢复当前主题默认设置（清空全部覆写） */
     fun resetOverrides(): UxProfile = UxProfile(baseStyle = baseStyle)
@@ -83,7 +91,9 @@ data class UxProfile(
         get() = cardLayoutOverride != null ||
             tabBarOverride != null ||
             routeRailOverride != null ||
-            iconPackOverride != null
+            iconPackOverride != null ||
+            sharedElementsOverride != null ||
+            microMotionOverride != null
 
     companion object {
         val MaterialDefault = UxProfile(baseStyle = VisualStyle.Material)

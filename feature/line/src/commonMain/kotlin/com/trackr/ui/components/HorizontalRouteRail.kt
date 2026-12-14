@@ -254,6 +254,8 @@ fun HorizontalRouteRail(
                             nameLines = nameLines,
                             isSelected = stop.order == selectedStop?.order,
                             isPassed = stop.order < selectedOrder,
+                            dashboard = dashboard,
+                            orderHeight = orderHeight,
                             onSelect = { onSelectStop(stop) },
                             modifier = Modifier
                                 .width(columnWidth)
@@ -287,6 +289,8 @@ private fun RailStopColumn(
     nameLines: Int,
     isSelected: Boolean,
     isPassed: Boolean,
+    dashboard: Boolean,
+    orderHeight: Dp,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -304,8 +308,8 @@ private fun RailStopColumn(
             .clickable { onSelect() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (isDashboard) {
-            InstrumentLabel(stop.order.toString(), Modifier.height(laneHeight).padding(top = laneHeight - with(LocalDensity.current) { 15.sp.toDp() }),
+        if (dashboard) {
+            InstrumentLabel(stop.order.toString(), Modifier.height(laneHeight).padding(top = (laneHeight - orderHeight).coerceAtLeast(0.dp)),
                 if (isSelected) MaterialTheme.colorScheme.secondary else nameColor)
         } else Spacer(Modifier.height(laneHeight))
         Box(Modifier.height(RailTrackHeight), contentAlignment = Alignment.Center) {
@@ -322,7 +326,7 @@ private fun RailStopColumn(
             color = nameColor,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
-        if (isDashboard && isSelected) DashChip("候车", selected = true, size = 9)
+        if (dashboard && isSelected) DashChip("候车", selected = true, size = 9)
         if (isConditionStop) {
             Text(
                 text = stringResource(LineRes.string.line_rail_condition),

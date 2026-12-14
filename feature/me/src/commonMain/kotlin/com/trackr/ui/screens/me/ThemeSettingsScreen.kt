@@ -6,6 +6,7 @@ import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.designsystem.resources.color_picker_pick_color
 import com.trackr.core.designsystem.component.ColorPickerDialog
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.component.parseRgbHex
 import com.trackr.core.designsystem.component.rgbHex
 import androidx.compose.foundation.BorderStroke
@@ -56,8 +57,9 @@ fun ThemeSettingsScreen(
 ) {
     val dimens = TrackrTheme.dimens
     val colors = state.colors
-    val resolved = remember(state.elderMode, state.uxProfile) {
-        ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile)
+    val reducedMotion = TrackrTheme.motion.reducedMotion
+    val resolved = remember(state.elderMode, state.uxProfile, reducedMotion) {
+        ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile, reducedMotion)
     }
     val standardListState = rememberLazyListState()
     val dashboardListState = rememberLazyListState()
@@ -221,6 +223,32 @@ fun ThemeSettingsScreen(
                     }
                 }
             }
+            item("motion") {
+                val motionEnabled = enabled && !reducedMotion
+                ThemeSection(stringResource(Res.string.theme_motion)) {
+                    TrackrSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
+                            MotionToggleRow(
+                                title = stringResource(Res.string.theme_shared_elements),
+                                subtitle = stringResource(Res.string.theme_shared_elements_desc),
+                                checked = resolved.specs.motion.sharedElementsEnabled,
+                                enabled = motionEnabled,
+                                tag = "theme_shared_elements_switch",
+                                onCheckedChange = { onEvent(ThemeSettingsEvent.SetSharedElementsEnabled(it)) },
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            MotionToggleRow(
+                                title = stringResource(Res.string.theme_micro_motion),
+                                subtitle = stringResource(Res.string.theme_micro_motion_desc),
+                                checked = resolved.specs.motion.microMotionEnabled,
+                                enabled = motionEnabled,
+                                tag = "theme_micro_motion_switch",
+                                onCheckedChange = { onEvent(ThemeSettingsEvent.SetMicroMotionEnabled(it)) },
+                            )
+                        }
+                    }
+                }
+            }
             if (state.elderMode) item("elder_notice") {
                 Text(stringResource(Res.string.theme_elder), style = MaterialTheme.typography.bodyMedium)
             }
@@ -332,7 +360,7 @@ internal enum class ThemeSettingsSection {
 internal fun themeSettingsSectionForKey(key: Any?): ThemeSettingsSection? = when (key) {
     "preview" -> ThemeSettingsSection.Preview
     "visual_style", "profiles_header", "profiles" -> ThemeSettingsSection.VisualStyle
-    "tab_bar", "card_layout", "icon_pack", "route_rail", "components_header", "components" -> ThemeSettingsSection.Components
+    "tab_bar", "card_layout", "icon_pack", "route_rail", "motion", "components_header", "components" -> ThemeSettingsSection.Components
     "mode" -> ThemeSettingsSection.Appearance
     "elder_notice", "fixed_palette_notice", "colors", "system_style", "style" -> ThemeSettingsSection.Colors
     else -> null
@@ -342,7 +370,7 @@ internal fun themeSettingsSectionForIndex(index: Int, dashboard: Boolean): Theme
     when {
         index <= 0 -> ThemeSettingsSection.Preview
         index <= 2 -> ThemeSettingsSection.VisualStyle
-        index <= 4 -> ThemeSettingsSection.Components
+        index <= 5 -> ThemeSettingsSection.Components
         else -> ThemeSettingsSection.Appearance
     }
 } else {
@@ -350,7 +378,7 @@ internal fun themeSettingsSectionForIndex(index: Int, dashboard: Boolean): Theme
         index <= 0 -> ThemeSettingsSection.Preview
         index == 1 -> ThemeSettingsSection.Appearance
         index == 2 -> ThemeSettingsSection.VisualStyle
-        index <= 6 -> ThemeSettingsSection.Components
+        index <= 7 -> ThemeSettingsSection.Components
         else -> ThemeSettingsSection.Colors
     }
 }
@@ -360,7 +388,7 @@ internal fun themeSettingsIndexForSection(section: ThemeSettingsSection, dashboa
         ThemeSettingsSection.Preview -> 0
         ThemeSettingsSection.VisualStyle -> 1
         ThemeSettingsSection.Components -> 3
-        ThemeSettingsSection.Appearance, ThemeSettingsSection.Colors -> 5
+        ThemeSettingsSection.Appearance, ThemeSettingsSection.Colors -> 6
     }
 } else {
     when (section) {
@@ -368,7 +396,34 @@ internal fun themeSettingsIndexForSection(section: ThemeSettingsSection, dashboa
         ThemeSettingsSection.Appearance -> 1
         ThemeSettingsSection.VisualStyle -> 2
         ThemeSettingsSection.Components -> 3
-        ThemeSettingsSection.Colors -> 7
+        ThemeSettingsSection.Colors -> 8
+    }
+}
+
+@Composable
+private fun MotionToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceM),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TrackrSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag),
+        )
     }
 }
 

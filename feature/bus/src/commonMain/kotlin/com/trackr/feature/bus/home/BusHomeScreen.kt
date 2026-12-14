@@ -31,6 +31,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.ui.components.common.TrackrPullToRefreshBox
+import com.trackr.ui.motion.LocalSharedOriginRegistry
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,18 +112,18 @@ fun BusHomeScreen(
 ) {
     val dashboard = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
     val showFab = state.showTransitCodeButton && !dashboard
-    val fabState = rememberTransitCodeFabState()
+    val fabState = if (showFab) rememberTransitCodeFabState() else null
     // 「本城线路」展开没有：纯界面状态，换城市后回到折叠
     var cityLinesExpanded by rememberSaveable(state.currentCity.cityId) { mutableStateOf(false) }
-    // 底栏（页签）收起时，「乘车码」跟着一起往下走；底栏是根布局画的，这里只读它滑下去的距离
-    val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
-    // 标题栏和「我的」页一样，用 Material3 原生的滚动折叠：往下滑收成一条，往上滑展开
-    val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // 标题栏和「我的」页一样，用 Material3 原生的滚动折叠：往下滑收成一条，往上滑展开（Dashboard 顶栏不折叠，跳过分配）
+    val topBarScrollBehavior = if (dashboard) null else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val wideText = LocalDensity.current.fontScale > 1.25f
+    val originRegistry = LocalSharedOriginRegistry.current
 
     Scaffold(
         modifier = if (dashboard) modifier else modifier
-            .nestedScroll(fabState.nestedScrollConnection)
-            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+            .then(if (fabState != null) Modifier.nestedScroll(fabState.nestedScrollConnection) else Modifier)
+            .then(if (topBarScrollBehavior != null) Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection) else Modifier),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             if (dashboard) {
@@ -130,12 +131,13 @@ fun BusHomeScreen(
             } else BusHomeTopBar(
                 cityName = state.currentCity.cityName,
                 onCityClick = { onEvent(BusHomeEvent.OpenCityPicker) },
-                scrollBehavior = topBarScrollBehavior
+                scrollBehavior = topBarScrollBehavior!!
             )
         },
         floatingActionButton = {
             // 「我的」里关掉了就不显示（用 NFC 刷卡的人嫌它挡住列表最后几条）
-            if (showFab) {
+            if (showFab && fabState != null) {
+                val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
                 TransitCodeFab(
                     expanded = fabState.expanded,
                     onClick = { onEvent(BusHomeEvent.TransitCodeClicked) },
@@ -158,7 +160,7 @@ fun BusHomeScreen(
         val pullState = rememberPullToRefreshState()
         val layoutDirection = LocalLayoutDirection.current
         val dimens = TrackrTheme.dimens
-        val cardLayout = if (dashboard && LocalDensity.current.fontScale > 1.25f) {
+        val cardLayout = if (dashboard && wideText) {
             CardLayoutStyle.StandardList
         } else TrackrTheme.layout.cardLayout
         val gutter = if (dashboard) 16.dp else 0.dp
@@ -219,6 +221,7 @@ fun BusHomeScreen(
                     cardLayout = cardLayout,
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
+                    originRegistry = originRegistry,
                     onEvent = onEvent
                 )
 
@@ -228,6 +231,8 @@ fun BusHomeScreen(
                     cardLayout = cardLayout,
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
+                    wideText = wideText,
+                    originRegistry = originRegistry,
                     onEvent = onEvent
                 )
 

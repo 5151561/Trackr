@@ -1,5 +1,6 @@
 package com.trackr.feature.line
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -27,8 +28,13 @@ fun EntryProviderScope<NavKey>.lineEntries(navigator: TrackrNavigator) {
         val sharedLineKey = remember(key, registry) {
             registry?.resolveLineKey(key.cityId, key.lineId, key.stopId)
         }
-        // 只清理本次来源，当前 entry 保留返回锚点；搜索或深链重开同一线路不会复用。
+        // 只清理单次入场来源，保留活跃锚点到详情页退出完成，确保返回共享元素不丢失。
         SideEffect { registry?.clearIfCurrent(sharedLineKey) }
+        if (sharedLineKey != null && registry != null) {
+            DisposableEffect(sharedLineKey, registry) {
+                onDispose { registry.releaseActiveAnchor(sharedLineKey) }
+            }
+        }
         LineDetailRoute(
             viewModel = detailViewModel,
             onBack = dropUnlessResumed { navigator.popChildPage() },

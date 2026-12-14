@@ -308,7 +308,7 @@ private fun TrackrNavApp(
         )
     }
 
-    val navBarTranslationY by animateFloatAsState(
+    val navBarTranslationYState = animateFloatAsState(
         targetValue = if (isNavigationBarVisible) 0f else 1f,
         animationSpec = if (motion.reducedMotion) {
             snap()
@@ -330,12 +330,15 @@ private fun TrackrNavApp(
     }
     val density = LocalDensity.current
     val systemNavBarInsetPx = WindowInsets.navigationBars.getBottom(density)
-    val bottomBarCollapseOffset: () -> Float = {
-        computeBottomBarCollapseOffsetPx(
-            translationFraction = navBarTranslationY,
-            navBarHeightPx = navBarHeightPx,
-            systemNavBarInsetPx = systemNavBarInsetPx,
-        )
+    // 延迟读取 navBarTranslationYState.value 到 Layout/Draw 阶段，避免滚动收起底栏时每帧重组整棵 TrackrNavApp
+    val bottomBarCollapseOffset: () -> Float = remember(navBarTranslationYState, navBarHeightPx, systemNavBarInsetPx) {
+        {
+            computeBottomBarCollapseOffsetPx(
+                translationFraction = navBarTranslationYState.value,
+                navBarHeightPx = navBarHeightPx,
+                systemNavBarInsetPx = systemNavBarInsetPx,
+            )
+        }
     }
 
     // 仅在非滚动收起型底栏（如 iOS 原生 TabBar）时才订阅 IME 高度，并用 derivedStateOf 折叠为布尔值，
@@ -431,7 +434,7 @@ private fun TrackrNavApp(
                         visible = showTabBar,
                         enter = barEnter,
                         exit = barExit,
-                        modifier = Modifier.graphicsLayer { translationY = navBarTranslationY * size.height },
+                        modifier = Modifier.graphicsLayer { translationY = navBarTranslationYState.value * size.height },
                     ) { bar() }
                 } else if (showTabBar) {
                     // 原生视图不套 Compose 图层位移动画，避免点击区域和 UIKit 位置不同步。
@@ -439,8 +442,9 @@ private fun TrackrNavApp(
                 }
             }
         ) { _ ->
-            val decorators = remember(sharedScopeDecorator) {
-                if (ENABLE_SHARED_LAYOUT) listOf(sharedScopeDecorator) else emptyList()
+            val useSharedLayout = ENABLE_SHARED_LAYOUT && motion.sharedElementsEnabled && !motion.reducedMotion
+            val decorators = remember(sharedScopeDecorator, useSharedLayout) {
+                if (useSharedLayout) listOf(sharedScopeDecorator) else emptyList()
             }
             val display: @Composable () -> Unit = {
                 NavDisplay(
@@ -459,7 +463,7 @@ private fun TrackrNavApp(
                     predictivePopTransitionSpec = navTransitions.predictivePop
                 )
             }
-            if (ENABLE_SHARED_LAYOUT) {
+            if (useSharedLayout) {
                 SharedTransitionLayout(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalSharedTransitionScope provides this) { display() }
                 }

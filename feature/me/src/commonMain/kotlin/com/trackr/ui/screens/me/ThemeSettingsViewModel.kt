@@ -42,6 +42,8 @@ sealed interface ThemeSettingsEvent {
     data class SetCardLayoutStyle(val style: CardLayoutStyle) : ThemeSettingsEvent
     data class SetIconPackStyle(val style: IconPackStyle) : ThemeSettingsEvent
     data class SetRouteRailStyle(val style: RouteRailStyle) : ThemeSettingsEvent
+    data class SetSharedElementsEnabled(val enabled: Boolean) : ThemeSettingsEvent
+    data class SetMicroMotionEnabled(val enabled: Boolean) : ThemeSettingsEvent
     data object ResetProfileOverrides : ThemeSettingsEvent
 }
 
@@ -104,6 +106,16 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
                 val defaultRouteRail = ThemePackRegistry.get(profile.baseStyle).defaultRouteRail
                 val override = event.style.takeIf { it != defaultRouteRail }
                 settings.setUxProfile(profile.copy(routeRailOverride = override))
+            }
+            is ThemeSettingsEvent.SetSharedElementsEnabled -> {
+                val defaultShared = ThemePackRegistry.get(profile.baseStyle).motion.sharedElementsEnabled
+                val override = event.enabled.takeIf { it != defaultShared }
+                settings.setUxProfile(profile.copy(sharedElementsOverride = override))
+            }
+            is ThemeSettingsEvent.SetMicroMotionEnabled -> {
+                val defaultMicro = ThemePackRegistry.get(profile.baseStyle).motion.microMotionEnabled
+                val override = event.enabled.takeIf { it != defaultMicro }
+                settings.setUxProfile(profile.copy(microMotionOverride = override))
             }
             ThemeSettingsEvent.ResetProfileOverrides -> {
                 settings.setUxProfile(profile.resetOverrides())

@@ -45,6 +45,15 @@ class TrackrSharedElementsTest {
 
         registry.recordLineOpen(favKey)
         assertEquals(favKey, registry.resolveLineKey("shanghai", "71", "s5"))
+        assertEquals(true, registry.isActiveLineKey(favKey))
+        // 详情页消费单次入场来源后，新进入不会误复用，但返回共享锚点仍保持活跃直至详情页释放
+        registry.clearIfCurrent(favKey)
+        assertNull(registry.resolveLineKey("shanghai", "71", "s5"))
+        assertEquals(true, registry.isActiveLineKey(favKey))
+        registry.releaseActiveAnchor(favKey)
+        assertEquals(false, registry.isActiveLineKey(favKey))
+
+        registry.recordLineOpen(favKey)
         assertNull(registry.resolveLineKey("shanghai", "71", "s9"))
         assertNull(registry.resolveLineKey("beijing", "71", "s5"))
         assertNull(registry.resolveLineKey("shanghai", "99", "s5"))

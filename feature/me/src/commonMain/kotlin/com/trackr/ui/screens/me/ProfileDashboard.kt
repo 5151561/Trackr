@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrSwitch
 import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.designsystem.resources.*
 import com.trackr.core.model.*
@@ -28,6 +29,10 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.specs.HeroStyle
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.theme_fixed_palette_notice
+import com.trackr.feature.me.resources.theme_micro_motion
+import com.trackr.feature.me.resources.theme_micro_motion_desc
+import com.trackr.feature.me.resources.theme_shared_elements
+import com.trackr.feature.me.resources.theme_shared_elements_desc
 
 @Composable
 internal fun ProfileDashboard(
@@ -93,6 +98,29 @@ internal fun ProfileDashboard(
                     }
                 }
             }
+            item("motion") {
+                val motionEnabled = !state.elderMode && !TrackrTheme.motion.reducedMotion
+                DashTile(gap = 12) {
+                    InstrumentLabel("MOTION · 动效与性能", size = 11)
+                    DashMotionRow(
+                        title = stringResource(MeRes.string.theme_shared_elements),
+                        subtitle = stringResource(MeRes.string.theme_shared_elements_desc),
+                        checked = resolved.specs.motion.sharedElementsEnabled,
+                        enabled = motionEnabled,
+                        tag = "theme_shared_elements_switch",
+                        onCheckedChange = { send(ThemeSettingsEvent.SetSharedElementsEnabled(it)) },
+                    )
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+                    DashMotionRow(
+                        title = stringResource(MeRes.string.theme_micro_motion),
+                        subtitle = stringResource(MeRes.string.theme_micro_motion_desc),
+                        checked = resolved.specs.motion.microMotionEnabled,
+                        enabled = motionEnabled,
+                        tag = "theme_micro_motion_switch",
+                        onCheckedChange = { send(ThemeSettingsEvent.SetMicroMotionEnabled(it)) },
+                    )
+                }
+            }
             item("mode") {
                 DashTile {
                     ProfileChoice("APPEARANCE · 明暗模式", "theme_mode", state.mode,
@@ -104,6 +132,33 @@ internal fun ProfileDashboard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DashMotionRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            DashTitle(title, size = 14)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TrackrSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag),
+        )
     }
 }
 

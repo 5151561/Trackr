@@ -85,7 +85,10 @@ internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme = Resolved
             heroStyle = defaultHeroStyle,
             pageStyle = pageStyle,
         ),
-        motion = motion,
+        motion = motion.copy(
+            sharedElementsEnabled = profile.sharedElementsOverride ?: motion.sharedElementsEnabled,
+            microMotionEnabled = profile.microMotionOverride ?: motion.microMotionEnabled,
+        ),
     ),
     iconPack = profile.iconPackOverride ?: defaultIconPack,
     tabBar = profile.tabBarOverride ?: defaultTabBar,

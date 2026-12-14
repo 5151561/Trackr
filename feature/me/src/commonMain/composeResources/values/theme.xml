@@ -57,6 +57,11 @@
     <string name="theme_route_rail">走向条轨道</string>
     <string name="theme_route_rail_continuous">连续实线</string>
     <string name="theme_route_rail_dotted">点阵轨道</string>
+    <string name="theme_motion">动效与性能</string>
+    <string name="theme_shared_elements">共享元素过渡</string>
+    <string name="theme_shared_elements_desc">页面与面板切换时衔接合影，关闭可提升中低端机型切页流畅度</string>
+    <string name="theme_micro_motion">微动效</string>
+    <string name="theme_micro_motion_desc">收藏星标弹跳、底栏选中过渡、列表重排与刷新触觉反馈</string>
     <string name="theme_reset_overrides">恢复主题默认</string>
     <string name="theme_fixed_palette_notice">当前主题使用专属配色；颜色偏好已保留，切回 Material 主题后恢复。</string>
 </resources>

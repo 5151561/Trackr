@@ -165,7 +165,7 @@ class ThemeSettingsScreenTest {
 
         assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = true))
         assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = true))
-        assertEquals(5, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = true))
+        assertEquals(6, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = true))
         assertEquals(2, themeSettingsIndexForSection(ThemeSettingsSection.VisualStyle, dashboard = false))
         assertEquals(3, themeSettingsIndexForSection(ThemeSettingsSection.Components, dashboard = false))
         assertEquals(1, themeSettingsIndexForSection(ThemeSettingsSection.Appearance, dashboard = false))
@@ -186,5 +186,29 @@ class ThemeSettingsScreenTest {
         rule.onNodeWithTag("theme_visual_Material").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("theme_visual_Material").assertIsDisplayed()
+    }
+
+    @Test
+    fun motionToggles_updateUxProfileAndPersistAcrossThemeSwitch() {
+        show()
+        scrollTo(hasTestTag("theme_shared_elements_switch"))
+        rule.onNodeWithTag("theme_shared_elements_switch").performClick()
+        scrollTo(hasTestTag("theme_micro_motion_switch"))
+        rule.onNodeWithTag("theme_micro_motion_switch").performClick()
+        assertEquals(false, settings.uxProfile.value.sharedElementsOverride)
+        assertEquals(false, settings.uxProfile.value.microMotionOverride)
+
+        // 切换到 Nothing 主题时保留用户的动效开关选择
+        scrollTo(hasTestTag("theme_visual_Nothing"))
+        rule.onNodeWithTag("theme_visual_Nothing").performClick()
+        rule.waitForIdle()
+        assertEquals(VisualStyle.Nothing, settings.uxProfile.value.baseStyle)
+        assertEquals(false, settings.uxProfile.value.sharedElementsOverride)
+        assertEquals(false, settings.uxProfile.value.microMotionOverride)
+
+        // Dashboard 布局下同样可以重新开启
+        scrollTo(hasTestTag("theme_shared_elements_switch"))
+        rule.onNodeWithTag("theme_shared_elements_switch").performClick()
+        assertNull(settings.uxProfile.value.sharedElementsOverride)
     }
 }

@@ -43,10 +43,10 @@ import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
 import com.trackr.ui.layout.trackrAnimateItemPlacement
-import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.SharedOriginRegistry
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrLineOriginSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -60,6 +60,8 @@ internal fun LazyGridScope.nearbySection(
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
+    wideText: Boolean = false,
+    originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit
 ) {
     fullWidthItem(key = "nearby_header", contentType = "section_header") {
@@ -97,7 +99,13 @@ internal fun LazyGridScope.nearbySection(
         }
         dashboard -> state.nearbyCards.forEach { stop ->
             fullWidthItem(stop.key, "nearby_stop") {
-                DashboardNearbyStop(stop, onEvent, Modifier.then(trackrAnimateItemPlacement()))
+                DashboardNearbyStop(
+                    stop = stop,
+                    onEvent = onEvent,
+                    modifier = Modifier.then(trackrAnimateItemPlacement()),
+                    wideText = wideText,
+                    originRegistry = originRegistry,
+                )
             }
         }
         else -> adaptiveTileItems(
@@ -111,6 +119,7 @@ internal fun LazyGridScope.nearbySection(
             NearbyStopCard(
                 stop = stop,
                 isCompactTile = isCompactTile,
+                originRegistry = originRegistry,
                 onOpenStop = { onEvent(BusHomeEvent.OpenStop(stop.open)) },
                 onOpenLine = { line -> onEvent(BusHomeEvent.OpenLine(line.open)) }
             )
@@ -122,6 +131,7 @@ internal fun LazyGridScope.nearbySection(
 private fun NearbyStopCard(
     stop: NearbyStopUi,
     isCompactTile: Boolean = false,
+    originRegistry: SharedOriginRegistry? = null,
     onOpenStop: () -> Unit,
     onOpenLine: (NearbyLineUi) -> Unit
 ) {
@@ -172,6 +182,7 @@ private fun NearbyStopCard(
                         stopKey = stop.key,
                         line = line,
                         isCompactTile = isCompactTile,
+                        originRegistry = originRegistry,
                         onClick = { onOpenLine(line) }
                     )
                 }
@@ -183,10 +194,15 @@ private fun NearbyStopCard(
 
 /** 到站时间独占一行。窄磁贴中线路名和方向也分行，避免长线路名挤掉时间单位。 */
 @Composable
-private fun NearbyLineRow(stopKey: String, line: NearbyLineUi, isCompactTile: Boolean = false, onClick: () -> Unit) {
+private fun NearbyLineRow(
+    stopKey: String,
+    line: NearbyLineUi,
+    isCompactTile: Boolean = false,
+    originRegistry: SharedOriginRegistry? = null,
+    onClick: () -> Unit,
+) {
     val dimens = TrackrTheme.dimens
     val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
-    val originRegistry = LocalSharedOriginRegistry.current
     val sharedKey = line.open.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
         TrackrSharedKey.LineBadge(
             origin = SharedOrigin.HomeNearby,
@@ -208,7 +224,11 @@ private fun NearbyLineRow(stopKey: String, line: NearbyLineUi, isCompactTile: Bo
         if (isCompactTile) {
             LineBadge(
                 name = line.lineName,
-                modifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+                modifier = Modifier.trackrLineOriginSharedBounds(
+                    key = sharedKey,
+                    originRegistry = originRegistry,
+                    clipShape = MaterialTheme.shapes.small,
+                ),
             )
             if (line.direction.isNotBlank()) {
                 Spacer(modifier = Modifier.height(dimens.spaceXs))
@@ -233,7 +253,11 @@ private fun NearbyLineRow(stopKey: String, line: NearbyLineUi, isCompactTile: Bo
                     name = line.lineName,
                     modifier = Modifier
                         .widthIn(max = 200.dp)
-                        .trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+                        .trackrLineOriginSharedBounds(
+                            key = sharedKey,
+                            originRegistry = originRegistry,
+                            clipShape = MaterialTheme.shapes.small,
+                        ),
                 )
                 Spacer(modifier = Modifier.width(dimens.spaceS))
                 Text(

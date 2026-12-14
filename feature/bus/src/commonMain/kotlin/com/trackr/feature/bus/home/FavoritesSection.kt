@@ -75,10 +75,10 @@ import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.icons.TrackrIcons
 import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
-import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.SharedOriginRegistry
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrLineOriginSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -96,6 +96,7 @@ internal fun LazyGridScope.favoritesSection(
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
+    originRegistry: SharedOriginRegistry? = null,
     onEvent: (BusHomeEvent) -> Unit
 ) {
     val hasAny = state.favoriteItems.isNotEmpty() || state.favoriteGroups.isNotEmpty()
@@ -177,7 +178,7 @@ internal fun LazyGridScope.favoritesSection(
         }
 
         if (dashboard) {
-            dashboardFavorites(visibleRows, cardLayout, onEvent)
+            dashboardFavorites(visibleRows, cardLayout, originRegistry, onEvent)
         } else adaptiveTileItems(
             items = visibleRows,
             cardLayout = cardLayout,
@@ -196,6 +197,7 @@ internal fun LazyGridScope.favoritesSection(
                 is FavoriteRowUi.Stop -> FavoriteStopRow(
                     row = row,
                     isCompactTile = isCompactTile,
+                    originRegistry = originRegistry,
                     onClick = { onEvent(BusHomeEvent.OpenLine(row.open)) }
                 )
                 is FavoriteRowUi.Route -> FavoriteRouteRow(
@@ -367,10 +369,14 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
 
 /** 收藏的车：标准单列为「线路号 | 站名与方向 | 到站」；双列 Bento 磁贴纵向堆叠以保长站名不被挤没 */
 @Composable
-private fun FavoriteStopRow(row: FavoriteRowUi.Stop, isCompactTile: Boolean = false, onClick: () -> Unit) {
+private fun FavoriteStopRow(
+    row: FavoriteRowUi.Stop,
+    isCompactTile: Boolean = false,
+    originRegistry: SharedOriginRegistry? = null,
+    onClick: () -> Unit,
+) {
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
-    val originRegistry = LocalSharedOriginRegistry.current
     val sharedKey = row.open.lineId.takeIf { it.isNotBlank() }?.let { lineId ->
         TrackrSharedKey.LineBadge(
             origin = SharedOrigin.HomeFavorite,
@@ -384,7 +390,11 @@ private fun FavoriteStopRow(row: FavoriteRowUi.Stop, isCompactTile: Boolean = fa
         if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
         onClick()
     }
-    val badgeModifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small)
+    val badgeModifier = Modifier.trackrLineOriginSharedBounds(
+        key = sharedKey,
+        originRegistry = originRegistry,
+        clipShape = MaterialTheme.shapes.small,
+    )
     if (isCompactTile) {
         TileCard(onClick = handleClick, testTag = tag, accent = accent) {
             LineBadge(name = row.lineName, modifier = badgeModifier)

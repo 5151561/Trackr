@@ -16,10 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,10 +30,12 @@ import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.sort.LineSortToggleTags
-import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.SharedOriginRegistry
 import com.trackr.ui.motion.TrackrSharedKey
-import com.trackr.ui.motion.trackrSharedBounds
+import com.trackr.ui.motion.trackrLineOriginSharedBounds
+
+private val NearbyLineRowShape = RoundedCornerShape(18.dp)
 
 @Composable
 internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
@@ -63,23 +65,28 @@ internal fun DashboardNearbyStop(
     stop: NearbyStopUi,
     onEvent: (BusHomeEvent) -> Unit,
     modifier: Modifier = Modifier,
+    wideText: Boolean = false,
+    originRegistry: SharedOriginRegistry? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val wideText = LocalDensity.current.fontScale > 1.25f
+    val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+    val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
+        modifier.fillMaxWidth().clip(cardShape)
             .background(colors.surface).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val info = BusHomeMapper.joinDot(
-            stop.distanceMeters?.let(::distanceLabel).orEmpty(),
-            when (stop.lines.size) {
-                0 -> ""
-                1 -> "1 LINE"
-                else -> "${stop.lines.size} LINES"
-            },
-            stop.subway
-        )
+        val info = remember(stop.distanceMeters, stop.lines.size, stop.subway) {
+            BusHomeMapper.joinDot(
+                stop.distanceMeters?.let(::distanceLabel).orEmpty(),
+                when (stop.lines.size) {
+                    0 -> ""
+                    1 -> "1 LINE"
+                    else -> "${stop.lines.size} LINES"
+                },
+                stop.subway
+            )
+        }
         val header = Modifier.fillMaxWidth().clickable { onEvent(BusHomeEvent.OpenStop(stop.open)) }.padding(bottom = 4.dp)
         if (wideText) {
             Column(header) {
@@ -92,7 +99,6 @@ internal fun DashboardNearbyStop(
                 InstrumentLabel(info, Modifier.widthIn(max = 155.dp))
             }
         }
-        val originRegistry = LocalSharedOriginRegistry.current
         stop.lines.forEach { line ->
             val metric = line.arrival.readout()
             val stacked = metric.length > 7 || line.lineName.length > 6
@@ -105,8 +111,12 @@ internal fun DashboardNearbyStop(
                     instanceKey = "${stop.key}:$lineId",
                 )
             }
-            val badgeModifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = CircleShape)
-            val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.background)
+            val badgeModifier = Modifier.trackrLineOriginSharedBounds(
+                key = sharedKey,
+                originRegistry = originRegistry,
+                clipShape = CircleShape,
+            )
+            val rowModifier = Modifier.fillMaxWidth().clip(NearbyLineRowShape).background(colors.background)
                 .clickable {
                     if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
                     onEvent(BusHomeEvent.OpenLine(line.open))
@@ -118,19 +128,19 @@ internal fun DashboardNearbyStop(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (wideText || line.lineName.length > 12) {
-                Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TileBadge(line.lineName, colors.surface, modifier = badgeModifier)
                     Text(line.direction, fontSize = 14.sp, lineHeight = 20.sp)
                     MatrixMetric(metric, 20, Modifier.align(Alignment.End), description = line.arrival.big)
                 }
             } else if (stacked) {
-                Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(rowModifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
                     MatrixMetric(metric, 20, description = line.arrival.big)
                 }
             } else {
-                Row(modifier, verticalAlignment = Alignment.CenterVertically,
+                Row(rowModifier, verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     content()
                     MatrixMetric(metric, 20, description = line.arrival.big)
