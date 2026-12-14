@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -95,7 +98,14 @@ import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.feature.route.toLineDetailKey
 import com.trackr.feature.route.resources.Res as RouteRes
+import com.trackr.feature.route.resources.route_detail_add_line_confirm_count
+import com.trackr.feature.route.resources.route_detail_add_line_detected_header
+import com.trackr.feature.route.resources.route_detail_add_line_detecting
+import com.trackr.feature.route.resources.route_detail_add_line_empty
+import com.trackr.feature.route.resources.route_detail_add_line_manual_hint
 import com.trackr.feature.route.resources.route_detail_add_line_title
+import com.trackr.feature.route.resources.route_detail_add_line_watch_empty
+import com.trackr.feature.route.resources.route_detail_add_line_watch_header
 import com.trackr.feature.route.resources.route_detail_board_at
 import com.trackr.feature.route.resources.route_detail_change_alight_stop
 import com.trackr.feature.route.resources.route_detail_change_group
@@ -106,7 +116,6 @@ import com.trackr.feature.route.resources.route_detail_delete_title
 import com.trackr.feature.route.resources.route_detail_gone
 import com.trackr.feature.route.resources.route_detail_leg_tracking
 import com.trackr.feature.route.resources.route_detail_line_detail
-import com.trackr.feature.route.resources.route_detail_line_name
 import com.trackr.feature.route.resources.route_detail_more_lines
 import com.trackr.feature.route.resources.route_detail_name
 import com.trackr.feature.route.resources.route_detail_next_leg
@@ -143,6 +152,10 @@ sealed interface RouteDetailEvent {
     data object NextLeg : RouteDetailEvent
     data object StopTracking : RouteDetailEvent
     data class SelectLine(val legIndex: Int, val lineId: String) : RouteDetailEvent
+    data class OpenAddLinePicker(val legIndex: Int) : RouteDetailEvent
+    data class ToggleSuggestedLine(val lineId: String) : RouteDetailEvent
+    data class AddSuggestedLines(val legIndex: Int, val candidates: List<CandidateLine>) : RouteDetailEvent
+    data object DismissAddLinePicker : RouteDetailEvent
     data class AddLine(val legIndex: Int, val lineName: String) : RouteDetailEvent
     data class OpenAlightStopPicker(val legIndex: Int) : RouteDetailEvent
     data class SelectAlightStop(val legIndex: Int, val stop: BusStop) : RouteDetailEvent
@@ -182,12 +195,12 @@ fun RouteDetailScreen(
     onEvent: (RouteDetailEvent) -> Unit,
     modifier: Modifier = Modifier,
     alightStopPicker: AlightStopPickerState? = null,
+    addLinePicker: AddLinePickerState? = null,
     supportsAutoStartReminders: Boolean = true,
     selectedLineIdsByLeg: Map<String, Set<String>> = emptyMap(),
     boardChoiceSessionId: String? = null
 ) {
     var showMore by remember { mutableStateOf(false) }
-    var showAddLineForLeg by remember { mutableStateOf<Int?>(null) }
     var showDelete by remember { mutableStateOf(false) }
     var showSave by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -346,7 +359,7 @@ fun RouteDetailScreen(
                             realtimeSummaries["${candidate.lineId}_${candidate.toStopOrder}"]
                         },
                         onSelect = { lineId -> onEvent(RouteDetailEvent.SelectLine(leg.legIndex, lineId)) },
-                        onAdd = { showAddLineForLeg = leg.legIndex },
+                        onAdd = { onEvent(RouteDetailEvent.OpenAddLinePicker(leg.legIndex)) },
                         onChangeAlightStop = { onEvent(RouteDetailEvent.OpenAlightStopPicker(leg.legIndex)) },
                         onOpenLine = { onEvent(RouteDetailEvent.OpenLine(it)) }
                     )
@@ -360,14 +373,19 @@ fun RouteDetailScreen(
         }
     }
 
-    val legForAdd = showAddLineForLeg
-    if (legForAdd != null) {
+    if (addLinePicker != null) {
         AddLineDialog(
-            legIndex = legForAdd,
-            onDismiss = { showAddLineForLeg = null },
-            onConfirm = { name ->
-                onEvent(RouteDetailEvent.AddLine(legForAdd, name))
-                showAddLineForLeg = null
+            state = addLinePicker,
+            onToggleSuggestion = { lineId -> onEvent(RouteDetailEvent.ToggleSuggestedLine(lineId)) },
+            onDismiss = { onEvent(RouteDetailEvent.DismissAddLinePicker) },
+            onConfirm = { selectedCandidates, manualName ->
+                if (selectedCandidates.isNotEmpty()) {
+                    onEvent(RouteDetailEvent.AddSuggestedLines(addLinePicker.legIndex, selectedCandidates))
+                }
+                if (manualName.isNotBlank()) {
+                    onEvent(RouteDetailEvent.AddLine(addLinePicker.legIndex, manualName))
+                }
+                onEvent(RouteDetailEvent.DismissAddLinePicker)
             }
         )
     }
@@ -867,24 +885,151 @@ private fun rideText(leg: TransitLeg, selectedLineId: String?): String {
     return if (stops > 0) "坐 $stops 站，到 ${leg.toStopName} 下车" else "到 ${leg.toStopName} 下车"
 }
 
-/** 添加候选线：手输线路名，站序由仓库对齐真实线路 */
+/** 添加候选线：自动检测同起终点可直达线路供勾选，同时保留手动输入 */
 @Composable
 private fun AddLineDialog(
-    legIndex: Int,
+    state: AddLinePickerState,
+    onToggleSuggestion: (String) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (selectedCandidates: List<CandidateLine>, manualLineName: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var manualName by remember(state.groupId, state.legIndex) { mutableStateOf("") }
+    val selectedCandidates = remember(state.suggestions, state.selectedLineIds) {
+        state.suggestions
+            .filter { it.candidate.lineId in state.selectedLineIds }
+            .map { it.candidate }
+    }
+    val totalToAdd = selectedCandidates.size + if (manualName.isNotBlank()) 1 else 0
+    val hasToStop = state.toStopName.isNotBlank()
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(RouteRes.string.route_detail_add_line_title, legIndex + 1)) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(RouteRes.string.route_detail_add_line_title, state.legIndex + 1))
+                if (state.fromStopName.isNotBlank()) {
+                    val subtitle = if (hasToStop) {
+                        "${state.fromStopName} → ${state.toStopName}"
+                    } else {
+                        stringResource(RouteRes.string.route_detail_board_at, state.fromStopName)
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    state.isLoading -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp)
+                                .testTag("add_line_detecting"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = stringResource(RouteRes.string.route_detail_add_line_detecting),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    state.suggestions.isNotEmpty() -> {
+                        Text(
+                            text = if (hasToStop) {
+                                stringResource(RouteRes.string.route_detail_add_line_detected_header)
+                            } else {
+                                stringResource(RouteRes.string.route_detail_add_line_watch_header)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .testTag("list_suggested_lines")
+                        ) {
+                            items(
+                                items = state.suggestions,
+                                key = { it.candidate.lineId },
+                                contentType = { "suggested_line_row" }
+                            ) { suggestion ->
+                                val checked = suggestion.candidate.lineId in state.selectedLineIds
+                                val detailParts = buildList {
+                                    if (suggestion.directionEndStop.isNotBlank()) {
+                                        add("往 ${suggestion.directionEndStop}")
+                                    }
+                                    if (suggestion.rideStops > 0) {
+                                        add("坐 ${suggestion.rideStops} 站")
+                                    }
+                                }.joinToString(" · ")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onToggleSuggestion(suggestion.candidate.lineId) }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("suggested_line_${suggestion.candidate.lineId}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { onToggleSuggestion(suggestion.candidate.lineId) }
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = suggestion.candidate.lineName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (detailParts.isNotBlank()) {
+                                            Text(
+                                                text = detailParts,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = state.error ?: if (hasToStop) {
+                                stringResource(RouteRes.string.route_detail_add_line_empty)
+                            } else {
+                                stringResource(RouteRes.string.route_detail_add_line_watch_empty)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("add_line_empty_hint")
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
+                    value = manualName,
+                    onValueChange = { manualName = it },
                     singleLine = true,
-                    placeholder = { Text(stringResource(RouteRes.string.route_detail_line_name)) },
+                    placeholder = { Text(stringResource(RouteRes.string.route_detail_add_line_manual_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -893,8 +1038,18 @@ private fun AddLineDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) {
-                Text(stringResource(Res.string.action_add))
+            TextButton(
+                onClick = { onConfirm(selectedCandidates, manualName.trim()) },
+                enabled = totalToAdd > 0,
+                modifier = Modifier.testTag("btn_confirm_add_line")
+            ) {
+                Text(
+                    text = if (totalToAdd > 1) {
+                        stringResource(RouteRes.string.route_detail_add_line_confirm_count, totalToAdd)
+                    } else {
+                        stringResource(Res.string.action_add)
+                    }
+                )
             }
         },
         dismissButton = {
@@ -1136,6 +1291,7 @@ fun RouteDetailRoute(
     val favoriteGroups by viewModel.favoriteGroups.collectAsStateWithLifecycle()
     val message by viewModel.trackingMessage.collectAsStateWithLifecycle()
     val alightStopPicker by viewModel.alightStopPicker.collectAsStateWithLifecycle()
+    val addLinePicker by viewModel.addLinePicker.collectAsStateWithLifecycle()
 
     val group = groups.firstOrNull { it.id == groupId }
     val session = remember(group, sessions) { viewModel.activeSessionForGroup(group, sessions) }
@@ -1178,6 +1334,14 @@ fun RouteDetailRoute(
                         navigator.open(ScreenKey.ChooseBoardedBus(event.sessionId))
                     }
                 }
+                is RouteDetailEvent.OpenAddLinePicker -> group?.let {
+                    viewModel.openAddLinePicker(it, event.legIndex)
+                }
+                is RouteDetailEvent.ToggleSuggestedLine -> viewModel.toggleSuggestedLine(event.lineId)
+                is RouteDetailEvent.AddSuggestedLines -> group?.let {
+                    viewModel.addCandidateLinesToLeg(it.id, event.legIndex, event.candidates)
+                }
+                RouteDetailEvent.DismissAddLinePicker -> viewModel.dismissAddLinePicker()
                 is RouteDetailEvent.AddLine -> group?.let {
                     val leg = it.legs.getOrNull(event.legIndex)
                     val primary = leg?.primaryLine
@@ -1233,6 +1397,7 @@ fun RouteDetailRoute(
         },
         modifier = modifier,
         alightStopPicker = alightStopPicker,
+        addLinePicker = addLinePicker,
         supportsAutoStartReminders = viewModel.supportsAutoStartReminders,
         selectedLineIdsByLeg = selectedLinesMulti,
         boardChoiceSessionId = boardChoiceSessionId

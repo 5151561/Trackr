@@ -38,6 +38,13 @@
     <string name="route_detail_line_detail">看线路详情</string>
     <string name="route_detail_walk_to">步行 %1$s 米到 %2$s</string>
     <string name="route_detail_add_line_title">第 %1$s 程还能坐哪条线</string>
+    <string name="route_detail_add_line_detecting">正在检测可直达的线路…</string>
+    <string name="route_detail_add_line_detected_header">检测到可直达线路</string>
+    <string name="route_detail_add_line_watch_header">经过该站的其他线路</string>
+    <string name="route_detail_add_line_empty">暂未检测到其他可直达线路，可手动输入</string>
+    <string name="route_detail_add_line_watch_empty">暂未检测到其他经过该站的线路，可手动输入</string>
+    <string name="route_detail_add_line_manual_hint">手动输入线路名（可选）</string>
+    <string name="route_detail_add_line_confirm_count">添加（%1$s）</string>
     <string name="route_detail_line_name">线路名</string>
     <string name="route_detail_save_title">收藏路线</string>
     <string name="route_detail_save_name">名字</string>

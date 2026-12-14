@@ -63,6 +63,7 @@ class RouteEditViewModel(
 
     private var searchJob: Job? = null
     private var stopDetailJob: Job? = null
+    private var directLineFilterJob: Job? = null
     private var alightJob: Job? = null
     private var reverseJob: Job? = null
     private var nearbyStopsCache: List<NearbyStop> = emptyList()
@@ -157,6 +158,7 @@ class RouteEditViewModel(
             is RouteEditEvent.PickBoardStop -> pickBoardStop(event.legIndex, event.stop)
             is RouteEditEvent.OpenLinePicker -> openLinePicker(event.legIndex)
             is RouteEditEvent.SelectPlatform -> selectPlatform(event.platformIndex)
+            is RouteEditEvent.SetLinePickerFilterByAlight -> setLinePickerFilterByAlight(event.enabled)
             is RouteEditEvent.ToggleCandidateLine -> toggleCandidateLine(event.lineId)
             RouteEditEvent.ConfirmLinePicker -> confirmLinePicker()
             is RouteEditEvent.RemoveCandidateLine -> removeCandidateLine(event.legIndex, event.lineId)
@@ -308,12 +310,17 @@ class RouteEditViewModel(
             return
         }
         stopDetailJob?.cancel()
+        directLineFilterJob?.cancel()
         val existingIds = leg.candidateLines.map { it.lineId }.toSet()
+        val targetAlightName = leg.toStop?.name?.takeIf { it.isNotBlank() }
         _uiState.update {
             it.copy(
                 sheet = RouteEditSheet.LinePicker(
                     legIndex = legIndex,
                     stopName = from.name,
+                    targetAlightStopName = targetAlightName,
+                    filterByAlightStop = targetAlightName != null,
+                    isFilteringDirectLines = targetAlightName != null,
                     isLoading = true,
                     selectedLineIds = existingIds
                 )
@@ -382,6 +389,14 @@ class RouteEditViewModel(
                             )
                         )
                     }
+                    if (targetAlightName != null) {
+                        launchDirectLineFilter(
+                            legIndex = legIndex,
+                            fromStopName = from.name,
+                            toStopName = targetAlightName,
+                            platform = firstPlatform
+                        )
+                    }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
@@ -391,6 +406,7 @@ class RouteEditViewModel(
                             sheet = cur.copy(
                                 isLoading = false,
                                 isSwitchingPlatform = false,
+                                isFilteringDirectLines = false,
                                 error = error.message ?: "获取站点线路失败，请重试"
                             )
                         )
@@ -408,6 +424,9 @@ class RouteEditViewModel(
         val platformLineIds = platform.lines.map { it.line.lineId }.filter { it.isNotBlank() }.toSet()
         val lacksLines = platform.lines.isEmpty() || platform.lines.all { it.line.lineId.isBlank() }
         val needsFetch = changed || lacksLines
+
+        val targetAlightName = picker.targetAlightStopName
+        directLineFilterJob?.cancel()
 
         _uiState.update { state ->
             val updatedLegs = state.legs.mapIndexed { idx, leg ->
@@ -428,12 +447,24 @@ class RouteEditViewModel(
                     selectedPlatformIndex = platformIndex,
                     selectedLineIds = if (changed) emptySet() else picker.selectedLineIds.intersect(platformLineIds),
                     isSwitchingPlatform = needsFetch && lacksLines,
+                    directLineOrders = if (changed) emptyMap() else picker.directLineOrders,
+                    isFilteringDirectLines = targetAlightName != null && (changed || picker.directLineOrders.isEmpty()),
                     error = null
                 )
             )
         }
 
-        if (!needsFetch) return
+        if (!needsFetch) {
+            if (targetAlightName != null) {
+                launchDirectLineFilter(
+                    legIndex = picker.legIndex,
+                    fromStopName = picker.stopName,
+                    toStopName = targetAlightName,
+                    platform = platform
+                )
+            }
+            return
+        }
 
         // 其他物理站台的线路可能未随首次请求返回（或仅为空壳），切换后以该站台为主查询立即刷新
         stopDetailJob?.cancel()
@@ -487,6 +518,16 @@ class RouteEditViewModel(
                             )
                         )
                     }
+                    if (targetAlightName != null) {
+                        val latest = _uiState.value.sheet as? RouteEditSheet.LinePicker
+                        val activePlatform = latest?.platforms?.getOrNull(latest.selectedPlatformIndex)
+                        launchDirectLineFilter(
+                            legIndex = picker.legIndex,
+                            fromStopName = picker.stopName,
+                            toStopName = targetAlightName,
+                            platform = activePlatform
+                        )
+                    }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
@@ -496,12 +537,115 @@ class RouteEditViewModel(
                         state.copy(
                             sheet = cur.copy(
                                 isSwitchingPlatform = false,
+                                isFilteringDirectLines = false,
                                 error = if (curLines.isEmpty()) error.message ?: "获取该方向线路失败，请重试" else null
                             )
                         )
                     }
                 }
             )
+        }
+    }
+
+    private fun setLinePickerFilterByAlight(enabled: Boolean) {
+        val picker = _uiState.value.sheet as? RouteEditSheet.LinePicker ?: return
+        _uiState.update { it.copy(sheet = picker.copy(filterByAlightStop = enabled)) }
+    }
+
+    /**
+     * 已有下车站时，探测当前站台经停线路的站表，筛出能从 [fromStopName] 顺向直达 [toStopName] 的线路。
+     */
+    private fun launchDirectLineFilter(
+        legIndex: Int,
+        fromStopName: String,
+        toStopName: String,
+        platform: NearbyStop?
+    ) {
+        directLineFilterJob?.cancel()
+        val lines = platform?.lines.orEmpty()
+            .filter { it.line.lineId.isNotBlank() }
+            .distinctBy { it.line.lineId }
+            .take(MAX_DIRECT_PROBE_LINES)
+        if (lines.isEmpty()) {
+            _uiState.update { state ->
+                val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                if (cur.legIndex != legIndex) return@update state
+                state.copy(sheet = cur.copy(isFilteringDirectLines = false, directLineOrders = emptyMap()))
+            }
+            return
+        }
+        val fromCore = RouteProjectionMath.coreStopName(fromStopName)
+        val toCore = RouteProjectionMath.coreStopName(toStopName)
+        if (fromCore.isBlank() || toCore.isBlank()) {
+            _uiState.update { state ->
+                val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                if (cur.legIndex != legIndex) return@update state
+                state.copy(sheet = cur.copy(isFilteringDirectLines = false, directLineOrders = emptyMap()))
+            }
+            return
+        }
+
+        directLineFilterJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                val city = settings.selectedCity.value
+                val gate = Semaphore(MAX_CONCURRENT_DETAILS)
+                val details = coroutineScope {
+                    lines.map { status ->
+                        async {
+                            val lineId = status.line.lineId
+                            val cached = lineDetailsCache[lineId]
+                            if (cached != null) {
+                                lineId to cached
+                            } else {
+                                gate.withPermit {
+                                    runCatching {
+                                        realtime.getLineDetail(
+                                            city = city,
+                                            lineId = lineId,
+                                            targetOrder = status.targetOrder.takeIf { it > 0 },
+                                            source = status.line.source,
+                                            lineNameHint = status.line.name,
+                                            directionHint = status.line.direction
+                                        ).getOrNull()
+                                    }.getOrNull()?.let { lineId to it }
+                                }
+                            }
+                        }
+                    }.awaitAll().filterNotNull().toMap()
+                }
+                lineDetailsCache.putAll(details)
+
+                val directOrders = LinkedHashMap<String, Pair<Int, Int>>()
+                for (status in lines) {
+                    val detail = details[status.line.lineId] ?: continue
+                    val stops = detail.stops.sortedBy { it.order }
+                    if (stops.isEmpty()) continue
+                    val matchedFrom = matchStopInList(stops, fromCore, preferredOrder = status.targetOrder)
+                        ?: continue
+                    val downstream = stops.filter { it.order > matchedFrom.order }
+                    val matchedTo = matchStopInList(downstream, toCore) ?: continue
+                    directOrders[status.line.lineId] = matchedFrom.order to matchedTo.order
+                }
+
+                _uiState.update { state ->
+                    val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                    if (cur.legIndex != legIndex) return@update state
+                    state.copy(
+                        sheet = cur.copy(
+                            isFilteringDirectLines = false,
+                            directLineOrders = directOrders
+                        )
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _uiState.update { state ->
+                    val cur = state.sheet as? RouteEditSheet.LinePicker ?: return@update state
+                    if (cur.legIndex != legIndex) return@update state
+                    state.copy(sheet = cur.copy(isFilteringDirectLines = false))
+                }
+            }
         }
     }
 
@@ -519,36 +663,47 @@ class RouteEditViewModel(
         val picker = _uiState.value.sheet as? RouteEditSheet.LinePicker ?: return
         val platform = picker.platforms.getOrNull(picker.selectedPlatformIndex) ?: return
         val city = settings.selectedCity.value
-        val picked = platform.lines
+        val existingToStop = _uiState.value.legs.getOrNull(picker.legIndex)?.toStop
+        val rawPicked = platform.lines
             .filter { it.line.lineId in picker.selectedLineIds }
-            .map { status ->
-                CandidateLine(
-                    cityId = city.cityId,
-                    cityName = city.cityName,
-                    lineId = status.line.lineId,
-                    lineName = status.line.name,
-                    source = status.line.source,
-                    direction = status.line.direction,
-                    fromStopOrder = status.targetOrder.coerceAtLeast(1),
-                    toStopOrder = 0,
-                    startStopName = status.line.startStop,
-                    endStopName = status.line.endStop,
-                    mygolbsCityCode = status.line.mygolbsCityCode.ifBlank { city.mygolbsCityCode }
-                )
-            }
-        if (picked.isEmpty()) {
+        if (rawPicked.isEmpty()) {
             _uiState.update { it.copy(message = "请至少勾选 1 条线路") }
             return
+        }
+        // 若已有下车站且所有勾选线路都已确认可顺向直达该下车站，直接保留下车站并写入精确站序，不必重选下车站
+        val keepExistingToStop = existingToStop != null &&
+            rawPicked.all { it.line.lineId in picker.directLineOrders }
+
+        val picked = rawPicked.map { status ->
+            val orders = if (keepExistingToStop) picker.directLineOrders[status.line.lineId] else null
+            CandidateLine(
+                cityId = city.cityId,
+                cityName = city.cityName,
+                lineId = status.line.lineId,
+                lineName = status.line.name,
+                source = status.line.source,
+                direction = status.line.direction,
+                fromStopOrder = orders?.first ?: status.targetOrder.coerceAtLeast(1),
+                toStopOrder = orders?.second ?: 0,
+                startStopName = status.line.startStop,
+                endStopName = status.line.endStop,
+                mygolbsCityCode = status.line.mygolbsCityCode.ifBlank { city.mygolbsCityCode }
+            )
         }
         _uiState.update { state ->
             val updatedLegs = state.legs.mapIndexed { idx, leg ->
                 if (idx != picker.legIndex) leg
-                else leg.copy(candidateLines = picked, toStop = null)
+                else leg.copy(
+                    candidateLines = picked,
+                    toStop = if (keepExistingToStop) existingToStop else null
+                )
             }
             state.copy(legs = updatedLegs, sheet = null)
         }
-        // 选完候选线后直接引导选择共同下车站
-        openAlightPicker(picker.legIndex)
+        if (!keepExistingToStop) {
+            // 选完候选线后直接引导选择共同下车站
+            openAlightPicker(picker.legIndex)
+        }
     }
 
     private fun removeCandidateLine(legIndex: Int, lineId: String) {
@@ -871,6 +1026,7 @@ class RouteEditViewModel(
     private fun dismissSheet() {
         searchJob?.cancel()
         stopDetailJob?.cancel()
+        directLineFilterJob?.cancel()
         alightJob?.cancel()
         _uiState.update { it.copy(sheet = null) }
     }
@@ -969,6 +1125,27 @@ class RouteEditViewModel(
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 250L
         private const val MAX_CONCURRENT_DETAILS = 4
+        private const val MAX_DIRECT_PROBE_LINES = 24
+
+        internal fun matchStopInList(
+            stops: List<BusStop>,
+            targetCore: String,
+            preferredOrder: Int = 0
+        ): BusStop? {
+            if (targetCore.isBlank()) return null
+            if (preferredOrder > 0) {
+                val byOrder = stops.firstOrNull { it.order == preferredOrder }
+                if (byOrder != null && isStopNameMatch(byOrder.name, targetCore)) return byOrder
+            }
+            return stops.firstOrNull { RouteProjectionMath.coreStopName(it.name) == targetCore }
+                ?: stops.firstOrNull { isStopNameMatch(it.name, targetCore) }
+        }
+
+        private fun isStopNameMatch(stopName: String, targetCore: String): Boolean {
+            val core = RouteProjectionMath.coreStopName(stopName)
+            if (core.isBlank() || targetCore.isBlank()) return false
+            return core == targetCore || core.contains(targetCore) || targetCore.contains(core)
+        }
 
         internal fun samePlatform(a: NearbyStop, b: NearbyStop): Boolean {
             if (!a.physicalStId.isNullOrBlank() && a.physicalStId == b.physicalStId) return true

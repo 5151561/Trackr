@@ -13,6 +13,8 @@ import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.LiveBus
+import com.trackr.core.model.NearbyStop
+import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
@@ -443,5 +445,208 @@ class RouteDetailViewModelTest {
         assertEquals(18, saved.hour)
         assertEquals(10, saved.minute)
         assertTrue(saved.autoStartLiveTracking)
+    }
+
+    @Test
+    fun openAddLinePicker_detectsDirectLinesBetweenFromAndTo_andExcludesExistingAndWrongDirection() =
+        runTest(main.dispatcher) {
+            val group = TransitGroup(
+                id = "tg_detect",
+                name = "深大北门 → 高新园",
+                legs = listOf(
+                    TransitLeg(
+                        legIndex = 0,
+                        fromStopName = "深大北门",
+                        fromStopId = "st_sd",
+                        toStopName = "高新园",
+                        toStopId = "st_gxy",
+                        candidateLines = listOf(
+                            CandidateLine(
+                                cityId = "033",
+                                cityName = "杭州",
+                                lineId = "L325",
+                                lineName = "325路",
+                                fromStopOrder = 2,
+                                toStopOrder = 6
+                            )
+                        )
+                    )
+                )
+            )
+            groupRepository.addGroup(group)
+
+            realtime.stopDetailResult = Result.success(
+                listOf(
+                    NearbyStop(
+                        stopId = "st_sd",
+                        name = "深大北门",
+                        lines = listOf(
+                            NearbyStopLineStatus(
+                                line = BusLineDirection(lineId = "L325", name = "325路", startStop = "起点", endStop = "科技园"),
+                                targetOrder = 2,
+                                targetStopId = "st_sd",
+                                targetStopName = "深大北门"
+                            ),
+                            NearbyStopLineStatus(
+                                line = BusLineDirection(lineId = "L19", name = "19路", startStop = "桃园", endStop = "世界之窗"),
+                                targetOrder = 1,
+                                targetStopId = "st_sd",
+                                targetStopName = "深大北门"
+                            ),
+                            NearbyStopLineStatus(
+                                line = BusLineDirection(lineId = "LM194", name = "M194路", startStop = "固戍", endStop = "布吉"),
+                                targetOrder = 2,
+                                targetStopId = "st_sd",
+                                targetStopName = "深大北门"
+                            ),
+                            NearbyStopLineStatus(
+                                line = BusLineDirection(lineId = "L99", name = "99路", startStop = "世界之窗", endStop = "南头"),
+                                targetOrder = 5,
+                                targetStopId = "st_sd",
+                                targetStopName = "深大北门"
+                            ),
+                            NearbyStopLineStatus(
+                                line = BusLineDirection(lineId = "L88", name = "88路", startStop = "南山", endStop = "西丽"),
+                                targetOrder = 3,
+                                targetStopId = "st_sd",
+                                targetStopName = "深大北门"
+                            )
+                        )
+                    )
+                )
+            )
+            // M194: 深大北门(2) -> 高新园(5)，坐 3 站
+            realtime.lineDetailsMap["LM194"] = BusLineDetail(
+                line = BusLineDirection(lineId = "LM194", name = "M194路", startStop = "固戍", endStop = "布吉"),
+                stops = listOf(
+                    BusStop("s1", "科技中", 1),
+                    BusStop("s2", "深大北门", 2),
+                    BusStop("s3", "科技园", 3),
+                    BusStop("s4", "大冲", 4),
+                    BusStop("s5", "高新园", 5)
+                ),
+                buses = emptyList()
+            )
+            // 19路: 深大北门(1) -> 高新园(6)，坐 5 站
+            realtime.lineDetailsMap["L19"] = BusLineDetail(
+                line = BusLineDirection(lineId = "L19", name = "19路", startStop = "桃园", endStop = "世界之窗"),
+                stops = listOf(
+                    BusStop("s1", "深大北门", 1),
+                    BusStop("s2", "深大地铁站", 2),
+                    BusStop("s3", "科技园", 3),
+                    BusStop("s4", "科苑北", 4),
+                    BusStop("s5", "大冲", 5),
+                    BusStop("s6", "高新园", 6)
+                ),
+                buses = emptyList()
+            )
+            // 99路: 反向，高新园(2) 在 深大北门(5) 之前 -> 不应命中
+            realtime.lineDetailsMap["L99"] = BusLineDetail(
+                line = BusLineDirection(lineId = "L99", name = "99路", startStop = "世界之窗", endStop = "南头"),
+                stops = listOf(
+                    BusStop("s2", "高新园", 2),
+                    BusStop("s5", "深大北门", 5)
+                ),
+                buses = emptyList()
+            )
+            // 88路: 不经停高新园 -> 不应命中
+            realtime.lineDetailsMap["L88"] = BusLineDetail(
+                line = BusLineDirection(lineId = "L88", name = "88路", startStop = "南山", endStop = "西丽"),
+                stops = listOf(
+                    BusStop("s3", "深大北门", 3),
+                    BusStop("s4", "茶光", 4)
+                ),
+                buses = emptyList()
+            )
+
+            val viewModel = createViewModel()
+            testScheduler.runCurrent()
+
+            viewModel.openAddLinePicker(group, legIndex = 0)
+            testScheduler.advanceUntilIdle()
+
+            val picker = viewModel.addLinePicker.value
+            assertNotNull(picker)
+            assertFalse(picker.isLoading)
+            // 按乘坐站数升序：M194(3站) 在 19路(5站) 前面
+            assertEquals(listOf("LM194", "L19"), picker.suggestions.map { it.candidate.lineId })
+            assertEquals(listOf(3, 5), picker.suggestions.map { it.rideStops })
+            assertEquals(2, picker.suggestions[0].candidate.fromStopOrder)
+            assertEquals(5, picker.suggestions[0].candidate.toStopOrder)
+
+            // 勾选 M194 并添加到本程
+            viewModel.toggleSuggestedLine("LM194")
+            assertEquals(setOf("LM194"), viewModel.addLinePicker.value?.selectedLineIds)
+
+            viewModel.addCandidateLinesToLeg(group.id, 0, listOf(picker.suggestions[0].candidate))
+            viewModel.dismissAddLinePicker()
+            testScheduler.advanceUntilIdle()
+
+            assertNull(viewModel.addLinePicker.value)
+            val updated = groupRepository.getGroupById(group.id)
+            assertNotNull(updated)
+            assertEquals(listOf("L325", "LM194"), updated.legs[0].candidateLines.map { it.lineId })
+        }
+
+    @Test
+    fun openAddLinePicker_watchTogetherLeg_listsOtherLinesAtSameStop() = runTest(main.dispatcher) {
+        val watchGroup = TransitGroup(
+            id = "tg_watch",
+            name = "深大北门 一起等",
+            legs = listOf(
+                TransitLeg(
+                    legIndex = 0,
+                    fromStopName = "深大北门",
+                    fromStopId = "st_sd",
+                    toStopName = "",
+                    candidateLines = listOf(
+                        CandidateLine(
+                            cityId = "033",
+                            cityName = "杭州",
+                            lineId = "L8",
+                            lineName = "8路",
+                            fromStopOrder = 4,
+                            toStopOrder = 0
+                        )
+                    )
+                )
+            )
+        )
+        groupRepository.addGroup(watchGroup)
+
+        realtime.stopDetailResult = Result.success(
+            listOf(
+                NearbyStop(
+                    stopId = "st_sd",
+                    name = "深大北门",
+                    lines = listOf(
+                        NearbyStopLineStatus(
+                            line = BusLineDirection(lineId = "L8", name = "8路", startStop = "起点A", endStop = "终点A"),
+                            targetOrder = 4,
+                            targetStopId = "st_sd",
+                            targetStopName = "深大北门"
+                        ),
+                        NearbyStopLineStatus(
+                            line = BusLineDirection(lineId = "L15", name = "15路", startStop = "起点B", endStop = "终点B"),
+                            targetOrder = 6,
+                            targetStopId = "st_sd",
+                            targetStopName = "深大北门"
+                        )
+                    )
+                )
+            )
+        )
+
+        val viewModel = createViewModel()
+        testScheduler.runCurrent()
+
+        viewModel.openAddLinePicker(watchGroup, legIndex = 0)
+        testScheduler.advanceUntilIdle()
+
+        val picker = viewModel.addLinePicker.value
+        assertNotNull(picker)
+        assertFalse(picker.isLoading)
+        assertEquals(listOf("L15"), picker.suggestions.map { it.candidate.lineId })
+        assertEquals(0, picker.suggestions[0].candidate.toStopOrder)
     }
 }

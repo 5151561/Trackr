@@ -67,7 +67,8 @@ class RouteDetailScreenTest {
     private fun setContent(
         target: TransitGroup = group,
         selected: Map<String, String> = emptyMap(),
-        alightStopPicker: AlightStopPickerState? = null
+        alightStopPicker: AlightStopPickerState? = null,
+        addLinePicker: AddLinePickerState? = null
     ) {
         composeTestRule.setContent {
             TrackrTheme {
@@ -81,7 +82,8 @@ class RouteDetailScreenTest {
                     message = null,
                     onMessageShown = {},
                     onEvent = { events += it },
-                    alightStopPicker = alightStopPicker
+                    alightStopPicker = alightStopPicker,
+                    addLinePicker = addLinePicker
                 )
             }
         }
@@ -127,15 +129,67 @@ class RouteDetailScreenTest {
     }
 
     @Test
-    fun addCandidateLine_sendsTypedName() {
+    fun tappingMoreLines_sendsOpenAddLinePickerEvent() {
         setContent()
 
         composeTestRule.onAllNodesWithText("还可以坐别的线")[0].performClick()
+        assertTrue(events.contains(RouteDetailEvent.OpenAddLinePicker(legIndex = 0)))
+    }
+
+    @Test
+    fun addLinePicker_showsDetectedSuggestionsAndAllowsManualFallback() {
+        val suggested71 = line325.copy(lineId = "L71", lineName = "71路", fromStopOrder = 2, toStopOrder = 6)
+        setContent(
+            addLinePicker = AddLinePickerState(
+                groupId = group.id,
+                legIndex = 0,
+                fromStopName = "深大北门",
+                toStopName = "高新园",
+                isLoading = false,
+                suggestions = listOf(
+                    SuggestedCandidateLine(
+                        candidate = suggested71,
+                        directionEndStop = "科技园",
+                        rideStops = 4
+                    )
+                ),
+                selectedLineIds = setOf("L71")
+            )
+        )
+
         composeTestRule.onNodeWithText("第 1 程还能坐哪条线").assertIsDisplayed()
+        composeTestRule.onNodeWithText("71路").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("suggested_line_L71").performClick()
+        assertTrue(events.contains(RouteDetailEvent.ToggleSuggestedLine("L71")))
+
+        composeTestRule.onNodeWithTag("input_add_line").performTextInput("88")
+        composeTestRule.onNodeWithTag("btn_confirm_add_line").performClick()
+
+        assertTrue(events.contains(RouteDetailEvent.AddSuggestedLines(legIndex = 0, candidates = listOf(suggested71))))
+        assertTrue(events.contains(RouteDetailEvent.AddLine(legIndex = 0, lineName = "88")))
+        assertTrue(events.contains(RouteDetailEvent.DismissAddLinePicker))
+    }
+
+    @Test
+    fun addLinePicker_emptySuggestions_allowsManualTypedName() {
+        setContent(
+            addLinePicker = AddLinePickerState(
+                groupId = group.id,
+                legIndex = 0,
+                fromStopName = "深大北门",
+                toStopName = "高新园",
+                isLoading = false,
+                suggestions = emptyList()
+            )
+        )
+
+        composeTestRule.onNodeWithText("第 1 程还能坐哪条线").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("add_line_empty_hint").assertIsDisplayed()
         composeTestRule.onNodeWithTag("input_add_line").performTextInput("71")
-        composeTestRule.onNodeWithText("添加").performClick()
+        composeTestRule.onNodeWithTag("btn_confirm_add_line").performClick()
 
         assertTrue(events.contains(RouteDetailEvent.AddLine(legIndex = 0, lineName = "71")))
+        assertTrue(events.contains(RouteDetailEvent.DismissAddLinePicker))
     }
 
     @Test

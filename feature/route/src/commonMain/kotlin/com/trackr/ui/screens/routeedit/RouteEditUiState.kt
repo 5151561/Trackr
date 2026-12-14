@@ -45,10 +45,15 @@ sealed interface RouteEditSheet {
         val error: String? = null
     ) : RouteEditSheet
 
-    /** 勾选经停上车站的 1..N 条候选线（支持同名多站台/方向切换） */
+    /** 勾选经停上车站的 1..N 条候选线（支持同名多站台/方向切换；已有下车站时自动筛出可直达线路） */
     data class LinePicker(
         val legIndex: Int,
         val stopName: String,
+        val targetAlightStopName: String? = null,
+        val filterByAlightStop: Boolean = false,
+        val isFilteringDirectLines: Boolean = false,
+        /** 可从上车站顺向直达 targetAlightStopName 的线路：lineId -> (fromOrder, toOrder) */
+        val directLineOrders: Map<String, Pair<Int, Int>> = emptyMap(),
         val isLoading: Boolean = true,
         val isSwitchingPlatform: Boolean = false,
         val platforms: List<NearbyStop> = emptyList(),
@@ -102,6 +107,7 @@ sealed interface RouteEditEvent {
 
     data class OpenLinePicker(val legIndex: Int) : RouteEditEvent
     data class SelectPlatform(val platformIndex: Int) : RouteEditEvent
+    data class SetLinePickerFilterByAlight(val enabled: Boolean) : RouteEditEvent
     data class ToggleCandidateLine(val lineId: String) : RouteEditEvent
     data object ConfirmLinePicker : RouteEditEvent
     data class RemoveCandidateLine(val legIndex: Int, val lineId: String) : RouteEditEvent

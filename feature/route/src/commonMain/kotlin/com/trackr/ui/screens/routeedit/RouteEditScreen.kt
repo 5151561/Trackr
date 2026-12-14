@@ -270,6 +270,7 @@ fun RouteEditScreen(
         is RouteEditSheet.LinePicker -> LinePickerSheet(
             sheet = sheet,
             onSelectPlatform = { onEvent(RouteEditEvent.SelectPlatform(it)) },
+            onToggleFilterByAlight = { onEvent(RouteEditEvent.SetLinePickerFilterByAlight(it)) },
             onToggleLine = { onEvent(RouteEditEvent.ToggleCandidateLine(it)) },
             onConfirm = { onEvent(RouteEditEvent.ConfirmLinePicker) },
             onDismiss = { onEvent(RouteEditEvent.DismissSheet) }
@@ -696,6 +697,7 @@ private fun StopOptionRow(
 private fun LinePickerSheet(
     sheet: RouteEditSheet.LinePicker,
     onSelectPlatform: (Int) -> Unit,
+    onToggleFilterByAlight: (Boolean) -> Unit,
     onToggleLine: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -757,6 +759,29 @@ private fun LinePickerSheet(
                 }
             }
 
+            val targetAlight = sheet.targetAlightStopName
+            if (!targetAlight.isNullOrBlank() && !sheet.isLoading && !sheet.isSwitchingPlatform) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = sheet.filterByAlightStop,
+                        onClick = { onToggleFilterByAlight(true) },
+                        label = { Text("可直达 $targetAlight") },
+                        modifier = Modifier.testTag("chip_filter_direct_lines")
+                    )
+                    FilterChip(
+                        selected = !sheet.filterByAlightStop,
+                        onClick = { onToggleFilterByAlight(false) },
+                        label = { Text("全部经停线路") },
+                        modifier = Modifier.testTag("chip_filter_all_lines")
+                    )
+                }
+            }
+
             when {
                 sheet.isLoading -> {
                     Box(
@@ -783,15 +808,51 @@ private fun LinePickerSheet(
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
                 }
+                sheet.filterByAlightStop && sheet.isFilteringDirectLines && !targetAlight.isNullOrBlank() -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("正在筛选可直达 $targetAlight 的线路…", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 else -> {
-                    val lines = sheet.platforms.getOrNull(sheet.selectedPlatformIndex)?.lines.orEmpty()
-                    LazyColumn(
+                    val allLines = sheet.platforms.getOrNull(sheet.selectedPlatformIndex)?.lines.orEmpty()
+                    val displayLines = if (sheet.filterByAlightStop && !targetAlight.isNullOrBlank()) {
+                        allLines
+                            .filter { it.line.lineId in sheet.directLineOrders || it.line.lineId in sheet.selectedLineIds }
+                            .sortedWith(
+                                compareBy<com.trackr.core.model.NearbyStopLineStatus> { status ->
+                                    val orders = sheet.directLineOrders[status.line.lineId]
+                                    if (orders != null) (orders.second - orders.first).coerceAtLeast(1) else Int.MAX_VALUE
+                                }.thenBy { it.line.name }
+                            )
+                    } else {
+                        allLines
+                    }
+                    if (displayLines.isEmpty() && sheet.filterByAlightStop && !targetAlight.isNullOrBlank()) {
+                        Text(
+                            text = "当前站台暂无可直达 $targetAlight 的线路，可切换方向站台或查看「全部经停线路」",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    } else LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 360.dp)
                     ) {
-                        items(lines, key = { it.line.lineId }) { status ->
+                        items(displayLines, key = { it.line.lineId }) { status ->
                             val checked = status.line.lineId in sheet.selectedLineIds
+                            val orders = sheet.directLineOrders[status.line.lineId]
+                            val rideStops = orders?.let { (it.second - it.first).coerceAtLeast(1) }
+                            val subtitle = buildList {
+                                if (status.line.endStop.isNotBlank()) add("往 ${status.line.endStop}")
+                                if (rideStops != null) add("坐 $rideStops 站")
+                            }.joinToString(" · ")
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -817,9 +878,9 @@ private fun LinePickerSheet(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (status.line.endStop.isNotBlank()) {
+                                    if (subtitle.isNotBlank()) {
                                         Text(
-                                            text = "往 ${status.line.endStop}",
+                                            text = subtitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

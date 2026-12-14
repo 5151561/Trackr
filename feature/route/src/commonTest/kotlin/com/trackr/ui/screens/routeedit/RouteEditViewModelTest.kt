@@ -419,4 +419,77 @@ class RouteEditViewModelTest {
         assertEquals(2, picker.platforms.size)
         assertEquals(listOf("往 北站", "往 南站"), picker.platformLabels)
     }
+
+    @Test
+    fun openLinePicker_withExistingAlightStop_filtersDirectLinesAndKeepsAlightStopOnConfirm() = runTest(main.dispatcher) {
+        val line7 = BusLineDirection(lineId = "L7", name = "7路", startStop = "南站", endStop = "北站")
+        val line15 = BusLineDirection(lineId = "L15", name = "15路", startStop = "东站", endStop = "北站")
+        val line88 = BusLineDirection(lineId = "L88", name = "88路", startStop = "南站", endStop = "西站")
+        val line99 = BusLineDirection(lineId = "L99", name = "99路", startStop = "北站", endStop = "南站")
+
+        val stopA = NearbyStop(
+            stopId = "st_a",
+            name = "A站",
+            lines = listOf(
+                NearbyStopLineStatus(line7, targetOrder = 2, targetStopId = "st_a", targetStopName = "A站"),
+                NearbyStopLineStatus(line15, targetOrder = 3, targetStopId = "st_a", targetStopName = "A站"),
+                NearbyStopLineStatus(line88, targetOrder = 2, targetStopId = "st_a", targetStopName = "A站"),
+                NearbyStopLineStatus(line99, targetOrder = 5, targetStopId = "st_a", targetStopName = "A站")
+            )
+        )
+        realtime.stopDetailResult = Result.success(listOf(stopA))
+        realtime.lineDetailsMap["L7"] = BusLineDetail(
+            line = line7,
+            stops = listOf(BusStop("st_a", "A站", 2), BusStop("st_b", "B站", 5)),
+            buses = emptyList()
+        )
+        realtime.lineDetailsMap["L15"] = BusLineDetail(
+            line = line15,
+            stops = listOf(BusStop("st_a", "A站", 3), BusStop("st_m", "中站", 4), BusStop("st_b", "B站", 6)),
+            buses = emptyList()
+        )
+        // 88路不到 B站
+        realtime.lineDetailsMap["L88"] = BusLineDetail(
+            line = line88,
+            stops = listOf(BusStop("st_a", "A站", 2), BusStop("st_w", "西站", 5)),
+            buses = emptyList()
+        )
+        // 99路反向：B站(2) 在 A站(5) 之前
+        realtime.lineDetailsMap["L99"] = BusLineDetail(
+            line = line99,
+            stops = listOf(BusStop("st_b", "B站", 2), BusStop("st_a", "A站", 5)),
+            buses = emptyList()
+        )
+
+        val vm = createViewModel()
+        // 1. 先选 A站 -> 7路 -> B站
+        vm.onEvent(RouteEditEvent.PickBoardStop(0, DraftStop("st_a", "A站")))
+        advanceUntilIdle()
+        vm.onEvent(RouteEditEvent.ToggleCandidateLine("L7"))
+        vm.onEvent(RouteEditEvent.ConfirmLinePicker)
+        advanceUntilIdle()
+        val alightSheet = assertIs<RouteEditSheet.AlightPicker>(vm.uiState.value.sheet)
+        vm.onEvent(RouteEditEvent.PickAlightStop(0, alightSheet.options.single { it.stop.name == "B站" }))
+        advanceUntilIdle()
+
+        // 2. 已有下车站 B站，再点「+ 选线路」：自动筛选可直达 B站 的线路（L7 和 L15）
+        vm.onEvent(RouteEditEvent.OpenLinePicker(0))
+        advanceUntilIdle()
+        val picker = assertIs<RouteEditSheet.LinePicker>(vm.uiState.value.sheet)
+        assertEquals("B站", picker.targetAlightStopName)
+        assertTrue(picker.filterByAlightStop)
+        assertFalse(picker.isFilteringDirectLines)
+        assertEquals(mapOf("L7" to (2 to 5), "L15" to (3 to 6)), picker.directLineOrders)
+
+        // 3. 勾选 L15 后点确定：直接保留下车站 B站，不强制重选下车站，且站序准确
+        vm.onEvent(RouteEditEvent.ToggleCandidateLine("L15"))
+        vm.onEvent(RouteEditEvent.ConfirmLinePicker)
+        advanceUntilIdle()
+
+        assertEquals(null, vm.uiState.value.sheet)
+        val leg = vm.uiState.value.legs.single()
+        assertEquals("B站", leg.toStop?.name)
+        assertEquals(listOf("L7", "L15"), leg.candidateLines.map { it.lineId })
+        assertEquals(listOf(5, 6), leg.candidateLines.map { it.toStopOrder })
+    }
 }
