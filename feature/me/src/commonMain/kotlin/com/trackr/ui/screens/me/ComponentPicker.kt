@@ -1,22 +1,16 @@
 package com.trackr.ui.screens.me
 
-import androidx.compose.foundation.lazy.LazyListScope
-import com.trackr.core.designsystem.theme.TrackrComponentKit
-import com.trackr.core.model.UxProfile
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.trackr.ui.components.arrival.*
-import com.trackr.core.domain.arrival.ArrivalTone
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.trackr.core.designsystem.theme.TrackrComponentKit
 import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
+import com.trackr.core.model.UxProfile
 import com.trackr.feature.me.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -71,25 +65,10 @@ internal fun ComponentPicker(
             },
             onSelect = { onEvent(ThemeSettingsEvent.SetComponent(slot, it)) },
         )
-        if (slot == ComponentSlot.Favorites) {
-            val arrival = ArrivalUi("2 分钟", "1 站", ArrivalTone.Go)
-            val stop = stringResource(Res.string.theme_preview_stop)
-            val direction = stringResource(Res.string.theme_preview_towards)
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                when (selected) {
-                    ComponentStyle.Bento -> Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        FavoriteBusTileContent("M204", stop, direction, arrival, "2 MIN")
-                    }
-                    ComponentStyle.Classic -> Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FavoriteBusRowContent("M204", stop, direction, arrival)
-                    }
-                }
-            }
-        }
         if (overridden && enabled) {
             TextButton(
                 onClick = { onEvent(ThemeSettingsEvent.SetComponent(slot, null)) },
-                modifier = androidx.compose.ui.Modifier.align(Alignment.End),
+                modifier = Modifier.align(Alignment.End),
             ) { Text(stringResource(Res.string.theme_default_slot)) }
         }
     }
