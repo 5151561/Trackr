@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,11 +24,15 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -61,7 +66,9 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_back
+import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_chevron_right
+import com.trackr.core.designsystem.resources.ic_plus
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.feature.me.resources.Res as MeRes
 import com.trackr.feature.me.resources.me_data_source
@@ -118,7 +125,9 @@ fun DataSourceScreen(
             })
         },
         bottomBar = {
-            SettingsActionBar("添加数据源", "btn_add_rule") { onEvent(DataSourceEvent.AddRule) }
+            SettingsActionBar("添加数据源", "btn_add_rule", leadingIcon = {
+                Icon(vectorResource(Res.drawable.ic_plus), null, Modifier.size(20.dp))
+            }) { onEvent(DataSourceEvent.AddRule) }
         }
     ) { innerPadding ->
         LazyColumn(
@@ -178,7 +187,12 @@ fun DataSourceScreen(
             if (inactiveRules.isNotEmpty() || showInactiveProtocol) {
                 item(key = "other_header") {
                     TrackrTheme.kit.settingsRows.Render(classic = {
-                        Text("已添加 · 点圆点切换，点卡片看详情", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "已添加 · 点圆点切换，点卡片看详情",
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurfaceVariant
+                        )
                     }, bento = {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
@@ -224,9 +238,8 @@ fun DataSourceScreen(
             // 3. 合规说明
             item(key = "disclaimer") {
                 Text(
-                    text = "Trackr 不内置任何公交数据源，数据的来源与合规性由你自行负责。",
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
+                    text = "Trackr 不内置公交数据源。\n数据来源与合规性由你自行负责。",
+                    style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                 )
@@ -263,15 +276,46 @@ private fun ActiveSourceHeroTile(
     onOpenDetail: () -> Unit
 ) {
     TrackrTheme.kit.hero.Render(classic = {
-        Card(Modifier.fillMaxWidth().testTag(testTag)
-            .selectable(selected = true, role = Role.RadioButton, onClick = onOpenDetail)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("使用中 · $typeBadge", style = MaterialTheme.typography.labelMedium)
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
-                Row {
-                    TextButton(onDisconnect, Modifier.testTag("btn_disconnect_source")) { Text("停用") }
-                    TextButton(onOpenDetail) { Text("查看详情") }
+        val colors = MaterialTheme.colorScheme
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag(testTag)
+                .selectable(selected = true, role = Role.RadioButton, onClick = onOpenDetail),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)
+        ) {
+            Column(
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.background(colors.primaryContainer, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(vectorResource(Res.drawable.ic_check), null, Modifier.size(16.dp), tint = colors.onPrimaryContainer)
+                    Text(
+                        "使用中 · $typeBadge",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onPrimaryContainer
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onDisconnect, Modifier.testTag("btn_disconnect_source")) {
+                        Text("停用", color = colors.onSurfaceVariant)
+                    }
+                    FilledTonalButton(onOpenDetail) {
+                        Text("查看详情")
+                        Icon(vectorResource(Res.drawable.ic_chevron_right), null, Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -349,6 +393,7 @@ private fun ActiveSourceHeroTile(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun InactiveSourceTile(
     title: String,
     subtitle: String,
@@ -361,15 +406,16 @@ private fun InactiveSourceTile(
     val colors = MaterialTheme.colorScheme
     TrackrTheme.kit.settingsRows.Render(classic = {
         ListItem(
-            modifier = Modifier.testTag(rowTag).clickable(onClick = onOpenDetail),
-            headlineContent = { Text(title) },
+            onClick = onOpenDetail,
+            modifier = Modifier.clip(MaterialTheme.shapes.large).testTag(rowTag),
+            colors = ListItemDefaults.colors(containerColor = colors.surfaceContainer),
             supportingContent = { Text(subtitle) },
             overlineContent = { Text(typeBadge) },
             leadingContent = {
                 RadioButton(false, onSwitch, Modifier.testTag(switchTag))
             },
             trailingContent = { Icon(vectorResource(Res.drawable.ic_chevron_right), "查看详情") }
-        )
+        ) { Text(title) }
     }, bento = {
         DashTile(
             modifier = Modifier.testTag(rowTag),
