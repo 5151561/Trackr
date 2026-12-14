@@ -33,12 +33,16 @@ data class ControlSpec(
     val switchAccentDot: Boolean = false,
 )
 
+/** 页面排版与卡片列数独立，切换单列时保留主题的顶栏、追踪卡和快捷入口。 */
+enum class PageStyle { Standard, Dashboard }
+
 /** 布局语义规格 */
 @Immutable
 data class LayoutSpec(
     val cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     val routeRail: RouteRailStyle = RouteRailStyle.ContinuousLine,
     val heroStyle: HeroStyle = HeroStyle.Standard,
+    val pageStyle: PageStyle = PageStyle.Standard,
 )
 
 /** 业务动效规格（覆盖公交车标推进、换向旋转与常规过渡） */

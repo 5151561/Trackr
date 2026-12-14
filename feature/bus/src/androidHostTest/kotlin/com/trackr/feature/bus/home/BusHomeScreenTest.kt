@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasText
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
+import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
@@ -36,9 +37,11 @@ import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
+import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.UxProfile
 import com.trackr.core.model.WatchLine
 import com.trackr.core.model.WatchedLine
+import com.trackr.ui.components.sort.LineSortToggleTags
 import com.trackr.ui.components.transitcode.TRANSIT_CODE_FAB_TAG
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import org.junit.Assert.assertEquals
@@ -536,7 +539,7 @@ class BusHomeScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun bentoTiles_oddFavoritesAndNearbyLongNames_layOutTwoColumnsAndClickCleanly() {
+    fun dashboard_favoritesUseTwoColumns_nearbyStopsAlwaysSpanBothColumns() {
         val fav1 = fav.copy(id = "f1", lineName = "325", targetStopName = "盘龙大观园河西生态科技园总站一号口")
         val fav2 = fav.copy(id = "f2", lineId = "l19", lineName = "M194", targetStopName = "高新南环路公交总站")
         val fav3 = fav.copy(id = "f3", lineId = "l81", lineName = "81路", targetStopName = "前海梦工场北区站")
@@ -592,7 +595,7 @@ class BusHomeScreenTest {
         val openFav = events.last() as BusHomeEvent.OpenLine
         assertEquals("l81", openFav.target.lineId)
 
-        // 滚到附近站区：同样按双列排布且奇数最后一项左对齐，点击站点与线路均生效
+        // 附近每个站都应通栏，站头与线路仍可分别点击。
         val k1 = state.nearbyCards[0].key
         val k2 = state.nearbyCards[1].key
         val k3 = state.nearbyCards[2].key
@@ -602,10 +605,12 @@ class BusHomeScreenTest {
         val n1 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k1)).getUnclippedBoundsInRoot()
         val n2 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k2)).getUnclippedBoundsInRoot()
         val n3 = composeTestRule.onNodeWithTag(BusHomeTags.nearbyStop(k3)).getUnclippedBoundsInRoot()
-        assertEquals(n1.top.value, n2.top.value, 1f)
-        assertTrue("第二个附近站磁贴应在第一个右侧", n2.left > n1.right)
-        assertTrue("奇数第三个附近站磁贴应在下一行", n3.top > n1.top)
-        assertEquals(n1.left.value, n3.left.value, 1f)
+        for (station in listOf(n1, n2, n3)) {
+            assertEquals(b1.left.value, station.left.value, 1f)
+            assertEquals(b2.right.value, station.right.value, 1f)
+        }
+        assertTrue(n2.top >= n1.bottom)
+        assertTrue(n3.top >= n2.bottom)
 
         composeTestRule.onNodeWithText("盘龙大观园旅游专线").performClick()
         assertEquals("l101", (events.last() as BusHomeEvent.OpenLine).target.lineId)
@@ -630,7 +635,7 @@ class BusHomeScreenTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun bento_longLineName_keepsEntireArrivalTimeAtLargeFontSizes() {
         val state = stateOf(withFavorites = false, nearbyLineName = "盘龙大观园旅游专线")
-        val eta = state.nearbyCards.first().lines.first().arrival.big
+        val eta = state.nearbyCards.first().lines.first().arrival.readout()
         val scale = mutableStateOf(1f)
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale.value)) {
@@ -654,6 +659,83 @@ class BusHomeScreenTest {
                 assertTrue(message, layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f)
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun cardLayoutOverride_onlyChangesColumns_notThemeActions() {
+        val raw = stateOf()
+        val second = FavoriteItem.Stop(fav.copy(id = "f2"), groupId = null, sortOrder = 1)
+        val state = BusHomeMapper.derive(raw, raw.copy(favoriteItems = raw.favoriteItems + second))
+        val profile = mutableStateOf(UxProfile.MaterialDefault.copy(cardLayoutOverride = CardLayoutStyle.BentoTiles))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = profile.value) {
+                BusHomeScreen(state, { events += it })
+            }
+        }
+        fun tile(id: String) = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow(id)).getUnclippedBoundsInRoot()
+        composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertDoesNotExist()
+        assertEquals(tile("stop_f1").top, tile(second.key).top)
+        composeTestRule.runOnIdle {
+            profile.value = UxProfile.NothingOs.copy(cardLayoutOverride = CardLayoutStyle.StandardList)
+        }
+        composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertIsDisplayed()
+        assertTrue(tile("stop_f1").bottom < tile(second.key).top)
+        composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).performClick()
+        composeTestRule.onNodeWithTag(LineSortToggleTags.BY_ARRIVAL).performClick()
+        assertEquals(BusHomeEvent.SetNearbySortByArrival(true), events.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dashboard_mixedFavoritesAndSingleNearby_matchTheArtboard() {
+        val raw = stateOf()
+        val station = FavoriteItem.Station(
+            FavoriteStation(id = "s", cityId = "051", stopName = "科技园", stopId = "s1"),
+            groupId = null, sortOrder = 2
+        )
+        val route = FavoriteItem.Route(
+            TransitGroup("r", "家 → 公司"), groupId = null, sortOrder = 1
+        )
+        val state = BusHomeMapper.derive(raw, raw.copy(favoriteItems = raw.favoriteItems + route + station))
+        val showCode = mutableStateOf(true)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                BusHomeScreen(state.copy(showTransitCodeButton = showCode.value), { events += it })
+            }
+        }
+        fun bounds(tag: String) = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val line = bounds(BusHomeTags.favoriteRow("stop_f1"))
+        val journey = bounds(BusHomeTags.favoriteRow(route.key))
+        val whole = bounds(BusHomeTags.favoriteRow(station.key))
+        val nearby = bounds(BusHomeTags.nearbyStop(state.nearbyCards.single().key))
+        assertEquals(16f, line.left.value, 1f)
+        assertEquals(12f, (journey.left - line.right).value, 1f)
+        assertEquals(line.top, journey.top)
+        assertEquals(line.bottom, journey.bottom)
+        for (row in listOf(whole, nearby)) {
+            assertEquals(line.left, row.left)
+            assertEquals(journey.right, row.right)
+        }
+        assertTrue(whole.top > line.bottom)
+        assertTrue(nearby.top > whole.bottom)
+        composeTestRule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).performClick()
+        assertEquals(BusHomeEvent.TransitCodeClicked, events.last())
+        composeTestRule.onNodeWithTag(BusHomeTags.NEAREST).performClick()
+        assertEquals(BusHomeEvent.OpenStop(state.nearbyCards.single().open), events.last())
+        composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).performClick()
+        assertEquals(BusHomeEvent.OpenSearch, events.last())
+        composeTestRule.onNodeWithTag(BusHomeTags.LOCATE).performClick()
+        assertEquals(BusHomeEvent.RetryLocation, events.last())
+        composeTestRule.runOnIdle { showCode.value = false }
+        composeTestRule.onNodeWithTag(BusHomeTags.QUICK_PAY).assertDoesNotExist()
+        assertEquals(whole.right, bounds(BusHomeTags.NEAREST).right)
+        assertEquals(whole.left, bounds(BusHomeTags.NEAREST).left)
     }
 
     @Test

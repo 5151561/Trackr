@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,18 +26,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.trackr.app.bottomTabLabel
-import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.component.dashboard.DashboardBarHeight
+import com.trackr.core.designsystem.component.dashboard.DashboardTab
+import com.trackr.core.designsystem.component.dashboard.DashboardTabContent
 import com.trackr.core.navigation.ScreenKey
 
 /**
  * 跨平台悬浮胶囊底栏（主题无关命名，供 Nothing 及未来多套主题复用）。
  *
- * 透明背景 + `68.dp` 悬浮胶囊 + `12.dp` 底部悬空边距 + 系统导航栏安全区；
- * 图标消费 [TrackrTheme.icons]，完整实现 [Role.Tab] 无障碍语义。
+ * 透明背景 + 悬浮胶囊 + 主题底部间距 + 系统导航栏安全区；
+ * 图标消费 当前主题的图标包，完整实现 [Role.Tab] 无障碍语义。
  */
-internal class FloatingCapsuleTabBar : AppTabBar {
+internal class FloatingCapsuleTabBar(private val dashboard: Boolean = false) : AppTabBar {
+    private val bottomGap = if (dashboard) 16.dp else 12.dp
     override val collapsesOnScroll: Boolean = true
-    override val initialContentHeight = 80.dp // 68dp capsule + 12dp bottom float margin
+    private val barHeight = if (dashboard) DashboardBarHeight else 68.dp
+    override val initialContentHeight = barHeight + bottomGap
 
     @Composable
     override fun Content(
@@ -52,24 +55,24 @@ internal class FloatingCapsuleTabBar : AppTabBar {
                 .testTag("floating_capsule_tab_bar")
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp),
+                .padding(horizontal = if (dashboard) 16.dp else 20.dp)
+                .padding(bottom = bottomGap),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(34.dp),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
+                    .height(barHeight)
                     .testTag("floating_capsule_surface"),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = if (dashboard) 12.dp else 8.dp)
                         .selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -77,44 +80,37 @@ internal class FloatingCapsuleTabBar : AppTabBar {
                     tabs.forEach { key ->
                         val isSelected = selected == key
                         val label = bottomTabLabel(key)
-                        val tint = if (isSelected) {
-                            MaterialTheme.colorScheme.inverseOnSurface
-                        } else {
-                            MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.56f)
-                        }
                         val onTabClick = dropUnlessResumed { onSelect(key) }
+                        val tabModifier = Modifier
+                            .weight(1f)
+                            .height(if (dashboard) barHeight else 56.dp)
+                            .clip(CircleShape)
+                            .selectable(selected = isSelected, onClick = onTabClick, role = Role.Tab)
+                            .testTag("floating_tab_${key::class.simpleName}")
+                        if (dashboard) {
+                            DashboardTabContent(dashboardTab(key), isSelected, tabModifier, label)
+                            return@forEach
+                        }
+                        val tint = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = if (isSelected) 1f else .56f)
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp)
-                                .clip(RoundedCornerShape(28.dp))
-                                .selectable(
-                                    selected = isSelected,
-                                    onClick = onTabClick,
-                                    role = Role.Tab,
-                                )
-                                .testTag("floating_tab_${key::class.simpleName}"),
+                            modifier = tabModifier,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             AppTabIcon(key, contentDescription = null, tint = tint, size = 20.dp)
                             Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tint,
-                                maxLines = 1,
-                            )
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                             Spacer(Modifier.height(3.dp))
+                            val dotSize = 4.dp
                             if (isSelected) {
                                 Box(
                                     modifier = Modifier
-                                        .size(4.dp)
+                                        .size(dotSize)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.secondary),
                                 )
                             } else {
-                                Spacer(Modifier.size(4.dp))
+                                Spacer(Modifier.size(dotSize))
                             }
                         }
                     }
@@ -122,4 +118,12 @@ internal class FloatingCapsuleTabBar : AppTabBar {
             }
         }
     }
+}
+
+private fun dashboardTab(key: ScreenKey): DashboardTab = when (key) {
+    ScreenKey.Home -> DashboardTab.Bus
+    ScreenKey.RoutePlan -> DashboardTab.Route
+    ScreenKey.Reminders -> DashboardTab.Timer
+    ScreenKey.More -> DashboardTab.Me
+    else -> error("$key 不是顶层页签")
 }

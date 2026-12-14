@@ -28,6 +28,7 @@ import com.trackr.core.designsystem.theme.TrackrTypography
 import org.jetbrains.compose.resources.Font
 import com.trackr.core.designsystem.theme.specs.ControlSpec
 import com.trackr.core.designsystem.theme.specs.HeroStyle
+import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.model.CardLayoutStyle
@@ -51,7 +52,7 @@ internal val NothingLightTrackrColors = TrackrColors(
     warn = Color(0xFFB85C00),
     warnContainer = Color(0xFFFFEBD6),
     walk = Color(0xFF6B6F76),
-    // 浅色模式的反色卡背景为深黑 (#0E0E10)，使用提亮强调色保证 WCAG ≥ 4.5:1
+    // 浅色模式的反色卡背景为深黑 (#141416)，使用提亮强调色保证 WCAG ≥ 4.5:1
     inverseAccent = Color(0xFFFF5C63),
     inverseWarn = Color(0xFFFFB55C),
 )
@@ -81,14 +82,14 @@ internal val NothingLightColorScheme: ColorScheme = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFEAECEF),
     onTertiaryContainer = Color(0xFF161719),
-    background = Color(0xFFF2F2F4),
+    background = Color(0xFFF0F1F3),
     onBackground = Color(0xFF0E0E10),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0E0E10),
-    surfaceVariant = Color(0xFFE6E7EA),
-    onSurfaceVariant = Color(0xFF55585F),
+    onSurface = Color(0xFF111113),
+    surfaceVariant = Color(0xFFE4E6EA),
+    onSurfaceVariant = Color(0xFF6B6E73),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFF0E0E10),
+    inverseSurface = Color(0xFF141416),
     inverseOnSurface = Color(0xFFFFFFFF),
     error = NothingRed,
     onError = Color(0xFFFFFFFF),
@@ -209,6 +210,7 @@ internal object NothingThemePack : ThemePack {
         rotationStiffness = Spring.StiffnessMedium,
         transitionDurationMillis = 220,
     )
+    override val pageStyle = PageStyle.Dashboard
     override val defaultHeroStyle = HeroStyle.Matrix
     override val defaultCardLayout = CardLayoutStyle.BentoTiles
     override val defaultTabBar = TabBarStyle.FloatingCapsule

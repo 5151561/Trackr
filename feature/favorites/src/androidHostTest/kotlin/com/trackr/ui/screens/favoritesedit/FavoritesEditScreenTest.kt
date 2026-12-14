@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.favoritesedit
 
+import com.trackr.core.model.UxProfile
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -95,6 +96,20 @@ class FavoritesEditScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
+    fun dashboard_groupDeleteRequiresConfirmation() {
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                FavoritesEditScreen(items, listOf(favoriteGroup), { events += it })
+            }
+        }
+        composeTestRule.onNodeWithTag("btn_delete_group_fav1").performClick()
+        assertEquals(emptyList<FavoritesEditEvent>(), events)
+        composeTestRule.onNodeWithText("删除").performClick()
+        assertEquals(listOf(FavoritesEditEvent.DeleteGroup(favoriteGroup.id)), events)
     }
 
     @Test

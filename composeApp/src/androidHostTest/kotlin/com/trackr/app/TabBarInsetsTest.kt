@@ -101,13 +101,13 @@ class TabBarInsetsTest {
     }
 
     @Test
-    fun floatingCapsule_respects12dpBottomMargin_systemInsets_collapse_andFabClearance() {
+    fun floatingCapsule_respects16dpBottomMargin_systemInsets_collapse_andFabClearance() {
         var showTabBar by mutableStateOf(true)
         var translationFraction by mutableFloatStateOf(0f)
         var measuredBarHeightPx by mutableIntStateOf(0)
         var capturedBottomBarHeight: Dp = 0.dp
         var hostView: View? = null
-        val tabBar = FloatingCapsuleTabBar()
+        val tabBar = FloatingCapsuleTabBar(dashboard = true)
 
         rule.setContent {
             hostView = LocalView.current
@@ -174,12 +174,12 @@ class TabBarInsetsTest {
         }
         rule.waitForIdle()
 
-        // 1. 校验 68dp 胶囊高度与 12dp 底部悬空间距，以及净占位 80dp
+        // 1. 校验 54dp 胶囊高度与 16dp 底部悬空间距，以及净占位 70dp
         val containerBounds = rule.onNodeWithTag("floating_capsule_tab_bar").getUnclippedBoundsInRoot()
         val capsuleBounds = rule.onNodeWithTag("floating_capsule_surface").getUnclippedBoundsInRoot()
-        assertEquals(68f, (capsuleBounds.bottom - capsuleBounds.top).value, 1f)
-        assertEquals(12f, (containerBounds.bottom - capsuleBounds.bottom).value, 1f)
-        assertEquals(80f, capturedBottomBarHeight.value, 1f)
+        assertEquals(54f, (capsuleBounds.bottom - capsuleBounds.top).value, 1f)
+        assertEquals(16f, (containerBounds.bottom - capsuleBounds.bottom).value, 1f)
+        assertEquals(70f, capturedBottomBarHeight.value, 1f)
 
         // 2. 展开态下「乘车码」按钮在胶囊上方，零遮挡
         val fabExpandedBounds = rule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).getUnclippedBoundsInRoot()
@@ -188,7 +188,7 @@ class TabBarInsetsTest {
             fabExpandedBounds.bottom <= capsuleBounds.top,
         )
 
-        // 3. 模拟系统导航栏安全区（24dp）：胶囊随系统安全区上抬，底部总留白 = 12dp + 24dp = 36dp
+        // 3. 模拟系统导航栏安全区（24dp）：胶囊随系统安全区上抬，底部总留白 = 16dp + 24dp = 40dp
         val insetPx = with(rule.density) { 24.dp.roundToPx() }
         rule.runOnUiThread {
             val windowInsets = WindowInsetsCompat.Builder()
@@ -199,15 +199,15 @@ class TabBarInsetsTest {
         rule.waitForIdle()
         val containerWithInset = rule.onNodeWithTag("floating_capsule_tab_bar").getUnclippedBoundsInRoot()
         val capsuleWithInset = rule.onNodeWithTag("floating_capsule_surface").getUnclippedBoundsInRoot()
-        assertEquals(36f, (containerWithInset.bottom - capsuleWithInset.bottom).value, 1.5f)
-        assertEquals(80f, capturedBottomBarHeight.value, 1.5f)
+        assertEquals(40f, (containerWithInset.bottom - capsuleWithInset.bottom).value, 1.5f)
+        assertEquals(70f, capturedBottomBarHeight.value, 1.5f)
 
-        // 4. 底栏完全收起（translationFraction = 1f）：乘车码按钮同步向下平移 80dp（不含系统栏安全区）
+        // 4. 底栏完全收起（translationFraction = 1f）：乘车码按钮同步向下平移 70dp（不含系统栏安全区）
         val fabBeforeCollapse = rule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).getUnclippedBoundsInRoot()
         rule.runOnUiThread { translationFraction = 1f }
         rule.waitForIdle()
         val fabAfterCollapse = rule.onNodeWithTag(TRANSIT_CODE_FAB_TAG).getUnclippedBoundsInRoot()
-        assertEquals(80f, (fabAfterCollapse.top - fabBeforeCollapse.top).value, 1.5f)
+        assertEquals(70f, (fabAfterCollapse.top - fabBeforeCollapse.top).value, 1.5f)
 
         // 5. 进入子页面（showTabBar = false）：底栏消失且净占位归零
         rule.runOnUiThread {

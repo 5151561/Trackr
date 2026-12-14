@@ -1,6 +1,7 @@
 package com.trackr.core.designsystem.theme
 
 import com.trackr.core.designsystem.theme.specs.HeroStyle
+import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.model.CardLayoutStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
@@ -25,6 +26,7 @@ class ThemeResolverTest {
         assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+        assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertTrue(resolved.specs.controls.useNativeMaterialSwitch)
@@ -40,6 +42,7 @@ class ThemeResolverTest {
         assertEquals(CardLayoutStyle.BentoTiles, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
+        assertEquals(PageStyle.Dashboard, resolved.specs.layout.pageStyle)
         assertEquals(TabBarStyle.FloatingCapsule, resolved.tabBar)
         assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
         assertFalse(resolved.specs.controls.useNativeMaterialSwitch)
@@ -62,6 +65,7 @@ class ThemeResolverTest {
         assertEquals(RouteRailStyle.DottedMatrix, resolved.specs.layout.routeRail)
         assertEquals(IconPackStyle.PixelDotMatrix, resolved.iconPack)
         assertEquals(HeroStyle.Matrix, resolved.specs.layout.heroStyle)
+        assertEquals(PageStyle.Dashboard, resolved.specs.layout.pageStyle)
     }
 
     @Test
@@ -82,6 +86,7 @@ class ThemeResolverTest {
         assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
         assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
         assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+        assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
         assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
         assertEquals(IconPackStyle.LineVector, resolved.iconPack)
         assertEquals(ElderDimens, resolved.tokens.dimens)
@@ -118,6 +123,7 @@ class ThemeResolverTest {
                                     assertEquals(CardLayoutStyle.StandardList, resolved.specs.layout.cardLayout)
                                     assertEquals(RouteRailStyle.ContinuousLine, resolved.specs.layout.routeRail)
                                     assertEquals(HeroStyle.Standard, resolved.specs.layout.heroStyle)
+                                    assertEquals(PageStyle.Standard, resolved.specs.layout.pageStyle)
                                     assertEquals(TabBarStyle.ClassicDocked, resolved.tabBar)
                                     assertEquals(IconPackStyle.LineVector, resolved.iconPack)
                                     assertEquals(ElderDimens, resolved.tokens.dimens)
@@ -128,6 +134,7 @@ class ThemeResolverTest {
                                     assertEquals(card ?: pack.defaultCardLayout, resolved.specs.layout.cardLayout)
                                     assertEquals(rail ?: pack.defaultRouteRail, resolved.specs.layout.routeRail)
                                     assertEquals(pack.defaultHeroStyle, resolved.specs.layout.heroStyle)
+                                    assertEquals(pack.pageStyle, resolved.specs.layout.pageStyle)
                                     assertEquals(tabBar ?: pack.defaultTabBar, resolved.tabBar)
                                     assertEquals(icon ?: pack.defaultIconPack, resolved.iconPack)
                                     assertEquals(pack.surface, resolved.specs.surface)

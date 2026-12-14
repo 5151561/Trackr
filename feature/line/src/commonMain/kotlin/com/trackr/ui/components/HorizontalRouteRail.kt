@@ -1,5 +1,6 @@
 package com.trackr.ui.components
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -66,7 +67,7 @@ import org.jetbrains.compose.resources.stringResource
  * 点整列 = 选这个站，点车标 = 跟随这辆车。
  */
 val HorizontalRailColumnWidth = 56.dp
-private val RailColumnWidth = HorizontalRailColumnWidth
+private val DashboardColumnWidth = 51.dp
 private val RailSidePadding = 16.dp
 private val RailBusLaneHeight = 36.dp
 private val RailTrackHeight = 24.dp
@@ -79,8 +80,17 @@ private val RailVerticalPadding = 16.dp
 private val RailNameExtraHeight = 21.dp
 /** 没有站（还在加载）时按几行估高度 */
 private const val RailDefaultNameLines = 5
-private const val RailColumnWidthValue = 56f
-private const val RailChipWidthValue = 46f
+
+// 仪表盘把目标站放在卡片中央，普通走向条沿用目标站前两站作为起点。
+internal fun horizontalRailOffsetPx(index: Int, dashboard: Boolean, viewportPx: Int, density: androidx.compose.ui.unit.Density): Int =
+    with(density) {
+        if (dashboard) {
+            val center = RailSidePadding + DashboardColumnWidth * (index + .5f)
+            (center.roundToPx() - viewportPx / 2).coerceAtLeast(0)
+        } else {
+            (HorizontalRailColumnWidth * (index - 2).coerceAtLeast(0)).roundToPx()
+        }
+    }
 
 /** 测试用的 tag */
 internal object HorizontalRailTags {
@@ -157,30 +167,38 @@ fun HorizontalRouteRail(
 ) {
     if (stops.isEmpty()) return
 
-    val railHeight = horizontalRailHeight(stops)
-    val stripHeight = railHeight - RailVerticalPadding
+    val dashboard = isDashboard
+    val columnWidth = if (dashboard) DashboardColumnWidth else HorizontalRailColumnWidth
     val nameLines = railNameLines(stops)
-    val contentWidth = RailSidePadding * 2 + RailColumnWidth * stops.size
+    val contentWidth = RailSidePadding * 2 + columnWidth * stops.size
     val selectedOrder = selectedStop?.order ?: 1
     val busColors = MaterialTheme.busColors
     val drawer = routeRailDrawerFor(TrackrTheme.specs.layout.routeRail)
-    val placements = remember(stops, buses) { placeBuses(stops, buses) }
+    val placements = remember(stops, buses, columnWidth) { placeBuses(stops, buses, columnWidth.value) }
 
-    // 没有卡片：轨道和站名直接铺在页面背景上，和竖排走向条一致；左右贴满整宽，组件内留 16dp
+    // 磁贴内按实际车标层数和站名内容撑高，避免无车也预留两层车标、每一站都留候车和响应标签。
+    val orderHeight = with(LocalDensity.current) { 15.sp.toDp() }
+    val laneHeight = if (dashboard) {
+        val tiers = placements.maxOfOrNull { it.tier + 1 } ?: 0
+        orderHeight + RailChipHeight * tiers
+    } else RailBusLaneHeight
+    val railHeight = if (dashboard) null else horizontalRailHeight(stops)
+    val outer = railHeight?.let { Modifier.height(it) } ?: Modifier.padding(top = 4.dp, bottom = 16.dp)
+    val strip = railHeight?.let { Modifier.height(it - RailVerticalPadding) } ?: Modifier
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(railHeight)
+            .then(outer)
             .testTag(HorizontalRailTags.ROOT),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(stripHeight)
+                .then(strip)
                 .horizontalScroll(scrollState)
         ) {
-            Box(Modifier.width(contentWidth).height(stripHeight)) {
+            Box(Modifier.width(contentWidth).then(strip)) {
                 Spacer(
                     Modifier
                         .matchParentSize()
@@ -196,10 +214,10 @@ fun HorizontalRouteRail(
                             val arrowArm = 3.dp.toPx()
                             val arrowSpread = 3.5.dp.toPx()
                             onDrawBehind {
-                                val y = (RailBusLaneHeight + RailTrackHeight / 2).toPx()
+                                val y = (laneHeight + RailTrackHeight / 2).toPx()
                                 for (i in 0 until stops.size - 1) {
-                                    val startX = (RailSidePadding + RailColumnWidth * i + RailColumnWidth / 2).toPx()
-                                    val endX = (RailSidePadding + RailColumnWidth * (i + 1) + RailColumnWidth / 2).toPx()
+                                    val startX = (RailSidePadding + columnWidth * i + columnWidth / 2).toPx()
+                                    val endX = (RailSidePadding + columnWidth * (i + 1) + columnWidth / 2).toPx()
                                     with(drawer) {
                                         drawHorizontalSegment(
                                             startX = startX,
@@ -212,7 +230,7 @@ fun HorizontalRouteRail(
                                                 busColors = busColors
                                             ),
                                             strokeWidthPx = trackStroke,
-                                            hasArrow = i % 3 == 0,
+                                            hasArrow = !dashboard && i % 3 == 0,
                                             arrowPath = arrowPath,
                                             arrowStroke = arrowStroke,
                                             arrowGap = arrowGap,
@@ -226,20 +244,19 @@ fun HorizontalRouteRail(
                 )
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = RailSidePadding)
+                    modifier = Modifier.fillMaxWidth().then(strip).padding(horizontal = RailSidePadding)
                 ) {
                     stops.forEach { stop ->
                         RailStopColumn(
                             stop = stop,
+                            laneHeight = laneHeight,
                             nameLines = nameLines,
                             isSelected = stop.order == selectedStop?.order,
                             isPassed = stop.order < selectedOrder,
                             onSelect = { onSelectStop(stop) },
                             modifier = Modifier
-                                .width(RailColumnWidth)
-                                .height(stripHeight)
+                                .width(columnWidth)
+                                .then(strip)
                         )
                     }
                 }
@@ -248,6 +265,7 @@ fun HorizontalRouteRail(
                     key(placement.bus.busId) {
                         RailBusChip(
                             bus = placement.bus,
+                            columnWidth = columnWidth,
                             position = placement.position,
                             tier = placement.tier,
                             isSelected = placement.bus.busId == selectedBusId,
@@ -263,6 +281,7 @@ fun HorizontalRouteRail(
 /** 每列：车标层留白 + 轨道节点 + 竖排站名 + 条件站的「响应」 */
 @Composable
 private fun RailStopColumn(
+    laneHeight: Dp,
     stop: BusStop,
     nameLines: Int,
     isSelected: Boolean,
@@ -284,7 +303,10 @@ private fun RailStopColumn(
             .clickable { onSelect() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(RailBusLaneHeight))
+        if (isDashboard) {
+            InstrumentLabel(stop.order.toString(), Modifier.height(laneHeight).padding(top = laneHeight - with(LocalDensity.current) { 15.sp.toDp() }),
+                if (isSelected) MaterialTheme.colorScheme.secondary else nameColor)
+        } else Spacer(Modifier.height(laneHeight))
         Box(Modifier.height(RailTrackHeight), contentAlignment = Alignment.Center) {
             StationNode(
                 isSelected = isSelected,
@@ -299,6 +321,7 @@ private fun RailStopColumn(
             color = nameColor,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
+        if (isDashboard && isSelected) DashChip("候车", selected = true, size = 9)
         if (isConditionStop) {
             Text(
                 text = stringResource(LineRes.string.line_rail_condition),
@@ -459,6 +482,7 @@ private fun DrawScope.drawRailBracket(
 /** 车标：位置用 spring 平滑过去；两辆挤在 46dp 内时上下错开一层 */
 @Composable
 private fun RailBusChip(
+    columnWidth: Dp,
     bus: LiveBus,
     position: Float,
     tier: Int,
@@ -474,16 +498,21 @@ private fun RailBusChip(
     )
     val arrived = bus.isArrived
     val containerColor = when {
+        isDashboard -> MaterialTheme.colorScheme.inverseSurface
         isSelected -> MaterialTheme.colorScheme.primaryContainer
         arrived -> busColors.busArrivingAmber
         else -> busColors.busChipContainer
     }
     val contentColor = when {
+        isDashboard -> MaterialTheme.colorScheme.inverseOnSurface
         isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
         arrived -> busColors.busArrivedContent
         else -> busColors.busChipContent
     }
     val shortPlate = remember(bus.plateOrFleetNo) { formatBusChipShortText(bus.plateOrFleetNo) }
+    val distance = if (isDashboard) bus.distanceToTargetMeters?.takeIf { it > 0 }?.let {
+        if (it < 1000) "${it}M" else "${it / 1000}.${it / 100 % 10}K"
+    } else null
 
     Surface(
         onClick = onClick,
@@ -494,7 +523,7 @@ private fun RailBusChip(
         modifier = Modifier
             .offset {
                 val centerPx = with(density) {
-                    (RailSidePadding + RailColumnWidth * animatedPosition + RailColumnWidth / 2).toPx()
+                    (RailSidePadding + columnWidth * animatedPosition + columnWidth / 2).toPx()
                 }
                 val halfChipPx = with(density) { RailChipWidth.toPx() } / 2f
                 IntOffset(
@@ -517,7 +546,7 @@ private fun RailBusChip(
             )
             Spacer(Modifier.width(2.dp))
             Text(
-                text = if (arrived) stringResource(LineRes.string.line_rail_arrived) else shortPlate,
+                text = if (arrived) stringResource(LineRes.string.line_rail_arrived) else distance ?: shortPlate,
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -534,8 +563,8 @@ private data class RailBusPlacement(
     val tier: Int
 )
 
-/** 按位置排车，挤在 [RailChipWidthValue] 以内的车上下错开一层 */
-private fun placeBuses(stops: List<BusStop>, buses: List<LiveBus>): List<RailBusPlacement> {
+/** 按位置排车，挤在 [RailChipWidth] 以内的车上下错开一层 */
+private fun placeBuses(stops: List<BusStop>, buses: List<LiveBus>, width: Float): List<RailBusPlacement> {
     val positioned = buses.mapNotNull { bus ->
         val position = busRailPosition(stops, bus) ?: return@mapNotNull null
         bus to position
@@ -544,8 +573,8 @@ private fun placeBuses(stops: List<BusStop>, buses: List<LiveBus>): List<RailBus
     var lastX = Float.NEGATIVE_INFINITY
     var tier = 0
     return positioned.map { (bus, position) ->
-        val x = position * RailColumnWidthValue
-        tier = if (x - lastX < RailChipWidthValue) (1 - tier) else 0
+        val x = position * width
+        tier = if (x - lastX < RailChipWidth.value) (1 - tier) else 0
         lastX = x
         RailBusPlacement(bus = bus, position = position, tier = tier)
     }

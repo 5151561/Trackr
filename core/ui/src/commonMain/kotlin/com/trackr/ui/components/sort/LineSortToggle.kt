@@ -41,19 +41,23 @@ object LineSortToggleTags {
 fun LineSortToggle(
     sortByArrival: Boolean,
     onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trigger: (@Composable (label: String, openMenu: () -> Unit) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     val defaultLabel = stringResource(UiRes.string.ui_sort_default)
     val byArrivalLabel = stringResource(UiRes.string.ui_sort_by_arrival)
+    val label = if (sortByArrival) byArrivalLabel else defaultLabel
     Box(modifier = modifier) {
-        TextButton(
+        if (trigger != null) {
+            trigger(label) { expanded = true }
+        } else TextButton(
             onClick = { expanded = true },
             contentPadding = PaddingValues(start = 8.dp, end = 2.dp),
             modifier = Modifier.testTag(LineSortToggleTags.TRIGGER)
         ) {
             Text(
-                text = if (sortByArrival) byArrivalLabel else defaultLabel,
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

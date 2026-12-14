@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.routeplan
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +103,11 @@ fun RoutePlanScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    if (isDashboard) {
+        RouteDashboard(state, pagerState, snackbarHostState, modifier, onEvent) { index ->
+            scope.launch { pagerState.animateScrollToPage(index) }
+        }
+    } else Box(modifier = modifier.fillMaxSize()) {
         if (state.canShowMap) {
             RouteMap(
                 state = state.map,

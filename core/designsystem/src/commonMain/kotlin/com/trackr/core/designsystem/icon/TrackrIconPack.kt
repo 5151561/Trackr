@@ -88,12 +88,22 @@ private fun VectorIcon(
 @Immutable
 class DotMatrixGlyph internal constructor(private vararg val rows: String) {
     fun forEachDot(width: Float, height: Float, draw: (x: Float, y: Float, radius: Float) -> Unit) {
+        forEachCell(width, height, selected = false) { x, y, radius, _ -> draw(x, y, radius) }
+    }
+
+    // + 是选中时换色的笔画，* 是选中时才亮起的细节。普通图标和 UIKit 维持原图案。
+    internal fun forEachCell(
+        width: Float, height: Float, selected: Boolean,
+        draw: (x: Float, y: Float, radius: Float, accent: Boolean) -> Unit,
+    ) {
         val cellWidth = width / rows.first().length
         val cellHeight = height / rows.size
         val radius = minOf(cellWidth, cellHeight) * 0.34f
         rows.forEachIndexed { y, row ->
             row.forEachIndexed { x, cell ->
-                if (cell == '#') draw((x + 0.5f) * cellWidth, (y + 0.5f) * cellHeight, radius)
+                if (cell == '#' || cell == '+' || (selected && cell == '*')) {
+                    draw((x + 0.5f) * cellWidth, (y + 0.5f) * cellHeight, radius, selected && cell != '#')
+                }
             }
         }
     }
@@ -102,49 +112,59 @@ class DotMatrixGlyph internal constructor(private vararg val rows: String) {
 
 object PixelIconPack : TrackrIconPack {
     val busGlyph = DotMatrixGlyph(
-        ".#####.",
-        "#.....#",
-        "#######",
-        "#.#.#.#",
-        "#######",
-        ".#...#.",
-        ".......",
+        ".#######.",
+        "#.......#",
+        "#.#####.#",
+        "#.#####.#",
+        "#.......#",
+        "#+.....+#",
+        "#########",
+        ".#.....#.",
+        ".#.....#.",
     )
     val routeGlyph = DotMatrixGlyph(
-        ".##....",
-        ".##....",
-        "..#....",
-        "..###..",
-        "....#..",
-        "....##.",
-        "....##.",
+        ".##...++.",
+        "#..#.+..+",
+        ".##...++.",
+        "..#...#..",
+        "...#.#...",
+        "....#....",
+        "....#....",
+        "...###...",
+        "...###...",
     )
     val timerGlyph = DotMatrixGlyph(
-        "..###..",
-        ".#...#.",
-        "#..#..#",
-        "#..##.#",
-        "#.....#",
-        ".#...#.",
-        "..###..",
+        "..#####..",
+        "....#....",
+        "..#####..",
+        ".#..+..#.",
+        "#...+...#",
+        "#...+++.#",
+        "#.......#",
+        ".#.....#.",
+        "..#####..",
     )
     val meGlyph = DotMatrixGlyph(
-        "..###..",
-        "..###..",
-        "..###..",
-        ".......",
-        ".#####.",
-        "#######",
-        "#.....#",
+        "...###...",
+        "..#...#..",
+        "..#*.*#..",
+        "...###...",
+        ".........",
+        "..#####..",
+        ".#.....#.",
+        "#.......#",
+        "#.......#",
     )
     private val qrGlyph = DotMatrixGlyph(
-        "###.###",
-        "#.#.#.#",
-        "###.###",
-        "...#...",
-        "###.#.#",
-        "#.#..##",
-        "###.#.#",
+        "###.#.###",
+        "#.#...#.#",
+        "###.#.###",
+        "....#....",
+        "#.#.#.#.#",
+        "....#....",
+        "###.#..##",
+        "#.#...#..",
+        "###.#.###",
     )
     private val radarGlyph = DotMatrixGlyph(
         "...#...",

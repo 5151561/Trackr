@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.me
 
+import com.trackr.core.designsystem.component.dashboard.*
 import com.trackr.core.designsystem.resources.color_picker_pick_color
 import com.trackr.core.designsystem.component.ColorPickerDialog
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
@@ -56,6 +57,10 @@ fun ThemeSettingsScreen(
     val colors = state.colors
     val resolved = remember(state.elderMode, state.uxProfile) {
         ThemeResolver.resolve(if (state.elderMode) UiMode.Elder else UiMode.Standard, state.uxProfile)
+    }
+    if (isDashboard && !state.elderMode) {
+        ProfileDashboard(state, resolved, modifier, onEvent)
+        return
     }
     val nativeSystem = colors.source == ThemeColorSource.System && colors.followSystem && systemColors != null
     val seed = themeSeedColor(colors, systemColors)

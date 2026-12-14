@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.me
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,12 +121,13 @@ fun RemindersScreen(
     var showTargetPicker by rememberSaveable { mutableStateOf(false) }
     var pendingTarget by remember { mutableStateOf<QuickReminderTarget?>(null) }
 
+    val dashboard = isDashboard
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
     val layoutDirection = LocalLayoutDirection.current
 
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = if (dashboard) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = {
             MeMessageHost(
@@ -134,7 +136,13 @@ fun RemindersScreen(
             ) { onEvent(RemindersEvent.MessageShown(it)) }
         },
         topBar = {
-            LargeTopAppBar(
+            if (dashboard) {
+                DashTop("定时", badge = "${state.enabledCount} ACTIVE") {
+                    DashIcon(Res.drawable.ic_plus, "新建定时", Modifier.testTag(RemindersTags.FAB_ADD), inverse = true) {
+                        showTargetPicker = true
+                    }
+                }
+            } else LargeTopAppBar(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -179,7 +187,7 @@ fun RemindersScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (!dashboard) ExtendedFloatingActionButton(
                 onClick = { showTargetPicker = true },
                 icon = {
                     Icon(
@@ -205,9 +213,9 @@ fun RemindersScreen(
                 .testTag(RemindersTags.LIST),
             contentPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
+                top = innerPadding.calculateTopPadding() + if (dashboard) 0.dp else 8.dp,
                 end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current + 88.dp
+                bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current + if (dashboard) 16.dp else 88.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -229,7 +237,9 @@ fun RemindersScreen(
             } else {
                 state.nextTrigger?.let { next ->
                     item(key = "hero_next", contentType = "hero") {
-                        NextTriggerHeroCard(
+                        if (dashboard) NextAlarm(next, state.supportsAutoStart) {
+                            onEvent(RemindersEvent.OpenReminder(next.reminder.id))
+                        } else NextTriggerHeroCard(
                             info = next,
                             onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) }
                         )
@@ -237,7 +247,7 @@ fun RemindersScreen(
                 }
 
                 item(key = "section_header", contentType = "section_header") {
-                    Text(
+                    if (dashboard) InstrumentLabel("ALL SCHEDULES", Modifier.padding(top = 4.dp), size = 11) else Text(
                         text = stringResource(MeRes.string.reminders_section_all),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
@@ -464,6 +474,10 @@ private fun ReminderCard(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
+    if (isDashboard) {
+        AlarmTile(reminder, supportsAutoStart, onToggle, onClick)
+        return
+    }
     val contentAlpha = if (reminder.enabled) 1f else 0.52f
     TrackrSurfaceCard(
         onClick = onClick,

@@ -38,6 +38,8 @@ data class BusHomeUiState(
     val selectedProvince: String = "直辖市",
     val locatedCity: TransitCity? = null,
     val cities: List<TransitCity> = emptyList(),
+    /** 本次使用期间手动切换过的城市，按最近一次切换排序。 */
+    val recentCities: List<TransitCity> = emptyList(),
     val citySearchQuery: String = "",
     val isCityPickerOpen: Boolean = false,
     val currentLat: Double = 31.2304,
@@ -184,7 +186,13 @@ data class TrackingCardUi(
     val detail: String,
     val open: LineTarget,
     val spoken: String = "",
-    val watchLineId: String? = null
+    val watchLineId: String? = null,
+    val stopName: String = "",
+    val plate: String = "",
+    val direction: String = "",
+    val stopsRemaining: Int = -1,
+    /** 路线、上车、换乘等提示保留原有的完整上下文。 */
+    val showJourneyContext: Boolean = false
 )
 
 /** 收藏合一列表里的一行 */
@@ -203,13 +211,15 @@ sealed interface FavoriteRowUi {
     data class Stop(
         override val key: String,
         val lineName: String,
-        val boardText: String,
+        val stopName: String,
         val direction: String,
         val arrival: ArrivalUi,
         val open: LineTarget,
         val spoken: String = "",
         override val groupColor: GroupColor? = null
-    ) : FavoriteRowUi
+    ) : FavoriteRowUi {
+        val boardText: String get() = "${stopName}上车"
+    }
 
     /**
      * 收藏的站（issue #47）：「科技园站 · 往北」+ 最先到的几条线「19 2 分 · 325 4 分」+ 最先到那辆的大字。
@@ -238,7 +248,9 @@ sealed interface FavoriteRowUi {
         val routeId: String,
         val title: String,
         val linesText: String,
-        override val groupColor: GroupColor? = null
+        override val groupColor: GroupColor? = null,
+        val lines: List<String> = emptyList(),
+        val legCount: Int = 0
     ) : FavoriteRowUi
 }
 
@@ -260,7 +272,9 @@ data class NearbyStopUi(
     /** 「120 米 · 8 条线 · 地铁 1 号线」 */
     val meta: String,
     val lines: List<NearbyLineUi>,
-    val open: StopTarget
+    val open: StopTarget,
+    val distanceMeters: Int? = null,
+    val subway: String = ""
 )
 
 /** 附近站里的一条线：「325 → 科技园 · 4 分钟」 */

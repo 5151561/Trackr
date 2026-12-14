@@ -1,5 +1,6 @@
 package com.trackr.ui.components
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,6 +208,10 @@ private fun RouteRailStopItem(
         busColors.routeTrackActive
     }
 
+    if (isDashboard && TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) {
+        DashboardStation(stop, isSelected, stationBuses, isLast, onSelectStop, onSelectBus)
+        return
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         VerticalTimelineRow(
             stop = stop,

@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.me
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,13 +103,19 @@ fun ReminderEditScreen(
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
+    val dashboard = isDashboard
 
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(ReminderEditEvent.MessageShown(it)) } },
         topBar = {
-            TopAppBar(
+            if (dashboard) {
+                DashTop("编辑定时提醒", "SCHEDULE EDITOR", { onEvent(ReminderEditEvent.Back) }) {
+                    if (draft != null) DashIcon(Res.drawable.ic_delete, "删除提醒", Modifier.testTag("btn_delete_reminder"),
+                        tint = MaterialTheme.colorScheme.error) { onEvent(ReminderEditEvent.AskDelete) }
+                }
+            } else TopAppBar(
                 title = { Text(text = stringResource(MeRes.string.me_reminder_edit_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { onEvent(ReminderEditEvent.Back) }) {
@@ -139,7 +146,10 @@ fun ReminderEditScreen(
         },
         bottomBar = {
             if (draft != null) {
-                TrackrBottomActionBar {
+                if (dashboard) DashFooter {
+                    DashButton("SAVE SCHEDULE · 保存定时", Modifier.weight(1f).testTag("btn_save_reminder"),
+                        enabled = state.changed && !state.saving) { onEvent(ReminderEditEvent.Save) }
+                } else TrackrBottomActionBar {
                     Button(
                         onClick = { onEvent(ReminderEditEvent.Save) },
                         enabled = state.changed && !state.saving,
@@ -165,6 +175,10 @@ fun ReminderEditScreen(
             return@Scaffold
         }
 
+        if (dashboard) {
+            AlarmEditor(state, draft, innerPadding, { showTimePicker = true }, { showEndTimePicker = true }, onEvent)
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -618,7 +632,7 @@ private fun DayToggle(
 }
 
 @Composable
-private fun ExactAlarmHint(onOpenSettings: () -> Unit) {
+internal fun ExactAlarmHint(onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

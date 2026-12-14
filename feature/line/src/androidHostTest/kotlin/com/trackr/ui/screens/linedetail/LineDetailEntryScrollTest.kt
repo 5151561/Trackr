@@ -17,6 +17,7 @@ import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.RailMode
+import com.trackr.core.model.UxProfile
 import androidx.compose.ui.text.TextLayoutResult
 import com.trackr.ui.components.HorizontalRailTags
 import org.junit.Assert.assertEquals
@@ -67,6 +68,19 @@ class LineDetailEntryScrollTest {
                 LineDetailScreen(state = state, onEvent = {})
             }
         }
+    }
+
+    @Test
+    fun dashboard_centersEntryStopAfterRailMeasurement() {
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                LineDetailScreen(state = stateOf(entryStopOrder = 20), onEvent = {})
+            }
+        }
+        val rail = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).fetchSemanticsNode().boundsInRoot
+        val stop = composeTestRule.onNodeWithContentDescription("S20").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(rail.center.x, stop.center.x, 1f)
     }
 
     @Test

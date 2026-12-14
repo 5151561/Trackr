@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.linedetail
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
@@ -79,6 +80,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.trackr.core.designsystem.component.FullscreenErrorView
 import com.trackr.core.designsystem.component.FullscreenLoadingView
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -121,7 +123,7 @@ import com.trackr.feature.line.resources.line_follow_next_picker_desc
 import com.trackr.feature.line.resources.line_follow_next_picker_title
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
-import com.trackr.ui.components.HorizontalRailColumnWidth
+import com.trackr.ui.components.horizontalRailOffsetPx
 import com.trackr.ui.components.HorizontalRouteRail
 import com.trackr.ui.components.ScheduledReminderDialog
 import com.trackr.ui.components.TransitCodeBottomSheet
@@ -135,6 +137,8 @@ import com.trackr.ui.screens.linedetail.components.FavoriteGroupPickerSheet
 import com.trackr.ui.screens.linedetail.components.StationArrivalContent
 import com.trackr.ui.screens.linedetail.components.overflowMarquee
 import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -203,10 +207,16 @@ fun LineDetailScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
+    val dashboard = isDashboard
     val static = state.static
 
     // 走向条样式是「我的」里的全局设置，线路页不提供切换入口
     val isHorizontalRail = state.railMode == RailMode.Horizontal
+    suspend fun railOffset(index: Int): Int {
+        // 首帧还没完成测量时 viewportSize 为 0，此时计算偏移会把候车站推到最左边。
+        val width = if (dashboard) snapshotFlow { stripScrollState.viewportSize }.first { it > 0 } else 0
+        return horizontalRailOffsetPx(index, dashboard, width, density)
+    }
     // 从某个站点点进来：走向条直接跳到那一站，只跳一次。主卡固定在顶部，不会跟着跳走。
     // 没带站序（搜索、收藏等）就保持从顶部开始；选站、轮询都不会再跳（换向另有滚动，见下）
     var didJumpToEntryStop by rememberSaveable { mutableStateOf(false) }
@@ -221,7 +231,7 @@ fun LineDetailScreen(
         val index = routeRailItemIndex(stops, order)
         val target = (index - 2).coerceAtLeast(0)
         if (isHorizontalRail) {
-            stripScrollState.scrollTo(with(density) { (HorizontalRailColumnWidth * target).roundToPx() })
+            stripScrollState.scrollTo(railOffset(index))
         } else {
             listState.scrollToItem(target)
         }
@@ -237,7 +247,7 @@ fun LineDetailScreen(
         val index = routeRailItemIndex(stops, order)
         val target = (index - 2).coerceAtLeast(0)
         if (isHorizontalRail) {
-            stripScrollState.animateScrollTo(with(density) { (HorizontalRailColumnWidth * target).roundToPx() })
+            stripScrollState.animateScrollTo(railOffset(index))
         } else {
             listState.animateScrollToItem(target)
         }
@@ -253,9 +263,10 @@ fun LineDetailScreen(
         val stops = static.stops
         val order = state.selectedStop?.order ?: return@LaunchedEffect
         if (stops.none { it.order == order }) return@LaunchedEffect
-        val target = (routeRailItemIndex(stops, order) - 2).coerceAtLeast(0)
+        val index = routeRailItemIndex(stops, order)
+        val target = (index - 2).coerceAtLeast(0)
         if (isHorizontalRail) {
-            stripScrollState.scrollTo(with(density) { (HorizontalRailColumnWidth * target).roundToPx() })
+            stripScrollState.scrollTo(railOffset(index))
         } else {
             listState.scrollToItem(target)
         }
@@ -272,7 +283,16 @@ fun LineDetailScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LineTopBar(
+            if (dashboard) {
+                DashTop(static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
+                    static?.line?.endStop?.let { "开往  $it" }.orEmpty(), { onEvent(LineDetailEvent.Back) }, matrix = true) {
+                    if (static != null && state.selectedStop != null) {
+                        DashIcon(if (state.isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star,
+                            if (state.isFavorite) "取消收藏" else "收藏") { onEvent(LineDetailEvent.ToggleFavorite) }
+                        DashIcon(Res.drawable.ic_clock, "定时提醒") { onEvent(LineDetailEvent.OpenReminder) }
+                    }
+                }
+            } else LineTopBar(
                 title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
                 isFavorite = state.isFavorite,
                 actionsEnabled = static != null && state.selectedStop != null,
@@ -356,7 +376,7 @@ fun LineDetailScreen(
                     }
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            DirectionHeader(
+                            if (!dashboard) DirectionHeader(
                                 static = static,
                                 onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) }
                             )
@@ -368,24 +388,28 @@ fun LineDetailScreen(
                                 )
                             }
                             // 主卡：竖排固定在顶部，不跟站点列表一起滚；横排整页一起滚
-                            HeroCard(
+                            val pickStop: () -> Unit = {
+                                state.selectedStop?.let { stop ->
+                                    val index = routeRailItemIndex(static.stops, stop.order)
+                                    val target = (index - 2).coerceAtLeast(0)
+                                    scope.launch {
+                                        if (isHorizontalRail) stripScrollState.animateScrollTo(railOffset(index))
+                                        else listState.animateScrollToItem(target)
+                                    }
+                                }
+                            }
+                            if (dashboard && state.panelMode == PanelMode.STATION_CARD) {
+                                LineDashboard(
+                                    state, static, cardCollapsed, { cardCollapsed = !cardCollapsed }, onEvent,
+                                    modifier = if (isHorizontalRail) Modifier else
+                                        Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
+                                    pick = pickStop
+                                )
+                            } else HeroCard(
                                 state = state,
                                 static = static,
                                 onEvent = onEvent,
-                                onPickStop = {
-                                    val order = state.selectedStop?.order ?: return@HeroCard
-                                    val index = routeRailItemIndex(static.stops, order)
-                                    val target = (index - 2).coerceAtLeast(0)
-                                    scope.launch {
-                                        if (isHorizontalRail) {
-                                            stripScrollState.animateScrollTo(
-                                                with(density) { (HorizontalRailColumnWidth * target).roundToPx() }
-                                            )
-                                        } else {
-                                            listState.animateScrollToItem(target)
-                                        }
-                                    }
-                                },
+                                onPickStop = pickStop,
                                 modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
                                 // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
                                 scrollable = !isHorizontalRail,
@@ -395,7 +419,34 @@ fun LineDetailScreen(
                         }
                     }
 
-                    if (isHorizontalRail) {
+                    if (dashboard) {
+                        Column(contentModifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            topBlock()
+                            if (isHorizontalRail) {
+                                DashTile(padding = 0) {
+                                    TimelineLabel(true)
+                                    HorizontalRouteRail(
+                                        static.stops, live?.buses.orEmpty(), state.selectedStop, state.followedBusId,
+                                        stripScrollState, { onEvent(LineDetailEvent.SelectStop(it)) },
+                                        { onEvent(LineDetailEvent.FollowBus(it)) }, Modifier.fillMaxWidth()
+                                    )
+                                }
+                            } else {
+                                DashTile(Modifier.weight(1f, fill = false)
+                                    .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp)
+                                    .heightIn(max = 340.dp), padding = 0) {
+                                    TimelineLabel(false)
+                                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
+                                        routeRailItems(
+                                            static.stops, busesByOrder, state.selectedStop?.order, state.followedBusId,
+                                            { onEvent(LineDetailEvent.SelectStop(it)) },
+                                            { onEvent(LineDetailEvent.FollowBus(it)) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (isHorizontalRail) {
                         // 横排只有一条横线，没有竖排站点列表；用自定义 Layout 在单次测量流程中将横条居中于剩余高度，
                         // 消除原先 onGloballyPositioned 回写 topBlockHeightPx 导致的首帧高度跳动与二次布局。
                         val availableViewportHeightPx = with(density) {
@@ -870,6 +921,24 @@ private fun LineBottomBar(
     onSwitchDirection: () -> Unit,
     onOpenTransitCode: () -> Unit
 ) {
+    if (isDashboard) {
+        DashFooter {
+            DashButton(if (isTracking) "结束追踪" else "追踪",
+                Modifier.weight(1f), enabled = isTracking || canTrack, onClick = onToggleTracking)
+            if (canSwitchDirection) {
+                if (isSwitchingDirection) CircularProgressIndicator(Modifier.size(36.dp))
+                else DashIcon(Res.drawable.ic_swap, "换向", size = 56, onClick = onSwitchDirection)
+            }
+            if (showTransitCode) {
+                Surface(onClick = onOpenTransitCode, shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        TrackrTheme.icons.Qr("乘车码", size = 22.dp)
+                    }
+                }
+            }
+        }
+        return
+    }
     val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
     val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
     Surface(

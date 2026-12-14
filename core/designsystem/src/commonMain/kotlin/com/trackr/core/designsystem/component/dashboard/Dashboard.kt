@@ -1,0 +1,185 @@
+package com.trackr.core.designsystem.component.dashboard
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.resources.*
+import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
+import androidx.compose.ui.text.font.FontFamily
+import com.trackr.core.designsystem.theme.eta
+import com.trackr.core.designsystem.theme.specs.PageStyle
+import org.jetbrains.compose.resources.DrawableResource
+
+val isDashboard: Boolean
+    @Composable get() = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
+
+@Composable
+fun SignalDot(color: Color = MaterialTheme.colorScheme.secondary, modifier: Modifier = Modifier) {
+    Box(modifier.size(7.dp).background(color, CircleShape))
+}
+
+@Composable
+fun InstrumentLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    size: Int = 10,
+) {
+    Text(
+        text, modifier, color = color, fontFamily = FontFamily.Monospace, fontSize = size.sp,
+        lineHeight = (size + 4).sp, letterSpacing = 0.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+fun MatrixMetric(
+    value: String,
+    size: Int,
+    modifier: Modifier = Modifier,
+    description: String = value,
+    color: Color = LocalContentColor.current,
+) {
+    val numeric = value.all { it in 'A'..'Z' || it.isDigit() || it in " .:" }
+    val style = if (numeric) {
+        MaterialTheme.typography.eta.copy(fontSize = size.sp, lineHeight = size.sp, letterSpacing = (-size * 0.04f).sp)
+    } else {
+        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+    }
+    Text(
+        value, modifier.semantics { contentDescription = description }, color = color,
+        style = style, maxLines = if (numeric) 1 else 2, overflow = TextOverflow.Ellipsis
+    )
+}
+
+
+@Composable
+fun DashTitle(text: String, modifier: Modifier = Modifier, size: Int = 15, color: Color = LocalContentColor.current) {
+    Text(text, modifier, fontSize = size.sp, lineHeight = (size + 5).sp, fontWeight = FontWeight.SemiBold,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
+}
+
+@Composable
+fun DashRow(
+    modifier: Modifier = Modifier,
+    gap: Int = 8,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+@Composable
+fun DashTile(
+    modifier: Modifier = Modifier,
+    inverse: Boolean = false,
+    padding: Int = 16,
+    gap: Int = 10,
+    color: Color = if (inverse) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surface,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
+    CompositionLocalProvider(LocalContentColor provides if (inverse) colors.inverseOnSurface else colors.onSurface) {
+        Column(
+            modifier.fillMaxWidth().clip(shape).background(color)
+                .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(padding.dp),
+            verticalArrangement = Arrangement.spacedBy(gap.dp), content = content
+        )
+    }
+}
+
+@Composable
+fun DashIcon(
+    icon: DrawableResource, label: String, modifier: Modifier = Modifier,
+    inverse: Boolean = false, size: Int = 44,
+    color: Color = if (inverse) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surface,
+    tint: Color = if (inverse) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Box(modifier.size(size.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Icon(vectorResource(icon), label, Modifier.size(if (size < 40) 16.dp else 20.dp), tint = tint)
+    }
+}
+
+@Composable
+fun DashTop(
+    title: String, subtitle: String = "", back: (() -> Unit)? = null, matrix: Boolean = false,
+    badge: String = "", actions: @Composable RowScope.() -> Unit = {}
+) {
+    val colors = MaterialTheme.colorScheme
+    DashRow(Modifier.fillMaxWidth().background(colors.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
+        if (back == null) {
+            DashTitle(title, size = 26)
+            if (badge.isNotBlank()) DashChip(badge, selected = true)
+            Spacer(Modifier.weight(1f))
+        } else {
+            DashIcon(Res.drawable.ic_back, stringResource(Res.string.action_back), onClick = back)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (matrix) MatrixMetric(title, 24) else DashTitle(title, size = 18)
+                if (subtitle.isNotBlank()) InstrumentLabel(subtitle, Modifier.padding(top = 3.dp), size = 11)
+            }
+        }
+        actions()
+    }
+}
+
+@Composable
+fun DashChip(
+    label: String, modifier: Modifier = Modifier, selected: Boolean = false, size: Int = 11,
+    background: Color = if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.background,
+    ink: Color = if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+    dot: Color? = null, onClick: (() -> Unit)? = null
+) {
+    DashRow(modifier.clip(CircleShape).background(background)
+        .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
+            .semantics { this.selected = selected })
+        .padding(horizontal = 10.dp, vertical = if (onClick == null) 3.dp else 7.dp), 5) {
+        if (dot != null) SignalDot(dot)
+        InstrumentLabel(label, color = ink, size = size)
+    }
+}
+
+@Composable
+fun DashFooter(content: @Composable RowScope.() -> Unit) {
+    DashRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+        .padding(horizontal = 16.dp, vertical = 16.dp), 10, content)
+}
+
+@Composable
+fun DashButton(
+    text: String, modifier: Modifier = Modifier, primary: Boolean = true, enabled: Boolean = true,
+    height: Int = 56, dot: Boolean = primary, onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val bg = if (primary) colors.inverseSurface else colors.surface
+    val ink = if (primary) colors.inverseOnSurface else colors.onSurface
+    Row(modifier.heightIn(min = height.dp).clip(CircleShape).background(bg.copy(alpha = if (enabled) 1f else .45f))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (dot) SignalDot()
+        Text(text, color = ink, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium)
+    }
+}

@@ -171,6 +171,7 @@ internal fun watchLineUiOf(wl: WatchedLine, stopName: String): WatchLineUi {
         endStop = wl.line.endStopName,
         arrival = ArrivalText.format(state, lineName = wl.line.lineName, stopName = stopName),
         plate = wl.plate,
+        stopsAway = wl.stopsRemaining.takeIf { wl.hasData && wl.busId != null && it >= 0 },
         detail = listOf(stopsText, wl.plate).filter { it.isNotBlank() }.joinToString(" · ")
     )
 }

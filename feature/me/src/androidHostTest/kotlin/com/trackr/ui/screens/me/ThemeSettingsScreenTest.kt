@@ -35,6 +35,67 @@ class ThemeSettingsScreenTest {
     private fun scrollTo(matcher: SemanticsMatcher) = rule.onNodeWithTag("theme_settings").performScrollToNode(matcher)
 
     @Test
+    fun dashboard_tilesMatchAndRailSwitchTogglesBothDirections() {
+        val state = androidx.compose.runtime.mutableStateOf(MeUiState())
+        val events = mutableListOf<MeEvent>()
+        rule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                MeScreen(state.value, { event ->
+                    events += event
+                    if (event is MeEvent.SetRailMode) state.value = state.value.copy(railMode = event.mode)
+                })
+            }
+        }
+        rule.onNodeWithText("THEME & UX").assertIsDisplayed()
+        val rail = rule.onNodeWithTag("me_rail_tile")
+        val elder = rule.onNodeWithTag("me_elder_tile")
+        val railBounds = rail.getUnclippedBoundsInRoot()
+        val elderBounds = elder.getUnclippedBoundsInRoot()
+        assertEquals(railBounds.top, elderBounds.top)
+        assertEquals(railBounds.bottom, elderBounds.bottom)
+        assertEquals((railBounds.right - railBounds.left).value, (elderBounds.right - elderBounds.left).value, 1f)
+        rail.assertIsOff().performClick()
+        rail.assertIsOn().performClick()
+        rail.assertIsOff()
+        elder.assertIsOff().performClick()
+        assertEquals(listOf(MeEvent.SetRailMode(RailMode.Vertical), MeEvent.SetRailMode(RailMode.Horizontal),
+            MeEvent.SetElderMode(true)), events)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w360dp-h800dp")
+    fun dashboard_previewShowsTransitInfoAndRespondsToOverrides() {
+        settings.setUxProfile(UxProfile.NothingOs)
+        show()
+        for (label in listOf("我的收藏", "M204", "往 深圳湾口岸", "M103 · 往 高新园总站", "末班已过",
+            "开始追踪", "乘车码", "BUS", "ROUTE", "TIMER", "ME")) {
+            rule.onNodeWithText(label).assertIsDisplayed()
+        }
+        rule.onNodeWithTag("theme_preview_rail_DottedMatrix").assertIsDisplayed()
+        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
+        rule.runOnIdle {
+            settings.setUxProfile(UxProfile.NothingOs.copy(tabBarOverride = TabBarStyle.ClassicDocked,
+                routeRailOverride = RouteRailStyle.ContinuousLine, cardLayoutOverride = CardLayoutStyle.StandardList))
+        }
+        rule.onNodeWithTag("theme_preview_rail_ContinuousLine").assertIsDisplayed()
+        rule.onNodeWithTag("theme_preview_classic_tab_bar").assertIsDisplayed()
+        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertDoesNotExist()
+        rule.onNodeWithTag("theme_preview_subtitle").assertTextEquals("NOTHING · LIST · DOCK")
+    }
+
+    @Test
+    fun dashboard_profileUpdatesAndResetsOnlyOverrides() {
+        show()
+        scrollTo(hasTestTag("theme_visual_Nothing"))
+        rule.onNodeWithTag("theme_visual_Nothing").performClick()
+        scrollTo(hasTestTag("theme_card_layout_StandardList"))
+        rule.onNodeWithTag("theme_card_layout_StandardList").performClick()
+        assertEquals(CardLayoutStyle.StandardList, settings.uxProfile.value.cardLayoutOverride)
+        rule.onNodeWithTag("theme_reset_overrides").performClick()
+        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
+    }
+
+    @Test
     fun allNineStylesAreAvailableWithoutExpanding() {
         show()
         scrollTo(hasTestTag("theme_seed_Teal"))

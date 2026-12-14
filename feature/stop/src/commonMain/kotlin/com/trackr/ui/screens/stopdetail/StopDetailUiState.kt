@@ -106,7 +106,8 @@ data class WatchLineUi(
     val endStop: String,
     val arrival: ArrivalDisplay,
     val plate: String,
-    val detail: String
+    val detail: String,
+    val stopsAway: Int? = null
 )
 
 /** 「上了哪辆？」弹层（§2.6 第 ④ 条） */

@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.stopdetail
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -105,6 +106,8 @@ fun StopDetailScreen(
     /** 一次性提示（`StopDetailRoute` 传 `UserMessageHost`） */
     messageHost: @Composable () -> Unit = {}
 ) {
+    val showAll = androidx.compose.runtime.saveable.rememberSaveable(state.stopName) { androidx.compose.runtime.mutableStateOf(false) }
+    val dashboard = isDashboard
     val watch = state.watch.takeIf { !state.selecting }
 
     // 选线模式里系统返回 = 退出选线
@@ -116,8 +119,8 @@ fun StopDetailScreen(
 
     Scaffold(
         modifier = modifier,
-        topBar = { StopDetailTopBar(state = state, watch = watch, onEvent = onEvent) },
-        bottomBar = { StopDetailBottomBar(state = state, watch = watch, onEvent = onEvent) },
+        topBar = { if (dashboard) StopTop(state, onEvent) else StopDetailTopBar(state, watch, onEvent) },
+        bottomBar = { if (dashboard) StopFooter(state, watch, onEvent) else StopDetailBottomBar(state, watch, onEvent) },
         snackbarHost = messageHost
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
@@ -155,8 +158,12 @@ fun StopDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
-                    if (watch != null) watchHeader(watch, onEvent)
-                    lineItems(state, onEvent)
+                    if (dashboard) {
+                        dashboardStopItems(state, watch, showAll.value, { showAll.value = !showAll.value }, onEvent)
+                    } else {
+                        if (watch != null) watchHeader(watch, onEvent)
+                        lineItems(state, onEvent)
+                    }
                 }
             }
         }
@@ -348,8 +355,8 @@ private fun TransitCodeButton(onEvent: (StopDetailEvent) -> Unit) {
 
 // ------------------------------------------------------------------ 普通 / 选线：线路列表
 
-private fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDetailEvent) -> Unit) {
-    if (state.stops.size > 1) {
+internal fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDetailEvent) -> Unit, platforms: Boolean = true) {
+    if (platforms && state.stops.size > 1) {
         item(key = "platforms", contentType = "platforms") {
             PlatformChips(state.platformLabels, state.selectedStopIndex, onEvent)
         }

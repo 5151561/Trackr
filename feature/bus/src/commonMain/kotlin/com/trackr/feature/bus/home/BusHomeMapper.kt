@@ -83,7 +83,10 @@ internal object BusHomeMapper {
                     title = joinDot("一起等 · 已上 ${state.lineName}", watch.stopName),
                     arrival = ArrivalUi.of(display),
                     detail = joinDot("坐到 ${state.targetStopName}", loadingDetail),
-                    open = open
+                    open = open,
+                    direction = terminalText(state.endStopName),
+                    stopsRemaining = state.stopsRemaining,
+                    showJourneyContext = true
                 )
             )
             group != null -> {
@@ -108,6 +111,9 @@ internal object BusHomeMapper {
                         arrival = ArrivalUi.of(display),
                         detail = joinDot(phaseText, loadingDetail),
                         open = open,
+                        direction = terminalText(state.endStopName),
+                        stopsRemaining = state.stopsRemaining,
+                        showJourneyContext = true,
                         // 车上（等下车）不读「快去上车」那套
                         spoken = if (state.legPhase == LegPhase.ON_BOARD) {
                             ""
@@ -139,6 +145,11 @@ internal object BusHomeMapper {
                         title = joinDot("追踪 ${state.lineName}", state.targetStopName),
                         arrival = ArrivalUi.of(display),
                         detail = singleDetail,
+                        stopName = state.targetStopName,
+                        plate = state.pinnedPlate,
+                        direction = terminalText(state.endStopName),
+                        stopsRemaining = state.stopsRemaining,
+                        showJourneyContext = followUpName != null || state.isSignalLost,
                         open = open,
                         spoken = ArrivalText.spoken(
                             sessionState,
@@ -186,6 +197,11 @@ internal object BusHomeMapper {
                 stopName = watch.stopName,
                 towards = line.line.endStopName
             ),
+            stopName = watch.stopName,
+            plate = line.plate,
+            direction = terminalText(line.line.endStopName),
+            stopsRemaining = line.stopsRemaining,
+            showJourneyContext = inChoice,
             watchLineId = line.line.lineId
         )
     }
@@ -294,7 +310,7 @@ internal object BusHomeMapper {
         return FavoriteRowUi.Stop(
             key = item.key,
             lineName = lineName,
-            boardText = "${fav.targetStopName}上车",
+            stopName = fav.targetStopName,
             direction = terminalText(fav.endStop, fav.startStop),
             arrival = ArrivalUi.of(display),
             open = lineTargetOf(fav, lineName),
@@ -386,7 +402,9 @@ internal object BusHomeMapper {
             key = item.key,
             routeId = route.id,
             title = routeTitle(route),
-            linesText = linesText
+            linesText = linesText,
+            lines = lines,
+            legCount = route.legs.size
         )
     }
 
@@ -413,6 +431,8 @@ internal object BusHomeMapper {
             val lines = if (state.sortNearbyByArrival) stop.lines.sortedBy { arrivalRank(it) } else stop.lines
             NearbyStopUi(
                 key = nearbyKey(stop),
+                distanceMeters = stop.distanceMeters?.takeIf { it >= 0 },
+                subway = stop.subwayLineNames.firstOrNull().orEmpty(),
                 name = stop.name,
                 meta = joinDot(
                     RouteProjectionMath.formatDistanceText(stop.distanceMeters),

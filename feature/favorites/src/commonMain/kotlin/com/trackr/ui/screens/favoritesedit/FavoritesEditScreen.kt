@@ -2,6 +2,9 @@
 
 package com.trackr.ui.screens.favoritesedit
 
+import com.trackr.core.designsystem.component.dashboard.*
+import com.trackr.core.designsystem.theme.groupAccentColor
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -55,6 +59,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -157,6 +164,8 @@ fun FavoritesEditScreen(
     onEvent: (FavoritesEditEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dashboard = isDashboard
+    var deleteGroup by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<FavoriteGroup?>(null) }
     var deletingKey by remember { mutableStateOf<String?>(null) }
@@ -179,7 +188,11 @@ fun FavoritesEditScreen(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TopAppBar(
+            if (dashboard) {
+                DashTop("编辑收藏", "GROUPS · LONG-PRESS TO REORDER", { onEvent(FavoritesEditEvent.Back) }) {
+                    DashIcon(Res.drawable.ic_check, "完成", inverse = true) { onEvent(FavoritesEditEvent.Done) }
+                }
+            } else TopAppBar(
                 title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { onEvent(FavoritesEditEvent.Back) }) {
@@ -212,16 +225,21 @@ fun FavoritesEditScreen(
                 end = 16.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(if (dashboard) 10.dp else 16.dp)
         ) {
             item(key = "groups_title") {
-                SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_groups))
+                if (dashboard) DashRow {
+                    InstrumentLabel("GROUPS · 收藏分组", Modifier.weight(1f), size = 11)
+                    DashChip("+ 新建分组", Modifier.testTag("btn_create_favorite_group"), selected = true) {
+                        showCreateGroup = true
+                    }
+                } else SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_groups))
             }
 
             item(key = "groups_card") {
                 TrackrSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = if (dashboard) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     ReorderableColumn(
@@ -229,9 +247,33 @@ fun FavoritesEditScreen(
                         onReorder = { onEvent(FavoritesEditEvent.ReorderGroups(it)) },
                         autoScroll = autoScroll,
                         viewportProvider = { viewportRef.value }
-                    ) { id, handle ->
+                    ) { id, handle, _ ->
                         val group = groupById[id] ?: return@ReorderableColumn
-                        GroupRow(
+                        if (dashboard) {
+                            DashRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
+                                Box(handle.width(24.dp).height(44.dp).semantics { contentDescription = "拖动排序" },
+                                    contentAlignment = Alignment.Center) {
+                                    SignalDot(group.color?.let { groupAccentColor(it) } ?: MaterialTheme.colorScheme.onSurface)
+                                }
+                                DashRow(Modifier.weight(1f)) {
+                                    DashTitle(group.name, Modifier.weight(1f, fill = false))
+                                    InstrumentLabel("${itemCountByGroupId[id] ?: 0} ITEMS")
+                                }
+                                DashIcon(Res.drawable.ic_edit, "编辑分组", Modifier.testTag("btn_edit_group_$id"),
+                                    size = 34, color = MaterialTheme.colorScheme.background,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant) {
+                                    deleteGroup = false
+                                    editingGroup = group
+                                }
+                                DashIcon(Res.drawable.ic_delete, "删除分组", Modifier.testTag("btn_delete_group_$id"), size = 34,
+                                    color = MaterialTheme.colorScheme.background, tint = MaterialTheme.colorScheme.onSurfaceVariant) {
+                                    deleteGroup = true
+                                    editingGroup = group
+                                }
+                            }
+                            if (id != groupIds.last()) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.background)
+                        } else GroupRow(
                             group = group,
                             count = itemCountByGroupId[group.id] ?: 0,
                             handle = handle,
@@ -239,14 +281,14 @@ fun FavoritesEditScreen(
                         )
                     }
 
-                    if (favoriteGroups.isNotEmpty()) {
+                    if (!dashboard && favoriteGroups.isNotEmpty()) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
                     }
 
-                    Row(
+                    if (!dashboard) Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreateGroup = true }
@@ -272,7 +314,10 @@ fun FavoritesEditScreen(
             }
 
             item(key = "favorites_title") {
-                SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_favorites))
+                if (dashboard) DashRow(Modifier.padding(top = 10.dp)) {
+                    InstrumentLabel("ALL ITEMS · 长按拖拽排序", Modifier.weight(1f), size = 11)
+                    InstrumentLabel("${items.size} TOTAL")
+                } else SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_favorites))
             }
 
             if (items.isEmpty()) {
@@ -288,7 +333,7 @@ fun FavoritesEditScreen(
                 item(key = "favorites_card") {
                     TrackrSurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = if (dashboard) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         ReorderableColumn(
@@ -296,9 +341,12 @@ fun FavoritesEditScreen(
                             onReorder = { onEvent(FavoritesEditEvent.MoveItems(it)) },
                             autoScroll = autoScroll,
                             viewportProvider = { viewportRef.value }
-                        ) { key, handle ->
+                        ) { key, handle, lifted ->
                             val item = itemByKey[key] ?: return@ReorderableColumn
-                            FavoriteRow(
+                            if (dashboard) DashboardFavoriteRow(
+                                item, groupById[item.groupId], handle, lifted,
+                                onClick = { groupingKey = key }, onDelete = { deletingKey = key }
+                            ) else FavoriteRow(
                                 item = item,
                                 groupName = groupNames[item.groupId],
                                 handle = handle,
@@ -328,8 +376,12 @@ fun FavoritesEditScreen(
     editingGroup?.let { group ->
         EditGroupDialog(
             group = group,
+            deleteFirst = deleteGroup,
             count = items.count { it.groupId == group.id },
-            onDismiss = { editingGroup = null },
+            onDismiss = {
+                editingGroup = null
+                deleteGroup = false
+            },
             onSave = { name, color ->
                 editingGroup = null
                 onEvent(FavoritesEditEvent.RenameGroup(group.id, name))
@@ -515,6 +567,40 @@ private fun FavoriteRow(
                 modifier = Modifier.size(18.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun DashboardFavoriteRow(
+    item: FavoriteItem, group: FavoriteGroup?, handle: Modifier, lifted: Boolean,
+    onClick: () -> Unit, onDelete: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val ink = if (lifted) colors.inverseOnSurface else colors.onSurface
+    val (badge, title, detail) = when (item) {
+        is FavoriteItem.Stop -> Triple(item.stop.displayLineName, item.stop.targetStopName, "→ ${item.stop.endStop}")
+        is FavoriteItem.Station -> Triple("站台", listOf(item.station.stopName, item.station.platformLabel)
+            .filter { it.isNotBlank() }.joinToString(" · "), "整站实时来车")
+        is FavoriteItem.Route -> Triple("路线", item.title(), item.route.legs
+            .mapNotNull { it.primaryLine?.lineName }.joinToString(" › ") +
+            if (item.route.legs.size > 1) " · 换乘 ${item.route.legs.size - 1} 次" else "")
+    }
+    DashRow(Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .background(if (lifted) colors.inverseSurface else colors.surface)
+        .clickable(onClick = onClick).testTag("favorite_row_${item.key}")
+        .heightIn(min = 66.dp).padding(horizontal = 6.dp), 3) {
+        DragHandle(handle)
+        Column(Modifier.weight(1f)) {
+            DashRow {
+                DashChip(badge, Modifier.widthIn(max = 86.dp), selected = !lifted && item is FavoriteItem.Stop)
+                DashTitle(title, Modifier.weight(1f), 14, ink)
+            }
+            InstrumentLabel(detail, Modifier.padding(top = 4.dp), ink.copy(alpha = .65f))
+        }
+        DashChip(group?.name ?: "不分组", Modifier.widthIn(max = 78.dp), size = 10,
+            dot = group?.color?.let { groupAccentColor(it) }, background = ink.copy(alpha = .07f), ink = ink)
+        DashIcon(Res.drawable.ic_delete, "删除收藏", Modifier.testTag("btn_delete_favorite_${item.key}"),
+            size = 36, color = Color.Transparent, tint = ink.copy(alpha = .55f), onClick = onDelete)
     }
 }
 
@@ -705,7 +791,7 @@ private fun ReorderableColumn(
     onReorder: (List<String>) -> Unit,
     autoScroll: EdgeAutoScroller,
     viewportProvider: () -> Rect,
-    row: @Composable (id: String, handle: Modifier) -> Unit
+    row: @Composable (id: String, handle: Modifier, lifted: Boolean) -> Unit
 ) {
     val density = LocalDensity.current
     var rowHeightPx by remember { mutableFloatStateOf(with(density) { 56.dp.toPx() }) }
@@ -820,7 +906,7 @@ private fun ReorderableItemBox(
     onDragDelta: (Float) -> Unit,
     onDragEnd: (order: List<String>) -> Unit,
     onDragCancel: () -> Unit,
-    row: @Composable (id: String, handle: Modifier) -> Unit
+    row: @Composable (id: String, handle: Modifier, lifted: Boolean) -> Unit
 ) {
     // 每行独立的把手坐标容器，非可观察，避免布局回调触发重组
     val handleCoordsRef = remember { MutableRef<LayoutCoordinates?>(null) }
@@ -866,6 +952,7 @@ private fun ReorderableItemBox(
         else -> lettingWayShift.value
     }
     val lifted = dragging || settling != null
+    val dashboard = isDashboard
     val currentIndex by rememberUpdatedState(index)
     val currentOrder by rememberUpdatedState(order)
 
@@ -880,9 +967,10 @@ private fun ReorderableItemBox(
             .graphicsLayer {
                 translationY = shift
                 shadowElevation = if (lifted) dragElevation else 0f
+                if (dashboard) shape = RoundedCornerShape(24.dp)
             }
             .background(
-                if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+                if (lifted && !dashboard) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
             )
     ) {
         row(
@@ -915,7 +1003,8 @@ private fun ReorderableItemBox(
                         onDragEnd = { onDragEnd(currentOrder) },
                         onDragCancel = onDragCancel
                     )
-                }
+                },
+            lifted
         )
     }
 }
@@ -1031,6 +1120,7 @@ private fun NameDialog(
 
 @Composable
 private fun EditGroupDialog(
+    deleteFirst: Boolean,
     group: FavoriteGroup,
     count: Int,
     onDismiss: () -> Unit,
@@ -1039,11 +1129,11 @@ private fun EditGroupDialog(
 ) {
     var name by remember(group.id) { mutableStateOf(group.name) }
     var color by remember(group.id) { mutableStateOf(group.color) }
-    var confirmingDelete by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(deleteFirst) }
 
     if (confirmingDelete) {
         AlertDialog(
-            onDismissRequest = { confirmingDelete = false },
+            onDismissRequest = { if (deleteFirst) onDismiss() else confirmingDelete = false },
             title = { Text(stringResource(FavoritesRes.string.fav_edit_delete_group_title, group.name)) },
             text = {
                 Text(
@@ -1057,7 +1147,7 @@ private fun EditGroupDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(Res.string.action_cancel)) }
+                TextButton(onClick = { if (deleteFirst) onDismiss() else confirmingDelete = false }) { Text(stringResource(Res.string.action_cancel)) }
             }
         )
     } else {

@@ -1,0 +1,146 @@
+package com.trackr.ui.screens.linedetail
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.dashboard.*
+import com.trackr.core.model.*
+import com.trackr.core.domain.arrival.ArrivalText
+import com.trackr.core.domain.arrival.ArrivalState
+import com.trackr.core.domain.math.RouteProjectionMath
+
+private fun LiveBus.distanceLabel() = RouteProjectionMath.formatDistanceText(distanceToTargetMeters)
+    .replace("公里", "KM").replace("米", "M")
+
+private val LineStatic.hours get() = "${ArrivalText.clockText(line.firstTime).ifBlank { "—" }}–${ArrivalText.clockText(line.lastTime).ifBlank { "—" }}"
+private val LineStatic.fare get() = line.price.removeSuffix("元").let {
+    if (it.split('~', '～', '-', '–').all { part -> part.trim().toDoubleOrNull() != null }) "¥$it" else it.ifBlank { "—" }
+}
+
+private fun LineDetailUiState.approaching(): List<LiveBus> {
+    val remaining = live?.buses.orEmpty().toMutableList()
+    return buildList {
+        repeat(3) {
+            val next = ArrivalText.nearestBus(selectedStop?.order ?: 1, remaining) ?: return@buildList
+            remaining.remove(next)
+            add(next)
+        }
+    }
+}
+
+@Composable
+internal fun LineDashboard(
+    state: LineDetailUiState, static: LineStatic, collapsed: Boolean, toggle: () -> Unit,
+    onEvent: (LineDetailEvent) -> Unit, modifier: Modifier, pick: () -> Unit
+) {
+    val order = state.selectedStop?.order ?: 1
+    val live = state.live
+    val buses = remember(live, order) { state.approaching() }
+    val nearest = buses.firstOrNull()
+    val status = remember(static, live, order) {
+        dashboardArrival(static, live, order, live?.updatedAtMillis?.takeIf { it > 0 }?.let { ArrivalText.localTimeOf(it) })
+    }
+    val arrival = status.arrival
+    val showLive = status.isLive && state.errorMessage == null
+    val display = ArrivalText.format(arrival)
+    val eta = when (arrival) {
+        is ArrivalState.Arriving -> "NOW"
+        is ArrivalState.OnTheWay -> arrival.minutes?.let { "$it MIN" } ?: display.headline
+        ArrivalState.Loading -> display.detail
+        else -> display.headline
+    }
+    val ink = MaterialTheme.colorScheme.inverseOnSurface
+    val muted = ink.copy(alpha = .68f)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DashTile(inverse = true, padding = 16, gap = 10, onClick = toggle) {
+            DashRow {
+                if (showLive) SignalDot(modifier = Modifier.testTag("line_live_indicator"))
+                InstrumentLabel(
+                    when {
+                        state.errorMessage != null -> "更新失败"
+                        showLive -> "LIVE ARRIVAL"
+                        else -> status.label
+                    },
+                    color = if (showLive) ink else muted, size = 11,
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    InstrumentLabel(if (collapsed) eta else listOfNotNull(nearest?.friendlyPlate, nearest?.distanceLabel())
+                        .filter { it.isNotBlank() }.joinToString(" · "), color = muted, size = 11)
+                }
+            }
+            if (!collapsed) {
+                DashRow {
+                    MatrixMetric(eta, 40, Modifier.weight(1f), display.headline)
+                    Column(Modifier.weight(1f).clickable(onClick = pick), horizontalAlignment = Alignment.End) {
+                        DashTitle(state.selectedStop?.name ?: "选择候车站")
+                        val away = (arrival as? ArrivalState.OnTheWay)?.stopsAway
+                        if (away == null) Text(display.detail, fontSize = 11.sp, lineHeight = 15.sp, color = muted)
+                        else InstrumentLabel(if (away == 1) "1 STOP AWAY" else "$away STOPS AWAY",
+                            Modifier.padding(top = 4.dp), muted, 11)
+                    }
+                }
+            }
+            if (!collapsed && !live?.buses.isNullOrEmpty()) {
+                HorizontalDivider(color = ink.copy(alpha = .14f))
+                DashRow {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }.forEachIndexed { i, minutes ->
+                            DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
+                        }
+                    }
+                    InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable { onEvent(LineDetailEvent.OpenBusList) }
+                        .padding(vertical = 5.dp), ink, 11)
+                }
+            }
+        }
+        if (!collapsed) {
+            DashRow(gap = 8) {
+                listOf("HOURS" to static.hours, "FARE" to static.fare, "STOPS" to "${static.stops.size} 站").forEach { (key, data) ->
+                    DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = { onEvent(LineDetailEvent.OpenTimetable) }) {
+                        InstrumentLabel(key)
+                        InstrumentLabel(data, color = LocalContentColor.current, size = 11)
+                    }
+                }
+            }
+            if (state.railMode == RailMode.Horizontal && buses.isNotEmpty()) {
+                ApproachingFleet(order, buses.take(2), showLive, onEvent)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TimelineLabel(horizontal: Boolean) {
+    DashRow(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp)) {
+        InstrumentLabel(if (horizontal) "ROUTE TIMELINE · HORIZONTAL" else "ROUTE TIMELINE · VERTICAL",
+            Modifier.weight(1f), size = 11)
+        InstrumentLabel(if (horizontal) "← 左右滑动 →" else "上下滑动")
+    }
+}
+
+@Composable
+private fun ApproachingFleet(
+    order: Int, approaching: List<LiveBus>, showLive: Boolean, onEvent: (LineDetailEvent) -> Unit,
+) {
+    DashTile(Modifier.testTag("line_approaching_fleet"), padding = 12, gap = 8) {
+        InstrumentLabel("APPROACHING FLEET", size = 11)
+        approaching.forEachIndexed { index, bus ->
+            DashRow(Modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .clickable { onEvent(LineDetailEvent.FollowBus(bus)) }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                SignalDot(if (index == 0 && showLive) MaterialTheme.colorScheme.secondary else LocalContentColor.current)
+                InstrumentLabel(bus.friendlyPlate, color = LocalContentColor.current, size = 11)
+                val arrival = ArrivalText.format(ArrivalText.stateForBus(order, bus))
+                InstrumentLabel(listOf(arrival.detail, bus.distanceLabel()).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f))
+                MatrixMetric(if (arrival.unit == "分钟") "${arrival.value} MIN" else arrival.headline, 20)
+            }
+        }
+    }
+}

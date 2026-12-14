@@ -1,5 +1,15 @@
 package com.trackr.ui.screens.linedetail
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import com.trackr.core.model.LineOperatingState
+import com.trackr.core.model.LiveBus
+import com.trackr.core.model.TrackingSessionState
+import com.trackr.core.model.UxProfile
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -73,6 +83,73 @@ class LineDetailBottomBarTest {
                 LineDetailScreen(state = state, onEvent = onEvent)
             }
         }
+    }
+
+    @Test
+    fun dashboard_preservesTrackingAndStationSelectionAcrossRailModes() {
+        val events = mutableListOf<LineDetailEvent>()
+        val mode = androidx.compose.runtime.mutableStateOf(RailMode.Horizontal)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                LineDetailScreen(stateOf(reverseLine).copy(railMode = mode.value), { events += it })
+            }
+        }
+        composeTestRule.onNodeWithText("ROUTE TIMELINE · HORIZONTAL").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("换向").performClick()
+        composeTestRule.onNodeWithText("追踪").performClick()
+        composeTestRule.runOnIdle { mode.value = RailMode.Vertical }
+        composeTestRule.onNodeWithText("ROUTE TIMELINE · VERTICAL").assertIsDisplayed()
+        composeTestRule.onNodeWithText("第4站").performClick()
+        composeTestRule.onNodeWithText("HOURS").performClick()
+        assertEquals(listOf(LineDetailEvent.SwitchDirection, LineDetailEvent.ToggleTracking,
+            LineDetailEvent.SelectStop(stops[3]), LineDetailEvent.OpenTimetable), events)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w320dp-h700dp")
+    fun dashboard_ordersFactsFleetAndRailAndKeepsTrackingButtonOnOneLine() {
+        val bus = LiveBus("b1", "闽B07881D", 1, etaSeconds = 480)
+        val state = stateOf(reverseLine).copy(
+            live = LineLive(listOf(bus)),
+            trackingSession = TrackingSessionState(isActive = true, lineId = line.lineId, targetOrder = stops[2].order)
+        )
+        val events = mutableListOf<LineDetailEvent>()
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs, darkTheme = true) {
+                LineDetailScreen(state, { events += it })
+            }
+        }
+        composeTestRule.onNodeWithTag("line_live_indicator", useUnmergedTree = true).assertIsDisplayed()
+        val fleet = composeTestRule.onNodeWithTag("line_approaching_fleet").assertIsDisplayed().getUnclippedBoundsInRoot()
+        listOf("HOURS", "FARE", "STOPS").forEach { label ->
+            val tile = composeTestRule.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(tile.bottom < fleet.top)
+        }
+        val timeline = composeTestRule.onNodeWithText("ROUTE TIMELINE · HORIZONTAL").getUnclippedBoundsInRoot()
+        assertTrue(fleet.bottom < timeline.top)
+        val button = composeTestRule.onNodeWithText("结束追踪").assertIsDisplayed()
+        val bounds = button.getUnclippedBoundsInRoot()
+        assertEquals(56f, (bounds.bottom - bounds.top).value, 1f)
+        composeTestRule.onNode(hasText("闽B07881D") and hasAnyAncestor(hasTestTag("line_approaching_fleet"))).performClick()
+        composeTestRule.onNodeWithText("HOURS").performClick()
+        button.performClick()
+        assertEquals(listOf(LineDetailEvent.FollowBus(bus), LineDetailEvent.OpenTimetable, LineDetailEvent.ToggleTracking), events)
+    }
+
+    @Test
+    fun dashboard_noServiceHasNoLiveIndicatorOrEmptyFleet() {
+        val state = stateOf(reverseLine).copy(live = LineLive(emptyList(), operatingState = LineOperatingState.WAITING))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs, darkTheme = true) {
+                LineDetailScreen(state, {})
+            }
+        }
+        composeTestRule.onNodeWithText("首班 05:30").assertIsDisplayed()
+        composeTestRule.onNodeWithText("LIVE ARRIVAL").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("line_live_indicator", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("line_approaching_fleet").assertDoesNotExist()
+        composeTestRule.onNodeWithText("ALL 0 BUSES →").assertDoesNotExist()
+        composeTestRule.onNodeWithText("追踪").assertIsDisplayed()
     }
 
     @Test

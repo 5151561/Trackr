@@ -2,6 +2,7 @@
 
 package com.trackr.ui.screens.routeedit
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -123,6 +124,7 @@ fun RouteEditScreen(
     onEvent: (RouteEditEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dashboard = isDashboard
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -133,7 +135,10 @@ fun RouteEditScreen(
             )
         },
         topBar = {
-            TopAppBar(
+            if (dashboard) {
+                DashTop(if (state.isEditing) "编辑路线" else "新建路线", "CUSTOM MULTI-LEG ROUTE",
+                    { onEvent(RouteEditEvent.Back) }) { Spacer(Modifier.width(44.dp)) }
+            } else TopAppBar(
                 title = {
                     Text(
                         text = if (state.isEditing) "编辑路线" else "新建多段路线",
@@ -154,7 +159,10 @@ fun RouteEditScreen(
             )
         },
         bottomBar = {
-            TrackrBottomActionBar {
+            if (dashboard) DashFooter {
+                DashButton(if (state.isSaving) "保存中…" else "SAVE ROUTE · 保存路线",
+                    Modifier.weight(1f).testTag("btn_save_route"), enabled = !state.isSaving) { onEvent(RouteEditEvent.Save) }
+            } else TrackrBottomActionBar {
                 OutlinedButton(
                     onClick = { onEvent(RouteEditEvent.AddLeg) },
                     modifier = Modifier
@@ -183,7 +191,7 @@ fun RouteEditScreen(
             }
         }
     ) { innerPadding ->
-        LazyColumn(
+        if (dashboard) RouteDraft(state, innerPadding, onEvent) else LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,

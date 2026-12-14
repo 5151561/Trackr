@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import com.trackr.core.designsystem.theme.specs.ControlSpec
 import com.trackr.core.designsystem.theme.specs.HeroStyle
+import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.designsystem.theme.specs.LayoutSpec
 import com.trackr.core.designsystem.theme.specs.SurfaceSpec
 import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
@@ -47,6 +48,7 @@ interface ThemePack {
     val surface: SurfaceSpec
     val controls: ControlSpec
     val motion: TrackrMotionSpec
+    val pageStyle: PageStyle get() = PageStyle.Standard
     val defaultHeroStyle: HeroStyle
     val defaultCardLayout: CardLayoutStyle
     val defaultTabBar: TabBarStyle
@@ -81,6 +83,7 @@ internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme = Resolved
             cardLayout = profile.cardLayoutOverride ?: defaultCardLayout,
             routeRail = profile.routeRailOverride ?: defaultRouteRail,
             heroStyle = defaultHeroStyle,
+            pageStyle = pageStyle,
         ),
         motion = motion,
     ),

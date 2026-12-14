@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +54,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.model.CardLayoutStyle
 import com.trackr.feature.bus.citypicker.CityPickerBottomSheet
 import com.trackr.feature.bus.resources.Res as BusRes
@@ -71,6 +73,9 @@ import org.jetbrains.compose.resources.vectorResource
 internal object BusHomeTags {
     const val LIST = "bus_home_list"
     const val CITY_TITLE = "bus_home_city"
+    const val LOCATE = "bus_home_locate"
+    const val QUICK_PAY = "bus_home_quick_pay"
+    const val NEAREST = "bus_home_nearest"
     const val SEARCH = "bus_home_search"
     const val TRACKING_CARD = "bus_home_tracking"
     const val STOP_TRACKING = "bus_home_stop_tracking"
@@ -105,6 +110,8 @@ fun BusHomeScreen(
     onEvent: (BusHomeEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dashboard = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
+    val showFab = state.showTransitCodeButton && !dashboard
     val fabState = rememberTransitCodeFabState()
     // 「本城线路」展开没有：纯界面状态，换城市后回到折叠
     var cityLinesExpanded by rememberSaveable(state.currentCity.cityId) { mutableStateOf(false) }
@@ -114,12 +121,14 @@ fun BusHomeScreen(
     val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
-        modifier = modifier
+        modifier = if (dashboard) modifier else modifier
             .nestedScroll(fabState.nestedScrollConnection)
             .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            BusHomeTopBar(
+            if (dashboard) {
+                DashboardTopBar(state, onEvent)
+            } else BusHomeTopBar(
                 cityName = state.currentCity.cityName,
                 onCityClick = { onEvent(BusHomeEvent.OpenCityPicker) },
                 scrollBehavior = topBarScrollBehavior
@@ -127,7 +136,7 @@ fun BusHomeScreen(
         },
         floatingActionButton = {
             // 「我的」里关掉了就不显示（用 NFC 刷卡的人嫌它挡住列表最后几条）
-            if (state.showTransitCodeButton) {
+            if (showFab) {
                 TransitCodeFab(
                     expanded = fabState.expanded,
                     onClick = { onEvent(BusHomeEvent.TransitCodeClicked) },
@@ -150,7 +159,11 @@ fun BusHomeScreen(
         val pullState = rememberPullToRefreshState()
         val layoutDirection = LocalLayoutDirection.current
         val dimens = TrackrTheme.dimens
-        val cardLayout = TrackrTheme.specs.layout.cardLayout
+        val cardLayout = if (dashboard && LocalDensity.current.fontScale > 1.25f) {
+            CardLayoutStyle.StandardList
+        } else TrackrTheme.layout.cardLayout
+        val gutter = if (dashboard) 16.dp else 0.dp
+        val gap = if (dashboard) 12.dp else dimens.spaceS
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onEvent(BusHomeEvent.Refresh) },
@@ -172,19 +185,20 @@ fun BusHomeScreen(
                     .fillMaxSize()
                     .testTag(BusHomeTags.LIST),
                 contentPadding = PaddingValues(
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                    top = innerPadding.calculateTopPadding() + TrackrTheme.dimens.spaceM,
+                    start = innerPadding.calculateStartPadding(layoutDirection) + gutter,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + gutter,
+                    top = innerPadding.calculateTopPadding() + if (dashboard) 0.dp else dimens.spaceM,
                     // 留出底栏和悬浮按钮的高度，最后一个站不被挡住（按钮关掉了就不用留）
                     bottom = innerPadding.calculateBottomPadding() + LocalBottomBarHeight.current +
-                        if (state.showTransitCodeButton) FAB_CLEARANCE else 0.dp
+                        if (showFab) FAB_CLEARANCE else gutter
                 ),
-                verticalArrangement = Arrangement.spacedBy(TrackrTheme.dimens.spaceS)
+                horizontalArrangement = Arrangement.spacedBy(if (dashboard) gap else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) {
                 // 同时追多项时一项一张卡（一起等的每条线也各一张），各自点进自己的线路页
                 state.trackingCards.forEach { card ->
                     fullWidthItem(key = card.key, contentType = "tracking") {
-                        TrackingCard(
+                        if (dashboard) DashboardTrackingCard(card, onEvent) else TrackingCard(
                             card = card,
                             onOpen = { onEvent(BusHomeEvent.OpenLine(card.open)) },
                             onStop = { onEvent(BusHomeEvent.StopTracking(card.sessionId, card.watchLineId)) }
@@ -192,8 +206,14 @@ fun BusHomeScreen(
                     }
                 }
 
-                fullWidthItem(key = "search", contentType = "search") {
-                    SearchEntry(onClick = { onEvent(BusHomeEvent.OpenSearch) })
+                if (!dashboard) {
+                    fullWidthItem(key = "search", contentType = "search") {
+                        SearchEntry(onClick = { onEvent(BusHomeEvent.OpenSearch) })
+                    }
+                } else if (state.showTransitCodeButton || state.nearbyCards.isNotEmpty()) {
+                    fullWidthItem(key = "shortcuts", contentType = "shortcuts") {
+                        DashboardShortcuts(state, onEvent)
+                    }
                 }
 
                 state.locationIssue?.let { issue ->
@@ -204,6 +224,7 @@ fun BusHomeScreen(
 
                 favoritesSection(
                     state = state,
+                    dashboard = dashboard,
                     cardLayout = cardLayout,
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
@@ -212,12 +233,21 @@ fun BusHomeScreen(
 
                 nearbySection(
                     state = state,
+                    dashboard = dashboard,
                     cardLayout = cardLayout,
                     horizontalPadding = dimens.screenPadding,
                     itemSpacing = dimens.spaceS,
                     onEvent = onEvent
                 )
 
+                if (dashboard) {
+                    fullWidthItem(key = "create_route", contentType = "action") {
+                        TextButton(
+                            onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                            modifier = Modifier.fillMaxWidth().testTag("btn_home_create_route")
+                        ) { Text("+ 新建路线") }
+                    }
+                }
                 cityLinesSection(
                     state = state,
                     expanded = cityLinesExpanded,
@@ -234,6 +264,7 @@ fun BusHomeScreen(
             locatedCity = state.locatedCity,
             selectedProvince = state.selectedProvince,
             cities = state.cities,
+            recentCities = state.recentCities,
             searchQuery = state.citySearchQuery,
             onSearchQueryChange = { onEvent(BusHomeEvent.CitySearchChanged(it)) },
             onSelectProvince = { onEvent(BusHomeEvent.ProvinceSelected(it)) },

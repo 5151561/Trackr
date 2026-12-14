@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.stopdetail
 
+import com.trackr.core.model.UxProfile
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -99,6 +100,26 @@ class StopDetailScreenTest {
                 StopDetailScreen(state = state, onEvent = { events += it })
             }
         }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
+    fun dashboard_promotesNearestLineAndKeepsBoardingActions() {
+        val watch = WatchTogetherUi(2, listOf(
+            WatchLineUi("L325", "325", "科技园", row325.arrival, "", "", 2),
+            WatchLineUi("L19", "19", "蛇口港", row19.arrival, "", "", 1)
+        ))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                StopDetailScreen(base.copy(watch = watch), { events += it })
+            }
+        }
+        composeTestRule.onNodeWithText("FIRST TO ARRIVE").performClick()
+        composeTestRule.onNodeWithText("+ 加一条").performClick()
+        composeTestRule.onNodeWithText("I BOARDED · 我上车了").performClick()
+        composeTestRule.onNodeWithText("结束").performClick()
+        assertEquals(listOf(StopDetailEvent.OpenLine(row19), StopDetailEvent.AddLine,
+            StopDetailEvent.ConfirmBoarded, StopDetailEvent.StopWatching), events)
     }
 
     @Test

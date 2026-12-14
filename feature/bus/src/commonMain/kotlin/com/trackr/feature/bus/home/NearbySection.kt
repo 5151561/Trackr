@@ -51,13 +51,14 @@ import org.jetbrains.compose.resources.vectorResource
  */
 internal fun LazyGridScope.nearbySection(
     state: BusHomeUiState,
+    dashboard: Boolean,
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
     onEvent: (BusHomeEvent) -> Unit
 ) {
     fullWidthItem(key = "nearby_header", contentType = "section_header") {
-        SectionHeader(
+        if (dashboard) DashboardNearbyHeader(state, onEvent) else SectionHeader(
             title = stringResource(BusRes.string.bus_nearby_title),
             modifier = Modifier.testTag(BusHomeTags.NEARBY_HEADER),
             trailing = if (state.nearbyCards.isNotEmpty()) {
@@ -88,6 +89,9 @@ internal fun LazyGridScope.nearbySection(
             EmptyHint(text = stringResource(BusRes.string.bus_nearby_empty)) {
                 TextButton(onClick = { onEvent(BusHomeEvent.RetryLocation) }) { Text(stringResource(Res.string.action_relocate)) }
             }
+        }
+        dashboard -> state.nearbyCards.forEach { stop ->
+            fullWidthItem(stop.key, "nearby_stop") { DashboardNearbyStop(stop, onEvent) }
         }
         else -> adaptiveTileItems(
             items = state.nearbyCards,

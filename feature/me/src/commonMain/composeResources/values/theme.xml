@@ -39,6 +39,8 @@
     <string name="theme_preview_last">末班已过</string>
     <string name="theme_preview_favorites">我的收藏</string>
     <string name="theme_preview_track">开始追踪</string>
+    <string name="theme_preview_one_stop">1 站</string>
+    <string name="theme_preview_timer">定时</string>
     <string name="theme_preview_bus">公交</string>
     <string name="theme_preview_route">路线</string>
     <string name="theme_preview_me">我的</string>

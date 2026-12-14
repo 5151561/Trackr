@@ -46,6 +46,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.designsystem.theme.specs.PageStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
 import com.trackr.core.navigation.Navigator
@@ -204,7 +205,8 @@ private fun TrackrNavApp(
     }
 
     val platformTabBar = koinInject<AppTabBar>()
-    val floatingCapsuleTabBar = remember { FloatingCapsuleTabBar() }
+    val dashboard = TrackrTheme.layout.pageStyle == PageStyle.Dashboard
+    val floatingCapsuleTabBar = remember(dashboard) { FloatingCapsuleTabBar(dashboard) }
     val tabBar: AppTabBar = when (TrackrTheme.tabBar) {
         TabBarStyle.ClassicDocked -> platformTabBar
         TabBarStyle.FloatingCapsule -> floatingCapsuleTabBar

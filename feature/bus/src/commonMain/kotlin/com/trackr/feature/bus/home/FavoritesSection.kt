@@ -88,6 +88,7 @@ internal const val COLLAPSED_FAVORITES_LIMIT = 4
  */
 internal fun LazyGridScope.favoritesSection(
     state: BusHomeUiState,
+    dashboard: Boolean,
     cardLayout: CardLayoutStyle = CardLayoutStyle.StandardList,
     horizontalPadding: Dp = 12.dp,
     itemSpacing: Dp = 8.dp,
@@ -97,7 +98,9 @@ internal fun LazyGridScope.favoritesSection(
     val showCityFilter = state.favoritesCurrentCityOnly || state.hasOtherCityFavorites
 
     fullWidthItem(key = "fav_header", contentType = "section_header") {
-        SectionHeader(
+        if (dashboard) {
+            DashboardFavoritesHeader(state, hasAny, onEvent)
+        } else SectionHeader(
             title = stringResource(BusRes.string.bus_favorites_title),
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,7 +125,14 @@ internal fun LazyGridScope.favoritesSection(
         )
     }
 
-    if (state.favoriteGroups.isNotEmpty()) {
+    if (dashboard && showCityFilter) {
+        fullWidthItem(key = "fav_cities", contentType = "fav_cities") {
+            FavoritesCityFilterToggle(state.favoritesCurrentCityOnly) {
+                onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it))
+            }
+        }
+    }
+    if (!dashboard && state.favoriteGroups.isNotEmpty()) {
         fullWidthItem(key = "fav_chips", contentType = "fav_chips") {
             GroupChips(state = state, onSelect = { onEvent(BusHomeEvent.SelectGroup(it)) })
         }
@@ -162,7 +172,9 @@ internal fun LazyGridScope.favoritesSection(
             state.favoriteRows
         }
 
-        adaptiveTileItems(
+        if (dashboard) {
+            dashboardFavorites(visibleRows, cardLayout, onEvent)
+        } else adaptiveTileItems(
             items = visibleRows,
             cardLayout = cardLayout,
             key = { it.key },

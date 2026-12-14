@@ -1,5 +1,7 @@
 package com.trackr.ui.screens.routeplan
 
+import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.UxProfile
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,6 +143,23 @@ class RoutePlanScreenTest {
                 }
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp", sdk = [34])
+    fun dashboard_actionsUseSelectedSchemeAndKeepCustomRouteEntry() {
+        val state = RoutePlanUiState("起点", "终点", schemeTabs = demoTabs, selectedTab = 1)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                RoutePlanScreen(state, { events += it })
+            }
+        }
+        composeTestRule.onNodeWithTag("btn_route_plan_create_custom").tap()
+        assertEquals(RoutePlanEvent.CreateCustomRoute, lastAction())
+        composeTestRule.onNodeWithTag("btn_start_tracking").tap()
+        assertEquals(RoutePlanEvent.StartTracking(demoTabs[1].scheme), lastAction())
+        composeTestRule.onNodeWithTag("btn_save_favorite").tap()
+        assertEquals(RoutePlanEvent.OpenSaveDialog, lastAction())
     }
 
     @Test

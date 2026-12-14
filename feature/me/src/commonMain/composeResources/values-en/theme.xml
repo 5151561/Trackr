@@ -39,6 +39,8 @@
     <string name="theme_preview_last">Last bus departed</string>
     <string name="theme_preview_favorites">Favorites</string>
     <string name="theme_preview_track">Start tracking</string>
+    <string name="theme_preview_one_stop">1 stop</string>
+    <string name="theme_preview_timer">Timer</string>
     <string name="theme_preview_bus">Bus</string>
     <string name="theme_preview_route">Routes</string>
     <string name="theme_preview_me">Me</string>

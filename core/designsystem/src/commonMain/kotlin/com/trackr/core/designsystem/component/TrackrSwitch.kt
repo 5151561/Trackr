@@ -94,11 +94,7 @@ fun TrackrSwitch(
         },
         label = "trackrSwitchTrackColor",
     )
-    val thumbColor = if (checked) {
-        MaterialTheme.colorScheme.inverseOnSurface
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val thumbColor = if (checked) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.surface
     val accentDotColor = MaterialTheme.colorScheme.secondary
 
     val interactionSource = remember { MutableInteractionSource() }

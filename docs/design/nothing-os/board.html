@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Trackr × Nothing OS — 12-Screen Design Artboard</title>
+<style>
+  :root {
+    --bg: #E8EAEF;
+    --dot: #CFD3DC;
+    --ink: #141416;
+    --muted: #6B6E73;
+    --red: #D71921;
+    --scale: 0.72;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--dot) 1.2px, transparent 1.2px);
+    background-size: 24px 24px;
+    color: var(--ink);
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 24px;
+    background: rgba(240, 241, 243, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(20, 20, 22, 0.08);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--red); }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: 0.04em; }
+  .brand-sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill-group {
+    display: inline-flex; background: #FFFFFF; padding: 3px; border-radius: 999px; gap: 2px;
+  }
+  .pill-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .pill-btn.active { background: var(--ink); color: #FFFFFF; }
+  .board {
+    padding: 36px 32px 80px;
+    display: flex; flex-wrap: wrap; gap: 36px 28px;
+    justify-content: center; align-items: flex-start;
+  }
+  .artboard-item {
+    display: flex; flex-direction: column; gap: 10px;
+    transition: opacity 0.2s;
+  }
+  .artboard-item.hidden { display: none; }
+  .artboard-meta {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 0 6px;
+    width: calc(390px * var(--scale));
+  }
+  .meta-zh { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .meta-en { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--muted); }
+  .phone-frame {
+    width: calc(390px * var(--scale));
+    border-radius: calc(28px * var(--scale));
+    overflow: hidden;
+    background: #F0F1F3;
+    box-shadow: 0 14px 36px rgba(20, 20, 22, 0.12), 0 0 0 1px rgba(20, 20, 22, 0.06);
+    cursor: zoom-in;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .phone-frame:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 22px 48px rgba(20, 20, 22, 0.18), 0 0 0 1px rgba(20, 20, 22, 0.1);
+  }
+  .phone-frame img { display: block; width: 100%; height: auto; }
+  .phone-frame iframe {
+    display: none; border: none; width: 390px; height: 900px;
+    transform-origin: top left; transform: scale(var(--scale));
+  }
+  body.live-mode .phone-frame { height: calc(900px * var(--scale)); cursor: default; }
+  body.live-mode .phone-frame img { display: none; }
+  body.live-mode .phone-frame iframe { display: block; }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(20, 20, 22, 0.84); backdrop-filter: blur(8px);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox-caption { color: #FFFFFF; font-size: 14px; margin-bottom: 14px; font-family: ui-monospace, monospace; }
+  .lightbox img {
+    max-height: 86vh; max-width: 92vw; border-radius: 26px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  }
+</style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <div class="brand-title">TRACKR × NOTHING OS ARTBOARD</div>
+        <div class="brand-sub">12 SCREENS · PURE SOLID TILES · PIXEL DOT-MATRIX · UX PROFILE SPEC</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="pill-group" id="group-filter">
+        <button class="pill-btn active" data-filter="all">ALL (12)</button>
+        <button class="pill-btn" data-filter="bus">公交/收藏</button>
+        <button class="pill-btn" data-filter="transit">线路/站点</button>
+        <button class="pill-btn" data-filter="route">路线</button>
+        <button class="pill-btn" data-filter="me">定时/我的</button>
+      </div>
+      <div class="pill-group" id="zoom-control">
+        <button class="pill-btn" data-scale="0.55">55%</button>
+        <button class="pill-btn active" data-scale="0.72">72%</button>
+        <button class="pill-btn" data-scale="1">100%</button>
+      </div>
+      <div class="pill-group" id="mode-control">
+        <button class="pill-btn active" data-mode="png">PNG 稿</button>
+        <button class="pill-btn" data-mode="html">实时 HTML</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="board">
+    
+    <article class="artboard-item" data-group="bus" data-img="screens/01_bus_home.png" data-title="01 · 公交首页 · BUS HOME">
+      <div class="artboard-meta">
+        <span class="meta-zh">01 · 公交首页</span>
+        <span class="meta-en">BUS HOME</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/01_bus_home.png" alt="01 · 公交首页" loading="lazy"/>
+        <iframe class="view-html" data-src="html/01_bus_home.html" title="01 · 公交首页"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="bus" data-img="screens/02_city_picker.png" data-title="02 · 城市选择 · CITY PICKER">
+      <div class="artboard-meta">
+        <span class="meta-zh">02 · 城市选择</span>
+        <span class="meta-en">CITY PICKER</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/02_city_picker.png" alt="02 · 城市选择" loading="lazy"/>
+        <iframe class="view-html" data-src="html/02_city_picker.html" title="02 · 城市选择"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="bus" data-img="screens/03_favorites_edit.png" data-title="03 · 编辑收藏 · FAVORITES EDIT">
+      <div class="artboard-meta">
+        <span class="meta-zh">03 · 编辑收藏</span>
+        <span class="meta-en">FAVORITES EDIT</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/03_favorites_edit.png" alt="03 · 编辑收藏" loading="lazy"/>
+        <iframe class="view-html" data-src="html/03_favorites_edit.html" title="03 · 编辑收藏"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="transit" data-img="screens/04_line_vertical.png" data-title="04A · 线路详情（竖排） · LINE · VERTICAL RAIL">
+      <div class="artboard-meta">
+        <span class="meta-zh">04A · 线路详情（竖排）</span>
+        <span class="meta-en">LINE · VERTICAL RAIL</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/04_line_vertical.png" alt="04A · 线路详情（竖排）" loading="lazy"/>
+        <iframe class="view-html" data-src="html/04_line_vertical.html" title="04A · 线路详情（竖排）"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="transit" data-img="screens/05_line_horizontal.png" data-title="04B · 线路详情（横排） · LINE · HORIZONTAL RAIL">
+      <div class="artboard-meta">
+        <span class="meta-zh">04B · 线路详情（横排）</span>
+        <span class="meta-en">LINE · HORIZONTAL RAIL</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/05_line_horizontal.png" alt="04B · 线路详情（横排）" loading="lazy"/>
+        <iframe class="view-html" data-src="html/05_line_horizontal.html" title="04B · 线路详情（横排）"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="transit" data-img="screens/06_stop_detail.png" data-title="05 · 站点详情（一起等） · STOP · WATCH TOGETHER">
+      <div class="artboard-meta">
+        <span class="meta-zh">05 · 站点详情（一起等）</span>
+        <span class="meta-en">STOP · WATCH TOGETHER</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/06_stop_detail.png" alt="05 · 站点详情（一起等）" loading="lazy"/>
+        <iframe class="view-html" data-src="html/06_stop_detail.html" title="05 · 站点详情（一起等）"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="route" data-img="screens/07_route_plan.png" data-title="06A · 路线规划 · ROUTE PLAN">
+      <div class="artboard-meta">
+        <span class="meta-zh">06A · 路线规划</span>
+        <span class="meta-en">ROUTE PLAN</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/07_route_plan.png" alt="06A · 路线规划" loading="lazy"/>
+        <iframe class="view-html" data-src="html/07_route_plan.html" title="06A · 路线规划"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="route" data-img="screens/08_route_edit.png" data-title="06B · 新建多段路线 · CUSTOM ROUTE">
+      <div class="artboard-meta">
+        <span class="meta-zh">06B · 新建多段路线</span>
+        <span class="meta-en">CUSTOM ROUTE</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/08_route_edit.png" alt="06B · 新建多段路线" loading="lazy"/>
+        <iframe class="view-html" data-src="html/08_route_edit.html" title="06B · 新建多段路线"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="me" data-img="screens/09_reminders.png" data-title="07A · 定时提醒列表 · TIMERS">
+      <div class="artboard-meta">
+        <span class="meta-zh">07A · 定时提醒列表</span>
+        <span class="meta-en">TIMERS</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/09_reminders.png" alt="07A · 定时提醒列表" loading="lazy"/>
+        <iframe class="view-html" data-src="html/09_reminders.html" title="07A · 定时提醒列表"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="me" data-img="screens/10_reminder_edit.png" data-title="07B · 编辑定时提醒 · TIMER EDITOR">
+      <div class="artboard-meta">
+        <span class="meta-zh">07B · 编辑定时提醒</span>
+        <span class="meta-en">TIMER EDITOR</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/10_reminder_edit.png" alt="07B · 编辑定时提醒" loading="lazy"/>
+        <iframe class="view-html" data-src="html/10_reminder_edit.html" title="07B · 编辑定时提醒"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="me" data-img="screens/11_me_settings.png" data-title="08A · 我的 · ME">
+      <div class="artboard-meta">
+        <span class="meta-zh">08A · 我的</span>
+        <span class="meta-en">ME</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/11_me_settings.png" alt="08A · 我的" loading="lazy"/>
+        <iframe class="view-html" data-src="html/11_me_settings.html" title="08A · 我的"></iframe>
+      </div>
+    </article>
+    
+    <article class="artboard-item" data-group="me" data-img="screens/12_ux_profile.png" data-title="08B · 外观与 UX Profile · UX PROFILE COMPOSER">
+      <div class="artboard-meta">
+        <span class="meta-zh">08B · 外观与 UX Profile</span>
+        <span class="meta-en">UX PROFILE COMPOSER</span>
+      </div>
+      <div class="phone-frame">
+        <img class="view-png" src="screens/12_ux_profile.png" alt="08B · 外观与 UX Profile" loading="lazy"/>
+        <iframe class="view-html" data-src="html/12_ux_profile.html" title="08B · 外观与 UX Profile"></iframe>
+      </div>
+    </article>
+    
+  </main>
+
+  <div class="lightbox" id="lightbox">
+    <div class="lightbox-caption" id="lb-caption"></div>
+    <img id="lb-img" src="" alt=""/>
+  </div>
+
+<script>
+  document.querySelectorAll('#group-filter .pill-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#group-filter .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const f = btn.dataset.filter;
+      document.querySelectorAll('.artboard-item').forEach(el => {
+        el.classList.toggle('hidden', f !== 'all' && el.dataset.group !== f);
+      });
+    };
+  });
+  document.querySelectorAll('#zoom-control .pill-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#zoom-control .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.style.setProperty('--scale', btn.dataset.scale);
+    };
+  });
+  document.querySelectorAll('#mode-control .pill-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#mode-control .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const live = btn.dataset.mode === 'html';
+      document.body.classList.toggle('live-mode', live);
+      if (live) {
+        document.querySelectorAll('iframe[data-src]').forEach(f => {
+          if (!f.src) f.src = f.dataset.src;
+        });
+      }
+    };
+  });
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lb-img');
+  const lbCap = document.getElementById('lb-caption');
+  document.querySelectorAll('.artboard-item').forEach(el => {
+    el.querySelector('.phone-frame').onclick = () => {
+      if (document.body.classList.contains('live-mode')) return;
+      lbImg.src = el.dataset.img;
+      lbCap.textContent = el.dataset.title;
+      lb.classList.add('open');
+    };
+  });
+  lb.onclick = () => lb.classList.remove('open');
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('open'); });
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.trackr.feature.bus.citypicker
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -236,9 +237,17 @@ fun CityPickerBottomSheet(
     hotCities: List<TransitCity>? = null,
     allCities: List<TransitCity> = cities,
     /** 当前连不上数据源的城市名（标记为离线） */
-    unreachableCityNames: Set<String> = emptySet()
+    unreachableCityNames: Set<String> = emptySet(),
+    recentCities: List<TransitCity> = emptyList()
 ) {
     val effectiveCities = if (allCities.isNotEmpty()) allCities else cities
+
+    if (isDashboard) {
+        CityDirectory(currentCity, locatedCity, selectedProvince, effectiveCities, searchQuery,
+            onSearchQueryChange, onSelectProvince, onSelectCity, onRelocate, onDismiss, modifier,
+            unreachableCityNames, recentCities, hotCities)
+        return
+    }
 
     TrackrBottomSheet(
         onDismissRequest = onDismiss,

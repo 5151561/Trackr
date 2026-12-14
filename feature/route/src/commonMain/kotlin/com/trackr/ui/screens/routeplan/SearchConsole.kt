@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.routeplan
 
+import com.trackr.core.designsystem.component.dashboard.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,7 +81,8 @@ internal fun SearchConsole(
     tipsField: TipsField?,
     tips: List<AmapTipItem>,
     onEvent: (RoutePlanEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    schemeCount: Int = 0
 ) {
     // 光标落在哪个框。空着的时候弹一条「我的位置」选项，两个框一样
     var originFocused by remember { mutableStateOf(false) }
@@ -101,7 +103,30 @@ internal fun SearchConsole(
 
     val consoleShape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
     Column(modifier = modifier) {
-        Card(
+        if (isDashboard) {
+            DashTile(Modifier.testTag("top_search_console"), gap = 12) {
+                DashRow(gap = 12) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaceInputRow(originText, "起点", MaterialTheme.colorScheme.onSurface, "input_origin", "清空起点",
+                            ImeAction.Default, { onEvent(RoutePlanEvent.OriginChanged(it)) },
+                            { onEvent(RoutePlanEvent.ClearOrigin) }, {}, { originFocused = it })
+                        PlaceInputRow(destText, "终点", MaterialTheme.colorScheme.secondary, "input_dest", "清空终点",
+                            ImeAction.Search, { onEvent(RoutePlanEvent.DestChanged(it)) },
+                            { onEvent(RoutePlanEvent.ClearDest) }, { onEvent(RoutePlanEvent.Submit) }, { destFocused = it })
+                    }
+                    DashIcon(Res.drawable.ic_swap_vertical, "互换起终点", Modifier.testTag("btn_swap_origin_dest"), true) {
+                        onEvent(RoutePlanEvent.SwapOriginDest)
+                    }
+                }
+                DashRow {
+                    InstrumentLabel("+ CUSTOM MULTI-LEG ROUTE", Modifier.weight(1f).testTag("btn_route_plan_create_custom")
+                        .clickable { onEvent(RoutePlanEvent.CreateCustomRoute) }.padding(vertical = 4.dp), size = 11)
+                    InstrumentLabel(if (schemeCount == 0 || focusedField != null) "规划路线 →" else "$schemeCount SCHEMES",
+                        Modifier.testTag("btn_trigger_plan").clickable { onEvent(RoutePlanEvent.Submit) }.padding(vertical = 4.dp),
+                        MaterialTheme.colorScheme.onSurface, 11)
+                }
+            }
+        } else Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(elevation = 8.dp, shape = consoleShape)
@@ -248,6 +273,8 @@ private fun PlaceInputRow(
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
+                .then(if (isDashboard) Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 11.dp) else Modifier)
                 .onFocusChanged { onFocusChanged(it.isFocused) }
                 .testTag(inputTag),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),

@@ -1,5 +1,6 @@
 package com.trackr.app
 
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -92,10 +93,43 @@ class ThemeSwitchNavigationTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dashboard_accentsOnlySelectedIconAndLeavesLabelAreaClear() {
+        val tabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
+        val bar = FloatingCapsuleTabBar(dashboard = true)
+        var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
+        var profile by mutableStateOf(UxProfile.NothingOs)
+        rule.setContent {
+            TrackrTheme(uxProfile = profile, darkTheme = false) {
+                bar.Content(tabs, selected, { selected = it }, Modifier)
+            }
+        }
+
+        for (pack in IconPackStyle.entries) {
+            rule.runOnIdle { profile = UxProfile.NothingOs.copy(iconPackOverride = pack) }
+            for (tab in tabs) {
+                rule.runOnIdle { selected = tab }
+                for (key in tabs) {
+                    val image = rule.onNodeWithTag("floating_tab_${key::class.simpleName}")
+                        .captureToImage().asAndroidBitmap()
+                    val redRows = (0 until image.height).filter { y ->
+                        (0 until image.width).any { x ->
+                            val pixel = image.getPixel(x, y)
+                            Color.red(pixel) - Color.green(pixel) > 50
+                        }
+                    }
+                    assertEquals("$pack / $key", key == tab, redRows.isNotEmpty())
+                    assertTrue("红色只应出现在图标内", redRows.all { it < image.height * .6f })
+                }
+            }
+        }
+    }
+
+    @Test
     fun floatingCapsuleTabBar_exposesTabRoleAndSwitchesTabs() {
         var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
         val tabs = listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More)
-        val tabBar = FloatingCapsuleTabBar()
+        val tabBar = FloatingCapsuleTabBar(dashboard = true)
 
         rule.setContent {
             TrackrTheme(uxProfile = UxProfile.NothingOs) {
@@ -110,6 +144,7 @@ class ThemeSwitchNavigationTest {
 
         rule.onNodeWithTag("floating_capsule_tab_bar").assertIsDisplayed()
         rule.onNodeWithTag("floating_tab_Home")
+            .assert(hasText("BUS"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
             .assertIsSelected()
 

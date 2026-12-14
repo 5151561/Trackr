@@ -697,6 +697,9 @@ class BusHomeViewModel(
             edit {
                 it.copy(
                     currentCity = city,
+                    recentCities = (listOf(it.currentCity) + it.recentCities)
+                        .filterNot { previous -> previous.matchesCity(city) || previous.cityName.isBlank() }
+                        .distinctBy { previous -> previous.uniqueKey }.take(5),
                     selectedProvince = city.province.ifBlank {
                         ProvinceCityCatalog.inferProvince(city.cityName, city.mygolbsCityCode)
                     },
