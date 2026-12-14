@@ -402,4 +402,50 @@ class TrackrSharedElementsTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("step_0").assertIsDisplayed()
     }
+
+    @Test
+    fun preActivateLineAnchor_skipsExtraFrameWhenMountedAndCleansUpOnCancel() {
+        val registry = SharedOriginRegistry()
+        val key = TrackrSharedKey.LineBadge(SharedOrigin.HomeFavorite, "putian", "331", "s1", "stop_331")
+
+        // 1. 按下预激活后取消（如滑动）：未触发导航时立即释放
+        registry.preActivateLineAnchor(key)
+        assertEquals(true, registry.isActiveLineKey(key))
+        assertEquals(false, registry.isAnchorMounted(key))
+        registry.markAnchorMounted(key)
+        assertEquals(true, registry.isAnchorMounted(key))
+        registry.cancelPreActivatedAnchor(key)
+        assertEquals(false, registry.isActiveLineKey(key))
+        assertEquals(false, registry.isAnchorMounted(key))
+
+        // 2. 预激活并已落位后触发点击：OnDemandSharedLauncher 同帧同步执行，无需等待下一帧
+        var launcher: OnDemandSharedLauncher? = null
+        composeTestRule.setContent {
+            TrackrTheme {
+                SharedTransitionLayout {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                        launcher = rememberOnDemandSharedLauncher()
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        registry.preActivateLineAnchor(key)
+        registry.markAnchorMounted(key)
+        val executed = mutableListOf<String>()
+        launcher!!.invoke(
+            hasAnchor = true,
+            activate = { registry.recordLineOpen(key) },
+            canProceed = { true },
+            release = { registry.releaseActiveAnchor(key) },
+            action = { executed += "open_331" },
+            isAlreadyMounted = { registry.isAnchorMounted(key) },
+        )
+        // 未推进时钟即可同步完成导航，且已登记的导航锚点不会被迟到的取消手势误清
+        assertEquals(listOf("open_331"), executed)
+        registry.cancelPreActivatedAnchor(key)
+        assertEquals(true, registry.isActiveLineKey(key))
+        assertEquals(key, registry.resolveLineKey("putian", "331", "s1"))
+    }
 }

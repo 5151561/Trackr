@@ -61,6 +61,7 @@ fun BusHomeRoute(
                             originRegistry?.releaseActiveAnchor(sharedKey)
                         },
                         { navigator.open(event.target) },
+                        isAlreadyMounted = { sharedKey != null && originRegistry?.isAnchorMounted(sharedKey) == true },
                     )
                 }
                 is BusHomeEvent.OpenStop -> if (canNavigate()) {

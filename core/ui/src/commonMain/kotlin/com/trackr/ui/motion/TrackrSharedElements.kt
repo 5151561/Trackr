@@ -21,9 +21,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import com.trackr.core.designsystem.component.LocalSharedAnimatedVisibilityScope
 import com.trackr.core.designsystem.component.LocalSharedTransitionScope
 import com.trackr.core.designsystem.theme.TrackrTheme
@@ -70,12 +76,43 @@ class SharedOriginRegistry(val denseListsEnabled: Boolean = false) {
     private var pendingOpenKey: TrackrSharedKey.LineBadge? = null
 
     // 2. 当前处于前台/转场中的活跃锚点（Composable State）：
-    //    点击时点亮源端那 1 个节点，直到详情页彻底退出（onDispose）才释放，保证前进与返回共享元素均完整触发。
+    //    点击（或按下预激活）时点亮源端那 1 个节点，直到详情页彻底退出（onDispose）才释放，保证前进与返回共享元素均完整触发。
     private var activeAnchorKey by mutableStateOf<TrackrSharedKey.LineBadge?>(null)
+
+    // 3. 已完成布局放置（onPlaced）的活跃锚点：按下阶段预激活并已落位时，点击瞬间可跳过额外等待一帧直接导航。
+    private var mountedAnchorKey: TrackrSharedKey.LineBadge? = null
+
+    fun preActivateLineAnchor(key: TrackrSharedKey.LineBadge) {
+        if (activeAnchorKey != key) {
+            mountedAnchorKey = null
+            activeAnchorKey = key
+        }
+    }
+
+    fun cancelPreActivatedAnchor(key: TrackrSharedKey.LineBadge) {
+        if (activeAnchorKey == key && pendingOpenKey != key) {
+            activeAnchorKey = null
+            if (mountedAnchorKey == key) mountedAnchorKey = null
+        }
+    }
+
+    fun markAnchorMounted(key: TrackrSharedKey.LineBadge) {
+        if (activeAnchorKey == key) mountedAnchorKey = key
+    }
+
+    fun markAnchorUnmounted(key: TrackrSharedKey.LineBadge) {
+        if (mountedAnchorKey == key) mountedAnchorKey = null
+    }
+
+    fun isAnchorMounted(key: TrackrSharedKey.LineBadge): Boolean =
+        activeAnchorKey == key && mountedAnchorKey == key
 
     fun recordLineOpen(key: TrackrSharedKey.LineBadge) {
         pendingOpenKey = key
-        activeAnchorKey = key
+        if (activeAnchorKey != key) {
+            mountedAnchorKey = null
+            activeAnchorKey = key
+        }
     }
 
     /** 仅当前被用户点开且仍处于活跃/返回转场的这一条线路徽标挂载 sharedBounds，其余列表项保持零开销。 */
@@ -100,12 +137,16 @@ class SharedOriginRegistry(val denseListsEnabled: Boolean = false) {
 
     /** 详情页彻底离开组合后释放活跃锚点。 */
     fun releaseActiveAnchor(key: TrackrSharedKey.LineBadge?) {
-        if (key != null && activeAnchorKey == key) activeAnchorKey = null
+        if (key != null && activeAnchorKey == key) {
+            activeAnchorKey = null
+            if (mountedAnchorKey == key) mountedAnchorKey = null
+        }
     }
 
     fun clear() {
         pendingOpenKey = null
         activeAnchorKey = null
+        mountedAnchorKey = null
     }
 }
 
@@ -147,11 +188,18 @@ class OnDemandSharedLauncher internal constructor(
         canProceed: () -> Boolean,
         release: () -> Unit,
         action: () -> Unit,
+        isAlreadyMounted: () -> Boolean = { false },
     ) {
         if (!canProceed()) return
         // 无论新动作是否带共享元素，先取消并清理任何等待下一帧的旧动作，避免旧操作覆写新操作
         cancelPending()
         if (!hasAnchor || !sharedActive) {
+            action()
+            return
+        }
+        // 按下阶段已预激活且源端 sharedBounds 已完成 onPlaced 落位：直接同帧执行导航，消除额外 1 帧等待延迟。
+        if (isAlreadyMounted()) {
+            activate()
             action()
             return
         }
@@ -214,7 +262,39 @@ fun Modifier.trackrLineOriginSharedBounds(
         derivedStateOf { originRegistry.isActiveLineKey(key) }
     }
     if (!isActive) return this
-    return trackrSharedBounds(key = key, clipShape = clipShape)
+    DisposableEffect(originRegistry, key) {
+        onDispose { originRegistry.markAnchorUnmounted(key) }
+    }
+    return this
+        .trackrSharedBounds(key = key, clipShape = clipShape)
+        .onPlaced { originRegistry.markAnchorMounted(key) }
+}
+
+/**
+ * 列表卡片按下阶段预激活共享锚点（不消费触摸事件，不影响滚动、水波纹与无障碍点击）：
+ * 手指按下即挂载该 1 个节点的 `sharedBounds`，抬手点击时若已完成 `onPlaced` 落位，
+ * [OnDemandSharedLauncher] 可同帧触发导航，省去额外 `withFrameNanos` 等待；滑动或取消按压时自动释放。
+ */
+@Composable
+fun Modifier.trackrPreActivateLineAnchor(
+    key: TrackrSharedKey.LineBadge?,
+    originRegistry: SharedOriginRegistry?,
+): Modifier {
+    if (key == null || originRegistry == null) return this
+    val motion = TrackrTheme.motion
+    if (motion.reducedMotion || !motion.sharedElementsEnabled || LocalSharedTransitionScope.current == null) {
+        return this
+    }
+    return this.pointerInput(key, originRegistry) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            originRegistry.preActivateLineAnchor(key)
+            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+            if (up == null) {
+                originRegistry.cancelPreActivatedAnchor(key)
+            }
+        }
+    }
 }
 
 /**

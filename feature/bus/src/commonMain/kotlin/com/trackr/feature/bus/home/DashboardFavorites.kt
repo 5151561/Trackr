@@ -53,6 +53,7 @@ import com.trackr.ui.motion.SharedOrigin
 import com.trackr.ui.motion.SharedOriginRegistry
 import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.trackrLineOriginSharedBounds
+import com.trackr.ui.motion.trackrPreActivateLineAnchor
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -126,7 +127,9 @@ internal fun LazyGridScope.dashboardFavorites(
         val modifier = trackrAnimateItemPlacement()
             .fillMaxWidth()
             .clip(cardShape)
-            .background(colors.surface).clickable {
+            .background(colors.surface)
+            .trackrPreActivateLineAnchor(stopSharedKey, originRegistry)
+            .clickable {
                 onEvent(when (row) {
                     is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open, stopSharedKey)
                     is FavoriteRowUi.Route -> BusHomeEvent.OpenRoute(row.routeId)
