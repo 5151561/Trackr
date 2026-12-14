@@ -60,6 +60,8 @@ import com.trackr.feature.line.resources.line_list_passed
 import com.trackr.feature.line.resources.line_list_passed_stop
 import com.trackr.feature.line.resources.line_list_title
 import com.trackr.feature.line.resources.line_no_prediction
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -145,6 +147,7 @@ internal fun BusListDashboard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 incoming.forEachIndexed { idx, bus ->
                     DashBusRow(
+                        lineId = lineDetail.line.lineId,
                         bus = bus,
                         currentOrder = currentOrder,
                         isPassed = false,
@@ -172,6 +175,7 @@ internal fun BusListDashboard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 passed.forEach { bus ->
                     DashBusRow(
+                        lineId = lineDetail.line.lineId,
                         bus = bus,
                         currentOrder = currentOrder,
                         isPassed = true,
@@ -186,6 +190,7 @@ internal fun BusListDashboard(
 
 @Composable
 private fun DashBusRow(
+    lineId: String,
     bus: LiveBus,
     currentOrder: Int,
     isPassed: Boolean,
@@ -243,10 +248,11 @@ private fun DashBusRow(
         else -> stringResource(LineRes.string.line_no_prediction)
     }
 
+    val rowShape = RoundedCornerShape(if (isPrimaryHero) 20.dp else 18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(if (isPrimaryHero) 20.dp else 18.dp))
+            .clip(rowShape)
             .background(container)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = if (isPrimaryHero) 14.dp else 10.dp),
@@ -277,7 +283,9 @@ private fun DashBusRow(
                     color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f, fill = false).trackrSharedBounds(
+                        key = bus.busId.takeIf { it.isNotBlank() }?.let { TrackrSharedKey.BusItem(lineId, it) },
+                    )
                 )
                 if (bus.speedKmh > 0 && !isPassed) {
                     InstrumentLabel(text = "${bus.speedKmh.toInt()} KM/H", color = muted, size = 10)

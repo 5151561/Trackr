@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.sort.LineSortToggleTags
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 
 @Composable
 internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
@@ -88,20 +92,34 @@ internal fun DashboardNearbyStop(
                 InstrumentLabel(info, Modifier.widthIn(max = 155.dp))
             }
         }
+        val originRegistry = LocalSharedOriginRegistry.current
         stop.lines.forEach { line ->
             val metric = line.arrival.readout()
             val stacked = metric.length > 7 || line.lineName.length > 6
+            val sharedKey = line.open.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
+                TrackrSharedKey.LineBadge(
+                    origin = SharedOrigin.HomeNearby,
+                    cityId = line.open.cityId,
+                    lineId = lineId,
+                    stopId = line.open.stopId,
+                    instanceKey = "${stop.key}:$lineId",
+                )
+            }
+            val badgeModifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = CircleShape)
             val modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.background)
-                .clickable { onEvent(BusHomeEvent.OpenLine(line.open)) }
+                .clickable {
+                    if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
+                    onEvent(BusHomeEvent.OpenLine(line.open))
+                }
                 .padding(horizontal = 14.dp, vertical = 7.5.dp)
             val content: @Composable RowScope.() -> Unit = {
-                TileBadge(line.lineName, colors.surface)
+                TileBadge(line.lineName, colors.surface, modifier = badgeModifier)
                 Text(line.direction, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (wideText || line.lineName.length > 12) {
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TileBadge(line.lineName, colors.surface)
+                    TileBadge(line.lineName, colors.surface, modifier = badgeModifier)
                     Text(line.direction, fontSize = 14.sp, lineHeight = 20.sp)
                     MatrixMetric(metric, 20, Modifier.align(Alignment.End), description = line.arrival.big)
                 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.domain.platform.TransitCodeLauncher
 import com.trackr.core.model.TransitCodeProvider
+import com.trackr.ui.motion.TrackrSharedKey
 import org.koin.compose.koinInject
 
 /**
@@ -20,9 +21,10 @@ import org.koin.compose.koinInject
 fun LineDetailRoute(
     viewModel: LineDetailViewModel,
     onBack: () -> Unit,
+    sharedLineKey: TrackrSharedKey.LineBadge? = null,
     /** 画哪个页面：标准版 [LineDetailScreen]，长辈版 `ElderLineDetailScreen`（§8.5：共用 ViewModel 和事件处理，只换页面） */
     screen: @Composable (state: LineDetailUiState, onEvent: (LineDetailEvent) -> Unit) -> Unit = { state, onEvent ->
-        LineDetailScreen(state = state, onEvent = onEvent)
+        LineDetailScreen(state = state, onEvent = onEvent, sharedLineKey = sharedLineKey)
     }
 ) {
     // 只在页面处于前台（RESUMED）时轮询；回桌面、锁屏或被其他页面覆盖时停止（重构计划 §4.4）

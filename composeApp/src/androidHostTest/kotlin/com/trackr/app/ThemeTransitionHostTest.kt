@@ -252,4 +252,25 @@ class ThemeTransitionHostTest {
         assertFalse(shouldAllowThemeSnapshot(ScreenKey.RoutePlan, showTabBar = true, tabBarSupportsSnapshot = true))
         assertFalse(shouldAllowThemeSnapshot(ScreenKey.RoutePlan, showTabBar = false, tabBarSupportsSnapshot = true))
     }
+
+    @Test
+    fun realCapture_settlesOnLatestThemeWithinCaptureAndFadeBudget() {
+        var theme by mutableStateOf("day")
+        composeTestRule.setContent {
+            ThemeTransitionHost(
+                targetState = theme,
+                style = ThemeSwitchStyle.SnapshotCrossfade,
+                allowSnapshot = true,
+                reducedMotion = false,
+            ) { Text(it) }
+        }
+        composeTestRule.onNodeWithText("day").assertIsDisplayed()
+        // Robolectric 可能不提交硬件绘制。覆盖实际图层路径以及没有绘制时的超时回退。
+        theme = "night"
+        Snapshot.sendApplyNotifications()
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("night").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(THEME_SNAPSHOT_OVERLAY_TAG).assertDoesNotExist()
+    }
 }

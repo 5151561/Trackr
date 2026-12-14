@@ -18,6 +18,7 @@ kotlin {
             implementation(project(":core:domain"))
             implementation(project(":core:designsystem"))
             implementation(libs.compose.mp.runtime)
+            implementation(libs.compose.mp.animation)
             implementation(libs.compose.mp.foundation)
             implementation(libs.compose.mp.ui)
             implementation(libs.compose.mp.material3)

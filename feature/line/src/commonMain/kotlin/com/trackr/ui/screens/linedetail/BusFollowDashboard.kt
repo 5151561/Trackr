@@ -23,7 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,8 @@ import com.trackr.feature.line.resources.line_follow_tracking_bus_hint
 import com.trackr.feature.line.resources.line_follow_unknown_plate
 import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.screens.linedetail.components.FollowTrackAction
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -122,12 +125,19 @@ internal fun BusFollowDashboard(
             .replace("米", "M")
 
         // 1. 单车遥测反色 Hero 磁贴
-        DashTile(inverse = true, padding = 18, gap = 14) {
+        val busSharedKey = followedBus.busId.takeIf { it.isNotBlank() }?.let {
+            TrackrSharedKey.BusItem(lineDetail.line.lineId, it)
+        }
+        DashTile(
+            inverse = true,
+            padding = 18,
+            gap = 14,
+        ) {
             DashRow(gap = 8) {
                 SignalDot(TrackrTheme.colors.inverseAccent)
                 InstrumentLabel(
                     text = "BUS FOLLOW · $plate",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).trackrSharedBounds(busSharedKey),
                     color = ink,
                     size = 11
                 )
@@ -199,13 +209,7 @@ internal fun BusFollowDashboard(
         }
 
         // 2. 全线行程流 Bento 磁贴
-        val flowScrollState = rememberScrollState()
-        LaunchedEffect(followedBus.order) {
-            val currentIndex = (followedBus.order - 1).coerceAtLeast(0)
-            val scrollOffset = ((currentIndex - 2).coerceAtLeast(0) * 116)
-            flowScrollState.animateScrollTo(scrollOffset)
-        }
-
+        val flowScrollState = rememberFollowStopsState(lineDetail.stops, followedBus.order)
         DashTile(padding = 18, gap = 12) {
             DashRow {
                 InstrumentLabel(
@@ -219,13 +223,11 @@ internal fun BusFollowDashboard(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(flowScrollState)
+            LazyColumn(
+                state = flowScrollState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
             ) {
-                lineDetail.stops.forEachIndexed { index, stop ->
+                itemsIndexed(lineDetail.stops) { index, stop ->
                     val isPassed = stop.order < followedBus.order
                     val isCurrent = stop.order == followedBus.order
                     val isNext = stop.order == followedBus.order + 1

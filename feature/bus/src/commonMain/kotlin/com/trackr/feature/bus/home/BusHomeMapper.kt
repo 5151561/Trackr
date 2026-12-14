@@ -30,10 +30,19 @@ internal object BusHomeMapper {
 
     /** 重新算 UI 模型；和 [old] 相等的行沿用旧实例，列表没变就沿用旧列表（§4.1，强跳过靠 ===） */
     fun derive(old: BusHomeUiState, new: BusHomeUiState): BusHomeUiState {
-        val cards = reuseList(old.trackingCards, trackingCards(new.trackingSessions), TrackingCardUi::key)
-        val rows = reuseList(old.favoriteRows, favoriteRows(new), FavoriteRowUi::key)
+        // 轮询只刷新发生变化的分区。输入与 UI 派生值保持在同一次 StateFlow 更新内。
+        val cards = if (old.trackingSessions == new.trackingSessions &&
+            (old.trackingSessions.isEmpty() || old.trackingCards.isNotEmpty())
+        ) old.trackingCards else reuseList(old.trackingCards, trackingCards(new.trackingSessions), TrackingCardUi::key)
+        val sameLibrary = old.favoriteItems == new.favoriteItems && old.currentCity == new.currentCity
+        val rows = if (sameLibrary && old.favoriteRows.isNotEmpty() &&
+            old.favoriteGroups == new.favoriteGroups && old.selectedGroupId == new.selectedGroupId &&
+            old.favoritesCurrentCityOnly == new.favoritesCurrentCityOnly && old.favoritesRealtime == new.favoritesRealtime
+        ) old.favoriteRows else reuseList(old.favoriteRows, favoriteRows(new), FavoriteRowUi::key)
         val hasOtherCity = new.favoriteItems.any { !matchesCity(it, new.currentCity) }
-        val nearby = reuseList(old.nearbyCards, nearbyCards(new), NearbyStopUi::key)
+        val nearby = if (old.nearbyCards.isNotEmpty() && old.currentCity.cityId == new.currentCity.cityId &&
+            old.sortNearbyByArrival == new.sortNearbyByArrival && old.nearbyStops == new.nearbyStops
+        ) old.nearbyCards else reuseList(old.nearbyCards, nearbyCards(new), NearbyStopUi::key)
         return new.copy(
             trackingCards = cards,
             favoriteRows = rows,

@@ -177,4 +177,19 @@ class BusFollowContentTest {
         composeTestRule.onNodeWithText("追这辆车 · 到「上海体育馆」提醒").performScrollTo().performClick()
         org.junit.Assert.assertTrue(trackClicked)
     }
+
+    @Test
+    fun longLine_startsNearCurrentStopWithoutComposingEntireRoute() {
+        val route = List(100) { BusStop(stopId = "s$it", name = "站台-$it", order = it * 2 + 1) }
+        val bus = LiveBus(busId = "b1", plateOrFleetNo = "T1", order = route[70].order, etaSeconds = 45)
+        val detail = BusLineDetail(line = lineDirection, stops = route, buses = listOf(bus))
+        composeTestRule.setContent {
+            TrackrTheme {
+                BusFollowContent(lineDetail = detail, followedBus = bus, onBack = {})
+            }
+        }
+        composeTestRule.onNodeWithText("站台-70").assertIsDisplayed()
+        composeTestRule.onNodeWithText("站台-0").assertDoesNotExist()
+        composeTestRule.onNodeWithText("站台-99").assertDoesNotExist()
+    }
 }

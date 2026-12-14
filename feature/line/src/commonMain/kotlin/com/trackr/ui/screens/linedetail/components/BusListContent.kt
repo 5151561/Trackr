@@ -55,6 +55,8 @@ import com.trackr.feature.line.resources.line_list_passed_stop
 import com.trackr.feature.line.resources.line_list_title
 import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.components.common.BusArrivalBadge
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -182,7 +184,13 @@ fun BusListContent(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f, fill = false)
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .trackrSharedBounds(
+                                                key = bus.busId.takeIf { it.isNotBlank() }?.let {
+                                                    TrackrSharedKey.BusItem(lineDetail.line.lineId, it)
+                                                }
+                                            )
                                     )
                                     if (bus.speedKmh > 0 && !isPassed) {
                                         Spacer(modifier = Modifier.width(6.dp))

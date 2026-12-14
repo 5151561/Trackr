@@ -15,10 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import com.trackr.ui.screens.linedetail.rememberFollowStopsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -28,7 +27,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -73,6 +73,8 @@ import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.components.StationNode
 import com.trackr.ui.components.common.BusArrivalBadge
 import com.trackr.ui.components.drawVerticalTrackLine
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -130,13 +132,17 @@ fun BusFollowContent(
             Spacer(modifier = Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val followedPlate = followedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }?.ifBlank { null }
+                val busSharedKey = followedBus?.busId?.takeIf { it.isNotBlank() }?.let {
+                    TrackrSharedKey.BusItem(lineDetail.line.lineId, it)
+                }
                 Text(
                     text = stringResource(LineRes.string.line_follow_title, followedPlate ?: stringResource(LineRes.string.line_follow_unknown_plate)),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.trackrSharedBounds(key = busSharedKey)
                 )
                 Text(
                     text = stringResource(LineRes.string.line_follow_heading, lineDetail.line.endStop),
@@ -223,23 +229,11 @@ fun BusFollowContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            val scrollState = rememberScrollState()
-
-            // 当选中的车辆位置发生变化时，平滑滚动使当前车辆所在站点居中可见
-            LaunchedEffect(followedBus.order) {
-                val currentIndex = (followedBus.order - 1).coerceAtLeast(0)
-                val scrollOffset = ((currentIndex - 2).coerceAtLeast(0) * 110)
-                scrollState.animateScrollTo(scrollOffset)
-            }
-
-            // 纵向行程节点流（展示已过站、当前接近站、未到站）
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .verticalScroll(scrollState)
+            LazyColumn(
+                state = rememberFollowStopsState(lineDetail.stops, followedBus.order),
+                modifier = Modifier.fillMaxWidth().height(240.dp),
             ) {
-                lineDetail.stops.forEachIndexed { index, stop ->
+                itemsIndexed(lineDetail.stops) { index, stop ->
                     val isPassed = stop.order < followedBus.order
                     val isCurrent = stop.order == followedBus.order
                     val isFirst = index == 0

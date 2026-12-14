@@ -43,6 +43,10 @@ import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
 import com.trackr.ui.layout.trackrAnimateItemPlacement
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -165,6 +169,7 @@ private fun NearbyStopCard(
             if (stop.lines.isNotEmpty()) {
                 stop.lines.forEach { line ->
                     NearbyLineRow(
+                        stopKey = stop.key,
                         line = line,
                         isCompactTile = isCompactTile,
                         onClick = { onOpenLine(line) }
@@ -178,17 +183,33 @@ private fun NearbyStopCard(
 
 /** 到站时间独占一行。窄磁贴中线路名和方向也分行，避免长线路名挤掉时间单位。 */
 @Composable
-private fun NearbyLineRow(line: NearbyLineUi, isCompactTile: Boolean = false, onClick: () -> Unit) {
+private fun NearbyLineRow(stopKey: String, line: NearbyLineUi, isCompactTile: Boolean = false, onClick: () -> Unit) {
     val dimens = TrackrTheme.dimens
     val horizontalInset = if (isCompactTile) dimens.spaceM else dimens.cardPadding
+    val originRegistry = LocalSharedOriginRegistry.current
+    val sharedKey = line.open.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
+        TrackrSharedKey.LineBadge(
+            origin = SharedOrigin.HomeNearby,
+            cityId = line.open.cityId,
+            lineId = lineId,
+            stopId = line.open.stopId,
+            instanceKey = "${stopKey}:$lineId",
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable {
+                if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
+                onClick()
+            }
             .padding(horizontal = horizontalInset, vertical = dimens.spaceS)
     ) {
         if (isCompactTile) {
-            LineBadge(name = line.lineName)
+            LineBadge(
+                name = line.lineName,
+                modifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+            )
             if (line.direction.isNotBlank()) {
                 Spacer(modifier = Modifier.height(dimens.spaceXs))
                 Text(
@@ -208,7 +229,12 @@ private fun NearbyLineRow(line: NearbyLineUi, isCompactTile: Boolean = false, on
             )
         } else {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LineBadge(name = line.lineName, modifier = Modifier.widthIn(max = 200.dp))
+                LineBadge(
+                    name = line.lineName,
+                    modifier = Modifier
+                        .widthIn(max = 200.dp)
+                        .trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+                )
                 Spacer(modifier = Modifier.width(dimens.spaceS))
                 Text(
                     text = line.direction,

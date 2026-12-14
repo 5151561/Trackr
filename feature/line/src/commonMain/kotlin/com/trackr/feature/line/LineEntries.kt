@@ -1,11 +1,14 @@
 package com.trackr.feature.line
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.feature.line.elder.ElderLineDetailScreen
+import com.trackr.ui.motion.LocalSharedOriginRegistry
 import com.trackr.ui.screens.linedetail.LineDetailRoute
 import com.trackr.ui.screens.linedetail.LineDetailViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -20,9 +23,16 @@ fun EntryProviderScope<NavKey>.lineEntries(navigator: TrackrNavigator) {
             key = "detail_${key.cityId}_${key.lineId}_${key.targetOrder}"
         ) { parametersOf(key) }
 
+        val registry = LocalSharedOriginRegistry.current
+        val sharedLineKey = remember(key, registry) {
+            registry?.resolveLineKey(key.cityId, key.lineId, key.stopId)
+        }
+        // 只清理本次来源，当前 entry 保留返回锚点；搜索或深链重开同一线路不会复用。
+        SideEffect { registry?.clearIfCurrent(sharedLineKey) }
         LineDetailRoute(
             viewModel = detailViewModel,
-            onBack = dropUnlessResumed { navigator.popChildPage() }
+            onBack = dropUnlessResumed { navigator.popChildPage() },
+            sharedLineKey = sharedLineKey,
         )
     }
 }
@@ -39,7 +49,7 @@ fun EntryProviderScope<NavKey>.elderLineEntries(navigator: TrackrNavigator) {
 
         LineDetailRoute(
             viewModel = detailViewModel,
-            onBack = dropUnlessResumed { navigator.popChildPage() }
+            onBack = dropUnlessResumed { navigator.popChildPage() },
         ) { state, onEvent ->
             ElderLineDetailScreen(state = state, onEvent = onEvent)
         }

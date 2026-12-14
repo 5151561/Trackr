@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.trackr.core.designsystem.theme.TrackrTheme
@@ -64,6 +65,7 @@ fun <T> TrackrPanelTransition(
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.TopCenter,
     animateSize: Boolean = true,
+    provideSharedAnimatedScope: Boolean = true,
     label: String = "trackr_panel_transition",
     content: @Composable (T) -> Unit,
 ) {
@@ -71,7 +73,13 @@ fun <T> TrackrPanelTransition(
     val panel = motion.panel
     if (motion.reducedMotion || panel.durationMillis <= 0) {
         Box(modifier = modifier, contentAlignment = contentAlignment) {
-            content(targetState)
+            if (provideSharedAnimatedScope) {
+                CompositionLocalProvider(LocalSharedAnimatedVisibilityScope provides null) {
+                    content(targetState)
+                }
+            } else {
+                content(targetState)
+            }
         }
         return
     }
@@ -123,6 +131,12 @@ fun <T> TrackrPanelTransition(
         label = label,
         modifier = modifier,
     ) { state ->
-        content(state)
+        if (provideSharedAnimatedScope) {
+            CompositionLocalProvider(LocalSharedAnimatedVisibilityScope provides this) {
+                content(state)
+            }
+        } else {
+            content(state)
+        }
     }
 }

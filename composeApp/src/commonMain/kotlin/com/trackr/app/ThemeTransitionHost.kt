@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import com.trackr.core.designsystem.theme.specs.ThemeSwitchStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -55,7 +56,11 @@ internal fun <T> ThemeTransitionHost(
     var displayedState by remember { mutableStateOf(targetState) }
     var overlayBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     val overlayAlpha = remember { Animatable(0f) }
-    val graphicsLayer = rememberGraphicsLayer()
+    // 只在切换时录制旧主题的一帧。平时不为滚动、轮询和其他动画录制全屏图层。
+    val recording = if (canAnimate && displayedState != targetState && captureSnapshot == null) {
+        remember(targetState) { CompletableDeferred<Unit>() }
+    } else null
+    val layer = if (recording != null) rememberGraphicsLayer() else null
 
     DisposableEffect(Unit) {
         onDispose { overlayBitmap = null }
@@ -76,7 +81,10 @@ internal fun <T> ThemeTransitionHost(
         }
         val captured = try {
             withTimeoutOrNull(captureTimeoutMillis) {
-                if (captureSnapshot != null) captureSnapshot() else graphicsLayer.toImageBitmap()
+                if (captureSnapshot != null) captureSnapshot() else {
+                    recording?.await()
+                    layer?.toImageBitmap()
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -104,20 +112,16 @@ internal fun <T> ThemeTransitionHost(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithContent {
-                    if (canAnimate && captureSnapshot == null) {
-                        graphicsLayer.record {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(graphicsLayer)
-                    } else {
-                        drawContent()
-                    }
+        val captureModifier = if (recording != null && layer != null) {
+            Modifier.drawWithContent {
+                if (!recording.isCompleted) {
+                    layer.record { this@drawWithContent.drawContent() }
+                    recording.complete(Unit)
                 }
-        ) {
+                drawLayer(layer)
+            }
+        } else Modifier
+        Box(Modifier.fillMaxSize().then(captureModifier)) {
             content(displayedState)
         }
 

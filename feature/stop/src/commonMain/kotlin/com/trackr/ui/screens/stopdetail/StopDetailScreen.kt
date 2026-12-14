@@ -90,6 +90,10 @@ import com.trackr.ui.components.sort.LineSortToggle
 import com.trackr.ui.components.transitcode.TransitCodeChooserSheet
 import com.trackr.ui.icons.TrackrIcons
 import com.trackr.ui.layout.trackrAnimateItemPlacement
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -427,10 +431,23 @@ private fun StopLineRow(
     onEvent: (StopDetailEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val originRegistry = LocalSharedOriginRegistry.current
+    val sharedKey = row.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
+        TrackrSharedKey.LineBadge(
+            origin = SharedOrigin.StopDetail,
+            cityId = "",
+            lineId = lineId,
+            stopId = row.stopId,
+            instanceKey = row.key,
+        )
+    }
     // 能点开线路页只看 lineId（部分数据源的站点行不带站序）；勾进「一起等」仍然要有站序
     val onClick: (() -> Unit)? = when {
         selecting -> if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null
-        row.lineId.isNotBlank() -> ({ onEvent(StopDetailEvent.OpenLine(row)) })
+        row.lineId.isNotBlank() -> ({
+            if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
+            onEvent(StopDetailEvent.OpenLine(row))
+        })
         else -> null
     }
     // 长按一条线 = 快捷进「选几条一起等」，并把这条勾上
@@ -479,7 +496,12 @@ private fun StopLineRow(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LineBadge(row.lineName, modifier = Modifier.widthIn(max = 200.dp))
+                    LineBadge(
+                        row.lineName,
+                        modifier = Modifier
+                            .widthIn(max = 200.dp)
+                            .trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small),
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (row.endStop.isNotBlank()) "→ ${row.endStop}" else row.lineName,

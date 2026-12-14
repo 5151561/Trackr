@@ -114,6 +114,8 @@ import com.trackr.feature.line.resources.line_follow_next_picker_desc
 import com.trackr.feature.line.resources.line_follow_next_picker_title
 import com.trackr.ui.components.common.FavoriteStarIcon
 import com.trackr.ui.components.common.TrackrPullToRefreshBox
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import com.trackr.ui.components.message.HostMessage
 import com.trackr.ui.components.message.UserMessageHost
 import com.trackr.ui.components.horizontalRailOffsetPx
@@ -191,7 +193,8 @@ sealed interface LineDetailEvent {
 fun LineDetailScreen(
     state: LineDetailUiState,
     onEvent: (LineDetailEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sharedLineKey: TrackrSharedKey.LineBadge? = null,
 ) {
     val currentOnEvent by rememberUpdatedState(onEvent)
     val listState = rememberLazyListState()
@@ -277,8 +280,13 @@ fun LineDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (dashboard) {
-                DashTop(static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
-                    static?.line?.endStop?.let { "开往  $it" }.orEmpty(), { onEvent(LineDetailEvent.Back) }, matrix = true) {
+                DashTop(
+                    title = static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
+                    subtitle = static?.line?.endStop?.let { "开往  $it" }.orEmpty(),
+                    back = { onEvent(LineDetailEvent.Back) },
+                    matrix = true,
+                    titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey),
+                ) {
                     if (static != null && state.selectedStop != null) {
                         Box(
                             modifier = Modifier
@@ -305,6 +313,7 @@ fun LineDetailScreen(
                 title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
                 isFavorite = state.isFavorite,
                 actionsEnabled = static != null && state.selectedStop != null,
+                sharedLineKey = sharedLineKey,
                 onBack = { onEvent(LineDetailEvent.Back) },
                 onReminder = { onEvent(LineDetailEvent.OpenReminder) },
                 onToggleFavorite = { onEvent(LineDetailEvent.ToggleFavorite) }
@@ -417,6 +426,7 @@ fun LineDetailScreen(
                                 TrackrPanelTransition(
                                     targetState = dashCardMode,
                                     depthOf = ::linePanelDepth,
+                                    provideSharedAnimatedScope = false,
                                     modifier = Modifier.fillMaxWidth(),
                                     label = "dashboard_top_panel",
                                 ) { renderedMode ->
@@ -747,6 +757,7 @@ private fun LineTopBar(
     title: String,
     isFavorite: Boolean,
     actionsEnabled: Boolean,
+    sharedLineKey: TrackrSharedKey.LineBadge? = null,
     onBack: () -> Unit,
     onReminder: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -758,7 +769,8 @@ private fun LineTopBar(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.trackrSharedBounds(key = sharedLineKey)
             )
         },
         navigationIcon = {

@@ -46,6 +46,10 @@ import com.trackr.feature.bus.resources.bus_favorites_title
 import com.trackr.feature.bus.resources.bus_station_loading
 import com.trackr.feature.bus.resources.bus_station_not_found
 import com.trackr.ui.layout.trackrAnimateItemPlacement
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -99,10 +103,21 @@ internal fun LazyGridScope.dashboardFavorites(
     ) { row ->
         val colors = MaterialTheme.colorScheme
         val compact = layout == CardLayoutStyle.BentoTiles
+        val originRegistry = LocalSharedOriginRegistry.current
+        val stopSharedKey = (row as? FavoriteRowUi.Stop)?.open?.lineId?.takeIf { it.isNotBlank() }?.let { lineId ->
+            TrackrSharedKey.LineBadge(
+                origin = SharedOrigin.HomeFavorite,
+                cityId = row.open.cityId,
+                lineId = lineId,
+                stopId = row.open.stopId,
+                instanceKey = row.key,
+            )
+        }
         val modifier = trackrAnimateItemPlacement()
             .fillMaxWidth()
             .clip(RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius))
             .background(colors.surface).clickable {
+                if (stopSharedKey != null) originRegistry?.recordLineOpen(stopSharedKey)
                 onEvent(when (row) {
                     is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open)
                     is FavoriteRowUi.Route -> BusHomeEvent.OpenRoute(row.routeId)
@@ -119,7 +134,14 @@ internal fun LazyGridScope.dashboardFavorites(
                 when (row) {
                     is FavoriteRowUi.Stop -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.weight(1f)) { TileBadge(row.lineName, colors.inverseSurface, colors.inverseOnSurface) }
+                            Box(Modifier.weight(1f)) {
+                                TileBadge(
+                                    text = row.lineName,
+                                    background = colors.inverseSurface,
+                                    ink = colors.inverseOnSurface,
+                                    modifier = Modifier.trackrSharedBounds(key = stopSharedKey, clipShape = CircleShape),
+                                )
+                            }
                             row.groupColor?.let { SignalDot(groupAccentColor(it)) }
                             InstrumentLabel("BUS")
                         }
@@ -176,8 +198,9 @@ internal fun TileBadge(
     text: String,
     background: Color = MaterialTheme.colorScheme.background,
     ink: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
 ) {
-    InstrumentLabel(text, Modifier.background(background, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
+    InstrumentLabel(text, modifier.background(background, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
         color = ink, size = 11)
 }
 

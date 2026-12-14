@@ -3,6 +3,8 @@ package com.trackr.app
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -44,10 +46,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.designsystem.component.LocalSharedAnimatedVisibilityScope
+import com.trackr.core.designsystem.component.LocalSharedTransitionScope
 import com.trackr.core.designsystem.theme.ThemeResolver
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.rememberSystemReducedMotion
@@ -75,6 +81,8 @@ import com.trackr.ui.navigation.LocalAppViewModelStoreOwner
 import com.trackr.ui.navigation.rememberVisibleTabs
 import com.trackr.ui.bottombar.LocalBottomBarCollapseOffset
 import com.trackr.ui.bottombar.LocalBottomBarHeight
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.rememberSharedOriginRegistry
 import com.trackr.app.navigation.AppTabBar
 import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.feature.bus.home.BusHomeViewModel
@@ -105,7 +113,7 @@ fun TrackrRoot(
         ThemeResolver.resolve(shell.uiMode, shell.uxProfile, reducedMotion)
     }
     // 路线规划页含原生地图视图（AndroidView / UIKitView），处于该页签时关闭全屏快照捕获，自动降级为直接切换
-    var allowThemeSnapshot by remember { mutableStateOf(true) }
+    var allowThemeSnapshot by remember { mutableStateOf(false) }
     val themeVisualState = remember(shell.uiMode, shell.themeMode, shell.themeColors, shell.uxProfile) {
         ThemeVisualState(
             uiMode = shell.uiMode,
@@ -117,7 +125,7 @@ fun TrackrRoot(
     ThemeTransitionHost(
         targetState = themeVisualState,
         style = resolvedTarget.specs.motion.themeSwitch,
-        allowSnapshot = allowThemeSnapshot,
+        allowSnapshot = ENABLE_THEME_SNAPSHOT && allowThemeSnapshot,
         reducedMotion = reducedMotion,
     ) { displayed ->
         TrackrTheme(
@@ -173,6 +181,11 @@ fun TrackrRoot(
     }
 }
 
+// 独立的构建期性能对照开关。禁用共享布局时不创建 Lookahead 作用域和导航装饰器。
+private const val ENABLE_THEME_SNAPSHOT = true
+private const val ENABLE_SHARED_LAYOUT = true
+private const val ENABLE_DENSE_ANCHORS = false
+
 private data class ThemeVisualState(
     val uiMode: UiMode,
     val themeMode: com.trackr.core.model.ThemeMode,
@@ -180,6 +193,7 @@ private data class ThemeVisualState(
     val uxProfile: com.trackr.core.model.UxProfile,
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun TrackrNavApp(
     deepLink: DeepLink?,
@@ -371,7 +385,19 @@ private fun TrackrNavApp(
         }
     }
 
+    val sharedOriginRegistry = rememberSharedOriginRegistry(ENABLE_DENSE_ANCHORS)
+    val sharedScopeDecorator = remember {
+        NavEntryDecorator<NavKey> { entry ->
+            CompositionLocalProvider(
+                LocalSharedAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current
+            ) {
+                entry.Content()
+            }
+        }
+    }
+
     CompositionLocalProvider(
+        LocalSharedOriginRegistry provides sharedOriginRegistry,
         LocalBottomBarCollapseOffset provides bottomBarCollapseOffset,
         LocalBottomBarHeight provides tabBarContentHeight,
     ) {
@@ -413,17 +439,33 @@ private fun TrackrNavApp(
                 }
             }
         ) { _ ->
-            NavDisplay(
-                // 起始页签垫底：非首页页签根页按返回回首页；切页签由 actionProvider 识别为 FadeThrough
-                entries = navigationState.toDecoratedEntries(startUnderneath = true, entryProvider = navEntryProvider),
-                onBack = { navigator.back() },
-                modifier = Modifier.fillMaxSize(),
-                // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
-                sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
-                transitionSpec = navTransitions.push,
-                popTransitionSpec = navTransitions.pop,
-                predictivePopTransitionSpec = navTransitions.predictivePop
-            )
+            val decorators = remember(sharedScopeDecorator) {
+                if (ENABLE_SHARED_LAYOUT) listOf(sharedScopeDecorator) else emptyList()
+            }
+            val display: @Composable () -> Unit = {
+                NavDisplay(
+                    // 起始页签垫底：非首页页签根页按返回回首页；切页签由 actionProvider 识别为 FadeThrough
+                    entries = navigationState.toDecoratedEntries(
+                        startUnderneath = true,
+                        entryProvider = navEntryProvider,
+                        extraDecorators = decorators,
+                    ),
+                    onBack = { navigator.back() },
+                    modifier = Modifier.fillMaxSize(),
+                    // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
+                    sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
+                    transitionSpec = navTransitions.push,
+                    popTransitionSpec = navTransitions.pop,
+                    predictivePopTransitionSpec = navTransitions.predictivePop
+                )
+            }
+            if (ENABLE_SHARED_LAYOUT) {
+                SharedTransitionLayout(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) { display() }
+                }
+            } else {
+                display()
+            }
         }
     }
 

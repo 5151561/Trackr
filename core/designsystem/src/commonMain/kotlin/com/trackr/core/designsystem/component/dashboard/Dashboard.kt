@@ -122,20 +122,20 @@ fun DashIcon(
 @Composable
 fun DashTop(
     title: String, subtitle: String = "", back: (() -> Unit)? = null, matrix: Boolean = false,
-    badge: String = "", actions: @Composable RowScope.() -> Unit = {}
+    badge: String = "", titleModifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     DashRow(Modifier.fillMaxWidth().background(colors.background)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
         .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
         if (back == null) {
-            DashTitle(title, size = 26)
+            DashTitle(title, titleModifier, size = 26)
             if (badge.isNotBlank()) DashChip(badge, selected = true)
             Spacer(Modifier.weight(1f))
         } else {
             DashIcon(Res.drawable.ic_back, stringResource(Res.string.action_back), onClick = back)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (matrix) MatrixMetric(title, 24) else DashTitle(title, size = 18)
+                if (matrix) MatrixMetric(title, 24, titleModifier) else DashTitle(title, titleModifier, size = 18)
                 if (subtitle.isNotBlank()) InstrumentLabel(subtitle, Modifier.padding(top = 3.dp), size = 11)
             }
         }

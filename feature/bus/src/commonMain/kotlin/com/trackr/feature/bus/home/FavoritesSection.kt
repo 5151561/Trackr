@@ -75,6 +75,10 @@ import com.trackr.ui.components.arrival.LineBadge
 import com.trackr.ui.icons.TrackrIcons
 import com.trackr.ui.layout.adaptiveTileItems
 import com.trackr.ui.layout.fullWidthItem
+import com.trackr.ui.motion.LocalSharedOriginRegistry
+import com.trackr.ui.motion.SharedOrigin
+import com.trackr.ui.motion.TrackrSharedKey
+import com.trackr.ui.motion.trackrSharedBounds
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -366,9 +370,24 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
 private fun FavoriteStopRow(row: FavoriteRowUi.Stop, isCompactTile: Boolean = false, onClick: () -> Unit) {
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
+    val originRegistry = LocalSharedOriginRegistry.current
+    val sharedKey = row.open.lineId.takeIf { it.isNotBlank() }?.let { lineId ->
+        TrackrSharedKey.LineBadge(
+            origin = SharedOrigin.HomeFavorite,
+            cityId = row.open.cityId,
+            lineId = lineId,
+            stopId = row.open.stopId,
+            instanceKey = row.key,
+        )
+    }
+    val handleClick = {
+        if (sharedKey != null) originRegistry?.recordLineOpen(sharedKey)
+        onClick()
+    }
+    val badgeModifier = Modifier.trackrSharedBounds(key = sharedKey, clipShape = MaterialTheme.shapes.small)
     if (isCompactTile) {
-        TileCard(onClick = onClick, testTag = tag, accent = accent) {
-            LineBadge(name = row.lineName)
+        TileCard(onClick = handleClick, testTag = tag, accent = accent) {
+            LineBadge(name = row.lineName, modifier = badgeModifier)
             Spacer(modifier = Modifier.height(TrackrTheme.dimens.spaceS))
             Text(
                 text = row.boardText,
@@ -390,8 +409,8 @@ private fun FavoriteStopRow(row: FavoriteRowUi.Stop, isCompactTile: Boolean = fa
             )
         }
     } else {
-        RowCard(onClick = onClick, testTag = tag, accent = accent) {
-            LineBadge(name = row.lineName)
+        RowCard(onClick = handleClick, testTag = tag, accent = accent) {
+            LineBadge(name = row.lineName, modifier = badgeModifier)
             Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = row.boardText, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
