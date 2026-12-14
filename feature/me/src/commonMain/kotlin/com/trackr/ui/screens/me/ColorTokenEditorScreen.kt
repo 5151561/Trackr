@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -61,7 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.ColorPickerDialog
-import com.trackr.core.designsystem.component.parseRgbHex
 import com.trackr.core.designsystem.component.rgbHex
 import com.trackr.core.designsystem.resources.Res as DsRes
 import com.trackr.core.designsystem.resources.action_back
@@ -353,32 +353,60 @@ fun ColorTokenEditorScreen(
             }
 
             item("mode_switch") {
-                Row(
+                val currentModeCount = if (editingDark) theme.darkCount else theme.lightCount
+                val modeLabel = if (editingDark) "深色" else "浅色"
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(dimens.spaceS),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(dimens.spaceXs),
                 ) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             selected = !editingDark,
                             onClick = { editingDark = false },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
                             modifier = Modifier.testTag("token_mode_light"),
-                        ) { Text("浅色 (${theme.lightCount})") }
+                        ) { Text("浅色 (${theme.lightCount})", maxLines = 1, softWrap = false) }
                         SegmentedButton(
                             selected = editingDark,
                             onClick = { editingDark = true },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
                             modifier = Modifier.testTag("token_mode_dark"),
-                        ) { Text("深色 (${theme.darkCount})") }
+                        ) { Text("深色 (${theme.darkCount})", maxLines = 1, softWrap = false) }
                     }
-                    val currentModeCount = if (editingDark) theme.darkCount else theme.lightCount
-                    if (currentModeCount > 0) {
-                        TextButton(
-                            onClick = { onEvent(CustomColorThemesEvent.ClearMode(theme.id, editingDark)) },
-                            modifier = Modifier.testTag("token_clear_mode"),
-                        ) {
-                            Text("清空", color = scheme.error)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 32.dp)
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(dimens.spaceS),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (currentModeCount > 0) {
+                                "${modeLabel}方案已自定义 $currentModeCount 项，点击任意项可继续微调"
+                            } else {
+                                "点击任意色块或色值，可微调${modeLabel}方案配色"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (currentModeCount > 0) {
+                            TextButton(
+                                onClick = { onEvent(CustomColorThemesEvent.ClearMode(theme.id, editingDark)) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp).testTag("token_clear_mode"),
+                            ) {
+                                Text(
+                                    text = "清空$modeLabel",
+                                    color = scheme.error,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -425,18 +453,6 @@ fun ColorTokenEditorScreen(
                                     isOverridden = isOverridden,
                                     pairRgb = pairRgb,
                                     onPickColor = { pickerTarget = item },
-                                    onCommitRgb = { newRgb ->
-                                        onEvent(
-                                            CustomColorThemesEvent.SetToken(
-                                                id = theme.id,
-                                                dark = editingDark,
-                                                isTrackr = item.isTrackr,
-                                                key = item.key,
-                                                rgb = newRgb,
-                                                baseRgb = baseRgb,
-                                            )
-                                        )
-                                    },
                                     onReset = {
                                         onEvent(
                                             CustomColorThemesEvent.ResetToken(
@@ -502,7 +518,7 @@ private fun TokenGroupCard(
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
                     .padding(dimens.cardPadding),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(dimens.spaceM),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -510,7 +526,14 @@ private fun TokenGroupCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(dimens.spaceS),
                     ) {
-                        Text(group.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = group.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         if (modifiedCount > 0) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -520,6 +543,8 @@ private fun TokenGroupCard(
                                 Text(
                                     text = "$modifiedCount",
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
                             }
@@ -535,6 +560,8 @@ private fun TokenGroupCard(
                     text = if (expanded) "收起" else "展开",
                     style = MaterialTheme.typography.labelMedium,
                     color = scheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             if (expanded) {
@@ -554,13 +581,11 @@ private fun TokenRow(
     isOverridden: Boolean,
     pairRgb: Int?,
     onPickColor: () -> Unit,
-    onCommitRgb: (Int) -> Unit,
     onReset: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val color = remember(rgb) { rgbIntToColor(rgb) }
     val hexFormatted = remember(rgb) { rgbHex(rgb) }
-    var hexText by remember(spec.key, hexFormatted) { mutableStateOf(hexFormatted) }
 
     val ratio = remember(rgb, pairRgb) {
         pairRgb?.let { wcagContrastRatio(rgbIntToColor(rgb), rgbIntToColor(it)) }
@@ -570,27 +595,29 @@ private fun TokenRow(
         shape = MaterialTheme.shapes.medium,
         color = scheme.surface,
         border = BorderStroke(1.dp, if (isOverridden) scheme.primary else scheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("token_row_${spec.key}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onPickColor)
+            .testTag("token_row_${spec.key}"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Color swatch button -> opens ColorPickerDialog
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(color)
                     .border(1.dp, scheme.outline, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onPickColor)
                     .testTag("token_swatch_${spec.key}")
             )
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -601,68 +628,75 @@ private fun TokenRow(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isOverridden) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(scheme.primary))
                     }
                 }
+                Text(
+                    text = spec.key,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = spec.key,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (ratio != null) {
-                        val ok = ratio >= 4.5f
-                        val rounded = (ratio * 10f).roundToInt() / 10f
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (ok) TrackrTheme.colors.goContainer else TrackrTheme.colors.warnContainer,
-                            contentColor = if (ok) TrackrTheme.colors.go else TrackrTheme.colors.warn,
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = scheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                        contentColor = scheme.onSurface,
+                    ) {
+                        Text(
+                            text = hexFormatted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (isOverridden) {
+                        IconButton(
+                            onClick = onReset,
+                            modifier = Modifier.size(28.dp).testTag("token_reset_${spec.key}"),
                         ) {
-                            Text(
-                                text = "$rounded:1",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            Icon(
+                                imageVector = vectorResource(DsRes.drawable.ic_reset),
+                                contentDescription = "重置 ${spec.labelCn}",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
                 }
-            }
-
-            // Compact hex input
-            OutlinedTextField(
-                value = hexText,
-                onValueChange = { input ->
-                    if (input.length <= 7) {
-                        hexText = input
-                        parseRgbHex(input)?.let(onCommitRgb)
+                if (ratio != null) {
+                    val ok = ratio >= 4.5f
+                    val rounded = (ratio * 10f).roundToInt() / 10f
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (ok) TrackrTheme.colors.goContainer else TrackrTheme.colors.warnContainer,
+                        contentColor = if (ok) TrackrTheme.colors.go else TrackrTheme.colors.warn,
+                    ) {
+                        Text(
+                            text = "$rounded:1",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
                     }
-                },
-                singleLine = true,
-                isError = parseRgbHex(hexText) == null,
-                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.width(96.dp),
-            )
-
-            if (isOverridden) {
-                IconButton(
-                    onClick = onReset,
-                    modifier = Modifier.size(32.dp).testTag("token_reset_${spec.key}"),
-                ) {
-                    Icon(
-                        imageVector = vectorResource(DsRes.drawable.ic_reset),
-                        contentDescription = "重置 ${spec.labelCn}",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
                 }
             }
         }

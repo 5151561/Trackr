@@ -150,13 +150,13 @@ fun CustomColorThemesScreen(
                     ) {
                         Icon(vectorResource(DsRes.drawable.ic_plus), null, Modifier.size(16.dp))
                         Spacer(Modifier.width(dimens.spaceXs))
-                        Text("新建配色")
+                        Text("新建配色", maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = { onEvent(CustomColorThemesEvent.OpenImport) },
                         modifier = Modifier.weight(1f).testTag("custom_theme_import"),
                     ) {
-                        Text("导入 JSON")
+                        Text("导入 JSON", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -304,6 +304,7 @@ private fun ActiveCustomThemeCard(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
@@ -313,6 +314,8 @@ private fun ActiveCustomThemeCard(
                             Text(
                                 text = "使用中",
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -321,10 +324,16 @@ private fun ActiveCustomThemeCard(
                         text = buildThemeSubtitle(theme),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = onDeactivate, modifier = Modifier.testTag("custom_theme_deactivate")) {
-                    Text("停用")
+                TextButton(
+                    onClick = onDeactivate,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.testTag("custom_theme_deactivate"),
+                ) {
+                    Text("停用", maxLines = 1, softWrap = false)
                 }
             }
 
@@ -333,18 +342,28 @@ private fun ActiveCustomThemeCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceS),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
                     onClick = onEdit,
-                    modifier = Modifier.weight(1f).testTag("custom_theme_edit_active"),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(40.dp).testTag("custom_theme_edit_active"),
                 ) {
-                    Text("编辑颜色 Token")
+                    Text("编辑颜色", maxLines = 1, softWrap = false)
                 }
-                FilledTonalButton(onClick = onExport) {
-                    Text("导出")
+                FilledTonalButton(
+                    onClick = onExport,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text("导出", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(onClick = onDuplicate) {
-                    Text("复制")
+                OutlinedButton(
+                    onClick = onDuplicate,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text("复制", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -385,6 +404,7 @@ private fun InactiveCustomThemeCard(
                     Text(
                         text = theme.name,
                         style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -392,19 +412,36 @@ private fun InactiveCustomThemeCard(
                         text = buildThemeSubtitle(theme),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("编辑")
-                }
-                TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("导出")
-                }
-                TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("删除", color = scheme.error)
                 }
             }
             ThemeSwatchStrip(swatches = swatches)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(dimens.spaceS, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onEdit,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text("编辑", maxLines = 1, softWrap = false)
+                }
+                TextButton(
+                    onClick = onExport,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text("导出", maxLines = 1, softWrap = false)
+                }
+                TextButton(
+                    onClick = onDelete,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text("删除", color = scheme.error, maxLines = 1, softWrap = false)
+                }
+            }
         }
     }
 }
