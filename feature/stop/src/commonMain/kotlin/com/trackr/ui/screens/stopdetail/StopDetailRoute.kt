@@ -92,7 +92,10 @@ internal fun StopDetailRoute(
         state,
         { event ->
             when (event) {
-                StopDetailEvent.Back -> if (resumed() && !viewModel.handleBack()) navigator.popChildPage()
+                StopDetailEvent.Back -> if (resumed()) {
+                    launchShared.cancelPending()
+                    if (!viewModel.handleBack()) navigator.popChildPage()
+                }
                 is StopDetailEvent.OpenLine -> {
                     val row = event.row
                     val sharedKey = event.sharedKey

@@ -58,11 +58,15 @@ fun MatrixMetric(
     description: String = value,
     color: Color = LocalContentColor.current,
 ) {
-    val numeric = value.all { it in 'A'..'Z' || it.isDigit() || it in " .:" }
-    val style = if (numeric) {
-        MaterialTheme.typography.eta.copy(fontSize = size.sp, lineHeight = size.sp, letterSpacing = (-size * 0.04f).sp)
-    } else {
-        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+    val numeric = remember(value) { value.all { it in 'A'..'Z' || it.isDigit() || it in " .:" } }
+    val etaStyle = MaterialTheme.typography.eta
+    val bodyMedium = MaterialTheme.typography.bodyMedium
+    val style = remember(numeric, size, etaStyle, bodyMedium) {
+        if (numeric) {
+            etaStyle.copy(fontSize = size.sp, lineHeight = size.sp, letterSpacing = (-size * 0.04f).sp)
+        } else {
+            bodyMedium.copy(fontWeight = FontWeight.Medium)
+        }
     }
     Text(
         value, modifier.semantics { contentDescription = description }, color = color,
@@ -116,20 +120,20 @@ fun MatrixTitle(
     color: Color = LocalContentColor.current,
 ) {
     val etaStyle = MaterialTheme.typography.eta
-    val matrixSpan = SpanStyle(
-        fontFamily = etaStyle.fontFamily,
-        fontWeight = etaStyle.fontWeight,
-        fontSize = size.sp,
-        letterSpacing = (-size * 0.04f).sp,
-        fontFeatureSettings = etaStyle.fontFeatureSettings,
-    )
-    val cjkSpan = SpanStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = (size * 0.78f).sp,
-        letterSpacing = 0.sp,
-    )
-    val styled = remember(text, matrixSpan, cjkSpan) {
+    val styled = remember(text, size, etaStyle) {
+        val matrixSpan = SpanStyle(
+            fontFamily = etaStyle.fontFamily,
+            fontWeight = etaStyle.fontWeight,
+            fontSize = size.sp,
+            letterSpacing = (-size * 0.04f).sp,
+            fontFeatureSettings = etaStyle.fontFeatureSettings,
+        )
+        val cjkSpan = SpanStyle(
+            fontFamily = FontFamily.Default,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (size * 0.78f).sp,
+            letterSpacing = 0.sp,
+        )
         buildAnnotatedString {
             for (segment in splitMatrixText(text)) {
                 withStyle(if (segment.isMatrix) matrixSpan else cjkSpan) {
@@ -176,7 +180,8 @@ fun DashTile(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
+    val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     CompositionLocalProvider(LocalContentColor provides if (inverse) colors.inverseOnSurface else colors.onSurface) {
         Column(
             modifier.fillMaxWidth().clip(shape).background(color)

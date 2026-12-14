@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -232,7 +233,12 @@ class LineDetailViewModel(
             supportsAutoStartReminders = reminderRepository.supportsAutoStart,
             lineNameHint = lineNameHint,
             // 按站名定站时站序要等站表回来才知道，先不滚
-            entryStopOrder = initialTargetOrder?.takeIf { it > 0 && entryBoardStopName.isBlank() }
+            entryStopOrder = initialTargetOrder?.takeIf { it > 0 && entryBoardStopName.isBlank() },
+            favoriteGroups = favorites.favoriteGroups.value,
+            preferredTransitCodeProvider = settings.preferredTransitCodeProvider.value,
+            showTransitCodeButton = settings.showTransitCodeButton.value,
+            railMode = settings.railMode.value,
+            followUpRoutes = buildFollowUpOptions(favorites.routes.value),
         )
     )
 
@@ -305,16 +311,13 @@ class LineDetailViewModel(
             favorites.favoriteItems.collectLatest { refreshFavoriteGroup(it) }
         }
         viewModelScope.launch {
-            favorites.favoriteGroups.collectLatest { groups ->
+            favorites.favoriteGroups.drop(1).collectLatest { groups ->
                 _uiState.update { it.copy(favoriteGroups = groups) }
             }
         }
         viewModelScope.launch {
-            favorites.routes.collectLatest { routes ->
-                val options = routes
-                    .filter { !it.isTemporary && it.legs.isNotEmpty() }
-                    .sortedByDescending { WatchTogetherRoute.isWatchRoute(it) }
-                    .map(::toFollowUpOption)
+            favorites.routes.drop(1).collectLatest { routes ->
+                val options = buildFollowUpOptions(routes)
                 _uiState.update { state ->
                     val keptId = state.selectedFollowUpRouteId?.takeIf { id -> options.any { it.id == id } }
                     state.copy(followUpRoutes = options, selectedFollowUpRouteId = keptId)
@@ -322,18 +325,18 @@ class LineDetailViewModel(
             }
         }
         viewModelScope.launch {
-            settings.preferredTransitCodeProvider.collectLatest { provider ->
+            settings.preferredTransitCodeProvider.drop(1).collectLatest { provider ->
                 _uiState.update { it.copy(preferredTransitCodeProvider = provider) }
             }
         }
         // 底栏的「乘车码」圆钮和首页悬浮按钮共用一个开关（用 NFC 的人两边都不用看它）
         viewModelScope.launch {
-            settings.showTransitCodeButton.collectLatest { visible ->
+            settings.showTransitCodeButton.drop(1).collectLatest { visible ->
                 _uiState.update { it.copy(showTransitCodeButton = visible) }
             }
         }
         viewModelScope.launch {
-            settings.railMode.collectLatest { mode ->
+            settings.railMode.drop(1).collectLatest { mode ->
                 _uiState.update { it.copy(railMode = mode) }
             }
         }
@@ -347,6 +350,12 @@ class LineDetailViewModel(
 
         loadLineDetail(isInitial = true)
     }
+
+    private fun buildFollowUpOptions(routes: List<TransitGroup>): List<FollowUpRouteOption> =
+        routes
+            .filter { !it.isTemporary && it.legs.isNotEmpty() }
+            .sortedByDescending { WatchTogetherRoute.isWatchRoute(it) }
+            .map(::toFollowUpOption)
 
     /**
      * 这份会话里这条线此刻的状态：单线路、路线、一起等里含这条线都算。

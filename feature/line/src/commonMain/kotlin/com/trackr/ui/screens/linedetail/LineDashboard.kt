@@ -51,7 +51,12 @@ internal fun LineDashboard(
     }
     val arrival = status.arrival
     val showLive = status.isLive && state.errorMessage == null
-    val display = ArrivalText.format(arrival)
+    val display = remember(arrival) { ArrivalText.format(arrival) }
+    val hoursText = remember(static.line.firstTime, static.line.lastTime) { static.hours }
+    val fareText = remember(static.line.price) { static.fare }
+    val stopsCountText = remember(static.stops.size) { "${static.stops.size} 站" }
+    val onOpenTimetable = remember(onEvent) { { onEvent(LineDetailEvent.OpenTimetable) } }
+    val onOpenBusList = remember(onEvent) { { onEvent(LineDetailEvent.OpenBusList) } }
     val eta = when (arrival) {
         is ArrivalState.Arriving -> "NOW"
         is ArrivalState.OnTheWay -> arrival.minutes?.let { "$it MIN" } ?: display.headline
@@ -97,7 +102,7 @@ internal fun LineDashboard(
                                     DashChip(if (i == 0) "NEXT ${minutes}M" else "${minutes}M", background = ink.copy(alpha = .1f), ink = muted)
                                 }
                             }
-                            InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable { onEvent(LineDetailEvent.OpenBusList) }
+                            InstrumentLabel("ALL ${live.buses.size} BUSES →", Modifier.clickable(onClick = onOpenBusList)
                                 .padding(vertical = 5.dp), ink, 11)
                         }
                     }
@@ -107,11 +112,17 @@ internal fun LineDashboard(
         TrackrExpandableSection(expanded = !collapsed, label = "line_dashboard_metrics") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DashRow(gap = 8) {
-                    listOf("HOURS" to static.hours, "FARE" to static.fare, "STOPS" to "${static.stops.size} 站").forEach { (key, data) ->
-                        DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = { onEvent(LineDetailEvent.OpenTimetable) }) {
-                            InstrumentLabel(key)
-                            InstrumentLabel(data, color = LocalContentColor.current, size = 11)
-                        }
+                    DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
+                        InstrumentLabel("HOURS")
+                        InstrumentLabel(hoursText, color = LocalContentColor.current, size = 11)
+                    }
+                    DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
+                        InstrumentLabel("FARE")
+                        InstrumentLabel(fareText, color = LocalContentColor.current, size = 11)
+                    }
+                    DashTile(Modifier.weight(1f), padding = 10, gap = 5, onClick = onOpenTimetable) {
+                        InstrumentLabel("STOPS")
+                        InstrumentLabel(stopsCountText, color = LocalContentColor.current, size = 11)
                     }
                 }
                 if (state.railMode == RailMode.Horizontal && buses.isNotEmpty()) {

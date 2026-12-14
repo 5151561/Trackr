@@ -200,6 +200,14 @@ fun LineDetailScreen(
     sharedLineKey: TrackrSharedKey.LineBadge? = null,
 ) {
     val currentOnEvent by rememberUpdatedState(onEvent)
+    val onSelectStop = remember { { stop: BusStop -> currentOnEvent(LineDetailEvent.SelectStop(stop)) } }
+    val onFollowBus = remember { { bus: LiveBus -> currentOnEvent(LineDetailEvent.FollowBus(bus)) } }
+    val onBackClick = remember { { currentOnEvent(LineDetailEvent.Back) } }
+    val onToggleFavorite = remember { { currentOnEvent(LineDetailEvent.ToggleFavorite) } }
+    val onOpenReminder = remember { { currentOnEvent(LineDetailEvent.OpenReminder) } }
+    val onToggleTracking = remember { { currentOnEvent(LineDetailEvent.ToggleTracking) } }
+    val onSwitchDirection = remember { { currentOnEvent(LineDetailEvent.SwitchDirection) } }
+    val onOpenTransitCode = remember { { currentOnEvent(LineDetailEvent.OpenTransitCode) } }
     val listState = rememberLazyListState()
     val stripScrollState = rememberScrollState()
     val pageScrollState = rememberScrollState()
@@ -286,7 +294,7 @@ fun LineDetailScreen(
                 DashTop(
                     title = static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
                     subtitle = static?.line?.endStop?.let { "开往  $it" }.orEmpty(),
-                    back = { onEvent(LineDetailEvent.Back) },
+                    back = onBackClick,
                     matrix = true,
                     titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey),
                 ) {
@@ -296,9 +304,7 @@ fun LineDetailScreen(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                                    onEvent(LineDetailEvent.ToggleFavorite)
-                                },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleFavorite),
                             contentAlignment = Alignment.Center,
                         ) {
                             FavoriteStarIcon(
@@ -309,7 +315,7 @@ fun LineDetailScreen(
                                 size = 20.dp,
                             )
                         }
-                        DashIcon(Res.drawable.ic_clock, "定时提醒") { onEvent(LineDetailEvent.OpenReminder) }
+                        DashIcon(Res.drawable.ic_clock, "定时提醒", onClick = onOpenReminder)
                     }
                 }
             } else LineTopBar(
@@ -317,9 +323,9 @@ fun LineDetailScreen(
                 isFavorite = state.isFavorite,
                 actionsEnabled = static != null && state.selectedStop != null,
                 sharedLineKey = sharedLineKey,
-                onBack = { onEvent(LineDetailEvent.Back) },
-                onReminder = { onEvent(LineDetailEvent.OpenReminder) },
-                onToggleFavorite = { onEvent(LineDetailEvent.ToggleFavorite) }
+                onBack = onBackClick,
+                onReminder = onOpenReminder,
+                onToggleFavorite = onToggleFavorite
             )
         },
         bottomBar = {
@@ -332,9 +338,9 @@ fun LineDetailScreen(
                     isSwitchingDirection = state.isSwitchingDirection,
                     // 「我的」里关掉「显示乘车码按钮」后，底栏这个圆钮和首页悬浮按钮一起消失
                     showTransitCode = state.showTransitCodeButton,
-                    onToggleTracking = { onEvent(LineDetailEvent.ToggleTracking) },
-                    onSwitchDirection = { onEvent(LineDetailEvent.SwitchDirection) },
-                    onOpenTransitCode = { onEvent(LineDetailEvent.OpenTransitCode) }
+                    onToggleTracking = onToggleTracking,
+                    onSwitchDirection = onSwitchDirection,
+                    onOpenTransitCode = onOpenTransitCode
                 )
             }
         },
@@ -398,7 +404,12 @@ fun LineDetailScreen(
                     }
                     val busSharedOrigin = rememberBusSharedOriginState()
                     val launchBusShared = rememberOnDemandSharedLauncher()
-                    LaunchedEffect(static.line.lineId) { busSharedOrigin.clear() }
+                    val latestState by rememberUpdatedState(state)
+                    val latestStatic by rememberUpdatedState(static)
+                    LaunchedEffect(static.line.lineId) {
+                        launchBusShared.cancelPending()
+                        busSharedOrigin.clear()
+                    }
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!dashboard) DirectionHeader(
@@ -441,15 +452,23 @@ fun LineDetailScreen(
                                         PanelMode.BUS_LIST -> BusListDashboard(
                                             lineDetail = rememberLineDetail(static, state.live),
                                             selectedStop = state.selectedStop,
-                                            onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                            onBack = {
+                                                launchBusShared.cancelPending()
+                                                onEvent(LineDetailEvent.BackFromPanel)
+                                            },
                                             onSelectBus = { bus ->
+                                                val lineId = static.line.lineId
                                                 val key = bus.busId.takeIf { it.isNotBlank() }?.let {
-                                                    TrackrSharedKey.BusItem(static.line.lineId, it)
+                                                    TrackrSharedKey.BusItem(lineId, it)
                                                 }
                                                 launchBusShared(
                                                     key != null,
                                                     { busSharedOrigin.activate(key) },
-                                                    { true },
+                                                    {
+                                                        latestState.panelMode == PanelMode.BUS_LIST &&
+                                                            latestStatic.line.lineId == lineId &&
+                                                            latestState.live?.buses?.any { it.busId == bus.busId } != false
+                                                    },
                                                     { busSharedOrigin.release(key) },
                                                     { onEvent(LineDetailEvent.FollowBus(bus)) },
                                                 )
@@ -540,8 +559,8 @@ fun LineDetailScreen(
                                             TimelineLabel(true)
                                             HorizontalRouteRail(
                                                 static.stops, live?.buses.orEmpty(), state.selectedStop, state.followedBusId,
-                                                stripScrollState, { onEvent(LineDetailEvent.SelectStop(it)) },
-                                                { onEvent(LineDetailEvent.FollowBus(it)) }, Modifier.fillMaxWidth()
+                                                stripScrollState, onSelectStop,
+                                                onFollowBus, Modifier.fillMaxWidth()
                                             )
                                         }
                                     } else {
@@ -552,8 +571,8 @@ fun LineDetailScreen(
                                             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 12.dp)) {
                                                 routeRailItems(
                                                     static.stops, busesByOrder, state.selectedStop?.order, state.followedBusId,
-                                                    { onEvent(LineDetailEvent.SelectStop(it)) },
-                                                    { onEvent(LineDetailEvent.FollowBus(it)) }
+                                                    onSelectStop,
+                                                    onFollowBus
                                                 )
                                             }
                                         }
@@ -581,8 +600,8 @@ fun LineDetailScreen(
                                         selectedStop = state.selectedStop,
                                         selectedBusId = state.followedBusId,
                                         scrollState = stripScrollState,
-                                        onSelectStop = { onEvent(LineDetailEvent.SelectStop(it)) },
-                                        onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
+                                        onSelectStop = onSelectStop,
+                                        onSelectBus = onFollowBus,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -615,8 +634,8 @@ fun LineDetailScreen(
                                     busesByOrder = busesByOrder,
                                     selectedOrder = state.selectedStop?.order,
                                     selectedBusId = state.followedBusId,
-                                    onSelectStop = { onEvent(LineDetailEvent.SelectStop(it)) },
-                                    onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) }
+                                    onSelectStop = onSelectStop,
+                                    onSelectBus = onFollowBus
                                 )
                             }
                         }
@@ -932,7 +951,12 @@ private fun HeroCard(
     val detail = rememberLineDetail(static, state.live)
     val busSharedOrigin = rememberBusSharedOriginState()
     val launchBusShared = rememberOnDemandSharedLauncher()
-    LaunchedEffect(static.line.lineId) { busSharedOrigin.clear() }
+    val latestState by rememberUpdatedState(state)
+    val latestStatic by rememberUpdatedState(static)
+    LaunchedEffect(static.line.lineId) {
+        launchBusShared.cancelPending()
+        busSharedOrigin.clear()
+    }
     val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
     val followedBusTransition = rememberFollowedBusTransitionState(
         activeMode = state.panelMode,
@@ -980,15 +1004,23 @@ private fun HeroCard(
                 PanelMode.BUS_LIST -> BusListContent(
                     lineDetail = detail,
                     selectedStop = state.selectedStop,
-                    onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                    onBack = {
+                        launchBusShared.cancelPending()
+                        onEvent(LineDetailEvent.BackFromPanel)
+                    },
                     onSelectBus = { bus ->
+                        val lineId = static.line.lineId
                         val key = bus.busId.takeIf { it.isNotBlank() }?.let {
-                            TrackrSharedKey.BusItem(static.line.lineId, it)
+                            TrackrSharedKey.BusItem(lineId, it)
                         }
                         launchBusShared(
                             key != null,
                             { busSharedOrigin.activate(key) },
-                            { true },
+                            {
+                                latestState.panelMode == PanelMode.BUS_LIST &&
+                                    latestStatic.line.lineId == lineId &&
+                                    latestState.live?.buses?.any { it.busId == bus.busId } != false
+                            },
                             { busSharedOrigin.release(key) },
                             { onEvent(LineDetailEvent.FollowBus(bus)) },
                         )

@@ -157,6 +157,7 @@ internal fun BusListDashboard(
                         DashBusRow(
                             lineId = lineDetail.line.lineId,
                             bus = bus,
+                            allowSharedAnchor = bus.busId.isNotBlank() && stableKey == "id:${bus.busId}",
                             currentOrder = currentOrder,
                             isPassed = false,
                             isPrimaryHero = idx == 0,
@@ -188,6 +189,7 @@ internal fun BusListDashboard(
                         DashBusRow(
                             lineId = lineDetail.line.lineId,
                             bus = bus,
+                            allowSharedAnchor = bus.busId.isNotBlank() && stableKey == "id:${bus.busId}",
                             currentOrder = currentOrder,
                             isPassed = true,
                             isPrimaryHero = false,
@@ -205,6 +207,7 @@ internal fun BusListDashboard(
 private fun DashBusRow(
     lineId: String,
     bus: LiveBus,
+    allowSharedAnchor: Boolean,
     currentOrder: Int,
     isPassed: Boolean,
     isPrimaryHero: Boolean,
@@ -298,7 +301,7 @@ private fun DashBusRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).trackrBusOriginSharedBounds(
-                        key = bus.busId.takeIf { it.isNotBlank() }?.let { TrackrSharedKey.BusItem(lineId, it) },
+                        key = bus.busId.takeIf { allowSharedAnchor && it.isNotBlank() }?.let { TrackrSharedKey.BusItem(lineId, it) },
                         originState = busSharedOrigin,
                     )
                 )

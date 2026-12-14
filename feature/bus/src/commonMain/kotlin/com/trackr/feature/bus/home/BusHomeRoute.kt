@@ -46,7 +46,10 @@ fun BusHomeRoute(
             // 导航只在 RESUMED 时执行：防快速连点压两个页面（原 dropUnlessResumed）
             fun canNavigate() = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             when (event) {
-                BusHomeEvent.OpenSearch -> if (canNavigate()) navigator.open(ScreenKey.Search)
+                BusHomeEvent.OpenSearch -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(ScreenKey.Search)
+                }
                 is BusHomeEvent.OpenLine -> {
                     val sharedKey = event.sharedKey
                     launchShared(
@@ -60,12 +63,27 @@ fun BusHomeRoute(
                         { navigator.open(event.target) },
                     )
                 }
-                is BusHomeEvent.OpenStop -> if (canNavigate()) navigator.open(event.target.toKey())
+                is BusHomeEvent.OpenStop -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(event.target.toKey())
+                }
                 // 「编辑」进编辑收藏页；「新建路线」进自定义多段路线编辑页；路线卡进路线详情
-                BusHomeEvent.EditFavorites -> if (canNavigate()) navigator.open(ScreenKey.FavoritesEdit)
-                BusHomeEvent.CreateRoute -> if (canNavigate()) navigator.open(ScreenKey.RouteEdit(null))
-                is BusHomeEvent.OpenRoute -> if (canNavigate()) navigator.open(ScreenKey.RouteDetail(event.routeId))
-                BusHomeEvent.OpenSettings -> if (canNavigate()) navigator.open(ScreenKey.More)
+                BusHomeEvent.EditFavorites -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(ScreenKey.FavoritesEdit)
+                }
+                BusHomeEvent.CreateRoute -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(ScreenKey.RouteEdit(null))
+                }
+                is BusHomeEvent.OpenRoute -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(ScreenKey.RouteDetail(event.routeId))
+                }
+                BusHomeEvent.OpenSettings -> if (canNavigate()) {
+                    launchShared.cancelPending()
+                    navigator.open(ScreenKey.More)
+                }
                 else -> viewModel.onEvent(event)
             }
         }

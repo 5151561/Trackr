@@ -337,4 +337,45 @@ class HorizontalRouteRailUiTest {
         composeTestRule.onNodeWithContentDescription("站点60").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("站点1").assertDoesNotExist()
     }
+
+    @Test
+    fun dashboardLongLine_keepsHeightStableWhenSelectedAndConditionStopsScrollOffscreen() {
+        val sixtyStops = (1..60).map { i ->
+            BusStop(
+                stopId = "s$i",
+                name = if (i == 1) "首站长名示范站" else "站点$i",
+                order = i,
+                statusNote = if (i == 2) "响应式停靠" else null,
+            )
+        }
+        lateinit var scrollState: androidx.compose.foundation.ScrollState
+
+        composeTestRule.setContent {
+            scrollState = rememberScrollState()
+            TrackrTheme(uxProfile = UxProfile.NothingOs) {
+                HorizontalRouteRail(
+                    stops = sixtyStops,
+                    buses = emptyList(),
+                    selectedStop = sixtyStops[0],
+                    selectedBusId = null,
+                    scrollState = scrollState,
+                    onSelectStop = {},
+                    onSelectBus = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val initialBounds = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).getUnclippedBoundsInRoot()
+        val initialHeight = (initialBounds.bottom - initialBounds.top).value
+
+        // 滚到末尾：选中站（「候车」胶囊）与条件站（「响应」标签）均滚出视口，整体高度保持稳定无跳动
+        composeTestRule.runOnIdle {
+            kotlinx.coroutines.runBlocking { scrollState.scrollTo(scrollState.maxValue) }
+        }
+        composeTestRule.waitForIdle()
+        val scrolledBounds = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).getUnclippedBoundsInRoot()
+        val scrolledHeight = (scrolledBounds.bottom - scrolledBounds.top).value
+
+        assertEquals(initialHeight, scrolledHeight, 1.0f)
+    }
 }

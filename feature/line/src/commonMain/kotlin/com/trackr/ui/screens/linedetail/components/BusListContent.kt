@@ -193,9 +193,9 @@ fun BusListContent(
                                         modifier = Modifier
                                             .weight(1f, fill = false)
                                             .trackrBusOriginSharedBounds(
-                                                key = bus.busId.takeIf { it.isNotBlank() }?.let {
-                                                    TrackrSharedKey.BusItem(lineDetail.line.lineId, it)
-                                                },
+                                                key = bus.busId
+                                                    .takeIf { it.isNotBlank() && stableKey == "id:$it" }
+                                                    ?.let { TrackrSharedKey.BusItem(lineDetail.line.lineId, it) },
                                                 originState = busSharedOrigin,
                                             )
                                     )

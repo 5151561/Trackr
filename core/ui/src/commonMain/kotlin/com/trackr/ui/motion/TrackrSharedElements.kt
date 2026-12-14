@@ -6,6 +6,7 @@ import androidx.compose.animation.SharedTransitionScope.ResizeMode.Companion.Rem
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -16,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -113,49 +116,86 @@ fun rememberSharedOriginRegistry(denseListsEnabled: Boolean = false): SharedOrig
     remember(denseListsEnabled) { SharedOriginRegistry(denseListsEnabled) }
 
 /**
- * 按需共享元素触发器：
- * - 共享元素启用时，先点亮源端这 1 个锚点，等待 1 帧让 `SharedTransitionScope` 记录起点几何边界，
- *   再在下一帧执行 [action]，避免同帧切换导致正向过渡缺少起点 bounds 而跳变；
- * - 若等待期间被取消或 [canProceed] 变为 false，自动调用 [release] 清理源端锚点；
+ * 按需共享元素启动器：
+ * - 新动作到来时（无论新动作是否启用共享元素），统一取消尚未执行的旧动作并释放旧锚点，防止旧操作晚于新操作执行；
+ * - 使用递增的 [requestToken] 隔离连续点击，确保过期协程不会误执行或误释放新锚点；
+ * - 协程取消、组件离开组合（`DisposableEffect`）或下一帧 [canProceed] 为 false 时，可靠调用 `release()` 清理源端锚点；
  * - 弱动效、关闭共享元素或无共享作用域时直接同步执行 [action]，零额外帧延迟。
  */
+@Stable
+class OnDemandSharedLauncher internal constructor(
+    private val scope: CoroutineScope,
+    private val sharedActive: Boolean,
+) {
+    private var requestToken: Long = 0L
+    private var pendingJob: Job? = null
+    private var pendingRelease: (() -> Unit)? = null
+
+    fun cancelPending() {
+        requestToken++
+        val job = pendingJob
+        pendingJob = null
+        val release = pendingRelease
+        pendingRelease = null
+        job?.cancel()
+        release?.invoke()
+    }
+
+    operator fun invoke(
+        hasAnchor: Boolean,
+        activate: () -> Unit,
+        canProceed: () -> Boolean,
+        release: () -> Unit,
+        action: () -> Unit,
+    ) {
+        if (!canProceed()) return
+        // 无论新动作是否带共享元素，先取消并清理任何等待下一帧的旧动作，避免旧操作覆写新操作
+        cancelPending()
+        if (!hasAnchor || !sharedActive) {
+            action()
+            return
+        }
+        val token = ++requestToken
+        pendingRelease = release
+        activate()
+        pendingJob = scope.launch {
+            try {
+                withFrameNanos { }
+                if (token != requestToken) return@launch
+                pendingJob = null
+                val rel = pendingRelease
+                pendingRelease = null
+                if (canProceed()) {
+                    action()
+                } else {
+                    rel?.invoke()
+                }
+            } catch (e: CancellationException) {
+                if (token == requestToken) {
+                    pendingJob = null
+                    val rel = pendingRelease
+                    pendingRelease = null
+                    rel?.invoke()
+                }
+                throw e
+            }
+        }
+    }
+}
+
 @Composable
-fun rememberOnDemandSharedLauncher(): (
-    hasAnchor: Boolean,
-    activate: () -> Unit,
-    canProceed: () -> Boolean,
-    release: () -> Unit,
-    action: () -> Unit,
-) -> Unit {
+fun rememberOnDemandSharedLauncher(): OnDemandSharedLauncher {
     val scope = rememberCoroutineScope()
     val motion = TrackrTheme.motion
     val sharedScope = LocalSharedTransitionScope.current
     val sharedActive = sharedScope != null && motion.sharedElementsEnabled && !motion.reducedMotion
-    val jobHolder = remember { arrayOfNulls<Job>(1) }
-    val releaseHolder = remember { arrayOfNulls<(() -> Unit)>(1) }
-    return remember(scope, sharedActive) {
-        { hasAnchor, activate, canProceed, release, action ->
-            if (!canProceed()) {
-                // 生命周期未就绪时直接丢弃，不登记来源锚点
-            } else if (!hasAnchor || !sharedActive) {
-                action()
-            } else {
-                jobHolder[0]?.cancel()
-                releaseHolder[0]?.invoke()
-                releaseHolder[0] = release
-                activate()
-                jobHolder[0] = scope.launch {
-                    withFrameNanos { }
-                    releaseHolder[0] = null
-                    if (canProceed()) {
-                        action()
-                    } else {
-                        release()
-                    }
-                }
-            }
-        }
+    val launcher = remember(scope, sharedActive) {
+        OnDemandSharedLauncher(scope = scope, sharedActive = sharedActive)
     }
+    DisposableEffect(launcher) {
+        onDispose { launcher.cancelPending() }
+    }
+    return launcher
 }
 
 /**

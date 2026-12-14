@@ -230,7 +230,11 @@ fun HorizontalRouteRail(
         orderHeight + RailChipHeight * tiers
     } else RailBusLaneHeight
     val railHeight = if (dashboard) null else horizontalRailHeight(nameLines, charHeight)
-    val minDashboardHeight = laneHeight + RailTrackHeight + charHeight * nameLines
+    // Dashboard 虚拟化时固定全线高度下限（计入「候车」胶囊与条件站「响应」标签），防止横向滑动时因特殊站点进出视口导致高度跳动
+    val hasConditionStop = remember(stops) { stops.any { !it.statusNote.isNullOrEmpty() } }
+    val dashboardExtraHeight = (if (selectedStop != null) 20.dp else 0.dp) +
+        if (hasConditionStop) with(density) { 12.sp.toDp() } else 0.dp
+    val minDashboardHeight = laneHeight + RailTrackHeight + charHeight * nameLines + dashboardExtraHeight
     val outer = railHeight?.let { Modifier.height(it) } ?: Modifier.padding(top = 4.dp, bottom = 16.dp)
     val strip = railHeight?.let { Modifier.height(it - RailVerticalPadding) } ?: Modifier.heightIn(min = minDashboardHeight)
 
@@ -283,16 +287,9 @@ fun HorizontalRouteRail(
                             val halfColumnPx = drawColumnWidthPx / 2f
                             onDrawBehind {
                                 val y = (laneHeight + RailTrackHeight / 2).toPx()
-                                val drawRange = visibleStopIndexRange(
-                                    stopCount = stops.size,
-                                    scrollPx = scrollState.value,
-                                    viewportPx = scrollState.viewportSize,
-                                    sidePaddingPx = drawSidePaddingPx,
-                                    columnWidthPx = drawColumnWidthPx,
-                                    overscan = 1,
-                                )
-                                val lastSegment = minOf(drawRange.last, stops.size - 2)
-                                for (i in drawRange.first..lastSegment) {
+                                // 复用已按列边界量化的 visibleStopRange，避免每滚动 1px 订阅 scrollState.value 触发整层重绘
+                                val lastSegment = minOf(visibleStopRange.last, stops.size - 2)
+                                for (i in visibleStopRange.first..lastSegment) {
                                     val startX = drawSidePaddingPx + drawColumnWidthPx * i + halfColumnPx
                                     val endX = startX + drawColumnWidthPx
                                     with(drawer) {

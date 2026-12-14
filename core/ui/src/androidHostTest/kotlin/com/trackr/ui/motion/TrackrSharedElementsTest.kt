@@ -291,6 +291,88 @@ class TrackrSharedElementsTest {
     }
 
     @Test
+    fun onDemandSharedLauncher_nonSharedActionCancelsPendingSharedActionAndReleasesAnchor() {
+        val executed = mutableListOf<String>()
+        val released = mutableListOf<String>()
+        lateinit var launcher: OnDemandSharedLauncher
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                SharedTransitionLayout {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                        launcher = rememberOnDemandSharedLauncher()
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.autoAdvance = false
+
+        // 先点带共享元素的 A（等待下一帧）
+        launcher(
+            hasAnchor = true,
+            activate = {},
+            canProceed = { true },
+            release = { released += "A" },
+            action = { executed += "A" },
+        )
+        // 下一帧到达前，再点不带共享元素的 B（立即执行，且必须取消 A 并释放 A 的锚点）
+        launcher(
+            hasAnchor = false,
+            activate = {},
+            canProceed = { true },
+            release = { released += "B" },
+            action = { executed += "B" },
+        )
+        assertEquals(listOf("B"), executed)
+        assertEquals(listOf("A"), released)
+
+        // 推进多帧，A 不得晚于 B 执行
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.mainClock.advanceTimeByFrame()
+        assertEquals(listOf("B"), executed)
+        assertEquals(listOf("A"), released)
+    }
+
+    @Test
+    fun onDemandSharedLauncher_disposeBeforeNextFrameCancelsAndReleasesAnchor() {
+        val executed = mutableListOf<String>()
+        val released = mutableListOf<String>()
+        var mounted by mutableStateOf(true)
+        lateinit var launcher: OnDemandSharedLauncher
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                SharedTransitionLayout {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                        if (mounted) {
+                            launcher = rememberOnDemandSharedLauncher()
+                        }
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.autoAdvance = false
+
+        launcher(
+            hasAnchor = true,
+            activate = {},
+            canProceed = { true },
+            release = { released += "A" },
+            action = { executed += "A" },
+        )
+        // 等待下一帧期间离开组合：必须可靠释放锚点且不再执行 A
+        mounted = false
+        Snapshot.sendApplyNotifications()
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.mainClock.advanceTimeByFrame()
+
+        assertEquals(emptyList<String>(), executed)
+        assertEquals(listOf("A"), released)
+    }
+
+    @Test
     fun reducedMotionAndElderMode_andMissingScope_degradeWithoutCrash() {
         var mode by mutableStateOf(UiMode.Standard)
         var reduced by mutableStateOf(true)
