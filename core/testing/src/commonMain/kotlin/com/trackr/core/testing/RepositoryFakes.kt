@@ -1,5 +1,6 @@
 package com.trackr.core.testing
 
+import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.LineDetailUpdate
@@ -111,6 +112,13 @@ class FakeSettingsRepository(
 
     override fun setThemeColors(colors: ThemeColors) {
         _themeColors.value = colors.normalized()
+    }
+
+    private val _customColorThemes = MutableStateFlow(CustomColorThemeLibrary())
+    override val customColorThemes: StateFlow<CustomColorThemeLibrary> = _customColorThemes.asStateFlow()
+
+    override fun setCustomColorThemes(library: CustomColorThemeLibrary) {
+        _customColorThemes.value = library.normalized()
     }
 
     private val _uxProfile = MutableStateFlow(UxProfile.MaterialDefault)

@@ -4,6 +4,7 @@ import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.local.UxProfileCodec
+import com.trackr.core.data.theme.CustomColorThemeCodec
 import com.trackr.core.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +84,9 @@ class DefaultSettingsRepository private constructor(
         initial.themeColorsJson?.let { runCatching { json.decodeFromString<ThemeColors>(it).normalized() }.getOrNull() } ?: ThemeColors()
     )
     override val themeColors: StateFlow<ThemeColors> = _themeColors.asStateFlow()
+
+    private val _customColorThemes = MutableStateFlow(CustomColorThemeCodec.decodeLibrary(initial.customColorThemesJson))
+    override val customColorThemes: StateFlow<CustomColorThemeLibrary> = _customColorThemes.asStateFlow()
 
     private val _themeMode = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == initial.themeMode } ?: ThemeMode.System)
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
@@ -171,6 +175,12 @@ class DefaultSettingsRepository private constructor(
         val normalized = colors.normalized()
         _themeColors.value = normalized
         writer.enqueue { store.saveThemeColors(json.encodeToString(normalized)) }
+    }
+
+    override fun setCustomColorThemes(library: CustomColorThemeLibrary) {
+        val normalized = library.normalized()
+        _customColorThemes.value = normalized
+        writer.enqueue { store.saveCustomColorThemes(CustomColorThemeCodec.encodeLibrary(normalized)) }
     }
 
     override fun setThemeMode(mode: ThemeMode) {

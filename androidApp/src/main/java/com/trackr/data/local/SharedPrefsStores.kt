@@ -73,6 +73,7 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         railMode = prefs.getString(KEY_RAIL_MODE, null),
         themeMode = prefs.getString(KEY_THEME_MODE, null),
         themeColorsJson = prefs.getString(KEY_THEME_COLORS, null),
+        customColorThemesJson = prefs.getString(KEY_CUSTOM_COLOR_THEMES, null),
         uxProfileJson = prefs.getString(KEY_UX_PROFILE, null),
         fontScalePromptDismissed = if (prefs.contains(KEY_FONT_SCALE_PROMPT_DISMISSED)) prefs.getBoolean(KEY_FONT_SCALE_PROMPT_DISMISSED, false) else null,
         searchHistory = decodeOrEmpty(prefs.getString(KEY_SEARCH_HISTORY, null))
@@ -146,6 +147,10 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         prefs.edit().putString(KEY_THEME_COLORS, json).apply()
     }
 
+    override suspend fun saveCustomColorThemes(json: String) {
+        prefs.edit().putString(KEY_CUSTOM_COLOR_THEMES, json).apply()
+    }
+
     override suspend fun saveUxProfile(json: String) {
         prefs.edit().putString(KEY_UX_PROFILE, json).apply()
     }
@@ -193,6 +198,7 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         private const val KEY_RAIL_MODE = "rail_mode"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_THEME_COLORS = "theme_colors"
+        private const val KEY_CUSTOM_COLOR_THEMES = "custom_color_themes"
         private const val KEY_UX_PROFILE = "ux_profile"
         private const val KEY_FONT_SCALE_PROMPT_DISMISSED = "font_scale_prompt_dismissed"
         /** 收藏的车（[SharedPrefsFavoritesStore] 读写） */

@@ -45,6 +45,7 @@ class RoomDataStoreTransitStore(
             railMode = prefs[SettingsKeys.RAIL_MODE],
             themeMode = prefs[SettingsKeys.THEME_MODE],
             themeColorsJson = prefs[SettingsKeys.THEME_COLORS],
+            customColorThemesJson = prefs[SettingsKeys.CUSTOM_COLOR_THEMES],
             uxProfileJson = prefs[SettingsKeys.UX_PROFILE],
             fontScalePromptDismissed = prefs[SettingsKeys.FONT_SCALE_PROMPT_DISMISSED],
             searchHistory = historyTask.await()
@@ -116,6 +117,10 @@ class RoomDataStoreTransitStore(
 
     override suspend fun saveThemeColors(json: String) {
         settings.edit { it[SettingsKeys.THEME_COLORS] = json }
+    }
+
+    override suspend fun saveCustomColorThemes(json: String) {
+        settings.edit { it[SettingsKeys.CUSTOM_COLOR_THEMES] = json }
     }
 
     override suspend fun saveUxProfile(json: String) {

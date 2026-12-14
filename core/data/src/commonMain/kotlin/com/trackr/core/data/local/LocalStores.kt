@@ -58,6 +58,7 @@ data class TransitLocalSnapshot(
     /** 深浅色偏好（`ThemeMode` 的名字）；没存过为 null，按跟随系统 */
     val themeMode: String? = null,
     val themeColorsJson: String? = null,
+    val customColorThemesJson: String? = null,
     val uxProfileJson: String? = null,
     val fontScalePromptDismissed: Boolean? = null,
     val favorites: List<FavoriteStationLine> = emptyList(),
@@ -85,6 +86,7 @@ interface TransitLocalStore {
     suspend fun saveRailMode(name: String)
     suspend fun saveThemeMode(name: String)
     suspend fun saveThemeColors(json: String)
+    suspend fun saveCustomColorThemes(json: String) {}
     suspend fun saveUxProfile(json: String) {}
     suspend fun saveFontScalePromptDismissed(dismissed: Boolean)
     suspend fun saveSearchHistory(list: List<String>)

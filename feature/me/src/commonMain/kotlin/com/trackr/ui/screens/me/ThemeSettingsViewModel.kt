@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.designsystem.theme.ThemePackRegistry
 import com.trackr.core.model.CardLayoutStyle
+import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.SystemThemeSeed
@@ -26,6 +27,7 @@ data class ThemeSettingsUiState(
     val colors: ThemeColors = ThemeColors(),
     val elderMode: Boolean = false,
     val uxProfile: UxProfile = UxProfile.MaterialDefault,
+    val customThemes: CustomColorThemeLibrary = CustomColorThemeLibrary(),
 )
 
 sealed interface ThemeSettingsEvent {
@@ -45,6 +47,8 @@ sealed interface ThemeSettingsEvent {
     data class SetSharedElementsEnabled(val enabled: Boolean) : ThemeSettingsEvent
     data class SetMicroMotionEnabled(val enabled: Boolean) : ThemeSettingsEvent
     data object ResetProfileOverrides : ThemeSettingsEvent
+    data object OpenCustomColorThemes : ThemeSettingsEvent
+    data object OpenImportCustomTheme : ThemeSettingsEvent
 }
 
 class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewModel() {
@@ -53,8 +57,9 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
         settings.themeColors,
         settings.uiMode,
         settings.uxProfile,
-    ) { mode, colors, uiMode, uxProfile ->
-        ThemeSettingsUiState(mode, colors, uiMode == UiMode.Elder, uxProfile)
+        settings.customColorThemes,
+    ) { mode, colors, uiMode, uxProfile, customThemes ->
+        ThemeSettingsUiState(mode, colors, uiMode == UiMode.Elder, uxProfile, customThemes)
     }.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -63,6 +68,7 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
             colors = settings.themeColors.value,
             elderMode = settings.uiMode.value == UiMode.Elder,
             uxProfile = settings.uxProfile.value,
+            customThemes = settings.customColorThemes.value,
         ),
     )
 
@@ -120,6 +126,8 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
             ThemeSettingsEvent.ResetProfileOverrides -> {
                 settings.setUxProfile(profile.resetOverrides())
             }
+            ThemeSettingsEvent.OpenCustomColorThemes,
+            ThemeSettingsEvent.OpenImportCustomTheme -> Unit
         }
     }
 }

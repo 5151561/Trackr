@@ -19,6 +19,7 @@ import com.trackr.core.designsystem.theme.specs.LayoutSpec
 import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
 import com.trackr.core.model.IconPackStyle
+import com.trackr.core.model.SavedColorTheme
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.ThemeMode
@@ -48,6 +49,7 @@ fun TrackrTheme(
         ThemeMode.Dark -> true
     },
     themeColors: ThemeColors? = null,
+    customColorTheme: SavedColorTheme? = null,
     uxProfile: UxProfile = UxProfile.MaterialDefault,
     reducedMotion: Boolean = rememberSystemReducedMotion(),
     content: @Composable () -> Unit,
@@ -56,12 +58,21 @@ fun TrackrTheme(
         ThemeResolver.resolve(uiMode, uxProfile, reducedMotion)
     }
     val tokens = resolved.tokens
-    val colorScheme = if (themeColors != null && resolved.supportsDynamicColor) {
+    val baseColorScheme = if (themeColors != null && resolved.supportsDynamicColor) {
         rememberThemeColorScheme(themeColors, darkTheme)
     } else {
         tokens.colorScheme(darkTheme)
     }
-    val trackrColors = tokens.colors(darkTheme)
+    val baseTrackrColors = tokens.colors(darkTheme)
+    val activeCustom = if (resolved.supportsDynamicColor) customColorTheme else null
+    val colorScheme = remember(baseColorScheme, activeCustom, darkTheme) {
+        val overrides = activeCustom?.let { if (darkTheme) it.dark else it.light }.orEmpty()
+        baseColorScheme.applyTokenOverrides(overrides)
+    }
+    val trackrColors = remember(baseTrackrColors, activeCustom, darkTheme) {
+        val overrides = activeCustom?.let { if (darkTheme) it.trackrDark else it.trackrLight }.orEmpty()
+        baseTrackrColors.applyTokenOverrides(overrides)
+    }
     val trackrTypography = tokens.rememberTrackrTypography()
     val busColors = remember(trackrColors, colorScheme) { legacyBusColors(trackrColors, colorScheme) }
     val extendedColors = remember(trackrColors, colorScheme) { legacyExtendedColors(trackrColors, colorScheme) }

@@ -112,8 +112,13 @@ fun ThemeSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(dimens.spaceXl),
         ) {
             item("preview") {
+                val activeCustom = state.customThemes.activeTheme
                 val previewSubtitle = if (resolved.supportsDynamicColor) {
-                    if (nativeSystem) seedName else "$seedName · $styleName"
+                    when {
+                        activeCustom != null -> "自定义配色 · ${activeCustom.name}"
+                        nativeSystem -> seedName
+                        else -> "$seedName · $styleName"
+                    }
                 } else {
                     val packName = stringResource(ThemePackRegistry.get(resolved.baseStyle).displayName)
                     "$packName · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
@@ -343,6 +348,55 @@ fun ThemeSettingsScreen(
                         }
                     }
                 }
+                if (dynamicColorEnabled) item("custom_color_library") {
+                    val activeCustom = state.customThemes.activeTheme
+                    val dark = TrackrTheme.isDark
+                    val baseScheme = rememberThemeColorScheme(colors, dark, systemColors)
+                    val baseTrackr = remember(dark) { defaultTrackrColors(dark) }
+                    val swatches = remember(activeCustom, baseScheme, baseTrackr, dark) {
+                        previewSwatchesFor(activeCustom, baseScheme, baseTrackr, dark)
+                    }
+                    ThemeSection(
+                        title = "自定义配色库",
+                        value = if (state.customThemes.themes.isEmpty()) "未添加" else "共 ${state.customThemes.themes.size} 套",
+                    ) {
+                        TrackrSurfaceCard(
+                            modifier = Modifier.fillMaxWidth().testTag("theme_custom_library_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (activeCustom != null) "使用中：${activeCustom.name}" else "自定义颜色 Token 与导入导出",
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = "支持多套配色管理、自由调整全部 M3 与公交语义色，以及 JSON 导入导出。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                ThemeSwatchStrip(swatches = swatches)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(dimens.spaceS),
+                                ) {
+                                    Button(
+                                        onClick = { onEvent(ThemeSettingsEvent.OpenCustomColorThemes) },
+                                        modifier = Modifier.weight(1f).testTag("theme_open_custom_library"),
+                                    ) {
+                                        Text("管理配色库")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onEvent(ThemeSettingsEvent.OpenImportCustomTheme) },
+                                        modifier = Modifier.testTag("theme_open_import_json"),
+                                    ) {
+                                        Text("导入 JSON")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -362,7 +416,7 @@ internal fun themeSettingsSectionForKey(key: Any?): ThemeSettingsSection? = when
     "visual_style", "profiles_header", "profiles" -> ThemeSettingsSection.VisualStyle
     "tab_bar", "card_layout", "icon_pack", "route_rail", "motion", "components_header", "components" -> ThemeSettingsSection.Components
     "mode" -> ThemeSettingsSection.Appearance
-    "elder_notice", "fixed_palette_notice", "colors", "system_style", "style" -> ThemeSettingsSection.Colors
+    "elder_notice", "fixed_palette_notice", "colors", "system_style", "style", "custom_color_library" -> ThemeSettingsSection.Colors
     else -> null
 }
 
@@ -502,7 +556,7 @@ private fun StyleChoice(style: ThemeColorStyle, seed: Color, selected: Boolean, 
 }
 
 @Composable
-private fun ThemePreview() {
+internal fun ThemePreview() {
     val dims = TrackrTheme.dimens
     val scheme = MaterialTheme.colorScheme
     OutlinedCard(Modifier.fillMaxWidth()) {

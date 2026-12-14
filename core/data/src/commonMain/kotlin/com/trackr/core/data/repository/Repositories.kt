@@ -1,5 +1,6 @@
 package com.trackr.core.data.repository
 
+import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.domain.tracking.LocationCadence
 import com.trackr.core.model.AmapTipItem
@@ -109,6 +110,7 @@ interface SettingsRepository {
 
     val themeMode: StateFlow<ThemeMode>
     val themeColors: StateFlow<ThemeColors>
+    val customColorThemes: StateFlow<CustomColorThemeLibrary>
     val uxProfile: StateFlow<UxProfile>
 
     /** 系统字体放大时的「试试长辈版」提示已经点过（打开或先不用），之后不再提示 */
@@ -128,6 +130,7 @@ interface SettingsRepository {
     fun setRailMode(mode: RailMode)
     fun setThemeMode(mode: ThemeMode)
     fun setThemeColors(colors: ThemeColors)
+    fun setCustomColorThemes(library: CustomColorThemeLibrary)
     fun setUxProfile(profile: UxProfile)
     fun dismissFontScalePrompt()
     suspend fun selectCity(city: TransitCity)

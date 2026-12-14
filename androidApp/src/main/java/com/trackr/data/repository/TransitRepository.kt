@@ -6,6 +6,7 @@ import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.local.UxProfileCodec
+import com.trackr.core.data.theme.CustomColorThemeCodec
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.data.repository.DefaultRealtimeRepository
@@ -17,6 +18,7 @@ import com.trackr.core.model.AlertThreshold
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusLineSummary
+import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.EngineMode
@@ -154,6 +156,9 @@ class TransitRepository(
     )
     override val themeColors: StateFlow<ThemeColors> = _themeColors.asStateFlow()
 
+    private val _customColorThemes = MutableStateFlow(CustomColorThemeCodec.decodeLibrary(initial.customColorThemesJson))
+    override val customColorThemes: StateFlow<CustomColorThemeLibrary> = _customColorThemes.asStateFlow()
+
     private val _themeMode = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == initial.themeMode } ?: ThemeMode.System)
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
@@ -262,6 +267,12 @@ class TransitRepository(
         val normalized = colors.normalized()
         _themeColors.value = normalized
         writer.enqueue { store.saveThemeColors(json.encodeToString(normalized)) }
+    }
+
+    override fun setCustomColorThemes(library: CustomColorThemeLibrary) {
+        val normalized = library.normalized()
+        _customColorThemes.value = normalized
+        writer.enqueue { store.saveCustomColorThemes(CustomColorThemeCodec.encodeLibrary(normalized)) }
     }
 
     override fun setThemeMode(mode: ThemeMode) {

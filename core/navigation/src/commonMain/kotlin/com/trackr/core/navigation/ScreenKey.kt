@@ -68,6 +68,21 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object ThemeSettings : ScreenKey
 
+    /** 自定义配色库（多套 Material 颜色 Token 方案管理） */
+    @Serializable
+    data object CustomColorThemes : ScreenKey
+
+    /** 颜色 Token 编辑器（编辑指定 ID 的自定义配色方案） */
+    @Serializable
+    data class ColorTokenEditor(val themeId: String) : ScreenKey
+
+    /** 主题 JSON 导入 / 导出页（initialTab = "import" | "export"） */
+    @Serializable
+    data class ThemeJsonIo(
+        val initialTab: String = "import",
+        val themeId: String? = null,
+    ) : ScreenKey
+
     /** 编辑一个定时提醒（§3.1「我的」页签子页，第 25 步） */
     @Serializable
     data class ReminderEdit(val reminderId: String) : ScreenKey

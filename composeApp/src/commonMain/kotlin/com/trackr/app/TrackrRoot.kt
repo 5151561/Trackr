@@ -122,11 +122,18 @@ fun TrackrRoot(
             microMotionOverride = null,
         )
     }
-    val themeVisualState = remember(shell.uiMode, shell.themeMode, shell.themeColors, visualUxProfile) {
+    val themeVisualState = remember(
+        shell.uiMode,
+        shell.themeMode,
+        shell.themeColors,
+        shell.activeCustomTheme,
+        visualUxProfile,
+    ) {
         ThemeVisualState(
             uiMode = shell.uiMode,
             themeMode = shell.themeMode,
             themeColors = shell.themeColors,
+            customColorTheme = shell.activeCustomTheme,
             uxProfile = visualUxProfile,
         )
     }
@@ -150,6 +157,7 @@ fun TrackrRoot(
             uiMode = displayed.uiMode,
             themeMode = displayed.themeMode,
             themeColors = displayed.themeColors,
+            customColorTheme = displayed.customColorTheme,
             uxProfile = effectiveUxProfile,
             reducedMotion = reducedMotion,
         ) {
@@ -208,6 +216,7 @@ private data class ThemeVisualState(
     val uiMode: UiMode,
     val themeMode: com.trackr.core.model.ThemeMode,
     val themeColors: com.trackr.core.model.ThemeColors?,
+    val customColorTheme: com.trackr.core.model.SavedColorTheme?,
     val uxProfile: com.trackr.core.model.UxProfile,
 )
 

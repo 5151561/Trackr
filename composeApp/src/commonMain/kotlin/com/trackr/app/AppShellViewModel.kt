@@ -1,5 +1,6 @@
 package com.trackr.app
 
+import com.trackr.core.model.SavedColorTheme
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.UiMode
@@ -23,6 +24,7 @@ data class AppShellState(
     val fontScalePromptDismissed: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
     val themeColors: ThemeColors = ThemeColors(),
+    val activeCustomTheme: SavedColorTheme? = null,
     val uxProfile: UxProfile = UxProfile.MaterialDefault,
 )
 
@@ -35,13 +37,16 @@ data class AppShellState(
 class AppShellViewModel(private val settings: SettingsRepository) : ViewModel() {
 
     val shell: StateFlow<AppShellState> = combine(
-        settings.uiMode,
-        settings.fontScalePromptDismissed,
-        settings.themeMode,
+        combine(
+            settings.uiMode,
+            settings.fontScalePromptDismissed,
+            settings.themeMode,
+        ) { mode, dismissed, theme -> Triple(mode, dismissed, theme) },
         settings.themeColors,
+        settings.customColorThemes,
         settings.uxProfile,
-    ) { mode, dismissed, theme, colors, uxProfile ->
-        AppShellState(mode, dismissed, theme, colors, uxProfile)
+    ) { (mode, dismissed, theme), colors, customThemes, uxProfile ->
+        AppShellState(mode, dismissed, theme, colors, customThemes.activeTheme, uxProfile)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -50,6 +55,7 @@ class AppShellViewModel(private val settings: SettingsRepository) : ViewModel() 
             fontScalePromptDismissed = settings.fontScalePromptDismissed.value,
             themeMode = settings.themeMode.value,
             themeColors = settings.themeColors.value,
+            activeCustomTheme = settings.customColorThemes.value.activeTheme,
             uxProfile = settings.uxProfile.value,
         )
     )
