@@ -405,6 +405,15 @@ fun LineDetailScreen(
                                         Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
                                     pick = pickStop
                                 )
+                            } else if (dashboard && state.panelMode == PanelMode.BUS_LIST) {
+                                BusListDashboard(
+                                    lineDetail = rememberLineDetail(static, state.live),
+                                    selectedStop = state.selectedStop,
+                                    onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                    onSelectBus = { onEvent(LineDetailEvent.FollowBus(it)) },
+                                    modifier = if (isHorizontalRail) Modifier else
+                                        Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState())
+                                )
                             } else HeroCard(
                                 state = state,
                                 static = static,
