@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 仅 adb shell 等持有 DUMP 权限的调用方可触发，文件还需通过 run-as 写入。 -->
+        <receiver
+            android:name="com.trackr.DebugRuleReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

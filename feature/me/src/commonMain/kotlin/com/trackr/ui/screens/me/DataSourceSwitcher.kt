@@ -7,6 +7,7 @@ import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.findSameCity
+import com.trackr.core.network.provider.rule.RuleInspection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,14 @@ class DataSourceSwitcher(
 
     /** 当前配置（页面按它算出新配置再交回 [save]） */
     val current: CustomSourceConfig get() = settings.customSource.value
+
+    /** 调用方已完成规则校验和域名确认。规则库满时仍允许重新启用已有规则。 */
+    fun saveApprovedRule(json: String, inspection: RuleInspection, token: String): Boolean {
+        val source = current
+        if (isLibraryFull(source, inspection)) return false
+        save(approvedRuleSource(source, token, json, inspection))
+        return true
+    }
 
     fun save(config: CustomSourceConfig) {
         val before = settings.customSource.value
@@ -74,4 +83,10 @@ class DataSourceSwitcher(
         CustomSourceMode.PROTOCOL_V1 -> "v1:${config.normalizedBaseUrl}"
         CustomSourceMode.LOCAL_RULE -> "rule:${config.ruleDigest}"
     }
+}
+
+internal fun isLibraryFull(source: CustomSourceConfig, inspection: RuleInspection): Boolean {
+    val library = source.ruleLibrary
+    return library.none { it.ruleDigest == inspection.digest } &&
+        library.size >= CustomSourceConfig.MAX_SAVED_RULES
 }

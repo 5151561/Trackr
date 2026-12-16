@@ -193,6 +193,8 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testRuntimeOnly("org.robolectric:android-all:14-robolectric-10818077")
 
+    // 仅调试广播复用数据源切换器，release 不引入此直接依赖。
+    debugImplementation(project(":feature:me"))
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.runtime.tracing)

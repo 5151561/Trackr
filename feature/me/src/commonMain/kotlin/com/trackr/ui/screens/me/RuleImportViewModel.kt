@@ -278,16 +278,9 @@ class RuleImportViewModel(
 
     private fun save(inspection: RuleInspection) {
         val state = input.value
-        if (state.closed || isLibraryFull(switcher.current, inspection)) return
-        switcher.save(approvedRuleSource(switcher.current, state.token, state.ruleJson, inspection))
+        if (state.closed || !switcher.saveApprovedRule(state.ruleJson, inspection, state.token)) return
         notices.post("已导入「${inspection.ruleName}」，正在使用")
         input.update { it.copy(confirming = false, closed = true) }
-    }
-
-    private fun isLibraryFull(source: CustomSourceConfig, inspection: RuleInspection): Boolean {
-        val library = source.ruleLibrary
-        return library.none { it.ruleDigest == inspection.digest } &&
-            library.size >= CustomSourceConfig.MAX_SAVED_RULES
     }
 
     private fun saveProtocol() {

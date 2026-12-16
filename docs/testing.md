@@ -6,6 +6,22 @@
 
 ---
 
+## Android Debug 快速导入本地源
+
+首次使用先安装包含调试入口的包（`./gradlew :androidApp:installDebug`），后续修改 JSON 只需重新执行导入命令。以下命令任选一条。
+
+```bash
+./scripts/import-rule.sh chelaile
+./scripts/import-rule.sh mygolbs
+./scripts/import-rule.sh -s emulator-5554 /path/to/rule.json
+```
+
+短名对应项目根目录下的 `local-rules/<短名>.json`。也可通过 `ANDROID_SERIAL` 选择设备。需要 adb，应用无需停留在导入页面。
+
+**仅导入可信规则。** 执行命令即确认规则访问的域名和定位权限范围，系统定位授权仍由 Android 管理。命令通过 `run-as` 写入 Debug 私有缓存，经应用校验后立即启用并按原流程匹配城市。成功时输出规则名称及域名，失败返回非零退出码。相同摘要复用已有令牌，内容变更后按新规则保存，规则库已满时请先在「我的 → 数据源」清理旧版本。
+
+Release 包不包含该广播入口。只需检查映射且不想切换设备数据源时，用[离线规则检查](rule-schema-v1.md#6-规则检查)。
+
 ## 1. 测试架构概览
 
 - 单元测试框架：JUnit 4 (`junit:junit:4.13.2`), `kotlinx-coroutines-test:1.10.2`

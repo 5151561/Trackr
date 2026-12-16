@@ -33,6 +33,7 @@
    - 导航测试：`./gradlew :core:navigation:testAndroidHostTest`（JVM + Robolectric）
    - 打 release 包：`./gradlew :androidApp:assembleRelease`（产物在 `androidApp/build/outputs/apk/release/`）
    - 生成覆盖率报告：`./gradlew jacocoTestReport`
+   - Android Debug 调试需要导入并启用可信本地源时，优先用 `./scripts/import-rule.sh <规则短名或 JSON 路径>`（如 `./scripts/import-rule.sh chelaile`），多设备加 `-s SERIAL`。除测试导入界面本身外，无需手动点选文件。命令会确认规则域名及定位访问，只用于已获授权的可信规则，详见 `docs/testing.md`。
    - 检查本地 JSON 规则（用录好的响应跑一遍，打印请求和映射结果）：`./gradlew :core:network:ruleCheck -Prule=<规则.json> -Pfixtures=<录制响应.json>`，参数见 `docs/rule-schema-v1.md`「规则检查」
 
 ## 工程结构
