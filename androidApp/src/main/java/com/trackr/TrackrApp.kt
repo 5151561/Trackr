@@ -48,9 +48,10 @@ class TrackrApp : Application() {
                 // 并发预读设置/搜索历史与收藏 7 张表，随后初始化核心仓库直接命中内存缓存
                 storage.preloadCoreStores()
                 koin.get<DefaultFavoritesRepository>()
-                koin.get<ITransitRepository>()
+                val repository = koin.get<ITransitRepository>()
                 // 收藏真变了才同步桌面快捷方式和小组件
                 koin.get<FavoritesShortcutWidgetSync>().start()
+                LauncherIconSync(this@TrackrApp).observe(repository)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {

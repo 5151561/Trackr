@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.trackr.service.NotificationThemes
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -311,7 +312,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val iconRes = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
+        val theme = NotificationThemes(settings).current(context)
 
         val bigText = if (reminder.isRouteReminder) {
             content
@@ -319,7 +320,8 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             "$content\n开往：${reminder.endStopName}"
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SCHEDULED)
-            .setSmallIcon(iconRes)
+            .setSmallIcon(theme.icon)
+            .setColor(theme.accent)
             .setContentTitle("${reminder.lineName} · $titleSummary")
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
@@ -327,7 +329,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
             .setContentIntent(contentPendingIntent)
             .setAutoCancel(true)
             .addAction(
-                iconRes,
+                theme.icon,
                 "开始追踪",
                 startTrackingPendingIntent
             )

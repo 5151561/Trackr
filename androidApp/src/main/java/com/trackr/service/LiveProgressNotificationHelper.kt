@@ -6,14 +6,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.trackr.R
+import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.domain.arrival.ArrivalRules
 import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
@@ -43,8 +42,10 @@ class LiveProgressNotifier(
     private val liveNotificationSetting: () -> Boolean,
     private val nextLegLineNameOf: (legIndex: Int) -> String?,
     private val showOnLockScreenSetting: () -> Boolean = { true },
-    private val transitCodeProviderSetting: () -> TransitCodeProvider = { TransitCodeProvider.ASK_ALWAYS }
+    private val transitCodeProviderSetting: () -> TransitCodeProvider = { TransitCodeProvider.ASK_ALWAYS },
+    settings: SettingsRepository? = null,
 ) {
+    internal val themes = NotificationThemes(settings)
 
     /**
      * 一起等时通知要多写的东西（第 15 步）：等车时的几条线（按到站先后）和「上了哪辆？」待选。
@@ -159,6 +160,7 @@ class LiveProgressNotifier(
      * 因此只在区间内部均匀取点，站距过密时抽稀
      */
     private fun buildStationPoints(
+        theme: NotificationTheme,
         span: Int,
         currentProgress: Int
     ): List<NotificationCompat.ProgressStyle.Point> {
@@ -171,7 +173,7 @@ class LiveProgressNotifier(
             .take(maxPoints)
             .map { hopIndex ->
                 val pointPos = hopIndex * 100
-                val pointColor = if (pointPos <= currentProgress) COLOR_COMPLETED else COLOR_REMAINING
+                val pointColor = if (pointPos <= currentProgress) theme.progress else theme.upcoming
                 NotificationCompat.ProgressStyle.Point(pointPos).setColor(pointColor)
             }
     }
@@ -192,6 +194,7 @@ class LiveProgressNotifier(
         boardingNotice: String? = null
     ): Notification {
         ensureNotificationChannel(context)
+        val theme = themes.current(context)
 
         val (startOrder, endOrder) = progressRangeOf(state)
         val (span, maxProgress) = calculateSpanAndMaxProgress(startOrder, endOrder)
@@ -200,11 +203,11 @@ class LiveProgressNotifier(
 
         // 3. 单段进度条：填充/未填充由 styledByProgress 统一着色，避免双段叠加导致填充比例失真
         val segments = listOf(
-            NotificationCompat.ProgressStyle.Segment(maxProgress).setColor(COLOR_COMPLETED)
+            NotificationCompat.ProgressStyle.Segment(maxProgress).setColor(theme.progress)
         )
 
         // 4. 站点标点：仅取区间内部站点，且受系统 4 个标点上限约束
-        val points = buildStationPoints(span, currentProgress)
+        val points = buildStationPoints(theme, span, currentProgress)
 
         val progressStyle = NotificationCompat.ProgressStyle()
             .setStyledByProgress(true)
@@ -212,7 +215,7 @@ class LiveProgressNotifier(
             .setProgressSegments(segments)
             .setProgressPoints(points)
             .setProgressTrackerIcon(
-                IconCompat.createWithResource(context, R.drawable.ic_stat_trackr)
+                IconCompat.createWithResource(context, theme.icon)
             )
 
         // 5~6. 胶囊短文本与标题 / 正文 / 展开文本（按阶段）
@@ -229,10 +232,10 @@ class LiveProgressNotifier(
         val isLiveEnabled = liveNotificationEnabledProvider()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID_LIVE_PROGRESS)
-            .setSmallIcon(R.drawable.ic_stat_trackr)
+            .setSmallIcon(theme.icon)
             // 给系统一个明确的强调色，别让它自己挑（issue #31：不指定时锁屏卡片会出现浅底浅字，
-            // 几乎看不见）。染色通知拿它当背景、非染色通知拿它当图标/强调色，深蓝都是安全选择。
-            .setColor(COLOR_ACCENT)
+            // 几乎看不见）。染色通知拿它当背景、非染色通知拿它当图标/强调色，使用对比度校正后的主题色。
+            .setColor(theme.accent)
             .setContentTitle(texts.title)
             .setContentText(texts.content)
             .setSubText(boardingNotice ?: texts.subText)
@@ -249,7 +252,7 @@ class LiveProgressNotifier(
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         } else {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(buildLockScreenPublicVersion(context))
+                .setPublicVersion(buildLockScreenPublicVersion(context, theme))
         }
 
         // 按钮（最多 3 个）：等车 = 我已上车 / 提前N站提醒 / 结束；乘车 = 跳到下一程（非最后一程）/ 结束
@@ -288,7 +291,7 @@ class LiveProgressNotifier(
      * 两次都不认就保持不染色。系统低于 Android 16 没有这套判定，直接不染色。
      * 只能在真机验证，Robolectric 4.14 还没有 SDK 36 运行时。
      *
-     * 染色版必须带 [COLOR_ACCENT]：染色通知的前景/背景由系统按 `notification.color` 推算，
+     * 染色版必须带明确的强调色：染色通知的前景/背景由系统按 `notification.color` 推算，
      * 不给颜色它就得自己挑一对，锁屏卡片会挑出浅底浅字（issue #31）。
      */
     private fun buildPromotable(builder: NotificationCompat.Builder): Notification {
@@ -304,9 +307,10 @@ class LiveProgressNotifier(
             notification.hasPromotableCharacteristics()
 
     /** 锁屏开关关掉时锁屏上看到的版本：不带线路、站名和按钮，但点了要能打开 App（不然锁屏上这条是死链） */
-    private fun buildLockScreenPublicVersion(context: Context): Notification =
+    private fun buildLockScreenPublicVersion(context: Context, theme: NotificationTheme): Notification =
         NotificationCompat.Builder(context, CHANNEL_ID_LIVE_PROGRESS)
-            .setSmallIcon(R.drawable.ic_stat_trackr)
+            .setSmallIcon(theme.icon)
+            .setColor(theme.accent)
             .setContentTitle(LOCK_SCREEN_PUBLIC_TITLE)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -629,8 +633,7 @@ class LiveProgressNotifier(
                 .setClassName(context.packageName, "com.trackr.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setClassName(context.packageName, "com.trackr.MainActivity")
+        val launchIntent = Intent(context, com.trackr.MainActivity::class.java)
         launchIntent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         return launchIntent
     }
@@ -822,14 +825,8 @@ class LiveProgressNotifier(
         /** Android 16 胶囊短文本的建议长度上限 */
         private const val MAX_SHORT_TEXT_LENGTH = 7
 
-        private val COLOR_COMPLETED = Color.parseColor("#FF1B8755") // 已行驶绿色段
-        private val COLOR_REMAINING = Color.parseColor("#FF3B608C") // 剩余蓝色段
-
-        /**
-         * 通知强调色：设计系统 v3 品牌蓝。系统拿它当染色通知的背景 / 非染色通知的图标强调色，
-         * 深色底保证系统配出的前景色是可读的白色（issue #31 浅底浅字）。
-         */
-        internal val COLOR_ACCENT = Color.parseColor("#FF1F5FD6")
+        /** 默认预设的品牌蓝，保留为锁屏回归测试基准。 */
+        internal val COLOR_ACCENT = 0xFF1F5FD6.toInt()
 
         /** 读取失败时的兜底值，与设置项默认值（开启）一致；常驻通知和强提醒共用 */
         internal const val LIVE_NOTIFICATION_ENABLED_FALLBACK = true

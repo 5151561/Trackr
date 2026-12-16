@@ -15,7 +15,6 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.trackr.R
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.tracking.TrackingEngine
 import com.trackr.core.model.TrackingSessionState
@@ -55,8 +54,10 @@ class ArrivalAlertNotifier(
         timeoutMillis: Long
     ): Notification {
         val lockScreenOn = runCatching { showOnLockScreenSetting() }.getOrDefault(true)
+        val theme = liveProgressNotifier.themes.current(context)
         return NotificationCompat.Builder(context, CHANNEL_ID_ALERT)
-            .setSmallIcon(R.drawable.ic_stat_trackr)
+            .setSmallIcon(theme.icon)
+            .setColor(theme.accent)
             .setContentTitle(title)
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -387,8 +388,7 @@ class ArrivalAlertNotifier(
         runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(true)
 
     private fun createMainActivityPendingIntent(context: Context, requestCode: Int): PendingIntent {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setClassName(context.packageName, "com.trackr.MainActivity")
+        val launchIntent = Intent(context, com.trackr.MainActivity::class.java)
         launchIntent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         return PendingIntent.getActivity(
             context,

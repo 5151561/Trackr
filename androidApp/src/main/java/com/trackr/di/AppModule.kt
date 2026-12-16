@@ -141,6 +141,7 @@ val appModule: Module = module {
     // 原来是 object 的有状态组件，改成类后由 Koin 提供唯一实例
     single {
         LiveProgressNotifier(
+            settings = get<SettingsRepository>(),
             liveNotificationSetting = { get<ITransitRepository>().isLiveNotificationEnabled.value },
             nextLegLineNameOf = { legIndex ->
                 get<TrackingRepository>().session.value?.let { TrackingEngine.nextLegLineName(it, legIndex) }

@@ -38,6 +38,8 @@ import com.trackr.di.AppScopeQualifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
@@ -97,6 +99,7 @@ class BusTrackingService : LifecycleService() {
     }
 
     private data class RenderedNotification(
+        val theme: NotificationTheme,
         val state: TrackingSessionState,
         val watch: LiveProgressNotifier.WatchNotice?,
         val nextLineName: String?,
@@ -233,6 +236,15 @@ class BusTrackingService : LifecycleService() {
         // 这里排到下一轮再处理，不在仓库的锁里跑服务的代码
         lifecycleScope.launch(Dispatchers.Main) {
             trackingRepository.sessions.collect { onSessionsChanged(it) }
+        }
+        lifecycleScope.launch(Dispatchers.Main) {
+            combine(settings.uiMode, settings.uxProfile, settings.themeColors, settings.customColorThemes) { _, _, _, _ ->
+                liveProgressNotifier.themes.current(this@BusTrackingService)
+            }.distinctUntilChanged().collect {
+                trackingRepository.sessions.value
+                    .filter { !it.interrupted && it.state.isActive && it.sessionId in workers }
+                    .forEach { render(it) }
+            }
         }
         // 追踪中途才打开「上车后自动结束追踪」：前台服务当初没带 location 类型，要补上，否则这次追踪判不了上车（issue #41）
         lifecycleScope.launch(Dispatchers.Main) {
@@ -657,6 +669,7 @@ class BusTrackingService : LifecycleService() {
         val promotionKey = specs.firstOrNull()?.key
         specs.forEach { spec ->
             val content = RenderedNotification(
+                theme = liveProgressNotifier.themes.current(this),
                 state = spec.state.normalizedForNotificationDiff(),
                 watch = spec.watch,
                 nextLineName = spec.nextLineName,

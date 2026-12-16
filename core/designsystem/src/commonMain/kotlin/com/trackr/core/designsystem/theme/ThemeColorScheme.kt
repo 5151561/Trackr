@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.trackr.core.model.SavedColorTheme
 import com.trackr.core.model.SystemThemeSeed
 import com.trackr.core.model.ThemeColorSource
 import com.trackr.core.model.ThemeColorStyle
@@ -53,12 +54,32 @@ fun rememberThemeColorScheme(
     dark: Boolean,
     system: SystemThemeColors? = rememberSystemThemeColors(),
 ): ColorScheme {
-    val seed = themeSeedColor(colors, system)
-    return remember(colors, dark, system, seed) {
-        if (colors.source == ThemeColorSource.System && colors.followSystem && system != null) {
-            if (dark) system.dark else system.light
-        } else {
-            generatedThemeColorScheme(seed, colors.style, dark)
-        }
+    return remember(colors, dark, system) { themeColorScheme(colors, dark, system) }
+}
+
+fun themeColorScheme(colors: ThemeColors, dark: Boolean, system: SystemThemeColors?): ColorScheme =
+    if (colors.source == ThemeColorSource.System && colors.followSystem && system != null) {
+        if (dark) system.dark else system.light
+    } else {
+        generatedThemeColorScheme(themeSeedColor(colors, system), colors.style, dark)
     }
+
+data class NotificationColors(val accent: Color, val progress: Color, val upcoming: Color)
+
+/** 系统通知始终使用浅色方案的前景色，品牌种子用于通知图标，次色用于站间进度。 */
+fun ResolvedTheme.notificationColors(
+    colors: ThemeColors,
+    custom: SavedColorTheme?,
+    systemColors: () -> SystemThemeColors?,
+): NotificationColors {
+    if (!supportsDynamicColor) {
+        val scheme = palette.colorScheme(darkTheme = false)
+        return NotificationColors(scheme.primary, scheme.secondary, scheme.outline)
+    }
+    val system = if (colors.source == ThemeColorSource.System) systemColors() else null
+    val scheme = themeColorScheme(colors, dark = false, system).applyTokenOverrides(custom?.light.orEmpty())
+    val accent = if (custom == null && colors.source != ThemeColorSource.System) {
+        themeSeedColor(colors, system)
+    } else scheme.primary
+    return NotificationColors(accent, scheme.secondary, scheme.outline)
 }

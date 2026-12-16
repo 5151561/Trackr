@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 沿原标志的上升弧线排列，点阵由大到小，终点保留实心。 -->
+    <path
+        android:fillColor="#FAFAFA"
+        android:pathData="
+            M33,59h0.01 M37,59h0.01 M41,59h0.01
+            M29,63h0.01 M33,63h0.01 M37,63h0.01 M41,63h0.01 M45,63h0.01
+            M29,67h0.01 M33,67h0.01 M37,67h0.01 M41,67h0.01 M45,67h0.01
+            M29,71h0.01 M33,71h0.01 M37,71h0.01 M41,71h0.01 M45,71h0.01
+            M33,75h0.01 M37,75h0.01 M41,75h0.01
+            M46,44h0.01 M50,44h0.01
+            M42,48h0.01 M46,48h0.01 M50,48h0.01 M54,48h0.01
+            M42,52h0.01 M46,52h0.01 M50,52h0.01 M54,52h0.01
+            M46,56h0.01 M50,56h0.01
+            M60,36h0.01 M56,40h0.01 M60,40h0.01 M64,40h0.01 M60,44h0.01"
+        android:strokeColor="#FAFAFA"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.3" />
+    <path
+        android:fillColor="#FF3843"
+        android:pathData="M73,30a5,5 0,1 1,0 10a5,5 0,1 1,0 -10" />
+</vector>
