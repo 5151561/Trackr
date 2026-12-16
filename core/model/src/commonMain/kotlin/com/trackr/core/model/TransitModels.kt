@@ -414,7 +414,9 @@ data class NearbyStop(
     val isSubway: Boolean = false,
     val lines: List<NearbyStopLineStatus> = emptyList(),
     val subwayLineNames: List<String> = emptyList(),
-    val source: DataSourceType = DataSourceType.CUSTOM
+    val source: DataSourceType = DataSourceType.CUSTOM,
+    /** 混合站点按线路方向拆出的逻辑分组，实际站台留空。 */
+    val directionGroup: Int? = null
 )
 
 /**

@@ -344,7 +344,20 @@ class RuleBasedTransitProvider(
 
     override suspend fun getStopDetail(city: TransitCity, request: StopDetailRequest): List<NearbyStop> {
         val (cfg, inspection) = requireRule()
-        return fetchStopDetail(cfg, inspection, city, request)
+        val stops = fetchStopDetail(cfg, inspection, city, request)
+        // 仅详情分组。附近站补线直接调用 fetchStopDetail，需要保留两个方向。
+        if (!inspection.document.endpoints.stop.splitByDirection) return stops
+        val stop = stops.singleOrNull() ?: return stops
+        if (!stop.physicalStId.isNullOrBlank()) return stops
+        val groups = stop.lines.groupBy { it.line.direction }
+        if (groups.keys != setOf(0, 1)) return stops
+        return listOf(0, 1).map { direction ->
+            stop.copy(
+                physicalStId = "${stop.stopId}:direction:$direction",
+                directionGroup = direction,
+                lines = groups.getValue(direction)
+            )
+        }
     }
 
     private suspend fun fetchStopDetail(

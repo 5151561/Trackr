@@ -609,6 +609,9 @@ object RuleValidator {
         }
 
         checkStops(eps.stop.stops, "endpoints.stop.stops")
+        if (eps.stop.splitByDirection && eps.stop.stops.lines?.line?.direction == null) {
+            errors += "endpoints.stop.splitByDirection 需要配置 stops.lines.line.direction"
+        }
         if (eps.stop.stops.lines?.approachingBuses?.keepWithoutOrder == true &&
             doc.capabilities?.stopDetailIncludesBuses == true
         ) {

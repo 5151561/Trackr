@@ -256,6 +256,37 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
 
 ---
 
+### 4.1 站点双向切换
+
+接口有真实站台时，优先将 `stop.stops.itemsPath` 指向站台数组（例如 `$.platforms[*]`）。每个站台分别映射 `physicalStId`、坐标和自己的 `lines`，同名站可共享 `namesakeStId`。站点页会显示站台切换按钮，收藏可记住默认站台。
+
+如果接口只返回一个站点，所有线路的上下行混在一起，可以在 `endpoints.stop` 中启用 `splitByDirection`（默认关闭）。下面的片段适用于线路方向用 1、2 表示的接口。
+
+```json
+{
+  "splitByDirection": true,
+  "stops": {
+    "itemsPath": "$",
+    "stopId": "$.id",
+    "name": "$.name",
+    "lines": {
+      "itemsPath": "$.lines[*]",
+      "line": {
+        "lineId": "$.id",
+        "name": "$.name",
+        "direction": { "path": "$.dir", "offset": -1 },
+        "endStop": "$.to"
+      }
+    }
+  }
+}
+```
+
+- 保留原有的 `request` 和来车映射。必须配置 `stops.lines.line.direction`。原值已经是 0、1 时直接写 `"direction": "$.dir"`。
+- 只有映射出一个无物理站台 ID 的站点、且方向恰好包含 0 和 1 时才拆分。页面按 0「上行」、1「下行」显示，组内保留原有线路顺序和来车信息。单向、已有站台或出现其他方向值时保留原列表。附近站补线仍取全部线路，无需额外请求。
+- 两组共享原 `stopId`，用 `<stopId>:direction:0` 和 `<stopId>:direction:1` 作为本地 `physicalStId`，请求仍应使用 `stopId`。不同线路的上行可能停在道路两侧，乘车时请核对每条线路的终点。
+- 已导入的规则保存在应用内。修改 JSON 后需重新导入并启用。
+
 ## 5. 完整最小示例（双请求 `line` + 坐标转换）
 
 ```json

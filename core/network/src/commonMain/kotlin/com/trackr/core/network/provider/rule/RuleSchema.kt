@@ -585,7 +585,8 @@ data class StopsListMapping(
 @Serializable
 data class StopEndpoint(
     val request: RuleRequest,
-    val stops: StopsListMapping
+    val stops: StopsListMapping,
+    val splitByDirection: Boolean = false
 )
 
 @Serializable

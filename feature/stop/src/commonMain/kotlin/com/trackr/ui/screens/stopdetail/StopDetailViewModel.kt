@@ -362,11 +362,14 @@ class StopDetailViewModel(
 
     /** 打开时给的站台在结果里的位置；认不出为 null */
     private fun initialPlatformIndex(stops: List<NearbyStop>): Int? {
-        val idx = stops.indexOfFirst { stop ->
-            (physicalStId.isNotBlank() && stop.physicalStId == physicalStId) ||
-                (stopId.isNotBlank() && stop.stopId == stopId)
+        return platformIndex(stops, physicalStId, stopId)
+    }
+
+    private fun platformIndex(stops: List<NearbyStop>, physicalId: String?, id: String): Int? {
+        if (!physicalId.isNullOrBlank()) {
+            stops.indexOfFirst { it.physicalStId == physicalId }.takeIf { it >= 0 }?.let { return it }
         }
-        return idx.takeIf { it >= 0 }
+        return stops.indexOfFirst { id.isNotBlank() && it.stopId == id }.takeIf { it >= 0 }
     }
 
     fun selectStopIndex(index: Int) {
@@ -452,8 +455,11 @@ class StopDetailViewModel(
     }
 
     private fun isSamePlatform(stop: NearbyStop, fav: FavoriteStation): Boolean =
-        (fav.physicalStId.isNotBlank() && stop.physicalStId == fav.physicalStId) ||
-            (fav.stopId.isNotBlank() && stop.stopId == fav.stopId)
+        if (fav.physicalStId.isNotBlank() && !stop.physicalStId.isNullOrBlank()) {
+            stop.physicalStId == fav.physicalStId
+        } else {
+            fav.stopId.isNotBlank() && stop.stopId == fav.stopId
+        }
 
     /** 当前站台存成站收藏（收藏时、改默认方向时用） */
     private fun stationFromCurrent(state: StopDetailUiState, base: FavoriteStation?): FavoriteStation? {
@@ -654,11 +660,8 @@ class StopDetailViewModel(
         val stops = _uiState.value.stops
         if (stops.isEmpty() || !isWatchingHere(current, stopId, stops)) return
         alignedWatchSessionId = current.sessionId
-        val index = stops.indexOfFirst {
-            (watch.stopId.isNotBlank() && it.stopId == watch.stopId) ||
-                (!watch.physicalStId.isNullOrBlank() && it.physicalStId == watch.physicalStId)
-        }
-        if (index >= 0 && index != _uiState.value.selectedStopIndex) {
+        val index = platformIndex(stops, watch.physicalStId, watch.stopId) ?: return
+        if (index != _uiState.value.selectedStopIndex) {
             publish { it.copy(selectedStopIndex = index, selectedLineKeys = emptySet()) }
         }
     }

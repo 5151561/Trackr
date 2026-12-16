@@ -171,6 +171,25 @@ class RuleBasedTransitProviderTest {
     """.trimIndent()
 
     @Test
+    fun splitDirectionsPreservesArrivalAndStopIdentity() = runTest {
+        val rule = fullRuleJson.replace(""""stop": {""", """"stop": { "splitByDirection": true,""")
+            .replace(""""name": "$.lname"""", """"name": "$.lname", "direction": "$.dir"""")
+        val config = approvedConfig(rule)
+        val client = ruleHttpClient {
+            MockReply("""{"stop":{"id":"s","name":"广场"},"lines":[
+                {"lid":"b","lname":"1路","dir":1,"tip":"即将到站"},
+                {"lid":"a","lname":"1路","dir":0}
+            ]}""")
+        }
+        val stops = RuleBasedTransitProvider(client) { config }.getStopDetail(shanghai, StopDetailRequest(stopId = "s"))
+        assertEquals(listOf(0, 1), stops.map { it.directionGroup })
+        assertEquals(listOf("s", "s"), stops.map { it.stopId })
+        assertEquals(listOf("s:direction:0", "s:direction:1"), stops.map { it.physicalStId })
+        assertEquals(listOf("a", "b"), stops.map { it.lines.single().line.lineId })
+        assertEquals("即将到站", stops.last().lines.single().statusText)
+    }
+
+    @Test
     fun `静态城市与完整端到端搜索、双请求线路详情、附近站、逆地理、时刻表`() = runTest {
         val (gcjLat, gcjLng) = CoordTransform.wgs84ToGcj02(31.2304, 121.4737)
         var capturedToken: String? = null

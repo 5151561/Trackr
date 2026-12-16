@@ -21,6 +21,8 @@ import com.trackr.core.model.displayLineName
  * 有站台拿不到线路数据，或两个站台算出同名时，全部退回「站台 1 / 2」。数据源不给罗盘方向，按终点命名最稳定。
  */
 internal fun platformLabels(stops: List<NearbyStop>): List<String> {
+    // 不同线路的上行可能朝向不同终点，不能按多数终点给整组命名。
+    if (stops.map { it.directionGroup } == listOf(0, 1)) return listOf("上行", "下行")
     val fallback = stops.indices.map { "站台 ${it + 1}" }
     val names = stops.map { stop ->
         val ends = stop.lines
