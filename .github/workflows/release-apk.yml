@@ -138,6 +138,13 @@ jobs:
         if: always()
         run: rm -f "${RUNNER_TEMP}/release.keystore"
 
+  sync-update:
+    needs: build-android-release
+    if: github.event_name == 'release' || (inputs.upload_to_release && inputs.tag != '')
+    uses: ./.github/workflows/update-branch.yml
+    with:
+      tag_name: ${{ github.event.release.tag_name || inputs.tag }}
+
   notify-telegram:
     needs: build-android-release
     if: github.event_name == 'release'
