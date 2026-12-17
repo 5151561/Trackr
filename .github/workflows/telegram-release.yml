@@ -1,0 +1,80 @@
+name: Notify Telegram of Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to announce
+        type: string
+        required: true
+  workflow_call:
+    secrets:
+      bot_token:
+        required: false
+
+permissions: {}
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send release notes and GitHub download link
+        env:
+          BOT_TOKEN: ${{ secrets.bot_token || secrets.TELEGRAM_BOT_TOKEN }}
+          CHANNEL: ${{ vars.TELEGRAM_CHANNEL || '@w5151561' }}
+        shell: python
+        run: |
+          import json
+          import os
+          import urllib.request
+          from urllib.parse import quote
+
+          token = os.environ.get("BOT_TOKEN")
+          if not token:
+              print("::warning::Set TELEGRAM_BOT_TOKEN to enable Telegram announcements.")
+              raise SystemExit(0)
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              data = json.load(event)
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              tag = quote(data["inputs"]["tag"], safe="")
+              repo = os.environ["GITHUB_REPOSITORY"]
+              url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+              with urllib.request.urlopen(url, timeout=20) as response:
+                  release = json.load(response)
+              assets = {a["name"] for a in release["assets"] if a["state"] == "uploaded" and a["size"]}
+              version = release["tag_name"].removeprefix("v")
+              for abi in ("arm64-v8a", "armeabi-v7a"):
+                  if release["draft"] or f"trackr-{version}-{abi}.apk" not in assets:
+                      raise SystemExit("Published release with both APKs required.")
+          else:
+              release = data["release"]
+
+          kind = "测试版" if release["prerelease"] else "正式版"
+          title = f"Trackr {release['tag_name']} · {kind}"
+          notes = (release.get("body") or "").strip() or "本次更新未提供说明。"
+          link = release["html_url"]
+          # Reserve room for the link, including when notes contain emoji.
+          if len(notes.encode("utf-16-le")) > 6800:
+              notes = notes.encode("utf-16-le")[:6800].decode("utf-16-le", "ignore") + "…"
+
+          payload = {
+              "chat_id": os.environ["CHANNEL"],
+              "text": f"{title}\n\n更新日志\n{notes}\n\nGitHub 下载\n{link}",
+              "link_preview_options": {"is_disabled": True},
+          }
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type": "application/json"},
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  result = json.load(response)
+          except (OSError, ValueError, KeyError):
+              # Never print the request URL, which contains the bot token.
+              raise SystemExit("Telegram request failed. Check token and channel permissions.") from None
+          if not result["ok"]:
+              raise SystemExit("Telegram rejected the announcement.")
+          print("Telegram message ID", result["result"]["message_id"])

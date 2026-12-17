@@ -137,3 +137,11 @@ jobs:
       - name: Remove temporary keystore
         if: always()
         run: rm -f "${RUNNER_TEMP}/release.keystore"
+
+  notify-telegram:
+    needs: build-android-release
+    if: github.event_name == 'release'
+    permissions: {}
+    uses: ./.github/workflows/telegram-release.yml
+    secrets:
+      bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
