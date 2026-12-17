@@ -2,7 +2,7 @@
   "versionCode": 28,
   "versionName": "0.2.5-beta.2",
   "minSupportedVersionCode": 1,
-  "changelog": "chore(release): 升级版本号至 0.2.5-beta.2 (28)",
+  "changelog": "## 测试版更新\n- 站点详情支持本地规则按上行、下行分组，收藏站点可恢复默认方向。\n- Android 通知和桌面图标支持跟随主题与图标包切换。\n\n请导入启用了 `endpoints.stop.splitByDirection` 的规则。仅在返回单个无物理站台 ID 的站点且线路方向同时包含且仅包含 0 和 1 时拆分。已有物理站台的数据仍按站台展示。",
   "downloadUrl": "https://github.com/5151561/Trackr/releases/tag/v0.2.5-beta.2",
   "downloadUrls": {
     "arm64-v8a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.2/trackr-0.2.5-beta.2-arm64-v8a.apk",
