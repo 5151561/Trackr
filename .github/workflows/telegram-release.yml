@@ -1,6 +1,12 @@
 name: Notify Telegram of Android release
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to announce
+        type: string
+        required: true
   workflow_call:
     secrets:
       bot_token:
@@ -15,13 +21,14 @@ jobs:
     steps:
       - name: Send release notes and GitHub download link
         env:
-          BOT_TOKEN: ${{ secrets.bot_token }}
+          BOT_TOKEN: ${{ secrets.bot_token || secrets.TELEGRAM_BOT_TOKEN }}
           CHANNEL: ${{ vars.TELEGRAM_CHANNEL || '@w5151561' }}
         shell: python
         run: |
           import json
           import os
           import urllib.request
+          from urllib.parse import quote
 
           token = os.environ.get("BOT_TOKEN")
           if not token:
@@ -29,7 +36,20 @@ jobs:
               raise SystemExit(0)
 
           with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
-              release = json.load(event)["release"]
+              data = json.load(event)
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              tag = quote(data["inputs"]["tag"], safe="")
+              repo = os.environ["GITHUB_REPOSITORY"]
+              url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+              with urllib.request.urlopen(url, timeout=20) as response:
+                  release = json.load(response)
+              assets = {a["name"] for a in release["assets"] if a["state"] == "uploaded" and a["size"]}
+              version = release["tag_name"].removeprefix("v")
+              for abi in ("arm64-v8a", "armeabi-v7a"):
+                  if release["draft"] or f"trackr-{version}-{abi}.apk" not in assets:
+                      raise SystemExit("Published release with both APKs required.")
+          else:
+              release = data["release"]
 
           kind = "测试版" if release["prerelease"] else "正式版"
           title = f"Trackr {release['tag_name']} · {kind}"
@@ -51,9 +71,10 @@ jobs:
           )
           try:
               with urllib.request.urlopen(request, timeout=20) as response:
-                  success = json.load(response)["ok"]
+                  result = json.load(response)
           except (OSError, ValueError, KeyError):
               # Never print the request URL, which contains the bot token.
               raise SystemExit("Telegram request failed. Check token and channel permissions.") from None
-          if not success:
+          if not result["ok"]:
               raise SystemExit("Telegram rejected the announcement.")
+          print("Telegram message ID", result["result"]["message_id"])
