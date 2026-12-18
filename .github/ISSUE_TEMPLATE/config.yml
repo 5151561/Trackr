@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🚫 严禁索要或分享数据源（请先阅读接入说明）
+    url: https://github.com/5151561/Trackr/blob/main/README.md#-%E6%8E%A5%E5%85%A5%E6%95%B0%E6%8D%AE%E6%BA%90
+    about: Trackr 不内置也不提供任何实时公交数据源。在 Issue 区索要、分享或传播第三方数据源会给作者带来法律风险，此类 Issue 将被直接关闭并锁定。
+  - name: 📖 本地 JSON 规则规范（Schema v1）
+    url: https://github.com/5151561/Trackr/blob/main/docs/rule-schema-v1.md
+    about: 无需自建服务器，按规范编写本地声明式 JSON 规则接入自有/合法授权接口。
+  - name: 🔌 标准数据源协议规范（v1）
+    url: https://github.com/5151561/Trackr/blob/main/docs/provider-api.md
+    about: 自行部署符合 Trackr 数据源协议的 HTTPS 服务。

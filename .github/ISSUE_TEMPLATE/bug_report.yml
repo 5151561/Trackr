@@ -1,0 +1,89 @@
+name: 🐛 Bug 反馈
+description: 反馈追客（Trackr）应用本身的故障、崩溃或显示异常
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        > **请勿在此索要、求分享或传播任何第三方实时公交数据源 / JSON 规则 / 接口地址！**
+        >
+        > Trackr 仅为开源客户端工具，**不内置、不提供、也不维护任何数据源**。在 Issue 区伸手要数据源或分享第三方源会给项目作者带来直接的法律风险，**此类 Issue 将被直接关闭并锁定**，感谢理解。
+        >
+        > 如需了解如何自行接入数据源，请查阅 [README · 接入数据源](https://github.com/5151561/Trackr/blob/main/README.md#-%E6%8E%A5%E5%85%A5%E6%95%B0%E6%8D%AE%E6%BA%90)、[本地 JSON 规则规范](https://github.com/5151561/Trackr/blob/main/docs/rule-schema-v1.md) 或 [标准数据源协议](https://github.com/5151561/Trackr/blob/main/docs/provider-api.md)。
+
+  - type: checkboxes
+    id: disclaimer
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已了解 Trackr 不提供任何数据源，本 Issue 仅反馈应用本身问题，不包含索要、分享或传播第三方数据源/接口/规则的内容。
+          required: true
+        - label: 我确认截图、日志或配置示例中已对私有接口地址、Token 及高德 Key 等敏感信息脱敏。
+          required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: 应用版本
+      placeholder: 例如：v0.2.1（arm64-v8a）或自行编译的 commit hash
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行平台
+      options:
+        - Android
+        - iOS
+    validations:
+      required: true
+
+  - type: input
+    id: os_device
+    attributes:
+      label: 设备型号与系统版本
+      placeholder: 例如：Xiaomi 14 / Android 15 / HyperOS 2
+    validations:
+      required: false
+
+  - type: dropdown
+    id: source_mode
+    attributes:
+      label: 数据源接入方式
+      options:
+        - 本地 JSON 规则（Schema v1）
+        - 标准协议服务（v1）
+        - 未配置数据源
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简明描述发生了什么，以及你期望的正常表现。
+      placeholder: 打开线路详情页后……
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 出现异常……
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图 / 日志 / 补充信息
+      description: 可粘贴脱敏后的报错信息、崩溃堆栈或拖入截图（请勿粘贴第三方公交真实接口地址或规则文件）。
+    validations:
+      required: false

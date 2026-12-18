@@ -1,0 +1,44 @@
+name: ✨ 功能建议
+description: 为追客（Trackr）提出新功能想法或体验改进建议
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!CAUTION]
+        > **请勿在此请求内置/提供某城市数据源，或索要、分享任何第三方实时公交数据源 / JSON 规则 / 接口地址！**
+        >
+        > Trackr 仅为开源客户端工具，**不内置、不提供、也不维护任何数据源**。在 Issue 区索要或分享数据源会给项目作者带来直接的法律风险，**此类 Issue 将被直接关闭并锁定**，感谢理解。
+
+  - type: checkboxes
+    id: disclaimer
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我确认本建议仅针对应用自身功能或交互体验，不涉及要求内置、提供或分享任何第三方数据源。
+          required: true
+
+  - type: textarea
+    id: feature
+    attributes:
+      label: 期望的功能或改进
+      description: 请清晰描述你希望新增或优化的功能。
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 使用场景
+      description: 这个功能能解决你在日常等车、追踪或换乘中的什么痛点？
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明
+      description: 如有参考交互、设计草图或协议扩展想法可在此补充。
+    validations:
+      required: false
