@@ -25,7 +25,7 @@ class AboutScreenTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun showsTelegramGroupAndChannel_opensExpectedUrls_andHidesLiveUpdateNote() {
+    fun showsTelegramChannelWithoutGroup_opensExpectedUrl_andHidesLiveUpdateNote() {
         val opened = mutableListOf<String>()
         val uriHandler = object : UriHandler {
             override fun openUri(uri: String) {
@@ -44,13 +44,13 @@ class AboutScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Telegram 群组").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Telegram 群组").assertDoesNotExist()
         composeTestRule.onNodeWithText("Telegram 频道").assertIsDisplayed()
         composeTestRule.onNodeWithText("@w5151561").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithText("实时活动通知").assertDoesNotExist()
 
         assertEquals(
-            listOf(TELEGRAM_GROUP_URL, TELEGRAM_CHANNEL_URL),
+            listOf(TELEGRAM_CHANNEL_URL),
             opened
         )
     }

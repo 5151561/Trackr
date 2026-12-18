@@ -67,9 +67,6 @@ sealed interface AboutEvent {
 /** 项目主页 */
 const val PROJECT_URL: String = "https://github.com/5151561/Trackr"
 
-/** Telegram 群组 */
-const val TELEGRAM_GROUP_URL: String = "https://t.me/+C81PUeiWxbo5Yzdl"
-
 /** Telegram 个人频道 */
 const val TELEGRAM_CHANNEL_URL: String = "https://t.me/w5151561"
 

@@ -9,8 +9,6 @@
     <string name="me_app_name">追客</string>
     <string name="me_about_version_unknown">版本未知</string>
     <string name="me_about_version">版本 v%1$s</string>
-    <string name="me_about_telegram_group">Telegram 群组</string>
-    <string name="me_about_telegram_group_join">加入群组</string>
     <string name="me_about_telegram_channel">Telegram 频道</string>
     <string name="me_about_license">开源协议</string>
     <string name="me_about_data_title">数据声明</string>

@@ -83,8 +83,6 @@ import com.trackr.feature.me.resources.me_about_open_install_settings
 import com.trackr.feature.me.resources.me_about_publish_time
 import com.trackr.feature.me.resources.me_about_remind_later
 import com.trackr.feature.me.resources.me_about_telegram_channel
-import com.trackr.feature.me.resources.me_about_telegram_group
-import com.trackr.feature.me.resources.me_about_telegram_group_join
 import com.trackr.feature.me.resources.me_about_title
 import com.trackr.feature.me.resources.me_about_up_to_date
 import com.trackr.feature.me.resources.me_about_version
@@ -199,12 +197,6 @@ fun AboutScreen(
                         title = "GitHub",
                         value = "5151561/Trackr",
                         onClick = { uriHandler.openUri(PROJECT_URL) }
-                    )
-
-                    LinkRow(
-                        title = stringResource(MeRes.string.me_about_telegram_group),
-                        value = stringResource(MeRes.string.me_about_telegram_group_join),
-                        onClick = { uriHandler.openUri(TELEGRAM_GROUP_URL) }
                     )
 
                     LinkRow(
