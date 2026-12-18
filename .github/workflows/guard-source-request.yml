@@ -1,0 +1,92 @@
+name: Guard Data Source Requests
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  check-source-request:
+    if: >-
+      github.event.issue.state == 'open' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect and close data source requests
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const title = issue.title || '';
+            const rawBody = issue.body || '';
+
+            // 剔除 Issue 模板自带的固定勾选文案，避免命中模板自身词汇
+            const cleanedBody = rawBody
+              .replace(/^- \[[ xX]\] 我已了解 Trackr 不提供任何数据源.*$/gm, '')
+              .replace(/^- \[[ xX]\] 我确认本建议仅针对应用自身功能.*$/gm, '')
+              .replace(/^- \[[ xX]\] 我确认截图、日志或配置示例中已对.*$/gm, '')
+              .replace(/^### 数据源接入方式\s*\n+.*$/gm, '');
+
+            const text = `${title}\n${cleanedBody}`;
+
+            const patterns = [
+              // 直接求源 / 求规则 / 求接口
+              /求源/i,
+              /求(?:一个|个|一份|份|大佬|各位|分享|发|提供)?[\u4e00-\u9fa5a-zA-Z0-9\s]{0,8}(?:数据源|公交源|公交接口|规则文件|json\s*规则)/i,
+              // 询问哪里找 / 谁有 / 怎么获取现成数据源
+              /(?:有没有|有没|谁有|哪里有|哪有|在哪找|去哪找|怎么找|如何获取|怎么获取|求分享|能分享|分享一下|发一下|发我|求发|求提供|有现成的)[\u4e00-\u9fa5a-zA-Z0-9\s]{0,10}(?:数据源|公交源|公交接口|规则文件|json\s*规则|可用源|现成.{0,4}源)/i,
+              // 主语前置：数据源在哪找 / 规则怎么获取 / 数据源分享
+              /(?:数据源|公交源|json\s*规则|规则文件)[\u4e00-\u9fa5a-zA-Z0-9\s]{0,6}(?:在哪|哪里|去哪|怎么找|怎么搞|怎么弄|怎么获取|如何获取|分享|下载|求|能发)/i,
+              // 要求官方内置 / 提供特定城市数据源
+              /(?:内置|自带|官方提供|提供一下|给一个|给个)[\u4e00-\u9fa5a-zA-Z0-9\s]{0,8}(?:数据源|公交源|规则文件|json\s*规则)/i,
+              // 英文常见索要表达
+              /(?:share|provide|give\s+me|where\s+to\s+(?:get|find|download))\s+[\w\s-]{0,20}(?:data\s*source|bus\s*source|json\s*rule)/i,
+            ];
+
+            const matched = patterns.find((re) => re.test(text));
+            if (!matched) {
+              core.info('No data source request detected.');
+              return;
+            }
+
+            core.info(`Matched pattern: ${matched}`);
+
+            const commentBody = [
+              '你好，感谢关注 **追客（Trackr）**。',
+              '',
+              '> [!CAUTION]',
+              '> **请勿在 Issue 区索要、求分享或传播任何第三方实时公交数据源 / JSON 规则 / 接口地址。**',
+              '',
+              'Trackr 仅为开源客户端工具，**不内置、不提供、也不维护任何实时公交数据源**。在公开 Issue 区索要或分享第三方数据源会给项目作者带来直接的法律风险，因此本 Issue 已被自动关闭并锁定，感谢理解。',
+              '',
+              '如需了解如何接入自有或合法授权的数据源，请查阅项目文档：',
+              '- [README · 接入数据源](https://github.com/5151561/Trackr/blob/main/README.md#-%E6%8E%A5%E5%85%A5%E6%95%B0%E6%8D%AE%E6%BA%90)',
+              '- [本地 JSON 规则规范（Schema v1）](https://github.com/5151561/Trackr/blob/main/docs/rule-schema-v1.md)',
+              '- [标准数据源协议规范（v1）](https://github.com/5151561/Trackr/blob/main/docs/provider-api.md)',
+              '',
+              '<sub>如果是误判（你的反馈仅涉及应用本身 Bug 或功能建议，不涉及索要/分享数据源），请重新提交 Issue 并避免使用索要数据源相关措辞。</sub>',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body: commentBody,
+            });
+
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'closed',
+              state_reason: 'not_planned',
+            });
+
+            await github.rest.issues.lock({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              lock_reason: 'off-topic',
+            });
