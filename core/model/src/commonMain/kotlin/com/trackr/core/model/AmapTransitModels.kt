@@ -16,6 +16,21 @@ data class AmapTipItem(
     val adcode: String = ""
 )
 
+/**
+ * 高德周边检索返回的公交站点（坐标为 GCJ-02）。
+ * 用于路线规划页地图常驻显示公交站与距当前位置距离。
+ */
+@Serializable
+data class AmapBusStopItem(
+    val id: String,
+    val name: String,
+    val point: GeoPoint,
+    /** 途经线路摘要（高德返回通常为分号分隔，如 "1路;12路"），可能为空 */
+    val linesSummary: String = "",
+    /** 区县级 adcode（6 位），用于设为起终点时保留跨城信息 */
+    val adcode: String = ""
+)
+
 @Serializable
 data class AmapTransitSchemeResult(
     val title: String,

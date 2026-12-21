@@ -6,6 +6,7 @@ import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.trackr.core.data.repository.RoutePlanRepository
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.BusStop
@@ -21,6 +22,7 @@ import com.trackr.core.network.provider.model.LineDetailRequest
 import com.trackr.core.network.provider.model.StopDetailRequest
 import com.trackr.core.network.remote.amap.AmapLruCache
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
+import com.trackr.core.network.remote.common.formatFixed
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -52,6 +54,9 @@ class DefaultRoutePlanRepository(
         /** 算路结果缓存：最多 16 条，按 15 分钟时间桶失效 */
         private const val PLAN_CACHE_SIZE = 16
         const val PLAN_CACHE_BUCKET_MS = 15 * 60 * 1000L
+
+        /** 周边公交站网格缓存：最多 32 格（经纬度保留 3 位小数 ≈ 110 米） */
+        private const val NEARBY_BUS_STOPS_CACHE_SIZE = 32
     }
 
     /** 输入提示 LRU 缓存，键 = 城市 + 关键字 */
@@ -59,6 +64,9 @@ class DefaultRoutePlanRepository(
 
     /** 算路 LRU 缓存，键 = 城市 + 6 位小数坐标 + 15 分钟时间桶 */
     private val planCache = AmapLruCache<String, List<AmapTransitSchemeResult>>(PLAN_CACHE_SIZE)
+
+    /** 周边公交站 LRU 缓存，键 = 城市 + 3 位小数网格坐标 + 半径 */
+    private val nearbyBusStopsCache = AmapLruCache<String, List<AmapBusStopItem>>(NEARBY_BUS_STOPS_CACHE_SIZE)
 
     override fun isConfigured(): Boolean = gateway.isConfigured()
 
@@ -159,6 +167,29 @@ class DefaultRoutePlanRepository(
             }
         }
         return schemes
+    }
+
+    override suspend fun searchNearbyBusStops(
+        center: GeoPoint,
+        city: TransitCity,
+        radiusMeters: Int
+    ): List<AmapBusStopItem> {
+        if (!gateway.isConfigured()) return emptyList()
+        if (center.lat <= 0.0 || center.lng <= 0.0) return emptyList()
+        val clampedRadius = radiusMeters.coerceIn(100, 5000)
+        val gridKey = "${city.cityName}|${formatFixed(center.lng, 3)},${formatFixed(center.lat, 3)}|$clampedRadius"
+        nearbyBusStopsCache.get(gridKey)?.let { return it }
+
+        val centerLngLat = "${formatFixed(center.lng, 6)},${formatFixed(center.lat, 6)}"
+        val stops = gateway.searchNearbyBusStops(
+            centerLngLat = centerLngLat,
+            cityName = city.cityName,
+            radiusMeters = clampedRadius
+        ).getOrNull().orEmpty()
+        if (stops.isNotEmpty()) {
+            nearbyBusStopsCache.put(gridKey, stops)
+        }
+        return stops
     }
 
     private suspend fun searchLocalStopTips(keyword: String, city: TransitCity): List<AmapTipItem> {

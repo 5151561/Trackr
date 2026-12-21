@@ -14,9 +14,12 @@ import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.UserLocationStore
 import com.trackr.core.data.route.RouteGroupSaver
 import com.trackr.core.domain.math.CoordTransform
+import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.FavoriteGroup
+import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
@@ -74,6 +77,22 @@ class RoutePlanViewModel(
 
         /** 输入提示防抖 */
         const val TIPS_DEBOUNCE_MS = 300L
+
+        /** 地图拖动后查询周边高德公交站的防抖 */
+        const val NEARBY_STOPS_DEBOUNCE_MS = 400L
+
+        /** 低于此缩放级别不拉取周边公交站（视野太大时标站点反而杂乱） */
+        const val MIN_NEARBY_STOPS_ZOOM = 13.0f
+
+        /** 相机中心相对上次查询移动超过此距离（米）才重新请求周边公交站 */
+        const val NEARBY_STOPS_REQUERY_DISTANCE_METERS = 250
+
+        /** 按地图缩放级别换算周边公交站检索半径（米） */
+        fun nearbySearchRadiusForZoom(zoom: Float): Int = when {
+            zoom >= 15.5f -> 700
+            zoom >= 14.5f -> 1000
+            else -> 1500
+        }
 
         /** 存进收藏后的提示（带「去看看」） */
         const val SAVED_MESSAGE = "已收藏"
@@ -150,6 +169,18 @@ class RoutePlanViewModel(
     private val selectedTab = MutableStateFlow(0)
     private val showSaveDialog = MutableStateFlow(false)
 
+    private val _nearbyBusStops = MutableStateFlow<List<AmapBusStopItem>>(emptyList())
+    private val _selectedBusStop = MutableStateFlow<AmapBusStopItem?>(null)
+
+    private data class NearbyStopsRequest(
+        val center: GeoPoint,
+        val radiusMeters: Int
+    )
+
+    private val nearbyStopsRequests = MutableStateFlow<NearbyStopsRequest?>(null)
+    private var lastQueriedStopsCenter: GeoPoint? = null
+    private var lastQueriedStopsCity: String? = null
+
     /** 方案标签和它们的方案（地图画这几个）；一次算好，列表实例只在方案变了时换 */
     private data class TabsPart(
         val tabs: List<SchemeTabUi> = emptyList(),
@@ -182,7 +213,9 @@ class RoutePlanViewModel(
         val canShowMap: Boolean,
         val androidKey: String?,
         val userLocationWgs: Pair<Double, Double>?,
-        val city: TransitCity
+        val city: TransitCity,
+        val nearbyBusStops: List<AmapBusStopItem>,
+        val selectedBusStop: AmapBusStopItem?
     )
 
     private val planPart = combine(
@@ -195,8 +228,12 @@ class RoutePlanViewModel(
         PlanPart(tabs, selected.coerceIn(0, (tabs.tabs.size - 1).coerceAtLeast(0)), planning, error, saveDialog)
     }
 
-    private val mapPart = combine(canShowMap, customAmapApiKey, userLocation, currentCity) { show, key, location, city ->
-        MapPart(show, key, location, city)
+    private val mapBasePart = combine(canShowMap, customAmapApiKey, userLocation, currentCity) { show, key, location, city ->
+        Triple(show to key, location, city)
+    }
+
+    private val mapPart = combine(mapBasePart, _nearbyBusStops, _selectedBusStop) { (showKey, location, city), stops, selectedStop ->
+        MapPart(showKey.first, showKey.second, location, city, stops, selectedStop)
     }
 
     private val tipsPart = combine(input, _amapOriginTips, _amapDestTips) { inputState, originTips, destTips ->
@@ -231,16 +268,21 @@ class RoutePlanViewModel(
                 selectedIndex = plan.selectedTab,
                 myLocation = mapState.userLocationWgs?.let { (lat, lng) -> wgs84ToGcj02Point(lat, lng) },
                 cityCenter = cityCenterGcj02(mapState.city.cityName),
-                androidKey = mapState.androidKey
+                androidKey = mapState.androidKey,
+                nearbyBusStops = mapState.nearbyBusStops,
+                selectedBusStopId = mapState.selectedBusStop?.id
             ),
             favoriteGroups = groups,
-            showSaveDialog = plan.showSaveDialog
+            showSaveDialog = plan.showSaveDialog,
+            selectedBusStop = mapState.selectedBusStop
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoutePlanUiState())
 
     init {
         observeTipsQuery(originTipsQuery, _amapOriginTips)
         observeTipsQuery(destTipsQuery, _amapDestTips)
+        observeNearbyBusStopRequests()
+        observeInitialMapLocationForBusStops()
         // 新的提示到了就重新显示（原来页面里的 LaunchedEffect(originTips / destTips)）
         viewModelScope.launch {
             _amapOriginTips.collect { tips ->
@@ -298,10 +340,91 @@ class RoutePlanViewModel(
             is RoutePlanEvent.ConfirmSave -> saveCurrentScheme(event.groupId, event.name)
             is RoutePlanEvent.CreateGroup -> createFavoriteGroup(event.name)
             is RoutePlanEvent.MessageShown -> _userMessages.update { list -> list.filterNot { it.id == event.id } }
+            is RoutePlanEvent.MapCameraIdle -> onMapCameraIdle(event.center, event.zoom)
+            is RoutePlanEvent.SelectMapBusStop -> _selectedBusStop.value = event.stop
+            RoutePlanEvent.DismissMapBusStop -> _selectedBusStop.value = null
+            is RoutePlanEvent.SetBusStopAsOrigin -> {
+                _selectedBusStop.value = null
+                pickTip(TipsField.Origin, busStopAsTip(event.stop))
+            }
+            is RoutePlanEvent.SetBusStopAsDest -> {
+                _selectedBusStop.value = null
+                pickTip(TipsField.Dest, busStopAsTip(event.stop))
+            }
             is RoutePlanEvent.OpenLine,
             is RoutePlanEvent.StartTracking,
             RoutePlanEvent.ConfirmBoarded,
             RoutePlanEvent.StopTracking -> Unit
+        }
+    }
+
+    private fun busStopAsTip(stop: AmapBusStopItem): AmapTipItem = AmapTipItem(
+        name = stop.name,
+        district = settings.selectedCity.value.cityName,
+        address = stop.linesSummary,
+        location = "${stop.point.lng},${stop.point.lat}",
+        adcode = stop.adcode
+    )
+
+    /** 地图拖动 / 缩放停稳后按视野刷新周边高德公交站 */
+    private fun onMapCameraIdle(center: GeoPoint, zoom: Float) {
+        if (zoom < MIN_NEARBY_STOPS_ZOOM) return
+        if (center.lat <= 0.0 || center.lng <= 0.0) return
+        val cityName = settings.selectedCity.value.cityName
+        val lastCenter = lastQueriedStopsCenter
+        val movedEnough = lastCenter == null ||
+            lastQueriedStopsCity != cityName ||
+            (RouteProjectionMath.calculateDistanceMeters(
+                lastCenter.lat, lastCenter.lng, center.lat, center.lng
+            ) ?: Int.MAX_VALUE) >= NEARBY_STOPS_REQUERY_DISTANCE_METERS
+        if (!movedEnough && _nearbyBusStops.value.isNotEmpty()) return
+        nearbyStopsRequests.value = NearbyStopsRequest(
+            center = center,
+            radiusMeters = nearbySearchRadiusForZoom(zoom)
+        )
+    }
+
+    /** 首次拿到定位（或切城市）时主动拉取一次周边高德公交站，不等用户手动拖动地图 */
+    private fun observeInitialMapLocationForBusStops() {
+        viewModelScope.launch {
+            combine(canShowMap, userLocation, currentCity) { showMap, loc, city ->
+                Triple(showMap, loc, city)
+            }.collectLatest { (showMap, loc, city) ->
+                if (!showMap) return@collectLatest
+                val center = loc?.let { (lat, lng) -> wgs84ToGcj02Point(lat, lng) }
+                    ?: cityCenterGcj02(city.cityName)
+                    ?: return@collectLatest
+                val lastCenter = lastQueriedStopsCenter
+                val shouldFetch = lastCenter == null ||
+                    lastQueriedStopsCity != city.cityName ||
+                    (loc != null && (RouteProjectionMath.calculateDistanceMeters(
+                        lastCenter.lat, lastCenter.lng, center.lat, center.lng
+                    ) ?: Int.MAX_VALUE) >= NEARBY_STOPS_REQUERY_DISTANCE_METERS)
+                if (shouldFetch) {
+                    nearbyStopsRequests.value = NearbyStopsRequest(center = center, radiusMeters = 1000)
+                }
+            }
+        }
+    }
+
+    private fun observeNearbyBusStopRequests() {
+        viewModelScope.launch {
+            nearbyStopsRequests
+                .debounce(NEARBY_STOPS_DEBOUNCE_MS)
+                .collectLatest { req ->
+                    req ?: return@collectLatest
+                    val city = settings.selectedCity.value
+                    lastQueriedStopsCenter = req.center
+                    lastQueriedStopsCity = city.cityName
+                    val stops = routePlan.searchNearbyBusStops(
+                        center = req.center,
+                        city = city,
+                        radiusMeters = req.radiusMeters
+                    )
+                    if (stops.isNotEmpty()) {
+                        _nearbyBusStops.value = stops
+                    }
+                }
         }
     }
 

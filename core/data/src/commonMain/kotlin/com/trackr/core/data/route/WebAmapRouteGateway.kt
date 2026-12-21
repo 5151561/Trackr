@@ -2,6 +2,7 @@ package com.trackr.core.data.route
 
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.data.repository.AmapRouteGateway
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
@@ -24,6 +25,15 @@ class WebAmapRouteGateway(
     ): Result<List<AmapTransitSchemeResult>> {
         failure()?.let { return Result.failure(it) }
         return client.planTransit(originLngLat, destinationLngLat, originName, destName, cityName, keys.effectiveWebKey.value, cityd)
+    }
+
+    override suspend fun searchNearbyBusStops(
+        centerLngLat: String,
+        cityName: String,
+        radiusMeters: Int
+    ): Result<List<AmapBusStopItem>> {
+        failure()?.let { return Result.failure(it) }
+        return client.searchNearbyBusStops(centerLngLat, radiusMeters, keys.effectiveWebKey.value)
     }
 
     private fun failure(): Exception? = when {

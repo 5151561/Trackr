@@ -1,5 +1,6 @@
 package com.trackr.core.network.remote.amap
 
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
@@ -34,6 +35,46 @@ class AmapTransitApiClient(
 
     companion object {
         private const val BASE_URL_AMAP = "https://restapi.amap.com/v3"
+
+        /** 高德 POI 分类码：公交车站相关（含普通公交站、BRT 站） */
+        const val BUS_STOP_POI_TYPE = "150700"
+
+        /** 清洗高德公交站名常见后缀，如 "文三路(公交站)" -> "文三路" */
+        fun cleanBusStopName(rawName: String): String {
+            val trimmed = rawName.trim()
+            return trimmed
+                .removeSuffix("(公交站)")
+                .removeSuffix("（公交站）")
+                .trim()
+                .ifEmpty { trimmed }
+        }
+
+        /**
+         * 构造周边公交站检索 URL（高德 Web 服务 place/around）。
+         * @param centerLngLat 检索中心点 "lng,lat"（GCJ-02）
+         * @param radiusMeters 检索半径（米），高德限制 0..50000
+         */
+        fun buildAroundBusStopsUrl(
+            centerLngLat: String,
+            radiusMeters: Int = 1000,
+            key: String,
+            offset: Int = 20
+        ): String {
+            val center = formatLngLat(centerLngLat)
+                ?: throw IllegalArgumentException("中心点经纬度格式错误")
+            val clampedRadius = radiusMeters.coerceIn(100, 5000)
+            val clampedOffset = offset.coerceIn(1, 25)
+            return StringBuilder("$BASE_URL_AMAP/place/around?location=")
+                .append(encode(center))
+                .append("&types=").append(BUS_STOP_POI_TYPE)
+                .append("&radius=").append(clampedRadius)
+                .append("&offset=").append(clampedOffset)
+                .append("&page=1")
+                .append("&sortrule=distance")
+                .append("&extensions=base")
+                .append("&key=").append(encode(key))
+                .toString()
+        }
 
         /** 夜班车时段：22:00 ~ 次日 05:00 */
         fun nightFlagFor(hourOfDay: Int): Int = if (hourOfDay >= 22 || hourOfDay < 5) 1 else 0
@@ -222,6 +263,61 @@ class AmapTransitApiClient(
             ?: return@suspendRunCatching emptyList()
 
         parseTransitsToSchemes(transitsArray, originName, destName, city)
+    }
+
+    /**
+     * 高德周边公交站检索（GCJ-02）
+     * @param centerLngLat 中心点 "lng,lat"（GCJ-02）
+     * @param radiusMeters 检索半径（米）
+     */
+    suspend fun searchNearbyBusStops(
+        centerLngLat: String,
+        radiusMeters: Int = 1000,
+        apiKey: String? = null
+    ): Result<List<AmapBusStopItem>> = suspendRunCatching {
+        val key = apiKey?.trim()?.ifBlank { null }
+            ?: throw IllegalStateException("未配置高德 Web 服务 Key，请在设置中配置自备 Key")
+        val url = buildAroundBusStopsUrl(
+            centerLngLat = centerLngLat,
+            radiusMeters = radiusMeters,
+            key = key
+        )
+
+        val rootJson = executeJson {
+            method = HttpMethod.Get
+            url(url)
+        }
+        val status = rootJson.optString("status")
+        if (status != "1") {
+            val info = rootJson.optString("info", "未知错误")
+            throw IllegalStateException("高德周边公交站检索失败: $info")
+        }
+
+        val pois = rootJson.optJSONArray("pois") ?: return@suspendRunCatching emptyList()
+        val result = mutableListOf<AmapBusStopItem>()
+        for (i in 0 until pois.length()) {
+            val poi = pois.optJSONObject(i) ?: continue
+            val rawName = poi.optString("name").trim()
+            val location = poi.optString("location").trim()
+            val parts = location.split(",")
+            if (rawName.isEmpty() || parts.size != 2) continue
+            val lng = parts[0].trim().toDoubleOrNull() ?: continue
+            val lat = parts[1].trim().toDoubleOrNull() ?: continue
+            if (lat <= 0.0 || lng <= 0.0) continue
+            val id = poi.optString("id").trim().ifEmpty { "$rawName|$location" }
+            val address = poi.optString("address").trim()
+            val adcode = poi.optString("adcode").trim().takeIf { cityAdcodeOf(it) != null }.orEmpty()
+            result.add(
+                AmapBusStopItem(
+                    id = id,
+                    name = cleanBusStopName(rawName),
+                    point = GeoPoint(lat = lat, lng = lng),
+                    linesSummary = address,
+                    adcode = adcode
+                )
+            )
+        }
+        result
     }
 
     /**

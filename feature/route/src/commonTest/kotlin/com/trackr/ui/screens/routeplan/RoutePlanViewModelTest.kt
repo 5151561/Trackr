@@ -10,9 +10,11 @@ import com.trackr.core.data.route.DefaultRoutePlanRepository
 import com.trackr.core.data.route.FavoriteGroupSelection
 import com.trackr.core.data.route.RouteAlignmentService
 import com.trackr.core.data.route.RouteGroupSaver
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
+import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
@@ -579,5 +581,60 @@ class RoutePlanViewModelTest {
         assertEquals(com.trackr.ui.screens.routeplan.map.wgs84ToGcj02Point(30.25, 120.15), myLocation)
         assertEquals(com.trackr.ui.screens.routeplan.map.cityCenterGcj02("杭州"), map.cityCenter)
         assertNotNull(map.cityCenter)
+    }
+
+    @Test
+    fun mapCameraIdle_fetchesNearbyAmapBusStops_andAllowsSettingOriginOrDest() = runTest(main.dispatcher) {
+        val fetched = listOf(
+            AmapBusStopItem(
+                id = "stop_1",
+                name = "文三路东",
+                point = GeoPoint(30.2750, 120.1510),
+                linesSummary = "10路;11路",
+                adcode = "330106"
+            )
+        )
+        var nearbyCalls = 0
+        val gateway = object : AmapRouteGateway {
+            override fun isConfigured(): Boolean = true
+            override suspend fun searchTips(keyword: String, cityName: String, location: String?) = Result.success(emptyList<AmapTipItem>())
+            override suspend fun planTransit(
+                originLngLat: String, destinationLngLat: String, originName: String,
+                destName: String, cityName: String, cityd: String?
+            ) = Result.success(emptyList<AmapTransitSchemeResult>())
+            override suspend fun searchNearbyBusStops(centerLngLat: String, cityName: String, radiusMeters: Int): Result<List<AmapBusStopItem>> {
+                nearbyCalls++
+                return Result.success(fetched)
+            }
+        }
+        val vm = createViewModelWithGateway(gateway)
+        testScheduler.advanceUntilIdle()
+
+        // 缩放级别太小不请求
+        vm.onEvent(RoutePlanEvent.MapCameraIdle(GeoPoint(30.2750, 120.1510), zoom = 11.5f))
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, nearbyCalls)
+
+        // 街道级缩放停稳后自动拉取高德周边公交站
+        vm.onEvent(RoutePlanEvent.MapCameraIdle(GeoPoint(30.2750, 120.1510), zoom = 15.0f))
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, nearbyCalls)
+        assertEquals(fetched, vm.uiState.value.map.nearbyBusStops)
+
+        // 微小拖动（< 250m）不重复请求
+        vm.onEvent(RoutePlanEvent.MapCameraIdle(GeoPoint(30.2755, 120.1512), zoom = 15.0f))
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, nearbyCalls)
+
+        // 点击地图公交站 → 设为终点
+        vm.onEvent(RoutePlanEvent.SelectMapBusStop(fetched[0]))
+        testScheduler.advanceUntilIdle()
+        assertEquals("stop_1", vm.uiState.value.map.selectedBusStopId)
+        assertEquals(fetched[0], vm.uiState.value.selectedBusStop)
+
+        vm.onEvent(RoutePlanEvent.SetBusStopAsDest(fetched[0]))
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.uiState.value.selectedBusStop)
+        assertEquals("文三路东", vm.destText)
     }
 }

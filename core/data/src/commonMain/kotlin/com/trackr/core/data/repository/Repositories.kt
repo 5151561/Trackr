@@ -3,8 +3,10 @@ package com.trackr.core.data.repository
 import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.domain.tracking.LocationCadence
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
+import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusLineSummary
@@ -368,6 +370,18 @@ interface AmapRouteGateway {
         cityName: String,
         cityd: String?
     ): Result<List<AmapTransitSchemeResult>>
+
+    /**
+     * 高德周边公交站检索（GCJ-02）。
+     * @param centerLngLat 中心点 "lng,lat"（GCJ-02）
+     * @param cityName 当前城市名（Android SDK 查询用）
+     * @param radiusMeters 检索半径（米）
+     */
+    suspend fun searchNearbyBusStops(
+        centerLngLat: String,
+        cityName: String,
+        radiusMeters: Int = 1000
+    ): Result<List<AmapBusStopItem>> = Result.success(emptyList())
 }
 
 /**
@@ -409,4 +423,14 @@ interface RoutePlanRepository {
         useAmap: Boolean,
         onSignatureMismatch: () -> Unit = {}
     ): List<AmapTransitSchemeResult>
+
+    /**
+     * 高德周边公交站检索（带网格 LRU 缓存），供地图常驻展示公交站与距离。
+     * @param center 地图中心或当前定位（GCJ-02）
+     */
+    suspend fun searchNearbyBusStops(
+        center: GeoPoint,
+        city: TransitCity,
+        radiusMeters: Int = 1000
+    ): List<AmapBusStopItem> = emptyList()
 }

@@ -5,10 +5,12 @@ import com.amap.api.services.core.AMapException
 import com.amap.api.services.core.LatLonPoint
 import com.amap.api.services.help.Inputtips
 import com.amap.api.services.help.InputtipsQuery
+import com.amap.api.services.poisearch.PoiSearch
 import com.amap.api.services.route.BusPath
 import com.amap.api.services.route.BusRouteResult
 import com.amap.api.services.route.RouteBusWalkItem
 import com.amap.api.services.route.RouteSearch
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
@@ -135,6 +137,55 @@ class AmapSdkTransitService(
                 ?: throw IllegalStateException("未能规划出公交路径")
 
             parseBusRouteResult(busRouteResult, originName, destName, city)
+        }
+    }
+
+    /**
+     * 高德周边公交站检索（GCJ-02）。
+     * 使用 POI 分类码 [AmapTransitApiClient.BUS_STOP_POI_TYPE]（150700：公交车站相关）。
+     */
+    suspend fun searchNearbyBusStops(
+        centerLngLat: String,
+        city: String = "",
+        radiusMeters: Int = 1000,
+        customApiKey: String? = null
+    ): Result<List<AmapBusStopItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val hasKey = AmapSdkManager.applyApiKey(context, customApiKey)
+            if (!hasKey) {
+                throw IllegalStateException("未配置有效的高德 Android Key，请在「更多」页配置自备 Key")
+            }
+            val center = parseLatLonPoint(centerLngLat)
+                ?: throw IllegalArgumentException("中心点经纬度格式错误")
+            val query = PoiSearch.Query("", AmapTransitApiClient.BUS_STOP_POI_TYPE, city.trim()).apply {
+                pageSize = 20
+                pageNum = 1
+            }
+            val search = PoiSearch(context, query).apply {
+                bound = PoiSearch.SearchBound(center, radiusMeters.coerceIn(100, 5000), true)
+            }
+            val page = search.searchPOI() ?: return@runCatching emptyList()
+            val pois = page.pois ?: return@runCatching emptyList()
+            val result = mutableListOf<AmapBusStopItem>()
+            for (poi in pois) {
+                val rawName = poi.title?.trim().orEmpty()
+                val pt = poi.latLonPoint ?: continue
+                if (rawName.isEmpty() || pt.latitude <= 0.0 || pt.longitude <= 0.0) continue
+                val id = poi.poiId?.trim().orEmpty().ifEmpty { "$rawName|${pt.longitude},${pt.latitude}" }
+                val adcode = poi.adCode?.trim()
+                    ?.takeIf { AmapTransitApiClient.cityAdcodeOf(it) != null }
+                    .orEmpty()
+                result.add(
+                    AmapBusStopItem(
+                        id = id,
+                        name = AmapTransitApiClient.cleanBusStopName(rawName),
+                        point = GeoPoint(lat = pt.latitude, lng = pt.longitude),
+                        linesSummary = poi.snippet?.trim().orEmpty(),
+                        adcode = adcode
+                    )
+                )
+            }
+            result
         }
     }
 

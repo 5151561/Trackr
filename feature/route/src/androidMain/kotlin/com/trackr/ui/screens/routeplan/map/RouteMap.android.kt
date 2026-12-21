@@ -24,8 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.trackr.data.remote.amap.AmapSdkManager
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.AmapBusStopItem
+import com.trackr.core.model.GeoPoint
+import com.trackr.data.remote.amap.AmapSdkManager
 import com.trackr.feature.route.resources.Res as RouteRes
 import com.trackr.feature.route.resources.route_map_recenter
 import com.trackr.ui.screens.routeplan.LocalAmapMapSession
@@ -43,7 +45,13 @@ actual val isRouteMapSupported: Boolean = true
  * - 软失败（底图 15 秒没就绪）→ 保留真实地图，浮层提示，避免把「加载慢」当成「用不了」。
  */
 @Composable
-actual fun RouteMap(state: RouteMapState, modifier: Modifier, bottomInset: () -> Dp) {
+actual fun RouteMap(
+    state: RouteMapState,
+    modifier: Modifier,
+    bottomInset: () -> Dp,
+    onCameraIdle: (center: GeoPoint, zoom: Float) -> Unit,
+    onBusStopClick: (AmapBusStopItem) -> Unit
+) {
     val session = LocalAmapMapSession.current
     val androidKey = state.androidKey
     // 地图跟随应用深浅色设置，包括手动选择的夜间样式。
@@ -69,11 +77,15 @@ actual fun RouteMap(state: RouteMapState, modifier: Modifier, bottomInset: () ->
                 darkMode = isDarkTheme,
                 myLocation = state.myLocation,
                 cityCenter = state.cityCenter,
+                nearbyBusStops = state.nearbyBusStops,
+                selectedBusStopId = state.selectedBusStopId,
                 recenterTrigger = recenterTrigger,
                 retryToken = mapRetryToken,
                 onMapLoaded = { mapLoadTimeout = null },
                 onLoadTimeout = { mapLoadTimeout = it },
                 onRuntimeError = { mapRuntimeError = it },
+                onCameraIdle = onCameraIdle,
+                onBusStopClick = onBusStopClick,
                 modifier = Modifier.fillMaxSize()
             )
         } else {

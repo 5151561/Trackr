@@ -4,6 +4,7 @@ import com.amap.api.services.core.AMapException
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.data.repository.AmapSignatureMismatch
 import com.trackr.core.data.repository.AmapRouteGateway
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.network.remote.amap.AmapTransitApiClient
@@ -93,6 +94,28 @@ class AndroidAmapRouteGateway(
                 apiKey = webKey,
                 cityd = cityd
             )
+        }
+        return Result.failure(sdkFailure ?: IllegalStateException("未配置高德 Key"))
+    }
+
+    override suspend fun searchNearbyBusStops(
+        centerLngLat: String,
+        cityName: String,
+        radiusMeters: Int
+    ): Result<List<AmapBusStopItem>> {
+        if (amapKeys?.privacyConsent?.value != true) return Result.failure(IllegalStateException("未同意高德隐私说明"))
+        var sdkFailure: Throwable? = null
+        val sdk = amapSdkService
+        if (sdk != null && sdkUsable()) {
+            val result = sdk.searchNearbyBusStops(centerLngLat, cityName, radiusMeters, customAmapApiKey)
+            currentCoroutineContext().ensureActive()
+            if (result.isSuccess) return result
+            sdkFailure = result.exceptionOrNull()?.asRouteFailure()
+        }
+        val webKey = effectiveWebServiceKey()
+        val web = amapApiClient
+        if (webKey.isNotEmpty() && web != null) {
+            return web.searchNearbyBusStops(centerLngLat, radiusMeters, webKey)
         }
         return Result.failure(sdkFailure ?: IllegalStateException("未配置高德 Key"))
     }

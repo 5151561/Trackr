@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.UIKitView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.data.repository.AmapKeyRepository
+import com.trackr.core.model.AmapBusStopItem
+import com.trackr.core.model.GeoPoint
 import org.koin.compose.koinInject
 import platform.Foundation.*
 import platform.UIKit.UIView
@@ -22,7 +24,13 @@ object IosRouteMapBridge {
 actual val isRouteMapSupported: Boolean get() = IosRouteMapBridge.create != null
 
 @Composable
-actual fun RouteMap(state: RouteMapState, modifier: Modifier, bottomInset: () -> Dp) {
+actual fun RouteMap(
+    state: RouteMapState,
+    modifier: Modifier,
+    bottomInset: () -> Dp,
+    onCameraIdle: (center: GeoPoint, zoom: Float) -> Unit,
+    onBusStopClick: (AmapBusStopItem) -> Unit
+) {
     val keys = koinInject<AmapKeyRepository>()
     val apiKey by keys.effectiveIosKey.collectAsStateWithLifecycle()
     val consent by keys.privacyConsent.collectAsStateWithLifecycle()
@@ -56,6 +64,16 @@ private fun mapPayload(state: RouteMapState): String {
                     "points" to overlay.points.map { point(it.lat, it.lng) })
                 is RouteMapOverlay.Walk -> mapOf("kind" to "walk", "points" to overlay.points.map { point(it.lat, it.lng) })
             }
+        }
+        schemeStopLabels(scheme, state.myLocation).forEach { stop ->
+            overlays += mapOf("kind" to "bus_stop", "title" to stop.labelText,
+                "points" to listOf(point(stop.point.lat, stop.point.lng)))
+        }
+    }
+    if (state.schemes.isEmpty()) {
+        busStopMapMarkers(state.nearbyBusStops, state.myLocation).forEach { stop ->
+            overlays += mapOf("kind" to "bus_stop", "title" to stop.labelText,
+                "points" to listOf(point(stop.stop.point.lat, stop.stop.point.lng)))
         }
     }
     state.myLocation?.let { overlays += mapOf("kind" to "marker", "title" to "我的位置", "points" to listOf(point(it.lat, it.lng))) }

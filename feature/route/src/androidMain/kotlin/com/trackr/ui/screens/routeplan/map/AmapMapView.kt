@@ -3,25 +3,33 @@ package com.trackr.ui.screens.routeplan.map
 import android.view.ViewGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import com.amap.api.maps.AMap
 import com.amap.api.maps.CameraUpdateFactory
+import com.amap.api.maps.model.CameraPosition
 import com.amap.api.maps.model.LatLng
 import com.amap.api.maps.model.LatLngBounds
+import com.amap.api.maps.model.Marker
 import com.amap.api.maps.model.MarkerOptions
+import com.amap.api.maps.model.Polyline
 import com.amap.api.maps.model.PolylineOptions
 import com.trackr.core.designsystem.theme.extendedColors
+import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.GeoPoint
 import com.trackr.ui.screens.routeplan.AmapMapSession
@@ -31,6 +39,9 @@ private fun GeoPoint.toLatLng(): LatLng = LatLng(lat, lng)
 
 /** 选中方案只有一个点（或所有点几乎重合）时的取景级别：街道级，能看清上下车站 */
 private const val SINGLE_POINT_ZOOM = 16f
+
+/** 定位变化超过此距离（米）才重绘常驻距离标签，避免 GPS 细微抖动频繁重建 Bitmap */
+private const val LABEL_LOCATION_UPDATE_THRESHOLD_METERS = 15
 
 /**
  * 真实高德 3D 矢量地图视图（TextureMapView），实例由 [AmapMapSession] 托管。
@@ -58,16 +69,39 @@ internal fun AmapRealVectorMapView(
     darkMode: Boolean = false,
     myLocation: GeoPoint? = null,
     cityCenter: GeoPoint? = null,
+    nearbyBusStops: List<AmapBusStopItem> = emptyList(),
+    selectedBusStopId: String? = null,
     recenterTrigger: Int = 0,
     retryToken: Int = 0,
     modifier: Modifier = Modifier,
     onMapLoaded: () -> Unit = {},
     onLoadTimeout: (String) -> Unit = {},
-    onRuntimeError: (String) -> Unit = {}
+    onRuntimeError: (String) -> Unit = {},
+    onCameraIdle: (center: GeoPoint, zoom: Float) -> Unit = { _, _ -> },
+    onBusStopClick: (AmapBusStopItem) -> Unit = {}
 ) {
     val aMap = session.aMapState.value
     val isMapLoaded = session.isLoadedState.value
     val runtimeError = session.runtimeErrorState.value
+    val density = LocalDensity.current.density
+
+    val latestOnCameraIdle by rememberUpdatedState(onCameraIdle)
+    val latestOnBusStopClick by rememberUpdatedState(onBusStopClick)
+
+    // 距离标签节流定位：移动 >= 15 米或从无到有时才更新，避免频繁重建标签 Bitmap
+    var labelLocation by remember { mutableStateOf(myLocation) }
+    LaunchedEffect(myLocation) {
+        val current = myLocation
+        val previous = labelLocation
+        val shouldUpdate = when {
+            current == null && previous == null -> false
+            current == null || previous == null -> true
+            else -> (RouteProjectionMath.calculateDistanceMeters(
+                previous.lat, previous.lng, current.lat, current.lng
+            ) ?: Int.MAX_VALUE) >= LABEL_LOCATION_UPDATE_THRESHOLD_METERS
+        }
+        if (shouldUpdate) labelLocation = current
+    }
 
     // 取景内边距要按地图可视尺寸算（底部方案面板会盖住画面下约 40%），所以先量一下自己的尺寸
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
@@ -117,20 +151,100 @@ internal fun AmapRealVectorMapView(
         }
     }
 
-    // 折线颜色取自主题（高德 SDK 需要 ARGB Int）
+    // 绑定相机停稳与 Marker 点击监听
+    DisposableEffect(aMap) {
+        if (aMap == null) return@DisposableEffect onDispose {}
+        aMap.setOnCameraChangeListener(object : AMap.OnCameraChangeListener {
+            override fun onCameraChange(position: CameraPosition?) = Unit
+            override fun onCameraChangeFinish(position: CameraPosition?) {
+                val target = position?.target ?: return
+                latestOnCameraIdle(GeoPoint(target.latitude, target.longitude), position.zoom)
+            }
+        })
+        aMap.setOnMarkerClickListener { marker ->
+            val stop = marker.`object` as? AmapBusStopItem
+            if (stop != null) {
+                latestOnBusStopClick(stop)
+                true
+            } else {
+                false
+            }
+        }
+        onDispose {
+            aMap.setOnCameraChangeListener(null)
+            aMap.setOnMarkerClickListener(null)
+        }
+    }
+
+    // 折线与常驻标签颜色取自主题（高德 SDK 需要 ARGB Int）
     val leg1ColorArgb = MaterialTheme.colorScheme.primary.toArgb()
     val leg2ColorArgb = MaterialTheme.extendedColors.legSecondary.toArgb()
     val walkColorArgb = MaterialTheme.extendedColors.walk.toArgb()
     val otherSchemeColorArgb = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f).toArgb()
+    val stopPillDefaultColors = StopPillColors(
+        background = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f).toArgb(),
+        text = MaterialTheme.colorScheme.onSurface.toArgb(),
+        border = MaterialTheme.colorScheme.outlineVariant.toArgb(),
+        dot = leg1ColorArgb
+    )
+    val stopPillSelectedColors = StopPillColors(
+        background = leg1ColorArgb,
+        text = MaterialTheme.colorScheme.onPrimary.toArgb(),
+        border = leg1ColorArgb,
+        dot = MaterialTheme.colorScheme.onPrimary.toArgb()
+    )
 
-    // 绘制层：方案列表 / 选中方案 / 主题色变化时重绘。只画线，不动相机：切换方案不重新缩放，方便直接对比。
-    LaunchedEffect(schemes, selectedIndex, aMap, isMapLoaded, leg1ColorArgb, leg2ColorArgb, walkColorArgb, otherSchemeColorArgb) {
+    // 绘制层 1：方案折线 + 站点常驻标签。只画线和标记，不动相机：切换方案不重新缩放，方便直接对比。
+    LaunchedEffect(
+        schemes,
+        selectedIndex,
+        aMap,
+        isMapLoaded,
+        labelLocation,
+        leg1ColorArgb,
+        leg2ColorArgb,
+        walkColorArgb,
+        otherSchemeColorArgb,
+        stopPillDefaultColors
+    ) {
         if (aMap == null || !isMapLoaded) return@LaunchedEffect
         drawSchemes(
+            session = session,
             aMap = aMap,
             schemes = schemes,
             selectedIndex = selectedIndex,
-            colors = OverlayColors(leg1ColorArgb, leg2ColorArgb, walkColorArgb, otherSchemeColorArgb)
+            myLocation = labelLocation,
+            density = density,
+            colors = OverlayColors(leg1ColorArgb, leg2ColorArgb, walkColorArgb, otherSchemeColorArgb),
+            pillColors = stopPillDefaultColors
+        )
+    }
+
+    // 绘制层 2：高德周边公交站常驻标签（站名 · 距离）。无算路方案时显示，有方案时隐藏以免遮挡路线。
+    LaunchedEffect(
+        schemes.isEmpty(),
+        nearbyBusStops,
+        selectedBusStopId,
+        labelLocation,
+        aMap,
+        isMapLoaded,
+        stopPillDefaultColors,
+        stopPillSelectedColors
+    ) {
+        if (aMap == null || !isMapLoaded) return@LaunchedEffect
+        if (schemes.isNotEmpty()) {
+            session.clearNearbyStopMarkers()
+            return@LaunchedEffect
+        }
+        drawNearbyBusStops(
+            session = session,
+            aMap = aMap,
+            stops = nearbyBusStops,
+            myLocation = labelLocation,
+            selectedStopId = selectedBusStopId,
+            density = density,
+            defaultColors = stopPillDefaultColors,
+            selectedColors = stopPillSelectedColors
         )
     }
 
@@ -198,15 +312,23 @@ internal data class OverlayColors(
     val otherScheme: Int
 )
 
-/** 清掉方案覆盖物再按 [RouteMapGeometry] 画：其他方案细灰线，选中方案粗彩线 + 标记 */
+/** 更新方案覆盖物（独立于周边公交站层，不调用全局 clear 避免蓝点与站点闪烁） */
 internal fun drawSchemes(
+    session: AmapMapSession,
     aMap: AMap,
     schemes: List<AmapTransitSchemeResult>,
     selectedIndex: Int,
-    colors: OverlayColors
+    myLocation: GeoPoint?,
+    density: Float,
+    colors: OverlayColors,
+    pillColors: StopPillColors
 ) {
-    // clear(true)：保留定位蓝点，只清掉方案覆盖物（301c124）
-    aMap.clear(true)
+    if (schemes.isEmpty()) {
+        session.clearSchemeOverlays()
+        return
+    }
+    val addedPolylines = mutableListOf<Polyline>()
+    val addedMarkers = mutableListOf<Marker>()
 
     // 1. 其他方案：细灰半透明线
     schemes.forEachIndexed { index, scheme ->
@@ -217,28 +339,101 @@ internal fun drawSchemes(
                 .width(if (line.isWalk) 6f else 8f)
                 .setDottedLine(line.isWalk)
             line.points.forEach { opts.add(it.toLatLng()) }
-            aMap.addPolyline(opts)
+            aMap.addPolyline(opts)?.let(addedPolylines::add)
         }
     }
 
-    // 2. 选中方案：按形状点画粗彩线 + 换乘 / 起终点标记（743e932）
-    val selected = schemes.getOrNull(selectedIndex) ?: return
-    selectedSchemeOverlays(selected).forEach { overlay ->
-        when (overlay) {
-            is RouteMapOverlay.Walk -> {
-                val opts = PolylineOptions().color(colors.walk).width(12f).setDottedLine(true)
-                overlay.points.forEach { opts.add(it.toLatLng()) }
-                aMap.addPolyline(opts)
-            }
-            is RouteMapOverlay.Ride -> {
-                val color = if (overlay.legIndex == 0) colors.leg1 else colors.leg2
-                val opts = PolylineOptions().color(color).width(18f)
-                overlay.points.forEach { opts.add(it.toLatLng()) }
-                aMap.addPolyline(opts)
-            }
-            is RouteMapOverlay.Marker -> {
-                aMap.addMarker(MarkerOptions().position(overlay.point.toLatLng()).title(overlay.title))
+    // 2. 选中方案：按形状点画粗彩线 + 起终点标记 + 上/换乘/下车站常驻标签
+    val selected = schemes.getOrNull(selectedIndex)
+    if (selected != null) {
+        selectedSchemeOverlays(selected).forEach { overlay ->
+            when (overlay) {
+                is RouteMapOverlay.Walk -> {
+                    val opts = PolylineOptions().color(colors.walk).width(12f).setDottedLine(true)
+                    overlay.points.forEach { opts.add(it.toLatLng()) }
+                    aMap.addPolyline(opts)?.let(addedPolylines::add)
+                }
+                is RouteMapOverlay.Ride -> {
+                    val color = if (overlay.legIndex == 0) colors.leg1 else colors.leg2
+                    val opts = PolylineOptions().color(color).width(18f)
+                    overlay.points.forEach { opts.add(it.toLatLng()) }
+                    aMap.addPolyline(opts)?.let(addedPolylines::add)
+                }
+                is RouteMapOverlay.Marker -> {
+                    // 换乘站改由下方常驻胶囊标签展示，这里保留起点/终点标记
+                    if (overlay.title == "起点" || overlay.title == "终点") {
+                        aMap.addMarker(
+                            MarkerOptions()
+                                .position(overlay.point.toLatLng())
+                                .title(overlay.title)
+                                .zIndex(3f)
+                        )?.let(addedMarkers::add)
+                    }
+                }
             }
         }
+
+        schemeStopLabels(selected, myLocation).forEach { stopMarker ->
+            val dotColor = when (stopMarker.kind) {
+                SchemeStopKind.Boarding -> colors.leg1
+                SchemeStopKind.Transfer -> colors.leg2
+                SchemeStopKind.Alighting -> colors.leg1
+            }
+            val descriptor = createStopPillDescriptor(
+                label = stopMarker.labelText,
+                density = density,
+                colors = pillColors.copy(dot = dotColor),
+                emphasized = stopMarker.kind == SchemeStopKind.Boarding
+            )
+            aMap.addMarker(
+                MarkerOptions()
+                    .position(stopMarker.point.toLatLng())
+                    .icon(descriptor)
+                    .anchor(0.5f, 1.0f)
+                    .zIndex(2.5f)
+            )?.let(addedMarkers::add)
+        }
     }
+
+    session.replaceSchemeOverlays(addedPolylines, addedMarkers)
+}
+
+/** 更新高德周边公交站常驻胶囊标签层（站名 · 距当前位置距离） */
+internal fun drawNearbyBusStops(
+    session: AmapMapSession,
+    aMap: AMap,
+    stops: List<AmapBusStopItem>,
+    myLocation: GeoPoint?,
+    selectedStopId: String?,
+    density: Float,
+    defaultColors: StopPillColors,
+    selectedColors: StopPillColors
+) {
+    val markersToDraw = busStopMapMarkers(stops, myLocation)
+    if (markersToDraw.isEmpty()) {
+        session.clearNearbyStopMarkers()
+        return
+    }
+    val addedMarkers = mutableListOf<Marker>()
+    markersToDraw.forEach { item ->
+        val isSelected = item.stop.id == selectedStopId
+        val descriptor = createStopPillDescriptor(
+            label = item.labelText,
+            density = density,
+            colors = if (isSelected) selectedColors else defaultColors,
+            emphasized = isSelected
+        )
+        val marker = aMap.addMarker(
+            MarkerOptions()
+                .position(item.stop.point.toLatLng())
+                .icon(descriptor)
+                .anchor(0.5f, 1.0f)
+                .zIndex(if (isSelected) 2f else 1f)
+        )
+        if (marker != null) {
+            marker.`object` = item.stop
+            addedMarkers.add(marker)
+        }
+    }
+    session.replaceNearbyStopMarkers(addedMarkers)
 }

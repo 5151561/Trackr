@@ -368,4 +368,42 @@ class AmapTransitApiClientTest {
         assertNull(AmapTransitApiClient.cityAdcodeOf("[]"))
         assertNull(AmapTransitApiClient.cityAdcodeOf(""))
     }
+
+    @Test
+    fun cleanBusStopName_stripsAmapBusStopSuffix() {
+        assertEquals("文三路东", AmapTransitApiClient.cleanBusStopName("文三路东(公交站)"))
+        assertEquals("西湖文化广场", AmapTransitApiClient.cleanBusStopName("西湖文化广场（公交站）"))
+        assertEquals("武林门", AmapTransitApiClient.cleanBusStopName(" 武林门 "))
+    }
+
+    @Test
+    fun searchNearbyBusStops_parsesValidPoisAndCleansNames() = runBlocking {
+        var sentUrl = ""
+        val web = AmapTransitApiClient(mockHttpClient { request ->
+            sentUrl = request.url
+            MockReply(
+                """{"status":"1","pois":[
+                    {"id":"B01","name":"文三路东(公交站)","location":"120.151234,30.275678","address":"10路;11路","adcode":"330106"},
+                    {"id":"B02","name":"无效坐标站","location":""},
+                    {"id":"B03","name":"学院路（公交站）","location":"120.140000,30.270000","address":"24路","adcode":"[]"}
+                ]}"""
+            )
+        })
+        val stops = web.searchNearbyBusStops(
+            centerLngLat = "120.15,30.27",
+            radiusMeters = 800,
+            apiKey = "k"
+        ).getOrThrow()
+
+        assertTrue(sentUrl.contains("/place/around?"))
+        assertTrue(sentUrl.contains("types=150700"))
+        assertTrue(sentUrl.contains("radius=800"))
+        assertEquals(2, stops.size)
+        assertEquals("B01", stops[0].id)
+        assertEquals("文三路东", stops[0].name)
+        assertEquals("10路;11路", stops[0].linesSummary)
+        assertEquals("330106", stops[0].adcode)
+        assertEquals("学院路", stops[1].name)
+        assertEquals("", stops[1].adcode)
+    }
 }

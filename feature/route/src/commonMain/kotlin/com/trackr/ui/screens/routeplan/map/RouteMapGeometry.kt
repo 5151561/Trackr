@@ -1,6 +1,8 @@
 package com.trackr.ui.screens.routeplan.map
 
 import com.trackr.core.domain.math.CoordTransform
+import com.trackr.core.domain.math.RouteProjectionMath
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.ProvinceCityCatalog
@@ -194,3 +196,105 @@ fun wgs84ToGcj02Point(lat: Double, lng: Double): GeoPoint {
 fun cityCenterGcj02(cityName: String): GeoPoint? =
     ProvinceCityCatalog.findCityCenterCoordinates(cityName)
         ?.let { (lat, lng) -> wgs84ToGcj02Point(lat, lng) }
+
+/** 地图上常驻显示的一个高德周边公交站标签 */
+data class BusStopMapMarker(
+    val stop: AmapBusStopItem,
+    /** 当前位置到该公交站的直线距离（米）；无定位时为 null */
+    val distanceMeters: Int?,
+    /** 常驻胶囊标签文案，例如 "文三路东 · 180米" */
+    val labelText: String
+)
+
+/** 选中方案中的站点类型 */
+enum class SchemeStopKind { Boarding, Transfer, Alighting }
+
+/** 选中方案中需要常驻标注的公交站（上车 / 换乘 / 下车） */
+data class SchemeStopMarker(
+    val point: GeoPoint,
+    val kind: SchemeStopKind,
+    val labelText: String
+)
+
+/** 同屏最多显示的周边公交站常驻标签数，避免画面过度拥挤 */
+const val MAX_VISIBLE_NEARBY_BUS_STOPS = 15
+
+/** 组合常驻站点标签文案：有有效距离时拼 "站名 · 距离"，否则只显示站名 */
+fun formatStopDistanceLabel(stopName: String, distanceMeters: Int?): String {
+    val cleanName = stopName.trim()
+    val distText = RouteProjectionMath.formatDistanceText(distanceMeters)
+    return if (distText.isNotEmpty()) "$cleanName · $distText" else cleanName
+}
+
+/**
+ * 计算地图上要常驻展示的高德周边公交站标签列表：
+ * - 有定位时计算每个站到当前位置的直线距离并按距离由近到远排序；
+ * - 最多取 [maxCount] 个，避免密集区域标签铺满地图。
+ */
+fun busStopMapMarkers(
+    stops: List<AmapBusStopItem>,
+    myLocation: GeoPoint?,
+    maxCount: Int = MAX_VISIBLE_NEARBY_BUS_STOPS
+): List<BusStopMapMarker> {
+    if (stops.isEmpty() || maxCount <= 0) return emptyList()
+    val mapped = stops.map { stop ->
+        val dist = myLocation?.let { loc ->
+            RouteProjectionMath.calculateDistanceMeters(loc.lat, loc.lng, stop.point.lat, stop.point.lng)
+        }
+        BusStopMapMarker(
+            stop = stop,
+            distanceMeters = dist,
+            labelText = formatStopDistanceLabel(stop.name, dist)
+        )
+    }
+    val ordered = if (myLocation != null) {
+        mapped.sortedBy { it.distanceMeters ?: Int.MAX_VALUE }
+    } else {
+        mapped
+    }
+    return ordered.take(maxCount)
+}
+
+/**
+ * 提取选中方案的上车站、换乘站、下车站常驻标签：
+ * - 首程上车站附带「距当前位置距离」（无定位时回落首程步行距离）；
+ * - 换乘站标「换乘: 站名」，下车站标站名（有定位时同样附带距离）。
+ */
+fun schemeStopLabels(
+    scheme: AmapTransitSchemeResult,
+    myLocation: GeoPoint?
+): List<SchemeStopMarker> = buildList {
+    val legs = scheme.group.legs
+    if (legs.isEmpty()) return@buildList
+    legs.forEachIndexed { index, leg ->
+        val from = stopPoint(leg.fromStopLat, leg.fromStopLng)
+        if (from != null && leg.fromStopName.isNotBlank()) {
+            val dist = myLocation?.let { loc ->
+                RouteProjectionMath.calculateDistanceMeters(loc.lat, loc.lng, from.lat, from.lng)
+            } ?: leg.walkingDistanceMeters.takeIf { index == 0 && it > 0 }
+            val kind = if (index == 0) SchemeStopKind.Boarding else SchemeStopKind.Transfer
+            val prefix = if (index == 0) "上车: " else "换乘: "
+            add(
+                SchemeStopMarker(
+                    point = from,
+                    kind = kind,
+                    labelText = formatStopDistanceLabel("$prefix${leg.fromStopName}", dist)
+                )
+            )
+        }
+    }
+    val lastLeg = legs.last()
+    val lastTo = stopPoint(lastLeg.toStopLat, lastLeg.toStopLng)
+    if (lastTo != null && lastLeg.toStopName.isNotBlank()) {
+        val dist = myLocation?.let { loc ->
+            RouteProjectionMath.calculateDistanceMeters(loc.lat, loc.lng, lastTo.lat, lastTo.lng)
+        }
+        add(
+            SchemeStopMarker(
+                point = lastTo,
+                kind = SchemeStopKind.Alighting,
+                labelText = formatStopDistanceLabel("下车: ${lastLeg.toStopName}", dist)
+            )
+        )
+    }
+}

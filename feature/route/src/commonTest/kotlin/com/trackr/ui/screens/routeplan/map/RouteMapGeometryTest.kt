@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.routeplan.map
 
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.GeoPoint
@@ -193,5 +194,57 @@ class RouteMapGeometryTest {
     fun padding_neverEatsTheWholeViewport_onShortScreens() {
         val padding = mapFramingPadding(viewWidth = 1080, viewHeight = 500, bottomPanelFraction = 0.9)
         assertTrue(padding.top + padding.bottom < 500, "极端比例下也要留出可见区域")
+    }
+
+    // ---- 高德周边公交站常驻标签与距当前位置距离 ----
+
+    @Test
+    fun formatStopDistanceLabel_includesDistanceWhenAvailable() {
+        assertEquals("文三路东 · 180米", formatStopDistanceLabel("文三路东", 180))
+        assertEquals("文三路东 · 1.2公里", formatStopDistanceLabel("文三路东", 1200))
+        assertEquals("文三路东", formatStopDistanceLabel("文三路东", null))
+        assertEquals("文三路东", formatStopDistanceLabel("文三路东", 0))
+    }
+
+    @Test
+    fun busStopMapMarkers_sortsByDistanceFromMyLocation_andRespectsLimit() {
+        val myLoc = GeoPoint(30.2700, 120.1500)
+        val far = AmapBusStopItem(id = "far", name = "远站", point = GeoPoint(30.2850, 120.1500))
+        val near = AmapBusStopItem(id = "near", name = "近站", point = GeoPoint(30.2715, 120.1500))
+        val mid = AmapBusStopItem(id = "mid", name = "中站", point = GeoPoint(30.2760, 120.1500))
+
+        val markers = busStopMapMarkers(listOf(far, near, mid), myLocation = myLoc, maxCount = 2)
+        assertEquals(listOf("near", "mid"), markers.map { it.stop.id })
+        assertTrue(markers[0].labelText.startsWith("近站 · "))
+        assertTrue(markers[0].labelText.endsWith("米"))
+        assertNotNull(markers[0].distanceMeters)
+        assertTrue(markers[0].distanceMeters!! < markers[1].distanceMeters!!)
+    }
+
+    @Test
+    fun busStopMapMarkers_withoutMyLocation_keepsOriginalOrderWithoutDistance() {
+        val s1 = AmapBusStopItem(id = "1", name = "甲站", point = GeoPoint(30.28, 120.15))
+        val s2 = AmapBusStopItem(id = "2", name = "乙站", point = GeoPoint(30.27, 120.15))
+
+        val markers = busStopMapMarkers(listOf(s1, s2), myLocation = null)
+        assertEquals(listOf("甲站", "乙站"), markers.map { it.labelText })
+        assertEquals(listOf(null, null), markers.map { it.distanceMeters })
+    }
+
+    @Test
+    fun schemeStopLabels_emitsBoardingTransferAndAlightingWithDistance() {
+        val transferFrom = GeoPoint(30.21, 120.21)
+        val s = scheme(listOf(leg(0, p1, p2).copy(walkingDistanceMeters = 240), leg(1, transferFrom, p3)))
+
+        val withoutLoc = schemeStopLabels(s, myLocation = null)
+        assertEquals(listOf(SchemeStopKind.Boarding, SchemeStopKind.Transfer, SchemeStopKind.Alighting), withoutLoc.map { it.kind })
+        assertEquals("上车: 上0 · 240米", withoutLoc[0].labelText)
+        assertEquals("换乘: 上1", withoutLoc[1].labelText)
+        assertEquals("下车: 下1", withoutLoc[2].labelText)
+
+        val withLoc = schemeStopLabels(s, myLocation = GeoPoint(30.1010, 120.1000))
+        assertTrue(withLoc[0].labelText.startsWith("上车: 上0 · "))
+        assertTrue(withLoc[1].labelText.startsWith("换乘: 上1 · "))
+        assertTrue(withLoc[2].labelText.startsWith("下车: 下1 · "))
     }
 }

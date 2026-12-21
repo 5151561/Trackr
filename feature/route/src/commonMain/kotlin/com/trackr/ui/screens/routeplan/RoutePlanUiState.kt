@@ -1,9 +1,11 @@
 package com.trackr.ui.screens.routeplan
 
+import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.FavoriteGroup
+import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupTrackingSessionState
 import com.trackr.ui.screens.routeplan.map.RouteMapState
 
@@ -28,7 +30,9 @@ data class RoutePlanUiState(
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
     val showSaveDialog: Boolean = false,
     /** 正在追踪的路线（`RouteDetailViewModel` 给的，由 Route 填进来） */
-    val trackingSession: GroupTrackingSessionState? = null
+    val trackingSession: GroupTrackingSessionState? = null,
+    /** 在地图上点击选中的高德公交站；非空时显示快捷操作条（设为起点 / 设为终点） */
+    val selectedBusStop: AmapBusStopItem? = null
 ) {
     val currentScheme: AmapTransitSchemeResult?
         get() = schemeTabs.getOrNull(selectedTab)?.scheme
@@ -73,4 +77,14 @@ sealed interface RoutePlanEvent {
     data object ConfirmBoarded : RoutePlanEvent
     data object StopTracking : RoutePlanEvent
     data class MessageShown(val id: Long) : RoutePlanEvent
+    /** 地图拖动 / 缩放停稳，用于按视野刷新高德周边公交站 */
+    data class MapCameraIdle(val center: GeoPoint, val zoom: Float) : RoutePlanEvent
+    /** 点击地图上的公交站常驻标签 */
+    data class SelectMapBusStop(val stop: AmapBusStopItem) : RoutePlanEvent
+    /** 关闭已选中的地图公交站操作条 */
+    data object DismissMapBusStop : RoutePlanEvent
+    /** 将地图上选中的公交站设为起点 */
+    data class SetBusStopAsOrigin(val stop: AmapBusStopItem) : RoutePlanEvent
+    /** 将地图上选中的公交站设为终点 */
+    data class SetBusStopAsDest(val stop: AmapBusStopItem) : RoutePlanEvent
 }
