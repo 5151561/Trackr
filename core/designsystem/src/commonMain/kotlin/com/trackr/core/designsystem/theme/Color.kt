@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * 设计稿 v3 的语义色（docs/design/redesign_v3.html 「颜色」一节）。
+ * 应用语义色 Token。
  * 只有 5 个有意思的颜色：蓝 = 可点 / 品牌（`colorScheme.primary`）；绿 [go] = 车快到了；
  * 橙 [warn] = 今天坐不上了；红（`colorScheme.error`）= 结束和删除；灰 [walk] = 已过站、步行。
  * 通过 `TrackrTheme.colors` 读取，随深浅色切换。

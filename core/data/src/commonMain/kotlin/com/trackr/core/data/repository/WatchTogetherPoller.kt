@@ -17,12 +17,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * 一起等的取数（重构计划 §2.5、第 15 步）：按 [WatchPollPlan] 请求，省着用服务器。
+ * 一起等的取数：按 [WatchPollPlan] 请求，省着用服务器。
  *
- * - 等车：只请求 1 次上车站的站点接口（支持 `stopDetailIncludesBuses` 时已带该站每条线的来车），条数不影响请求数（Q8）。
+ * - 等车：只请求 1 次上车站的站点接口（支持 `stopDetailIncludesBuses` 时已带该站每条线的来车），条数不影响请求数。
  *   站点结果里缺的线才对那条线单独请求线路接口：结果里没有这条线；有这条线但既没来车也没状态文字；
  *   或数据源的站点接口不带来车。单独请求最多同时 [maxConcurrent] 个，用户看不到这个限制。
- * - 待确认 / 「上了哪辆？」：只请求计划里那几条线的线路接口（Q16）。
+ * - 待确认 / 「上了哪辆？」：只请求计划里那几条线的线路接口。
  *
  * Provider 接口不变；线路详情照样走 [RealtimeRepository] 的 6 秒合并缓存。
  *

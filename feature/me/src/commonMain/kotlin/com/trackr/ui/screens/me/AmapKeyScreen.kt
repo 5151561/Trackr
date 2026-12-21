@@ -73,7 +73,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 高德 Key 子页（第 25 步把原来的对话框改成「我的」页签里的子页）。
+ * 高德 Key 子页。
  *
  * 两个槽各写各的、互不回落：Android 平台 Key 决定地图出不出图，Web 服务 Key 只给云端算路用。
  * 页面只显示平台确实有的槽（`showAndroidSlot`）；包名和签名 SHA-1 由 ViewModel 从平台能力读出来，方便复制去控制台绑定。

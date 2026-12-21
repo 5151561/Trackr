@@ -34,23 +34,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /*
- * 原来的上帝接口 ITransitRepository 按职责拆成下面几个（重构计划 §2.5）。
+ * 数据层按职责拆分的仓库接口（设置 / 收藏 / 实时查询 / 搜索历史 / 定位 / 路线规划）。
  *
- * 第 8 步：:androidApp 的 TransitRepository 先同时实现设置 / 收藏 / 实时查询 / 搜索历史四个接口
- * （实时查询那部分委托给 commonMain 的 [DefaultRealtimeRepository]），定位由 [DefaultLocationRepository] 实现；
- * ViewModel 仍然拿 ITransitRepository，第 17 步搬进各 feature 时改成只拿要用的接口。
- * 第 9 步：存储换成 DataStore / Room（`local/` 下的 Store），由运行时开关 USE_NEW_STORE 选新旧实现，仓库逻辑只有一份。
- * 第 14 步：收藏（车 + 路线 + 分组）合一，由 [DefaultFavoritesRepository] 实现；TransitRepository 和 RouteGroupRepository 都转调它。
+ * - Android 上 `TransitRepository` 适配设置、收藏、实时查询、搜索历史（实时查询委托给 [DefaultRealtimeRepository]，
+ *   收藏委托给 [DefaultFavoritesRepository]）；定位由 [DefaultLocationRepository] 实现。
+ * - 存储层抽象为 `local/` 下的 Store，由运行时开关 USE_NEW_STORE 在 DataStore / Room 与旧 SharedPreferences 之间切换，仓库逻辑只有一份。
  */
 
 /**
  * 设置：城市、数据源、乘车码渠道、附近站数量、实时通知开关。
- * 高德 Key 两槽和由它算出的 `hasMapKey` / `canShowMap`（§2.5）在 [AmapKeyRepository]。
+ * 高德 Key 各槽和由它算出的 `hasMapKey` / `canShowMap` 在 [AmapKeyRepository]。
  */
 interface SettingsRepository {
     val selectedCity: StateFlow<TransitCity>
 
-    /** 用户是否曾经选过/存过城市（首次安装为 false，此时才允许定位自动切换城市）。第 9 步起是 Flow */
+    /** 用户是否曾经选过/存过城市（首次安装为 false，此时才允许定位自动切换城市） */
     val hasSavedCity: StateFlow<Boolean>
     /** 数据源模式；只剩用户自行接入一种，保留只为不改存储格式 */
     val engineMode: StateFlow<EngineMode>
@@ -95,16 +93,16 @@ interface SettingsRepository {
     val nearbyStopsCount: StateFlow<Int>
     val isLiveNotificationEnabled: StateFlow<Boolean>
 
-    /** 追踪通知在锁屏显示全部内容（D3），默认开；关了锁屏只显示「追客 · 追踪中」 */
+    /** 追踪通知在锁屏显示全部内容，默认开；关了锁屏只显示「追客 · 追踪中」 */
     val showOnLockScreen: StateFlow<Boolean>
 
     /**
-     * 到站前提醒（第 25 步「我的」全局设置）：车离上车站还有几站时提醒，1–3，默认 2。
+     * 到站前提醒（「我的」全局设置）：车离上车站还有几站时提醒，1–3，默认 2。
      * 开始追踪时写进追踪目标（Android：`AndroidTrackingController.start`）；通知上的「切换」只改这一次追踪。
      */
     val alertThresholdStops: StateFlow<Int>
 
-    /** 界面模式（重构计划 §8.2）：没存过或认不出按 [UiMode.Standard] */
+    /** 界面模式：没存过或认不出按 [UiMode.Standard] */
     val uiMode: StateFlow<UiMode>
 
     /** 线路详情走向条样式；没存过或认不出按 [RailMode.Horizontal] */
@@ -146,7 +144,7 @@ interface SettingsRepository {
 }
 
 /**
- * 收藏合一（第 14 步，重构计划 §2.5）：收藏的车（站 + 线）和路线排在一个列表里（[favoriteItems]），共用顺序和收藏分组。
+ * 收藏合一：收藏的车（站 + 线）和路线排在一个列表里（[favoriteItems]），共用顺序和收藏分组。
  *
  * - 新收藏的车加到最前，新路线加到最后；[move] 拖动排序，[setGroup] 改分组。
  * - 删分组（[deleteGroup]）不删收藏，组里的车和路线都变成不分组，一个事务。
@@ -388,8 +386,7 @@ interface AmapRouteGateway {
  * 路线规划：高德输入提示（LRU 64）、公交算路（LRU 16，键 = 城市 + 6 位小数坐标 + 15 分钟时间桶）、
  * 方案与实时线路对齐（命中备忘 24 小时 / 没命中 10 分钟，并发 4），后面是 [AmapRouteGateway]。
  *
- * 第 17 步从 `FavoritesGroupViewModel` 搬来（实现 `DefaultRoutePlanRepository`）；防抖、取消上一次、
- * 「我的位置」解析留在规划页的 ViewModel（重构计划 §2.5、§2.10）。查不到就是空列表。
+ * 默认实现为 `DefaultRoutePlanRepository`；防抖、取消上一次、「我的位置」解析留在规划页的 ViewModel。查不到就是空列表。
  * [resolveLocation] 和 [planTransit] 只在兜底也无结果时报告本次请求的鉴权失败。
  */
 interface RoutePlanRepository {

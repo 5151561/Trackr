@@ -277,7 +277,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
 
         ensureNotificationChannel(context, notificationManager)
 
-        // 点击通知跳转路线详情（trackr://route）或线路详情（trackr://line，§3.6）
+        // 点击通知跳转路线详情（trackr://route）或线路详情（trackr://line）
         val targetUri = reminder.routeGroupId?.takeIf { it.isNotBlank() }?.let(DeepLinkUris::route)
             ?: DeepLinkUris.line(
                 cityId = reminder.cityId,

@@ -6,7 +6,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 
 /**
- * 超时设置，沿用 OkHttp 时代的数值（重构计划 §2.8、§2.10）：
+ * 超时设置：
  * 整个请求（含重定向重试）20 秒，连接 12 秒，读 15 秒、写 12 秒。
  */
 object NetworkTimeouts {

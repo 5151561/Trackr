@@ -32,7 +32,7 @@ include(":core:network")
 include(":core:data")
 include(":core:database")
 include(":core:datastore")
-// 第 17 步：业务通用组件、功能模块、根 Composable（重构计划 §2.2）
+// 业务通用组件、功能模块、根 Composable
 include(":core:ui")
 include(":feature:bus")
 include(":feature:search")
@@ -42,5 +42,5 @@ include(":feature:route")
 include(":feature:favorites")
 include(":feature:me")
 include(":composeApp")
-// 第 27 步：Baseline Profile 生成器 + Macrobenchmark（要连真机跑）
+// Baseline Profile 生成器 + Macrobenchmark（需连真机运行）
 include(":baselineprofile")

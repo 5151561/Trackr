@@ -15,7 +15,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * 公交首页（公交页签根页）的导航入口（`:composeApp` 组装）。第 19 步起页面在 commonMain，Android / iOS 共用。
+ * 公交首页（公交页签根页）的导航入口（`:composeApp` 组装），页面在 commonMain，Android / iOS 共用。
  */
 fun EntryProviderScope<NavKey>.busEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.Home> {
@@ -26,7 +26,7 @@ fun EntryProviderScope<NavKey>.busEntries(navigator: TrackrNavigator) {
 }
 
 /**
- * 长辈版首页（§8.4、8.5，第 32 步）：同一个 Key、同一个 Activity 级 ViewModel，只换成 [ElderBusHomeScreen]。
+ * 长辈版首页：同一个 Key、同一个 Activity 级 ViewModel，只换成 [ElderBusHomeScreen]。
  * 右上角「设置」进「我的」（长辈版没有底部页签）。
  */
 fun EntryProviderScope<NavKey>.elderBusEntries(navigator: TrackrNavigator) {
@@ -58,7 +58,7 @@ val busModule = module {
             announcer = get()
         )
     }
-    // 长辈版到站整屏提醒（第 34 步），长辈导航最上层取一个
+    // 长辈版到站整屏提醒，长辈导航最上层取一个
     viewModel {
         ArrivalAlertViewModel(
             trackingRepository = get(),

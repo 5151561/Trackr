@@ -15,18 +15,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /*
- * 仓库下面的「存储层」（第 9 步）。
+ * 仓库下面的「存储层」。
  *
  * 仓库的业务逻辑（加收藏放最前、搜索历史去重 20 条、清理假数据、默认分组、删分组后路线变不分组……）只有一份，
  * 存储有两套实现，由运行时开关 USE_NEW_STORE 选：
  * - 新：Room（列表类）+ DataStore（设置、高德 Key），本模块 `Room*Store` / `DataStore*Store`；
- * - 旧：原来的 SharedPreferences + JSON，在 :androidApp 的 `SharedPrefs*Store`，开关关掉时用（风险 R1）。
+ * - 旧：原来的 SharedPreferences + JSON，在 :androidApp 的 `SharedPrefs*Store`，开关关掉时用。
  *
  * 所有方法都是挂起函数；仓库在构造时读一次（`load*`），之后每次改动整份写回。
- * 第 14 步：收藏的车、路线、收藏分组、合一索引合到 [FavoritesStore]（之前分在 TransitLocalStore 和 RouteGroupStore）。
+ * 收藏的车、路线、收藏分组、合一索引统一由 [FavoritesStore] 管理。
  */
 
-/** 首页设置 + 搜索历史一次读出的快照。字段为 null 表示没存过，由仓库套默认值。收藏的车第 14 步挪到 [FavoritesStore] */
+/** 首页设置 + 搜索历史一次读出的快照。字段为 null 表示没存过，由仓库套默认值。收藏的车在 [FavoritesStore] */
 data class TransitLocalSnapshot(
     /** 当前城市（TransitCity 的 JSON）；为 null 表示从没选过城市 */
     val selectedCityJson: String? = null,
@@ -98,7 +98,7 @@ interface TransitLocalStore {
 }
 
 /**
- * 收藏合一一次读出的快照（第 14 步）。
+ * 收藏合一一次读出的快照。
  *
  * @param stops 收藏的车，按存的顺序
  * @param routes 路线，按存的顺序；从没存过时为 null。旧实现里 JSON 损坏时先备份原文再给空列表
@@ -203,8 +203,7 @@ class SerialWriter(private val scope: CoroutineScope) {
 }
 
 /**
- * 收藏页一次性数据修复（`FavoritesGroupViewModel.runDataMigrationIfNeeded`）记的版本号。
- * 第 9 步从 ViewModel 直接读写 SharedPreferences 改成经这里，存在设置里（旧 `trackr_prefs` / 新 `trackr_settings`）。
+ * 收藏页一次性数据修复（`FavoritesGroupDataFix`）记的版本号，存在设置里（旧 `trackr_prefs` / 新 `trackr_settings`）。
  */
 interface LocalMigrationFlags {
     suspend fun favoritesGroupMigrationVersion(): Int

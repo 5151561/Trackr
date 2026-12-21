@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 长辈版首页（§8.7）：可点元素都 ≥ 64dp、没有底部页签和地图入口、没有分组 chips / 编辑、「出示乘车码」一直在、
+ * 长辈版首页：可点元素都 ≥ 64dp、没有底部页签和地图入口、没有分组 chips / 编辑、「出示乘车码」一直在、
  * 浅 / 深 × 字号 1.0 / 1.5 / 2.0 倍下文字不被裁并生成截图（原生图形模式，和 ScreenshotGeneratorTest 同一手段）、状态恢复。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -178,7 +178,7 @@ class ElderBusHomeScreenTest {
 
     /**
      * 从上滚到下，每一屏都查：可点元素 ≥ 64dp、文字不被裁、「出示乘车码」在。
-     * 首屏截图写到 build/screenshots/elder/（只生成，不比对；工程没有截图比对库，§5.4）。
+     * 首屏截图写到 build/screenshots/elder/（只生成，不比对；工程没有截图比对库）。
      */
     private fun assertFits(scale: Float, darkTheme: Boolean) {
         setContent(stateOf(tracking = true), fontScale = scale, darkTheme = darkTheme)

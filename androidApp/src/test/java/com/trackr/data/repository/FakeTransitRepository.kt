@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 可控的内存 Fake TransitRepository，用于 Unit 测试与 Compose UI 行为测试。
  *
- * 第 8 步按接口拆开：设置 / 收藏 / 搜索历史 / 实时查询各用 `:core:testing` 里的一个 Fake，这里只是把它们合起来
- * （ViewModel 仍拿 [ITransitRepository]）。原来的测试钩子（`nearbyStopsResult` 等）转发到对应的 Fake，用法不变。
+ * 组合 `:core:testing` 中的设置 / 收藏 / 搜索历史 / 实时查询四个 Fake，为仍依赖 [ITransitRepository]
+ * 的代码提供统一 Fake 实现；原有的测试钩子（`nearbyStopsResult` 等）转发到对应的 Fake。
  */
 class FakeTransitRepository private constructor(
     val settings: FakeSettingsRepository,

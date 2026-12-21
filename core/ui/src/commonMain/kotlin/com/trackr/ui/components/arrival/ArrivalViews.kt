@@ -20,7 +20,7 @@ import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalTone
 
 /**
- * 一条到站文字的扁平 UI 模型（重构计划 §4.1：只有 String / 枚举，编译器自动判稳定）。
+ * 一条到站文字的扁平 UI 模型（只有 String / 枚举，编译器自动判稳定）。
  *
  * @param big 右侧大字（「4 分钟」「到站了」「下一班 07:20」）
  * @param small 大字下面的小字（「2 站」「从 白石洲 发车」）；空串不显示

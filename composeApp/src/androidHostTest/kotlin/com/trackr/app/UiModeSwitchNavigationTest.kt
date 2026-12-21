@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 切换界面模式时的导航（第 31 步，§8.4、§8.7，Q9：直接回首页）：不论停在哪一页，新模式的栈都是 `[首页]`；
+ * 切换界面模式时的导航（切换模式直接回首页）：不论停在哪一页，新模式的栈都是 `[首页]`；
  * 切回标准版时 3 条页签栈都在各自根页、当前页签是首页。旧模式的页面 ViewModel 跟着清掉。
  * 走的是 [TrackrRoot] 用的同一个 [UiModeNavHost]，两边放真实的导航状态，页面内容省掉。
  */
@@ -188,7 +188,7 @@ class UiModeSwitchNavigationTest {
 
     @Test
     fun elderStack_survivesStateRestoration() {
-        // 进程重建（§3.8）：模式没变，长辈版那条栈原样恢复
+        // 进程重建：模式没变，长辈版那条栈原样恢复
         mode.value = UiMode.Elder
         val tester = StateRestorationTester(composeTestRule)
         setContent(tester)

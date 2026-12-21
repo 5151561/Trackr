@@ -42,9 +42,9 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
 /**
- * v3 公交首页（重构计划第 19 步，原 `HomeViewModel`）。
+ * 公交首页 ViewModel。
  *
- * - 附近站固定 6 个；附近站 + 收藏实时每 3 秒轮询一次，由 [BusHomeRoute] 随 STARTED 开关（§4.4），
+ * - 附近站固定 6 个；附近站 + 收藏实时每 3 秒轮询一次，由 [BusHomeRoute] 随 STARTED 开关，
  *   恢复时距上次刷新超过一个周期就立即补刷。
  * - 定位走 [LocationRepository.bestFix]（4.5 秒窗口内取最准）。
  * - 追踪卡读所有会话（同时可以追多项，一项一张卡）；「结束」只停那一项。
@@ -71,7 +71,7 @@ class BusHomeViewModel(
     private val elapsedRealtimeMillis: () -> Long = { ProcessMonotonicClock.elapsedMillis() },
     /** 把首页当前坐标发给搜索用（拆分前搜索直接读首页的 currentLat / currentLng）；为 null 时不发 */
     private val homeCoordinates: HomeCoordinates? = null,
-    /** 长辈版卡片上的「读给我听」（§8.6） */
+    /** 长辈版卡片上的「读给我听」 */
     private val announcer: Announcer = NoAnnouncer
 ) : ViewModel() {
 
@@ -791,7 +791,7 @@ class BusHomeViewModel(
 
         const val NEARBY_FAILED = "附近站没刷出来，下拉再试一次"
 
-        /** 长辈首页没有下拉刷新：附近站空着时下面有「重新定位」按钮（第 32 步遗留） */
+        /** 长辈首页没有下拉刷新：附近站空着时下面有「重新定位」按钮 */
         const val NEARBY_FAILED_ELDER = "附近站没刷出来，点下面的「重新定位」再试一次"
     }
 }

@@ -20,7 +20,7 @@ enum class NavigationAction {
 }
 
 /**
- * 所有导航动作都走这里（§3.3）。纯 Kotlin，只改 [NavigationState]，`NavigatorTest` 直接测（修 N7）。
+ * 所有导航动作都走这里。纯 Kotlin，只改 [NavigationState]，`NavigatorTest` 直接测。
  */
 class Navigator(private val state: NavigationState) : TrackrNavigator {
 
@@ -57,7 +57,7 @@ class Navigator(private val state: NavigationState) : TrackrNavigator {
     }
 
     /**
-     * 落一条 deep link（§3.6 合成返回栈）：切到 [DeepLink.Stack.tab]，它的栈重置为 `[页签根, keys…]`，
+     * 落一条 deep link（合成返回栈）：切到 [DeepLink.Stack.tab]，它的栈重置为 `[页签根, keys…]`，
      * 按返回回到页签根页而不是退出 App。别的页签的栈不动。同一条链接重放结果不变。
      * 页签不存在（不该发生）就落到起始页签；keys 里的页签根和连续重复的 Key 跳过。
      */
@@ -72,7 +72,7 @@ class Navigator(private val state: NavigationState) : TrackrNavigator {
 
     /**
      * 切到 [tab]，并让 [key] 成为它的栈顶且在栈里只出现一次：栈里已有 [key] 就退到它，没有就先回根再压 [key]。
-     * 规划页「去收藏」用（第 17 步「收藏」从页签变成首页的子页），不会叠出 [Home, LineDetail, FavoritesGroup] 或两个收藏页。
+     * 规划页「去收藏」用，不会叠出 [Home, LineDetail, FavoritesGroup] 或两个收藏页。
      */
     override fun showInTab(tab: ScreenKey, key: ScreenKey) {
         require(tab in state.stacks) { "$tab 不是顶层页签" }

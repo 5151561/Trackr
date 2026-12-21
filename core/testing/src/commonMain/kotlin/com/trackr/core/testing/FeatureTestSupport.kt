@@ -12,7 +12,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
 /*
- * 第 17 步：ViewModel 测试搬进各功能模块的 commonTest 后要用的辅助。
+ * 各功能模块 commonTest 里的 ViewModel 测试辅助。
  */
 
 /** [UserLocationStore] 的内存实现：[updateUserLocation] 直接改值 */

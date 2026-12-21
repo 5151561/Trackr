@@ -44,14 +44,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 路线规划 ViewModel（第 17 步从 `FavoritesGroupViewModel` 拆出）：
+ * 路线规划 ViewModel：
  * 起终点输入提示（防抖 300 ms、太短不查、新词取消旧词）、算路（新的一次取消上一次）、
  * 「我的位置」（定位不到直接报错）、方案存进收藏。缓存与对齐在 [RoutePlanRepository]。
  *
- * 第 24 步：输入框、选中方案、存收藏弹窗也放进来，页面只吃 [uiState]、发 [RoutePlanEvent]；
+ * 输入框、选中方案、存收藏弹窗也由这里管理，页面只读 [uiState]、发 [RoutePlanEvent]；
  * 一次性提示走 [userMessages]（收藏后「已收藏 · 去看看」）。
  *
- * 追踪（开始 / 我上车了 / 结束）、追踪提示走 `RouteDetailViewModel`（和收藏页共用一个实例），和原来一样，
+ * 追踪（开始 / 我上车了 / 结束）、追踪提示走 `RouteDetailViewModel`（和路线详情页共用一个实例），
  * 由 `RoutePlanRoute` 分发。
  */
 @OptIn(FlowPreview::class)
@@ -64,7 +64,7 @@ class RoutePlanViewModel(
     private val groupSaver: RouteGroupSaver,
     /**
      * 高德 Key 两槽；为 null 时两个 Key 都当没填（测试用）。
-     * 第 11 步起这里只读：Key 在「更多」页改，改完由 `AmapSdkKeySync` 注入 SDK。
+     * 这里只读：Key 在「我的 → 高德 Key」页改，改完由 `AmapSdkKeySync` 注入 SDK。
      */
     private val amapKeys: AmapKeyRepository? = null,
     /** 「我的位置」兜底用的系统 lastKnown 定位；为 null 时没有兜底 */
@@ -145,7 +145,7 @@ class RoutePlanViewModel(
     /** 用户填的高德 Web 服务 Key（restapi.amap.com 公交算路 / 输入提示），不绑定包名 */
     val customAmapWebApiKey: StateFlow<String?> = amapKeys?.webKey ?: MutableStateFlow(null)
 
-    /** 路线页是否画地图（有 Android Key，§2.5）；只有 Web Key 时只出搜索和方案（Q18） */
+    /** 路线页是否画地图（需要 Android Key）；只有 Web Key 时只出搜索和方案 */
     val canShowMap: StateFlow<Boolean> = amapKeys?.canShowMap ?: MutableStateFlow(false)
 
     /**

@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * 高德 Key 本地持久化（[AmapKeyStorage]）。
- * SDK 封装（[AmapSdkManager]）的用例第 17 步随代码搬到 `:feature:route` 的 androidHostTest。
+ * SDK 封装（[AmapSdkManager]）的用例位于 `:feature:route` 的 androidHostTest。
  */
 @RunWith(RobolectricTestRunner::class)
 class AmapSdkManagerTest {

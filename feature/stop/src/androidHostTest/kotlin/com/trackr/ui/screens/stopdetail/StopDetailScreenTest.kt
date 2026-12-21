@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** v3 站点详情页（第 21 步）：无状态页面，喂手写的状态、记下发出的事件 */
+/** 站点详情页测试：无状态页面，喂手写的状态、记下发出的事件 */
 @RunWith(RobolectricTestRunner::class)
 // 常见手机尺寸：列表上方有站台、排序切换两行，默认 470dp 高的屏幕放不下两条线（issue #56）
 @Config(qualifiers = "w411dp-h891dp")

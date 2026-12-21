@@ -22,12 +22,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 第 18 步的导航基建（重构计划 §3.5、§3.7）：
+ * 导航场景与结果回传基建测试：
  * - [BottomSheetSceneStrategy]：带 `bottomSheet()` 的 entry 叠在上一页上用弹层显示，返回关掉弹层；没带的照常单页显示。
  * - [NavigationState.toDecoratedEntries] 给所有 entry 共用一个 ResultEventBus：弹层发的结果，上一页的 `ResultEffect` 收到。
  *
  * 用真实的 [rememberNavigationState] + [Navigator] + NavDisplay，和 `TrackrRoot` 的接法一样。
- * 弹层借 [ScreenKey.About] 当测试目的地（本步还没有真正的弹层 Key：第 21、22 步加）。
+ * 弹层借 [ScreenKey.About] 当测试目的地。
  */
 @RunWith(RobolectricTestRunner::class)
 class NavigationSceneAndResultTest {

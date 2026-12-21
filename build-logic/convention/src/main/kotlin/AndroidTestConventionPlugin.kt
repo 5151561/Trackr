@@ -6,7 +6,7 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
 /**
- * trackr.android.test：独立的仪器测试模块（第 27 步的 `:baselineprofile`）。
+ * trackr.android.test：独立的仪器测试模块（用于 `:baselineprofile`）。
  * 和 `:androidApp` 用同一套 SDK / JDK 配置；被测应用（targetProjectPath）由模块自己写。
  */
 class AndroidTestConventionPlugin : Plugin<Project> {

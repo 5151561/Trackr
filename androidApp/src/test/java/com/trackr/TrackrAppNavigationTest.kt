@@ -73,11 +73,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * 第 17 步：首页轮询开关从 MainActivity 的 shouldPollHome 挪进首页 Route 的 LifecycleStartEffect（重构计划 §4.4）。
+ * 首页轮询开关由首页 Route 的 LifecycleStartEffect 控制。
  * 用真实的 TrackrRoot（App 启动时装好的 Koin 图，首页 ViewModel 换成接 Fake 的）走一遍：
  * 进子页 / 切页签后首页停轮询，回来时离上次刷新超过一个周期（3 秒）就立即补刷一次，没超过就不补。
  *
- * 第 18 步：deep link 冷启动（首帧就带着链接）/ 热启动（App 已开着、停在别处）都落成合成返回栈 `[首页, 线路详情]`（§3.6）。
+ * deep link 冷启动（首帧就带着链接）/ 热启动（App 已开着、停在别处）都落成合成返回栈 `[首页, 线路详情]`。
  */
 // 屏幕给大一点：默认的小屏上收藏区在底栏下面，点不到
 @Config(qualifiers = "w411dp-h891dp")
@@ -190,7 +190,7 @@ class TrackrAppNavigationTest {
         runCatching { GlobalContext.get().get<TrackingRepository>().stop() }
     }
 
-    /** 点底栏页签（第 25 步页签文字改成 公交 / 路线 / 我的；「我的」页标题也叫「我的」，所以只认带 Selected 语义的页签） */
+    /** 点底栏页签（公交 / 路线 / 我的；「我的」页标题也叫「我的」，所以只认带 Selected 语义的页签） */
     private fun clickTab(label: String) {
         composeTestRule.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
     }
@@ -279,7 +279,7 @@ class TrackrAppNavigationTest {
         assertTrue("切回首页开始轮询", homeViewModel.isPollingActive)
     }
 
-    // ---- 第 18 步：deep link（合成返回栈，§3.6） ----
+    // ---- deep link（合成返回栈） ----
 
     private val line49 = ScreenKey.LineDetail(
         cityId = "034",
@@ -435,7 +435,7 @@ class TrackrAppNavigationTest {
         assertTrue(openedLines.isEmpty())
     }
 
-    // ---- 第 23 步：搜索 ViewModel 改 entry 级，输入存 SavedStateHandle（重构计划 §3.4、§3.8） ----
+    // ---- 搜索 ViewModel（entry 级，输入存 SavedStateHandle） ----
 
     @Test
     fun searchQuery_survivesProcessRecreation() {

@@ -69,9 +69,9 @@ class KoinGraphVerifyTest {
         Function1::class,
         // AndroidTrackingController 收一个启动前台服务的 lambda（测试替换用，Koin 里用默认值）
         Function2::class,
-        // 第 17 步拆出来的 ViewModel / 数据层对象：IO 调度器用构造参数默认值
+        // 各功能模块的 ViewModel / 数据层对象：IO 调度器使用构造参数默认值
         CoroutineDispatcher::class,
-        // 第 23 步：entry 级 ViewModel 的 SavedStateHandle 由 koinViewModel() 从导航 entry 取
+        // entry 级 ViewModel 的 SavedStateHandle 由 koinViewModel() 从导航 entry 获取
         SavedStateHandle::class
     )
 
@@ -87,11 +87,11 @@ class KoinGraphVerifyTest {
     @Test
     fun platformBridgeModule_verify() = verifyModule(platformBridgeModule)
 
-    // 第 17 步：原来的 viewModelModule 拆进各功能模块，每个模块一条
+    // 各功能模块与路线数据模块，逐个校验
     @Test
     fun routeDataModule_verify() = verifyModule(routeDataModule)
 
-    // 第 30 步：根级壳状态（界面模式）
+    // 根级壳状态（界面模式）
     @Test
     fun appShellModule_verify() = verifyModule(appShellModule)
 

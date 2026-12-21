@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * 用户改了 Android 槽的 Key 就重新注入高德 SDK（第 11 步）。
+ * 监听 Android 槽的高德 Key 变化并重新注入高德 SDK。
  *
- * 原来由路线规划页的 ViewModel 在保存时注入；Key 对话框挪到「更多」页以后，谁改都经 [AmapKeyRepository]，
- * 所以在应用级收集一次。启动时的值已由 `TrackrApp` 里的 `AmapSdkManager.initialize` 注入，这里跳过当前值。
+ * 所有 Key 修改均经由 [AmapKeyRepository] 写入，因此在应用级统一收集一次。
+ * 启动时的初始值已由 `TrackrApp` 里的 `AmapSdkManager.initialize` 注入，这里跳过当前值。
  */
 class AmapSdkKeySync(
     private val amapKeys: AmapKeyRepository,

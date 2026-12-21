@@ -30,9 +30,8 @@ val AndroidMonotonicClock: MonotonicClock = MonotonicClock { SystemClock.elapsed
 /**
  * [LocationSource] 的 Android 实现（系统 LocationManager，WGS-84）。
  *
- * 原来的 `AndroidDeviceLocationProvider` 拆成两半：取 lastKnown、开监听这些系统调用留在这里，
- * 「够新够准就直接用、否则窗口内取最准」的算法搬进 `:core:data` 的 `DefaultLocationRepository`（第 8 步）。
- * 追踪服务的定位（原 `ServiceLocationSource`）第 12 步并进 [fixes]。
+ * 负责取 lastKnown、开监听等系统调用；「够新够准就直接用、否则窗口内取最准」的算法位于
+ * `:core:data` 的 `DefaultLocationRepository`。追踪服务的持续定位统一由 [fixes] 提供。
  */
 class AndroidLocationSource(context: Context) : LocationSource {
 
@@ -91,7 +90,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
     override fun currentFixes(): Flow<UserFix> = listen(ACTIVE_PROVIDERS, minTimeMillis = 0L)
 
     /**
-     * 按档位持续定位（追踪服务判上车 / 下车用，原 `ServiceLocationSource`，第 12 步并进来）。
+     * 按档位持续定位（供追踪服务判上车 / 下车使用）。
      *
      * 只在有精确定位权限时出数据：模糊定位精度在公里级，判断不了人在不在车上。
      * Android 12+ 有 fused 就只用 fused；否则高精度档同时听 gps 和 network，省电档只听 network（都没有时退回 gps）。

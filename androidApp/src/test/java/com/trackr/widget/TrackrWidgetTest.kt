@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 桌面小组件（第 26 步迁 Glance）：保留 0353590 的五条行为，界面文案和旧 RemoteViews 一样。
+ * 桌面小组件（Glance）行为测试。
  */
 @RunWith(RobolectricTestRunner::class)
 class TrackrWidgetTest {

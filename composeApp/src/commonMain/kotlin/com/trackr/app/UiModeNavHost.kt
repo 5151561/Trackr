@@ -13,7 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trackr.core.model.UiMode
 
 /**
- * 按界面模式放标准版 / 长辈版的导航（§8.4，Q9：切换模式直接回首页）。
+ * 按界面模式放标准版 / 长辈版的导航（切换模式直接回首页）。
  *
  * 两种模式在 `when` 的不同分支里：切换时旧模式整棵树离开组合，它的返回栈（`rememberSaveable`）跟着丢掉，
  * 新模式从首页开始；再切回来，标准版 3 条页签栈也都是各自根页。

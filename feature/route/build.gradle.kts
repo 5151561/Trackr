@@ -1,5 +1,5 @@
-// :feature:route：路线规划（地图）+ 路线详情（重构计划 §2.2）。ViewModel、Koin 模块、entry 声明在 commonMain；
-// 规划页（第 24 步）在 commonMain，地图（expect RouteMap）的高德 Android SDK 实现（§2.9）放 androidMain。共用依赖由约定插件 trackr.kmp.feature 提供。
+// :feature:route：路线规划（地图）+ 路线详情。ViewModel、Koin 模块、规划页和 entry 声明在 commonMain；
+// 地图（expect RouteMap）的高德 Android SDK 实现放 androidMain。共用依赖由约定插件 trackr.kmp.feature 提供。
 plugins {
     alias(libs.plugins.trackr.kmp.feature)
 }
@@ -13,7 +13,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":core:network"))
-            // 第 24 步：规划页进 commonMain，图标用 :core:designsystem 的 Compose 资源
+            // 规划页在 commonMain，图标用 :core:designsystem 的 Compose 资源
             implementation(libs.compose.mp.components.resources)
         }
         androidMain.dependencies {

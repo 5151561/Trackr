@@ -32,7 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /**
- * 库升级：版本 1（第 9 步）-> 2（第 14 步，加 favorite_item）-> 3（issue #38，分组加 color）-> 4（issue #47，加 favorite_station）：
+ * 库升级：版本 1 -> 2（加 favorite_item）-> 3（issue #38，分组加 color）-> 4（issue #47，加 favorite_station）：
  * 收藏、分组、顺序都不变。
  *
  * 不用 room-testing：按 `core/database/schemas/.../<版本>.json` 里的建表语句手工建一个旧版本的库文件、塞数据，
@@ -132,7 +132,7 @@ class TrackrDatabaseMigrationTest {
         })
     }
 
-    /** 第 9 步版本的典型数据：3 辆车、3 个分组、4 条路线（sortOrder 有并列、position 乱序）、程和候选线、提醒、搜索历史 */
+    /** 版本 1 的典型数据：3 辆车、3 个分组、4 条路线（sortOrder 有并列、position 乱序）、程和候选线、提醒、搜索历史 */
     private fun SQLiteDatabase.fillTypical() {
         // 车：物理插入顺序和 position 不同
         stop("c", 2, "3路")

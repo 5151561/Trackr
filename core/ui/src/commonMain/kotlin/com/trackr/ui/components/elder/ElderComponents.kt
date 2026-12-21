@@ -51,7 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /*
- * 长辈版尺寸的共用组件（重构计划 §8.5，设计稿 redesign_v3_elder.html）。
+ * 长辈版尺寸的共用组件。
  * 字号、颜色只读主题（长辈主题下正文 20sp、最小 18sp）；这里只管「结构」上的东西：
  * 按钮都带字、至少 64dp 高（主按钮 72dp），每页左上角「← 返回」，底部固定「出示乘车码」。
  */

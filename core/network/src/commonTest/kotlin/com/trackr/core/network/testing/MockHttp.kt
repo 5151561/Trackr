@@ -14,8 +14,8 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
 /*
- * 测试用的 HTTP 替身：Ktor MockEngine，不发真实请求（重构计划第 8 步「Provider 测试用 MockEngine」）。
- * 写法贴近原来的 OkHttp 拦截器，方便对照：处理函数拿到 [MockRequest]，返回 [MockReply]。
+ * 测试用的 HTTP 替身：基于 Ktor MockEngine，不发真实请求。
+ * 处理函数拿到 [MockRequest]，返回 [MockReply]。
  */
 
 /** 一次被拦下的请求 */

@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Intent ↔ `trackr://` 链接（重构计划 §3.6）：新链接、旧版 6 个 extra 和旧乘车码 action 的兼容、一次性消费、
+ * Intent ↔ `trackr://` 链接测试：新链接、旧版 6 个 extra 和旧乘车码 action 的兼容、一次性消费、
  * 外部传来的坏 Intent，以及动态快捷方式发出的 Intent。
  */
 @RunWith(RobolectricTestRunner::class)

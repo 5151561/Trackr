@@ -497,7 +497,7 @@ class TrackingRepositoryTest {
         assertTrue(second.legState.value.isActive)
     }
 
-    // ---------------------------------------------------------------- 一起等（第 15 步）
+    // ---------------------------------------------------------------- 一起等
 
     private val watch = TrackingTarget.WatchTogether(
         cityId = "sz",
@@ -556,7 +556,7 @@ class TrackingRepositoryTest {
 
     @Test
     fun route_confirmBoarded_keepsGenerationAndUsesLastBuses() = runTest {
-        // 第 15 步回归：路线「我已上车」不切代际号，照旧用 recordBuses 记下的车
+        // 路线「我已上车」不切代际号，沿用 recordBuses 记下的车
         val repo = newRepo()
         repo.awaitLoaded()
         val started = assertNotNull(repo.start(route))
@@ -587,7 +587,7 @@ class TrackingRepositoryTest {
         assertEquals(watch, resumed.target)
     }
 
-    // ---------------- 同时追多项（第 36 步） ----------------
+    // ---------------- 同时追多项 ----------------
 
     @Test
     fun twoTargets_coexist_andStopOnlyEndsThatOne() = runTest {

@@ -7,7 +7,7 @@ import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.TransitCodeProvider
 
 /**
- * 站点详情页 UI 状态（第 21 步，v3）。页面 [StopDetailScreen] 只读它、只发 [StopDetailEvent]。
+ * 站点详情页 UI 状态。页面 [StopDetailScreen] 只读它、只发 [StopDetailEvent]。
  *
  * @param stops 同名的几个站台（原始数据，选线、一起等要用）
  * @param platformLabels 和 [stops] 一一对应的站台名：按方向「往 X」，没有方向数据时「站台 1 / 2」
@@ -18,7 +18,7 @@ import com.trackr.core.model.TransitCodeProvider
  * @param selecting 选线模式（选几条一起等）
  * @param selectedLineKeys 选线模式里勾上的行（[StopLineRowUi.key]），条数不设上限
  * @param watch 这个站正在一起等时的进行中视图；没有为 null
- * @param boardChoice 「上了哪辆？」弹层；只在定位分不清时有（§2.6 第 ④ 条）
+ * @param boardChoice 「上了哪辆？」弹层；只在定位分不清时有
  */
 data class StopDetailUiState(
     val isLoading: Boolean = true,
@@ -114,7 +114,7 @@ data class WatchLineUi(
     val stopsAway: Int? = null
 )
 
-/** 「上了哪辆？」弹层（§2.6 第 ④ 条） */
+/** 「上了哪辆？」弹层 */
 data class BoardChoiceUi(
     /** 哪次追踪会话的待选（打开弹层的导航 Key 用） */
     val sessionId: String = "",

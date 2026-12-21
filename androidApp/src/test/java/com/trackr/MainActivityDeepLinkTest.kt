@@ -42,7 +42,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 /**
- * 第 18 步：真实的 [MainActivity] 收 Intent（重构计划 §3.6）。
+ * 真实的 [MainActivity] 接收 Intent 测试。
  * 冷启动带 `trackr://line` → 首页栈上开线路详情；热启动 `onNewIntent` 同样；配置变更 / 进程重建恢复时不重放；
  * 乘车码链接不入栈、直接拉起；处理完 Intent 里的链接被清掉。首页、线路详情的 ViewModel 接 Fake，不发真请求。
  */

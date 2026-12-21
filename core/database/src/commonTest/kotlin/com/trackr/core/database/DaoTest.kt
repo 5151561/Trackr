@@ -187,7 +187,7 @@ class DaoTest : PlatformDatabaseTest() {
         assertEquals("1", dao.get("legacy_import_gen"))
     }
 
-    // ---- 收藏合一（第 14 步） ----
+    // ---- 收藏合一 ----
 
     private fun item(id: String, order: Int, groupId: String? = null) =
         FavoriteItemEntity(id = id, type = if (id.startsWith("stop_")) "STOP" else "ROUTE", refId = id.substringAfter('_'), groupId = groupId, sortOrder = order)

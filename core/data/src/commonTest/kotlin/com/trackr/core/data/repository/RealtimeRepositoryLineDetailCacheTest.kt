@@ -36,8 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 线路详情 in-flight 去重与短 TTL 缓存测试（数据源为假 Provider，不发 HTTP）。
- * 原 :androidApp 的 TransitRepositoryLineDetailCacheTest；第 8 步缓存逻辑搬进 [DefaultRealtimeRepository]，用例原样搬来。
+ * [DefaultRealtimeRepository] 线路详情 in-flight 去重与短 TTL 缓存测试（数据源为假 Provider，不发 HTTP）。
  */
 @OptIn(ExperimentalAtomicApi::class)
 class RealtimeRepositoryLineDetailCacheTest {

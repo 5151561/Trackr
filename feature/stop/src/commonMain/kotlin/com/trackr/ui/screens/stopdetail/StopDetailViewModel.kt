@@ -43,7 +43,7 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
- * 站点详情 ViewModel（第 21 步，v3）：
+ * 站点详情 ViewModel：
  * 拉取站点详情（各物理站台全部途经线路与实时到站）、3 秒自动轮询、收藏切换、站台切换；
  * 选几条线一起等 / 存成 1 程路线；本站一起等的进行中视图与「上了哪辆？」；乘车码一键打开。
  */
@@ -56,12 +56,11 @@ class StopDetailViewModel(
     private val namesakeStId: String = "",
     private val stationLat: Double = 0.0,
     private val stationLng: Double = 0.0,
-    // 第 17 步：原来的 ITransitRepository 拆成只拿用到的几个接口
     private val settings: SettingsRepository,
     private val favorites: FavoritesRepository,
     private val realtime: RealtimeRepository,
     private val userLocationStore: UserLocationStore,
-    // 第 21 步：一起等、乘车码
+    // 一起等、乘车码
     private val trackingRepository: TrackingRepository,
     private val trackingController: TrackingController,
     private val transitCodeLauncher: TransitCodeLauncher,
@@ -157,7 +156,7 @@ class StopDetailViewModel(
                 publish { it.copy(sortByArrival = enabled) }
             }
         }
-        // 同时可能追着好几项：只认这个站的那一份一起等（第 36 步）
+        // 同时可能追着好几项：只认这个站的那一份一起等
         viewModelScope.launch {
             trackingRepository.sessions.collectLatest { onSession(watchSessionFor(it)) }
         }

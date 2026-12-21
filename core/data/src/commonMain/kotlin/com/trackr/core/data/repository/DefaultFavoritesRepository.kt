@@ -28,12 +28,12 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /**
- * 收藏合一仓库（第 14 步）：收藏的车、路线、站（issue #47）、收藏分组、合一索引的**唯一**持有者。
+ * 收藏合一仓库：收藏的车、路线、站（issue #47）、收藏分组、合一索引的**唯一**持有者。
  *
  * `:androidApp` 的 TransitRepository（收藏的车那部分）和 RouteGroupRepository（路线、收藏分组）都转调这里，
  * 所以两边看到的是同一份数据，不会互相覆盖。
  *
- * 写法沿用第 9 步：用 [create] 读一次，之后每次改动都在 [mutex] 里「改内存 -> 写盘（等写完）-> 发新值」。
+ * 用 [create] 读一次，之后每次改动都在 [mutex] 里「改内存 -> 写盘（等写完）-> 发新值」。
  * 多步改动（删分组同时改路线和索引）交给 [FavoritesStore.write] 一次写完，新存储里是一个事务。
  *
  * 不变式：索引里每辆车、每条路线正好一行；内存里的车和路线都按索引的顺序排，路线的 `customGroupId` 和索引的分组一致
@@ -391,7 +391,7 @@ class DefaultFavoritesRepository private constructor(
     }
 
     companion object {
-        /** 第 9 步之前就有的两个默认分组（首次使用时写入） */
+        /** 默认分组（首次使用时写入） */
         val DEFAULT_GROUPS = listOf(
             FavoriteGroup(id = FavoriteItemOrder.COMMUTE_GROUP_ID, name = "上班通勤", sortOrder = 0, isDefault = true),
             FavoriteGroup(id = FavoriteItemOrder.HOME_GROUP_ID, name = "回家线路", sortOrder = 1, isDefault = true)

@@ -76,7 +76,7 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.annotation.Config
 
-/** 第 24 步：测无状态 [RoutePlanScreen]（假状态 + 记事件），外加一条 [RoutePlanRoute] 的「已收藏 · 去看看」 */
+/** 测无状态 [RoutePlanScreen]（假状态 + 记事件），外加一条 [RoutePlanRoute] 的「已收藏 · 去看看」 */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class RoutePlanScreenTest {

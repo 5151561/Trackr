@@ -9,7 +9,7 @@ import com.trackr.core.datastore.AmapKeyKeys
 import com.trackr.core.datastore.SettingsKeys
 
 /*
- * 设置和高德 Key 从旧 SharedPreferences 导入 DataStore（重构计划 §2.4）。
+ * 设置和高德 Key 从旧 SharedPreferences 导入 DataStore。
  *
  * 不用 DataStore 自带的 SharedPreferencesMigration：它迁完会删掉旧 key，和「旧 key 不删」冲突。
  * 这里的 DataMigration 只读不删，cleanUp 什么都不做。
@@ -46,7 +46,7 @@ class LegacySettingsMigration(
         /** 按类型逐个搬；类型对不上（理论上不会）就跳过这个 key，保留新存储里的值 */
         fun copySettings(legacy: Map<String, *>, target: MutablePreferences) {
             (legacy[LegacyPrefs.KEY_SELECTED_CITY] as? String)?.let { target[SettingsKeys.SELECTED_CITY_JSON] = it }
-            // D1：旧的聚合配置（engine_mode = ALL + 优先级）落成主数据源，优先级本身不再导入
+            // 旧的聚合配置（engine_mode = ALL + 优先级）落成主数据源，优先级本身不再导入
             LegacyDataSource.resolve(
                 engineMode = legacy[LegacyPrefs.KEY_ENGINE_MODE] as? String,
                 aggregatedPriority = legacy[LegacyPrefs.KEY_AGGREGATED_PRIORITY] as? String
@@ -54,11 +54,9 @@ class LegacySettingsMigration(
             (legacy[LegacyPrefs.KEY_TRANSIT_CODE_PROVIDER] as? String)?.let { target[SettingsKeys.PREFERRED_TRANSIT_CODE_PROVIDER] = it }
             (legacy[LegacyPrefs.KEY_NEARBY_STOPS_COUNT] as? Int)?.let { target[SettingsKeys.NEARBY_STOPS_COUNT] = it }
             (legacy[LegacyPrefs.KEY_LIVE_NOTIFICATION] as? Boolean)?.let { target[SettingsKeys.LIVE_NOTIFICATION_ENABLED] = it }
-            // 旧版没有这个键；只有退回旧存储期间改过才会有（第 13 步）
+            // 旧版没有这些键；只有退回旧存储期间改过才会有
             (legacy[LegacyPrefs.KEY_SHOW_ON_LOCK_SCREEN] as? Boolean)?.let { target[SettingsKeys.SHOW_ON_LOCK_SCREEN] = it }
-            // 同上，第 25 步新加
             (legacy[LegacyPrefs.KEY_ALERT_THRESHOLD_STOPS] as? Int)?.let { target[SettingsKeys.ALERT_THRESHOLD_STOPS] = it }
-            // 同上，第 30 步新加
             (legacy[LegacyPrefs.KEY_UI_MODE] as? String)?.let { target[SettingsKeys.UI_MODE] = it }
             (legacy[LegacyPrefs.KEY_THEME_MODE] as? String)?.let { target[SettingsKeys.THEME_MODE] = it }
             (legacy[LegacyPrefs.KEY_THEME_COLORS] as? String)?.let { target[SettingsKeys.THEME_COLORS] = it }

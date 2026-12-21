@@ -13,11 +13,11 @@ import com.trackr.core.model.WatchedLine
 import com.trackr.core.model.displayLineName
 
 /*
- * 站点详情页的纯映射（第 21 步）：原始数据 -> 页面直接用的扁平 UI 模型。全是纯函数，单测直接调。
+ * 站点详情页的纯映射：原始数据 -> 页面直接用的扁平 UI 模型。全是纯函数，单测直接调。
  */
 
 /**
- * 站台名（计划第 21 步、R7）：每个站台取线路终点里出现最多的那个，叫「往 X」（平局取先出现的）。
+ * 站台名：每个站台取线路终点里出现最多的那个，叫「往 X」（平局取先出现的）。
  * 有站台拿不到线路数据，或两个站台算出同名时，全部退回「站台 1 / 2」。数据源不给罗盘方向，按终点命名最稳定。
  */
 internal fun platformLabels(stops: List<NearbyStop>): List<String> {

@@ -15,7 +15,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
-/** 站点详情页的导航入口（`:composeApp` 组装）。第 21 步：v3 页面写进 commonMain，旧 androidMain 页面删掉 */
+/** 站点详情页的导航入口（`:composeApp` 组装） */
 fun EntryProviderScope<NavKey>.stopEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.StopDetail> { key ->
         val stopDetailViewModel: StopDetailViewModel = koinViewModel(
@@ -32,7 +32,7 @@ fun EntryProviderScope<NavKey>.stopEntries(navigator: TrackrNavigator) {
 }
 
 /**
- * 长辈版站点页（§8.4、8.5，第 34 步）：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderStopDetailScreen]。
+ * 长辈版站点页：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderStopDetailScreen]。
  * 「上了哪辆？」弹层和标准版一样（长辈版不开一起等，一般用不到）。
  */
 fun EntryProviderScope<NavKey>.elderStopEntries(navigator: TrackrNavigator) {

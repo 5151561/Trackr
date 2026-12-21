@@ -28,7 +28,7 @@ sealed interface AboutUpdateUiState {
 }
 
 /**
- * @param canCheckUpdates 有没有应用内「检查更新」：只有 Android 有（§2.9，iOS 走 App Store）
+ * @param canCheckUpdates 有没有应用内「检查更新」：只有 Android 有（iOS 走 App Store）
  * @param betaUpdates 检查更新时也收测试版（beta 通道）；只在 [canCheckUpdates] 时显示开关
  * @param install 应用内下载安装的进度；iOS 不会变化
  */

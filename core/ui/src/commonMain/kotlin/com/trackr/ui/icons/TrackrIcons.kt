@@ -7,8 +7,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * commonMain 能用的图标（commonMain 没有 material-icons 依赖）。路径取自 v3 设计稿 `redesign_v3.html` 的 `<symbol>`，
- * 都是 Material 图标的 24×24 路径。第 21 步加；别的页面要新图标就往这里加。
+ * commonMain 能用的图标（commonMain 没有 material-icons 依赖），
+ * 均为 Material 图标的 24×24 路径；别的页面需要新图标时往这里加。
  */
 object TrackrIcons {
     val Back: ImageVector by lazy { icon("Back", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z") }

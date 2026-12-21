@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/me 的页面文案（第 28 步从代码里搬出来）。 -->
+<!-- feature/me 的页面文案。 -->
 <resources>
     <string name="me_theme_mode">深浅色模式</string>
     <string name="me_theme_system">跟随系统</string>

@@ -16,7 +16,7 @@ import com.trackr.core.model.UiMode
 import com.trackr.ui.components.elder.ElderNoticeDialog
 
 /**
- * 页面上要显示的一条一次性提示（计划 §2.1 UDF：放在 UiState 里，显示完回报再删）。
+ * 页面上要显示的一条一次性提示（遵循 UDF：放在 UiState 里，显示完回报再删）。
  *
  * @param key 这条提示的身份：变了才算新提示（各页 ViewModel 的消息 id，或提示文字本身）
  * @param actionLabel 提示条上的按钮字（如「换分组」）；长辈版不显示按钮
@@ -31,7 +31,7 @@ data class HostMessage(
 )
 
 /**
- * 一次性提示的宿主（§8.5 叶子组件，第 34 步）。按界面模式选样子：
+ * 一次性提示的宿主组件。按界面模式选样子：
  * - 标准版：M3 Snackbar，到时候自己消失，和原来各页的提示条一样。放在 Scaffold 的 `snackbarHost` 槽里。
  * - 长辈版：常驻提示，要点「知道了」才关，不会自己消失（设计稿「不用会自己消失的提示条」）。
  *

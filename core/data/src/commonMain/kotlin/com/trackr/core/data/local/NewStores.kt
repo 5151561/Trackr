@@ -13,10 +13,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 
 /*
- * 新存储（USE_NEW_STORE 打开时用）：列表类进 Room，设置和高德 Key 进 DataStore（重构计划 §2.4）。
+ * 新存储（USE_NEW_STORE 打开时用）：列表类进 Room，设置和高德 Key 进 DataStore。
  */
 
-/** 设置在 `trackr_settings`，搜索历史在 Room（收藏的车第 14 步挪到 [RoomFavoritesStore]） */
+/** 设置在 `trackr_settings`，搜索历史在 Room（收藏的车在 [RoomFavoritesStore]） */
 class RoomDataStoreTransitStore(
     private val db: TrackrDatabase,
     private val settings: DataStore<Preferences>
@@ -153,7 +153,7 @@ class RoomDataStoreTransitStore(
 }
 
 /**
- * 收藏合一（第 14 步）：车（favorite_line）、路线（route / route_leg / route_candidate_line）、站（favorite_station，issue #47）、收藏分组（favorite_group）、
+ * 收藏合一：车（favorite_line）、路线（route / route_leg / route_candidate_line）、站（favorite_station，issue #47）、收藏分组（favorite_group）、
  * 合一索引（favorite_item）。读在一个事务里，写也在一个事务里（[com.trackr.core.database.dao.FavoritesDao.write]）。
  *
  * 车的 `position`、路线的 `position` / `sortOrder` / `customGroupId` 是写入时的镜像；顺序和分组以 favorite_item 为准，

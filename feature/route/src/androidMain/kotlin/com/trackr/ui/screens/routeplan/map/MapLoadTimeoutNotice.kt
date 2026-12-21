@@ -34,7 +34,6 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 底图加载失败 / 超时提示：不销毁地图，只做浮层说明 + 重试 / 诊断入口。
- * 第 24 步从旧 `RoutePlanScreen.kt` 原样搬来。
  */
 @Composable
 internal fun MapLoadTimeoutNotice(

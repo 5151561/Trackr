@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
- * 「读给我听」的 Android 实现（重构计划 §8.6）：系统 TextToSpeech，不加新依赖。
+ * 「读给我听」的 Android 实现：基于系统 TextToSpeech，不引入额外依赖。
  *
  * - 懒初始化：第一次 [speak] 才创建引擎（不在 `Application.onCreate` 里建，构造是异步回调，不挡主线程）。
  *   初始化失败、不支持中文或 [initTimeoutMillis] 内没回调，就当读不了，[speak] 返回 false，引擎随即释放；

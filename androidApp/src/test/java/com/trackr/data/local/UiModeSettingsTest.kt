@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * 界面模式和「试试长辈版」提示的存取（第 30 步，重构计划 §8.2、§8.7）：
+ * 界面模式和「试试长辈版」提示的存取测试：
  * 没存过 = 标准版（包括从旧版本升上来、设置里没有这个键的用户）；写入后换新实例读回；新旧存储切换不丢。
  */
 @RunWith(RobolectricTestRunner::class)

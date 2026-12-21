@@ -42,7 +42,7 @@ internal fun Project.configureAndroidCommon(android: CommonExtension) {
 }
 
 /**
- * Compose 编译器：稳定性配置 + 按需输出 reports/metrics（重构计划 §4.1）。
+ * Compose 编译器：稳定性配置 + 按需输出 reports/metrics。
  * 生成报告：./gradlew :androidApp:compileReleaseKotlin -PcomposeReports --rerun
  * （报告目录不算编译任务的输入，编译已是最新时不加 --rerun 不会生成）
  */

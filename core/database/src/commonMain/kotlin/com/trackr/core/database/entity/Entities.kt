@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /*
- * 表结构（重构计划 §2.4）。列和 :core:model 里的模型一一对应，转换在 :core:data 的 local/Mappers.kt。
+ * 表结构。列和 :core:model 里的模型一一对应，转换在 :core:data 的 local/Mappers.kt。
  *
  * 每张列表表都有 `position`：旧数据是 JSON 数组，数组顺序就是界面顺序，读出来按 position 排，顺序和旧版完全一样。
  * 枚举存名字（字符串），读回时认不出的名字按模型默认值处理。
@@ -14,7 +14,7 @@ import androidx.room.PrimaryKey
 
 /**
  * 收藏的车（站 + 线）的内容，对应 FavoriteStationLine。
- * 第 14 步起顺序和分组以 [FavoriteItemEntity] 为准；`position` 只是写入时的镜像，读的时候不用。
+ * 顺序和分组以 [FavoriteItemEntity] 为准；`position` 只是写入时的镜像，读的时候不用。
  */
 @Entity(tableName = "favorite_line")
 data class FavoriteLineEntity(
@@ -62,13 +62,13 @@ data class FavoriteStationEntity(
 )
 
 /**
- * 收藏合一（第 14 步，库版本 2）：车和路线排在一个列表里，每条收藏一行，记顺序和分组。
+ * 收藏合一（库版本 2）：车和路线排在一个列表里，每条收藏一行，记顺序和分组。
  * 内容仍在 `favorite_line` / `route*` 表，这张表只是索引。
  *
  * - `id`：`stop_<收藏的车 id>`、`route_<路线 id>` 或 `station_<收藏的站 id>`（FavoriteItem.key），类型之间不重复。
  * - `type`：`STOP` / `ROUTE` / `STATION`（FavoriteItemType 的名字）；`refId`：对应表里的 id。
  * - `groupId`：收藏分组 id，null = 不分组。**不加外键**：`favorite_group` 是整份替换写的，外键的 SET NULL 会在每次改分组名时
- *   把所有收藏都改成不分组；旧数据里也有指向已删分组的 id。删分组时由仓库在同一个事务里把它的收藏改成 null（§2.4）。
+ *   把所有收藏都改成不分组；旧数据里也有指向已删分组的 id。删分组时由仓库在同一个事务里把它的收藏改成 null。
  * - `sortOrder`：合一列表的顺序，小的在前，不要求连续。
  */
 @Entity(
@@ -102,9 +102,9 @@ data class FavoriteGroupEntity(
  * 路线，对应 TransitGroup（不含程）。
  *
  * `customGroupId` 不加外键：旧数据里可能指向已经不存在的分组（旧版也照样显示），加外键会让这种行写不进来。
- * 删分组时由仓库在同一个事务里把它改成 null（§2.4「删分组后收藏变不分组」）。
+ * 删分组时由仓库在同一个事务里把它改成 null（删分组后收藏变不分组）。
  *
- * 第 14 步起路线的分组和顺序以 [FavoriteItemEntity] 为准；`customGroupId`、`sortOrder`、`position` 只是写入时的镜像，读的时候不用。
+ * 路线的分组和顺序以 [FavoriteItemEntity] 为准；`customGroupId`、`sortOrder`、`position` 只是写入时的镜像，读的时候不用。
  */
 @Entity(tableName = "route")
 data class RouteEntity(
@@ -224,7 +224,7 @@ data class SearchHistoryEntity(
 )
 
 /**
- * 线路站表缓存（只用来先显示，从不挡住网络请求，§2.4）。
+ * 线路站表缓存（只用来先显示，从不挡住网络请求）。
  * `cacheKey` 由调用方拼（数据源 + 城市 + 线路 + 方向），`stopsJson` 是站表的 JSON。空站表不写。
  */
 @Entity(tableName = "line_stops_cache", indices = [Index("fetchedAt")])

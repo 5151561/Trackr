@@ -33,9 +33,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * 编辑收藏页的 ViewModel（第 22 步拆出来的分组管理 + 第 33 步改成「收藏合一」）。
+ * 编辑收藏页的 ViewModel（分组管理与收藏合一）。
  *
- * 第 33 步之前这里读 `IRouteGroupRepository.groups`，只有路线，首页收藏的车一条都看不到；
  * 下面的测试都按 [FavoriteItem] 断言，车和路线必须在同一个列表里。
  */
 @OptIn(ExperimentalCoroutinesApi::class)

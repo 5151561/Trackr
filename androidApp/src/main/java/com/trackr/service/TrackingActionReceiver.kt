@@ -16,7 +16,7 @@ import org.koin.core.component.inject
  * 接收常驻通知栏 Live Updates 交互按钮的广播，直接改 [TrackingRepository]；
  * 追踪服务收集仓库里的会话，自己跟着停 / 切程 / 刷新通知。
  *
- * 第 36 步起每项追踪一条通知，按钮带 [EXTRA_SESSION_ID] 指明改哪一份。
+ * 每项追踪对应一条通知，按钮通过 [EXTRA_SESSION_ID] 指明要操作哪一份会话。
  *
  * 两个坑都在这里兜住：
  * - **进程刚被拉起**（通知栏点按钮把 App 唤起来）时仓库还在读盘，这时候直接改会话是空操作，

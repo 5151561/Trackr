@@ -12,15 +12,15 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.trackr.core.navigation.deeplink.DeepLink
 
 /**
- * 长辈版的页面范围（§8.4）：没有底部页签和地图规划，只有一条栈，根页是首页。
+ * 长辈版的页面范围：没有底部页签和地图规划，只有一条栈，根页是首页。
  */
 object ElderRoutes {
 
-    /** 长辈版唯一一条栈的根页（和标准版首页同一个 Key，第 32 步起放长辈版页面） */
+    /** 长辈版唯一一条栈的根页（和标准版首页同一个 Key，承载长辈版首页） */
     val root: ScreenKey = ScreenKey.Home
 
     /**
-     * 长辈版不支持的页面：地图规划、编辑收藏、编辑提醒（§8.4），外加早已删掉页面、只剩 Key 的旧收藏页。
+     * 长辈版不支持的页面：地图规划、编辑收藏、编辑提醒，外加早已删掉页面、只剩 Key 的旧收藏页。
      * 打开它们一律落到首页。
      */
     fun isSupported(key: ScreenKey): Boolean = when (key) {
@@ -37,7 +37,7 @@ object ElderRoutes {
 }
 
 /**
- * 长辈版导航（§8.4，Q9）：一条栈，栈底总是 [ElderRoutes.root]。纯逻辑，`ElderNavigatorTest` 直接测。
+ * 长辈版导航：一条栈，栈底总是 [ElderRoutes.root]。纯逻辑，`ElderNavigatorTest` 直接测。
  *
  * - 返回：有子页就退一页；在首页返回 false，交给系统退出（单栈天然 exit-through-home）。
  * - 不支持的页面（[ElderRoutes.isSupported]）不压栈：退回首页，并亮起 [unsupportedNotice]，
@@ -122,7 +122,7 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
     }
 
     /**
-     * 落一条 deep link（§3.6、§8.4）：栈重置为 `[首页, keys…]`，页签不管；不支持的 Key 去掉并提示，
+     * 落一条 deep link：栈重置为 `[首页, keys…]`，页签不管；不支持的 Key 去掉并提示，
      * 首页和连续重复的 Key 跳过。同一条链接重放结果不变。
      */
     fun applyDeepLink(link: DeepLink.Stack, coldStart: Boolean = false) {
@@ -153,7 +153,7 @@ class ElderNavigator(private val stack: NavBackStack<NavKey>) : TrackrNavigator 
 }
 
 /**
- * 记住长辈版那条栈（跨配置变更和进程重建恢复，§3.8）。这条栈的槽位跟调用位置走，不和标准版的页签栈混。
+ * 记住长辈版那条栈（跨配置变更和进程重建恢复）。这条栈的槽位跟调用位置走，不和标准版的页签栈混。
  * 恢复出来的栈底不是首页、或含长辈版不支持的页面（旧存档）就丢掉，从首页重来。
  */
 @Composable

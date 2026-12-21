@@ -27,7 +27,7 @@ data class LegacyImport(
     val routes: List<RouteRows>? = null,
     val favoriteGroups: List<FavoriteGroupEntity>? = null,
     val reminders: List<ReminderEntity>? = null,
-    /** 收藏合一索引（旧存储里的 `favorite_items_json`，第 14 步起才有）。null = 不动，启动时仓库按车和路线对账补齐 */
+    /** 收藏合一索引（旧存储里的 `favorite_items_json`）。null = 不动，启动时仓库按车和路线对账补齐 */
     val favoriteItems: List<FavoriteItemEntity>? = null,
     /** 收藏的站（旧存储里的 `favorite_stations_json`，issue #47 起才有）。null = 不动 */
     val favoriteStations: List<FavoriteStationEntity>? = null,

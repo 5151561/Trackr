@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 
 /**
- * 基于 GitHub / CDN 的应用更新检测器（只在 Android，重构计划 §2.9）
+ * 基于 GitHub / CDN 的应用更新检测器（仅 Android）。
  */
 class GithubUpdateChecker(
     private val httpClient: HttpClient,

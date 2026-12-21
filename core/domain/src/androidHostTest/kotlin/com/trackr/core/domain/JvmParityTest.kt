@@ -9,7 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 第 7 步把 JVM 才有的 API 换成了 Kotlin 通用写法。这里在 JVM 上逐个比对新旧写法，结果必须一模一样。
+ * 验证 Kotlin 通用写法在 JVM 上与原先 JVM 专用 API（String.format / Math）的输出完全一致。
  * （只能放 androidHostTest：commonTest 里没有 String.format / Math。）
  */
 class JvmParityTest {
@@ -74,7 +74,7 @@ class JvmParityTest {
         }
     }
 
-    /** 第 7 步之前 `RouteProjectionMath.calculateDistanceMeters` / `ProvinceCityCatalog.haversineMeters` 的写法 */
+    /** 原先基于 java.lang.Math 的距离计算实现（对应 `RouteProjectionMath.calculateDistanceMeters`） */
     private fun oldHaversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
         val dLng = Math.toRadians(lng2 - lng1)
@@ -85,7 +85,7 @@ class JvmParityTest {
         return 6371000.0 * c
     }
 
-    /** 第 7 步之前 `ProvinceCityCatalog.haversineMeters` 的写法 */
+    /** 原先基于 java.lang.Math 的距离计算实现（对应 `ProvinceCityCatalog.haversineMeters`） */
     private fun oldCatalogHaversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)

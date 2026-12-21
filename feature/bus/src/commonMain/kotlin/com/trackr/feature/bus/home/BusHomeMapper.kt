@@ -28,7 +28,7 @@ import com.trackr.ui.components.arrival.ArrivalUi
  */
 internal object BusHomeMapper {
 
-    /** 重新算 UI 模型；和 [old] 相等的行沿用旧实例，列表没变就沿用旧列表（§4.1，强跳过靠 ===） */
+    /** 重新算 UI 模型；和 [old] 相等的行沿用旧实例，列表没变就沿用旧列表（强跳过靠 ===） */
     fun derive(old: BusHomeUiState, new: BusHomeUiState): BusHomeUiState {
         // 轮询只刷新发生变化的分区。输入与 UI 派生值保持在同一次 StateFlow 更新内。
         val cards = if (old.trackingSessions == new.trackingSessions &&

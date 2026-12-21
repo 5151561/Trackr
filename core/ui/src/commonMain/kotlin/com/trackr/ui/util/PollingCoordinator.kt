@@ -95,7 +95,7 @@ class PollingCoordinator(
     initialEnabled: Boolean = true,
     private val onAction: suspend () -> Unit
 ) {
-    // 第 17 步搬进 :core:ui commonMain：JVM 的 synchronized(Any()) 换成 atomicfu 的锁，语义相同
+    // 使用 atomicfu 的锁，在 commonMain 中保持与 JVM synchronized 相同的语义
     private val lock = SynchronizedObject()
 
     @Volatile
@@ -165,7 +165,7 @@ class PollingCoordinator(
 
     /**
      * 重新计时：任意策略都适用。倒计时策略先把倒计时复位；轮询正在跑就取消这一轮、从现在起重新等一个周期。
-     * 第 20 步：线路详情改用 [FixedDelayPollingStrategy]（不再每秒倒计时，C1），手动刷新 / 选站后靠它推迟下一轮（e683286）。
+     * 线路详情使用 [FixedDelayPollingStrategy]，手动刷新 / 选站后靠它推迟下一轮。
      */
     fun restart() {
         synchronized(lock) {

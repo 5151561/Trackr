@@ -34,8 +34,8 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /**
- * [RoutePlanRepository] 的实现：第 17 步从 `FavoritesGroupViewModel` 原样搬来的输入提示 / 算路缓存、
- * 坐标补全、跨城 `cityd`、方案对齐和本地兜底（逻辑不变）。Koin `single`，缓存跟着进程。
+ * [RoutePlanRepository] 的默认实现，负责输入提示 / 算路缓存、
+ * 坐标补全、跨城 `cityd`、方案对齐和本地兜底。Koin `single`，缓存跟着进程。
  *
  * @param coordinator 实时数据源搜索 / 站点 / 线路（本地站点提示与本地兜底方案用）；为 null 时没有本地兜底（测试用）
  */

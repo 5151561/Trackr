@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * §8.7：标准版 Snackbar 到时自己消失；长辈版推进 10 秒后还在，点「知道了」才消失。
+ * 标准版 Snackbar 到时自己消失；长辈版推进 10 秒后还在，点「知道了」才消失。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")

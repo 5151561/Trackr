@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 内存里的高德 Key 两槽，派生值按真实规则 [AmapKeyRules] 算（第 11 步）。
+ * 内存里的高德 Key 三槽（Android / Web / iOS），派生值按真实规则 [AmapKeyRules] 计算。
  * 默认没有构建时 Key（[AmapKeyDefaults.NONE]），所以结果不受本机 `local.properties` 影响。
  */
 class FakeAmapKeyRepository(

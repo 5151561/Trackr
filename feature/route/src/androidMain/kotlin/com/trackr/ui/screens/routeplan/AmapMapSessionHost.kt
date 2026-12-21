@@ -16,9 +16,9 @@ val LocalAmapMapSession = staticCompositionLocalOf<AmapMapSession?> { null }
 
 /**
  * 地图实例托管到 Activity 级会话：切走 tab 只把地图从窗口摘下，回来复用同一实例，
- * 不会重新初始化 GL / 重新拉瓦片 / 丢失相机位置（重构计划 §3.4）。
+ * 不会重新初始化 GL / 重新拉瓦片 / 丢失相机位置。
  *
- * 第 17 步从 `MainActivity` 原样搬来，由 `:composeApp` 包在 NavDisplay 外面；
+ * 由 `:composeApp` 包在 NavDisplay 外面；
  * 这里观察的 [LocalLifecycleOwner] 是 Activity 的，不是某个 entry 的（301c124：按 Home / 锁屏时暂停地图）。
  *
  * [enabled] 为 false（还没同意高德隐私说明）时不建会话，[LocalAmapMapSession] 提供 null，页面走矢量降级。

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/bus 的页面文案（第 28 步从代码里搬出来）。 -->
+<!-- feature/bus 的页面文案。 -->
 <resources>
     <string name="bus_city_current">当前</string>
     <string name="bus_city_located">定位</string>
@@ -42,7 +42,7 @@
     <string name="bus_city_lines_count">共 %1$s 条</string>
     <string name="bus_city_lines_empty">这座城市的线路暂时取不到，可能服务器不在线</string>
     <string name="bus_nearby_stop_detail">站点详情</string>
-    <!-- 长辈版首页（第 32 步） -->
+    <!-- 长辈版首页 -->
     <string name="bus_elder_search_hint">找线路、车站</string>
     <string name="bus_elder_favorites_title">我常坐的车</string>
     <string name="bus_elder_favorites_empty">点一辆车，再点「收藏」，它就会放到最上面。</string>
@@ -52,7 +52,7 @@
     <string name="bus_elder_stop_tracking_confirm">不再提醒这班车了吗？</string>
     <string name="bus_elder_keep_tracking">继续提醒</string>
     <string name="bus_elder_open_stop">看这个站的车</string>
-    <!-- 长辈版到站整屏提醒（第 34 步） -->
+    <!-- 长辈版到站整屏提醒 -->
     <string name="bus_elder_arrived_title">车到站了！</string>
     <string name="bus_elder_arrived_go">快去%1$s上车</string>
     <string name="bus_elder_arrived_transit_code">出示乘车码</string>

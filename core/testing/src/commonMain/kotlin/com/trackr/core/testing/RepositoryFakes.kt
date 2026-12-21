@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 
 /*
- * :core:data 仓库接口的 Fake（原 :androidApp 的 FakeTransitRepository 按接口拆开，重构计划第 8 步）。
+ * :core:data 仓库接口的 Fake。
  * 都是内存实现，结果由测试设定；只在单线程测试（runTest）里用。
  */
 
@@ -205,8 +205,8 @@ class FakeSettingsRepository(
 }
 
 /**
- * 收藏 Fake：新收藏的车加在末尾（和原 FakeTransitRepository 一致），新路线也加在末尾。
- * 合一列表（第 14 步）按 [favoriteItems] 的顺序：先车后路线，[move] 后按给的顺序。
+ * 收藏 Fake：新收藏的车加在末尾，新路线也加在末尾。
+ * 合一列表按 [favoriteItems] 的顺序：先车后路线，[move] 后按给的顺序。
  */
 class FakeFavoritesRepository(
     initialFavorites: List<FavoriteStationLine> = emptyList(),

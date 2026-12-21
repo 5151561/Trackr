@@ -12,8 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 路线规划、路线详情还在用的几个纯函数（LegTexts.kt、BoardStopOrder.kt）。
- * 第 29 步删旧收藏卡片时从 TransitGroupCardTextTest 搬过来，断言不变。
+ * 路线规划与路线详情共用的纯函数单元测试（LegTexts.kt、BoardStopOrder.kt）。
  */
 class LegTextsTest {
 

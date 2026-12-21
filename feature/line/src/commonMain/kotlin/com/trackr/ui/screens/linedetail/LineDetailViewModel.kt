@@ -70,7 +70,7 @@ enum class PanelMode {
 }
 
 /**
- * 几乎不变的部分（重构计划 §4.4「状态按变化频率拆」）：线路、反向线路、站表。
+ * 几乎不变的静态部分（按变化频率拆分）：线路、反向线路、站表。
  * 内容没变时沿用旧实例，头部和走向条的站序不跟着轮询重组。
  */
 data class LineStatic(
@@ -215,9 +215,9 @@ class LineDetailViewModel(
     private val trackingRepository: TrackingRepository,
     /** 追踪命令入口（开始 / 结束追踪本站） */
     private val trackingController: TrackingController,
-    /** 线路站表磁盘缓存（只用来先显示，§2.4） */
+    /** 线路站表磁盘缓存（只用来先显示） */
     private val lineStopsCache: LineStopsCache = NoLineStopsCache,
-    /** 「读给我听」（长辈版，§8.6） */
+    /** 「读给我听」（长辈版） */
     private val announcer: Announcer = NoAnnouncer,
     private val enableAutoPolling: Boolean = true,
     private val nowHHmm: () -> String = { shanghaiNowHHmm() },
@@ -478,8 +478,7 @@ class LineDetailViewModel(
     }
 
     /**
-     * 追踪当前候车站（底栏主按钮）。提前几站提醒先固定 [DEFAULT_ALERT_THRESHOLD_STOPS]，
-     * 线路页的预警 chips 删了，全局设置在「我的」（第 25 步）。
+     * 追踪当前候车站（底栏主按钮）。提前几站提醒固定 [DEFAULT_ALERT_THRESHOLD_STOPS]，全局设置在「我的」。
      */
     fun startTrackingSelectedStop(): Boolean {
         val state = _uiState.value
@@ -1250,7 +1249,7 @@ class LineDetailViewModel(
         /** 自动轮询周期（秒） */
         const val POLL_INTERVAL_SECONDS = 3
 
-        /** 追踪时提前几站提醒（原预警 chips 的默认值；全局设置见第 25 步） */
+        /** 追踪时提前几站提醒的默认值 */
         const val DEFAULT_ALERT_THRESHOLD_STOPS = 2
 
         /** 时刻表拉取失败后的退避时长，避免 3 秒轮询连续重撞失败接口 */

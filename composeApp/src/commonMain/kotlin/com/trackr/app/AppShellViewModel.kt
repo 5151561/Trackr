@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * 根级壳状态（重构计划 §8.2）。
+ * 根级壳状态。
  *
- * @param uiMode 当前界面模式，决定主题（第 31 步起也决定导航结构）
+ * @param uiMode 当前界面模式，决定主题和导航结构
  * @param fontScalePromptDismissed 「试试长辈版」提示已经点过
  */
 data class AppShellState(

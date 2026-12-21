@@ -14,8 +14,7 @@ import kotlinx.coroutines.withContext
 /**
  * 收藏内容真正变化时才同步桌面快捷方式 (App Shortcuts) 与桌面小组件 (AppWidget)，切离主线程调度。
  *
- * 原来挂在 MainActivity 的组合里（`LaunchedEffect`），App 不打开就不同步；第 4 步挪到应用级作用域，
- * 由 Application 启动时调用一次 [start]。
+ * 运行在应用级作用域，由 Application 启动时调用一次 [start]（不依赖 Activity 打开）。
  * StateFlow 只在内容不同（equals）时才发新值；跳过订阅时的当前值，冷启动不会多刷一次。
  */
 class FavoritesShortcutWidgetSync(

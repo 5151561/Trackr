@@ -153,7 +153,7 @@ class NavigatorTest {
     fun selectTab_unknownTab_isRejected() {
         val navigator = Navigator(newState())
         assertFailsWith<IllegalArgumentException> { navigator.selectTab(ScreenKey.Search) }
-        // 第 17 步「收藏」不再是页签
+        // 「收藏」不是顶层页签
         assertFailsWith<IllegalArgumentException> { navigator.selectTab(ScreenKey.FavoritesGroup) }
     }
 
@@ -233,7 +233,7 @@ class NavigatorTest {
 
     @Test
     fun stacksShown_withoutStartUnderneath_showsOnlyCurrentTab() {
-        // 第 16 步 MainActivity 用这种：和旧版一样，非首页页签根页没有上一页，按返回交给系统
+        // startUnderneath = false：非首页页签根页没有上一页，按返回交给系统
         val state = newState()
         val navigator = Navigator(state)
         navigator.open(line49)

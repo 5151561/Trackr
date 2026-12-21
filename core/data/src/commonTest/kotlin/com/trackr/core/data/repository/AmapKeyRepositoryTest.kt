@@ -10,9 +10,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 高德 Key 两槽的规则（计划 §2.5、Q18、D2）：各槽「用户填的 > 构建时的」，互不回落；
- * `hasMapKey` = 有一个；`canShowMap` = 有 Android Key。计划里叫 SettingsRepositoryTest 的那一条
- * （原 `FavoritesGroupViewModelTest.customAmapApiKey_doesNotFallBackToLegacyWebSlot`）在这里。
+ * 高德 Key 各槽的规则测试：各槽「用户填的 > 构建时的」，互不回落；
+ * `hasMapKey` = 至少有一个可用 Key；`canShowMap` = 有对应平台地图 Key。
  */
 class AmapKeyRepositoryTest {
 
@@ -122,7 +121,7 @@ class AmapKeyRepositoryTest {
 
     @Test
     fun platformWithoutAndroidMapSdk_ignoresAndroidSlot() = runTest {
-        // iOS（第 38 步之前）：只看 Web Key，永远不画地图
+        // 无 Android 地图 SDK 的平台：只看 Web Key，不画地图
         val noSdk = AmapKeyDefaults(androidKey = "build_and", hasAndroidMapSdk = false)
         val r = repo(MemoryStore(android = "user_and"), noSdk, this)
         assertFalse(r.hasMapKey.value)

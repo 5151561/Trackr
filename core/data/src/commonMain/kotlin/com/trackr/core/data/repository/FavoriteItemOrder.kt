@@ -10,7 +10,7 @@ import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitGroup
 
 /**
- * 收藏合一索引的对账（第 14 步）。规则和库迁移 `MIGRATION_1_2` 一样：
+ * 收藏合一索引的对账逻辑。规则和库迁移 `MIGRATION_1_2` 一样：
  *
  * - 索引里有的收藏：按索引的 sortOrder 排（相同时按原来的先后）。
  * - 索引里没有的车（从没建过索引、旧存储期间新加的）：排在最前，按车列表原来的顺序；没有的站（issue #47）接在这些车后面。

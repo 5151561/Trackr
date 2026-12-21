@@ -28,7 +28,7 @@ data class BusStopWidgetEta(
 )
 
 /**
- * 小组件取数（第 26 步从 `BusStopWidgetProvider` 抽出来，行为照 0353590）：
+ * 小组件取数逻辑：
  * - 所有实例显示同一条收藏（第一条），一次刷新只请求一次实时数据再分给各实例；
  * - 城市带上收藏里的行政区划编码；
  * - 最近车按 `order + segmentProgress`（[ArrivalText.nearestBus]）；

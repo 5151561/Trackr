@@ -49,7 +49,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /**
- * 收藏合一仓库（重构计划第 14 步）在真 Room 内存库上的行为：合并排序、改分组、删分组、旧数据迁入后顺序不变、启动对账。
+ * 收藏合一仓库在真 Room 内存库上的行为：合并排序、改分组、删分组、旧数据迁入后顺序不变、启动对账。
  * 「重开」= 在同一个库上再建一个仓库，看写下去的东西读回来是不是一样。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -556,7 +556,7 @@ class FavoritesRepositoryTest {
                 FavoriteGroup("gym", "健身", sortOrder = 2)
             )
         )
-        // 旧存储模式下跑过第 14 步：索引里路线 rA 被拖到了最前，车 s1 放进了 gym
+        // 旧存储模式下已写过收藏合一索引：索引里路线 rA 被拖到了最前，车 s1 放进了 gym
         val items = listOf(
             FavoriteItemRecord(FavoriteItemType.ROUTE, "rA", "gym", 0),
             FavoriteItemRecord(FavoriteItemType.STOP, "s3", null, 1),

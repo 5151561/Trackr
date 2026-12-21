@@ -73,7 +73,7 @@ class AboutViewModelTest {
 
     @Test
     fun noUpdateChecker_hidesCheckUpdates_andCheckDoesNothing() = runTest(main.dispatcher) {
-        // iOS 没有应用内更新（§2.9）：不显示「检查更新」，调了也不变
+        // iOS 没有应用内更新：不显示「检查更新」，调了也不变
         val viewModel = AboutViewModel(updateChecker = null, versionProvider = { 2 to "0.0.2" })
 
         assertFalse(viewModel.uiState.value.canCheckUpdates)

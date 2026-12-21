@@ -5,8 +5,7 @@ import com.trackr.core.model.DataSourceType
 import kotlinx.serialization.Serializable
 
 /**
- * 所有页面的 Navigation 3 Key。第 16 步只从 `:androidApp` 原样搬来（字段、类名不变，旧返回栈仍能恢复）；
- * 改名（Home→Bus、More→Me）、`LineRef` 与新增页面等第 17 步起按 §3.2 做。
+ * 所有页面的 Navigation 3 Key。
  *
  * 新增子类时要同时登记到 [TrackrSavedStateConfiguration]，否则非 Android 平台恢复返回栈会失败
  * （`NavigationStateRestorationTest` 会挡住漏登记）。
@@ -86,11 +85,11 @@ sealed interface ScreenKey : NavKey {
         val themeId: String? = null,
     ) : ScreenKey
 
-    /** 编辑一个定时提醒（§3.1「我的」页签子页，第 25 步） */
+    /** 编辑一个定时提醒（「我的」页签子页） */
     @Serializable
     data class ReminderEdit(val reminderId: String) : ScreenKey
 
-    /** 高德 Key（§3.1「我的」页签子页，第 25 步；原「更多」页的对话框） */
+    /** 高德 Key（「我的」页签子页） */
     @Serializable
     data object AmapKey : ScreenKey
 
@@ -106,7 +105,7 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data class DataSourceDetail(val ruleDigest: String? = null) : ScreenKey
 
-    /** 路线详情（§3.1 公交页签子页，第 22 步做页面；第 17 步只占位） */
+    /** 路线详情（公交页签子页） */
     @Serializable
     data class RouteDetail(val groupId: String) : ScreenKey
 
@@ -114,12 +113,12 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data class RouteEdit(val groupId: String? = null) : ScreenKey
 
-    /** 编辑收藏（§3.1 公交页签子页，第 22 步做页面；第 17 步只占位） */
+    /** 编辑收藏（公交页签子页） */
     @Serializable
     data object FavoritesEdit : ScreenKey
 
     /**
-     * 「上了哪辆？」弹层（§2.6 第 ④ 条、§3.7）：叠在当前栈顶，用 `BottomSheetSceneStrategy` 显示。
+     * 「上了哪辆？」弹层：叠在当前栈顶，用 `BottomSheetSceneStrategy` 显示。
      * 通知点开（`trackr://tracking/board?session=`）或站点页遇到待选时打开；会话换了、待选没了就自己关掉。
      */
     @Serializable

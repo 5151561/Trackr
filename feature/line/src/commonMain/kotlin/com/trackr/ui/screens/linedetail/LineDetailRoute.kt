@@ -10,7 +10,7 @@ import com.trackr.ui.motion.TrackrSharedKey
 import org.koin.compose.koinInject
 
 /**
- * 线路详情的有状态入口：收集状态、轮询随页面 RESUMED 启停（§4.4），把页面事件分给 ViewModel 或平台能力（乘车码）。
+ * 线路详情的有状态入口：收集状态、轮询随页面 RESUMED 启停，把页面事件分给 ViewModel 或平台能力（乘车码）。
  * 页面本身是无状态的 [LineDetailScreen]。
  *
  * 注意：开始追踪**不做**系统实时活动（焦点通知 / 超级岛 / 置顶通知）的权限拦截，点了就直接追。
@@ -22,12 +22,12 @@ fun LineDetailRoute(
     viewModel: LineDetailViewModel,
     onBack: () -> Unit,
     sharedLineKey: TrackrSharedKey.LineBadge? = null,
-    /** 画哪个页面：标准版 [LineDetailScreen]，长辈版 `ElderLineDetailScreen`（§8.5：共用 ViewModel 和事件处理，只换页面） */
+    /** 画哪个页面：标准版 [LineDetailScreen]，长辈版 `ElderLineDetailScreen`（共用 ViewModel 和事件处理，只换页面） */
     screen: @Composable (state: LineDetailUiState, onEvent: (LineDetailEvent) -> Unit) -> Unit = { state, onEvent ->
         LineDetailScreen(state = state, onEvent = onEvent, sharedLineKey = sharedLineKey)
     }
 ) {
-    // 只在页面处于前台（RESUMED）时轮询；回桌面、锁屏或被其他页面覆盖时停止（重构计划 §4.4）
+    // 只在页面处于前台（RESUMED）时轮询；回桌面、锁屏或被其他页面覆盖时停止
     LifecycleResumeEffect(viewModel) {
         viewModel.onScreenResumed()
         onPauseOrDispose { viewModel.onScreenPaused() }

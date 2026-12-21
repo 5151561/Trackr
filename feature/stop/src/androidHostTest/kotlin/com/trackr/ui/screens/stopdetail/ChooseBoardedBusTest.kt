@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** 「上了哪辆？」弹层（§2.6 第 ④ 条，第 21 步） */
+/** 「上了哪辆？」弹层测试 */
 @RunWith(RobolectricTestRunner::class)
 class ChooseBoardedBusTest {
 

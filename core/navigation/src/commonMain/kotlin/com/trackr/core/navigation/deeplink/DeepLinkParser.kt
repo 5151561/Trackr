@@ -18,12 +18,12 @@ import com.trackr.core.navigation.deeplink.DeepLinkUris.Q_SOURCE
 import com.trackr.core.navigation.deeplink.DeepLinkUris.Q_STOP
 
 /**
- * 把 `trackr://` 链接解析成 [DeepLink]（重构计划 §3.6）。纯 Kotlin，`DeepLinkParserTest`（commonTest）直接测。
+ * 把 `trackr://` 链接解析成 [DeepLink]。纯 Kotlin，`DeepLinkParserTest`（commonTest）直接测。
  *
  * `MainActivity` 是导出的，链接可能来自别的 App，所以这里是信任边界：
  * - scheme 不是 `trackr`、host 不认识、路径段数不对、百分号编码坏了 → null（忽略）。
  * - id（城市、线路、站、路线、会话）：非空、≤ [MAX_ID_LENGTH] 个字符、不含控制字符。
- *   计划写的 `[A-Za-z0-9:_-]{1,64}` 会挡掉带中文和冒号的自定义 id，所以放宽字符集。
+ *   严格限制 `[A-Za-z0-9:_-]{1,64}` 会挡掉带中文和冒号的自定义 id，所以放宽字符集。
  * - 展示用的名字：去掉控制字符，超过 [MAX_NAME_LENGTH] 个字符截断。
  * - 只产出 [ScreenKey]，不转发任何 Intent。
  */

@@ -17,7 +17,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
-/** 线路详情页的导航入口（`:composeApp` 组装）。第 20 步页面重写进 commonMain，Android / iOS 共用 */
+/** 线路详情页的导航入口（`:composeApp` 组装），页面在 commonMain，Android / iOS 共用 */
 fun EntryProviderScope<NavKey>.lineEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.LineDetail> { key ->
         val detailViewModel: LineDetailViewModel = koinViewModel(
@@ -44,7 +44,7 @@ fun EntryProviderScope<NavKey>.lineEntries(navigator: TrackrNavigator) {
 }
 
 /**
- * 长辈版线路页（§8.4、8.5，第 32 步）：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderLineDetailScreen]
+ * 长辈版线路页：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderLineDetailScreen]
  * （沿途车站放在页内的「换站」[com.trackr.feature.line.elder.ElderPickStopScreen]）。
  */
 fun EntryProviderScope<NavKey>.elderLineEntries(navigator: TrackrNavigator) {

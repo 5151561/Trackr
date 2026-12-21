@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 进程重建 / 配置变更后导航状态能恢复（§3.8），每条栈各自的 decorator 在切页签时不丢状态（修 N2），
+ * 进程重建 / 配置变更后导航状态能恢复，每条栈各自的 decorator 在切页签时不丢状态，
  * 以及 [TrackrSavedStateConfiguration] 登记了全部 [ScreenKey]。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -141,7 +141,7 @@ class NavigationStateRestorationTest {
 
     @Test
     fun emulatedRestore_afterTabRemoved_eachStackStaysWithItsTab() {
-        // 第 17 步前是 4 个页签（收藏在第 3 位）；存档后页签少了一个，「更多」不能拿到收藏那条栈
+        // 旧版是 4 个页签（收藏在第 3 位）；存档后页签少了一个，「更多」不能拿到收藏那条栈
         val fourTabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.FavoritesGroup, ScreenKey.More)
         var tabs = fourTabs
         val restorationTester = StateRestorationTester(composeTestRule)

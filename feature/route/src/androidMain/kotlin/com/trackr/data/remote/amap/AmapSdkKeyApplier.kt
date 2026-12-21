@@ -5,8 +5,7 @@ import com.trackr.core.domain.platform.AmapSdkKeyApplier
 import com.trackr.core.domain.platform.MapSdkInitializer
 
 /**
- * [AmapSdkKeyApplier] 的 Android 实现，原样转调 [AmapSdkManager.applyApiKey]。
- * 接口第 17 步挪到 `:core:domain`（`:androidApp` 的 `AmapSdkKeySync` 也用它）。
+ * [AmapSdkKeyApplier] 的 Android 实现，转调 [AmapSdkManager.applyApiKey]。
  */
 class AndroidAmapSdkKeyApplier(context: Context) : AmapSdkKeyApplier {
 

@@ -736,7 +736,7 @@ class ScreenshotGeneratorTest {
         )
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
 
-        // 7. 综合枢纽站点详情 (Light Theme)；第 21 步起页面无状态，直接喂 VM 的状态
+        // 7. 综合枢纽站点详情 (Light Theme)；无状态页面直接传入 VM 状态
         composeTestRule.setContent {
             TrackrTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -801,7 +801,7 @@ class ScreenshotGeneratorTest {
             )
         )
 
-        // 第 17 步：搜索从 HomeViewModel 拆成 SearchViewModel
+        // 使用 SearchViewModel 构造搜索状态
         val vm = SearchViewModel(
             settings = fakeRepo,
             realtime = fakeRepo,
@@ -815,7 +815,7 @@ class ScreenshotGeneratorTest {
         composeTestRule.setContent {
             TrackrTheme(darkTheme = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    // 第 23 步：无状态 SearchScreen(state, queryText, onEvent)
+                    // 无状态 SearchScreen(state, queryText, onEvent)
                     // 输入框文字单独传 ViewModel 的 Compose 快照，不从 state.searchQuery 取
                     SearchScreen(state = vm.uiState.value, queryText = vm.queryText, onEvent = {})
                 }

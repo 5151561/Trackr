@@ -243,7 +243,7 @@ class StopDetailViewModelTest {
         assertTrue(viewModel.uiState.value.favoriteIds.contains(expectedFavId))
         assertTrue(viewModel.uiState.value.rows.first().isFavorite)
 
-        // Toggle again to remove（第 21 步起页面发事件，按行 key 找线）
+        // Toggle again to remove（页面发事件，按行 key 找线）
         viewModel.onEvent(StopDetailEvent.ToggleFavorite(viewModel.uiState.value.rows.first().key))
         testScheduler.runCurrent()
 

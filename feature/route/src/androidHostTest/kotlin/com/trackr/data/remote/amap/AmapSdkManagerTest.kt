@@ -13,8 +13,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 高德 SDK 封装（第 17 步从 `:androidApp` 搬来）。内置 Key 不再读 `BuildConfig`，
- * 由测试经 [AmapSdkManager.setBuiltInKeys] 设定；每条用例前后清空，不受本机 `local.properties` 影响。
+ * 高德 SDK 封装测试。内置 Key 由测试经 [AmapSdkManager.setBuiltInKeys] 设定；
+ * 每条用例前后清空，不受本机 `local.properties` 影响。
  */
 @RunWith(RobolectricTestRunner::class)
 class AmapSdkManagerTest {

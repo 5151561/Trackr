@@ -48,7 +48,7 @@ class BootCompletedReceiverTest {
         targetOrder = 5
     )
 
-    /** App 启动时选定的计划触发时刻存储（第 9 步起默认是 Room 里的 reminder.lastScheduledTriggerAt） */
+    /** App 启动时选定的计划触发时刻存储（默认是 Room 里的 reminder.lastScheduledTriggerAt） */
     private val scheduleState: ReminderScheduleState
         get() = GlobalContext.get().get()
 

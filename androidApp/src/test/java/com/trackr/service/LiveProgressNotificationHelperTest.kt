@@ -341,7 +341,7 @@ class LiveProgressNotificationHelperTest {
         assertEquals(200, notification.extras.getInt("android.progress"))
     }
 
-    // ---------------------------------------------------------------- 一起等（第 15 步）
+    // ---------------------------------------------------------------- 一起等
 
     private fun watched(id: String, name: String, eta: Int = -1, stops: Int = -1, busId: String? = "b-$id", arrived: Boolean = false) =
         WatchedLine(
@@ -384,7 +384,7 @@ class LiveProgressNotificationHelperTest {
         assertEquals("325 4 分钟到 科技园站", notification.extras.getCharSequence("android.title")?.toString())
         val content = notification.extras.getCharSequence("android.text")?.toString().orEmpty()
         assertTrue(content, content.endsWith("M194 9 分钟"))
-        // R6：只写前 2 条
+        // 通知正文最多写前 2 条
         assertFalse(content, content.contains("19 "))
         assertEquals("一起等 3 条", notification.extras.getCharSequence("android.subText")?.toString())
         assertEquals(listOf("我上车了", "乘车码", "结束"), notification.actions.map { it.title.toString() })
@@ -403,7 +403,7 @@ class LiveProgressNotificationHelperTest {
         val notification = liveNotifier.buildNotification(context, watchWaitingState(), watch = threeLines)
         val transitCode = notification.actions[1].actionIntent
         val intent = org.robolectric.Shadows.shadowOf(transitCode).savedIntent
-        // 第 18 步：发 trackr://transit-code 链接（不再用 OPEN_TRANSIT_CODE action），显式指向 MainActivity
+        // 发送 trackr://transit-code 链接，显式指向 MainActivity
         assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
         assertTrue(intent.dataString, intent.dataString.orEmpty().startsWith("trackr://transit-code?provider="))
         assertEquals("com.trackr.MainActivity", intent.component?.className)

@@ -91,7 +91,7 @@ import org.jetbrains.compose.resources.vectorResource
 internal const val COLLAPSED_FAVORITES_LIMIT = 4
 
 /**
- * 「收藏」：车和路线一个列表（§4.3：key = `stop_x` / `route_x`，contentType 两种）；
+ * 「收藏」：车和路线一个列表（key = `stop_x` / `route_x`，contentType 两种）；
  * 有分组时上面一排 chips（全部 + 各分组），右上角「全部城市 / 仅本市」筛选（有跨城收藏或已开启时出现）+「编辑」；
  * 超过 [COLLAPSED_FAVORITES_LIMIT] 条时默认折叠，底部点「展开全部 / 收起」（issue #61）。
  */

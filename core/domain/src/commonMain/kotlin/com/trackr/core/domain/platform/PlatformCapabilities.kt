@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlin.time.TimeSource
 
 /*
- * 平台能力接口（重构计划 §2.1、§2.8）。
+ * 平台能力接口。
  *
  * commonMain 里的 ViewModel / 引擎只认这些接口；实现放平台层：
  * Android 在 :androidApp（以后是各模块的 androidMain），iOS 在 iosMain。
@@ -43,7 +43,7 @@ val ProcessMonotonicClock: MonotonicClock = object : MonotonicClock {
  * 追踪的控制入口（Android：会话写进 `TrackingRepository` 后启动前台服务；iOS：App 在前台时轮询）。
  * 追踪状态本身只从 `TrackingRepository.sessions` 读，这里只发命令。
  *
- * 可以同时追多项（第 36 步）：[start] 只加一份，不影响其他项；带 `sessionId` 的命令只作用于那一份，
+ * 可以同时追多项：[start] 只加一份，不影响其他项；带 `sessionId` 的命令只作用于那一份，
  * 不传（null）时作用于主会话（还没拆开的旧调用）。
  */
 interface TrackingController {
@@ -69,7 +69,7 @@ interface TrackingController {
     /** 手动「我已上车」（只在路线、一起等的等车阶段有效） */
     fun confirmBoarded(sessionId: String? = null)
 
-    /** 一起等「上了哪辆？」：选了 [busId]，null =「还没上」（第 15 步；弹层在第 21 步） */
+    /** 一起等「上了哪辆？」：选了 [busId]，null =「还没上」 */
     fun chooseBoardedBus(busId: String?, sessionId: String? = null)
 
     /** 一起等里去掉一条线（首页那一张卡点「结束」）：只停这一条 */
@@ -86,7 +86,7 @@ interface TrackingController {
 }
 
 /**
- * 朗读（长辈版「读给我听」，重构计划 §8.6）。Android：TextToSpeech；iOS：AVSpeechSynthesizer。
+ * 朗读（长辈版「读给我听」）。Android：TextToSpeech；iOS：AVSpeechSynthesizer。
  * 朗读引擎第一次用时才初始化，所以能不能读要等 [speak] 返回才知道。
  */
 interface Announcer {
@@ -233,7 +233,7 @@ interface ReminderAlarms {
     fun canScheduleExact(): Boolean
 
     /**
-     * 打开系统的「闹钟和提醒」授权页（第 25 步，提醒编辑页「去设置」）。打不开时返回 false。
+     * 打开系统的「闹钟和提醒」授权页（提醒编辑页「去设置」）。打不开时返回 false。
      * 默认不支持：iOS 没有这个权限。
      */
     fun openExactAlarmSettings(): Boolean = false

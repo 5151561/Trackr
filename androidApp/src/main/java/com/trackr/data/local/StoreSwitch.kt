@@ -5,7 +5,7 @@ import com.trackr.BuildConfig
 import java.io.File
 
 /**
- * 运行时开关 USE_NEW_STORE（重构计划 §2.4、风险 R1）。
+ * 运行时存储开关 USE_NEW_STORE。
  *
  * - 默认值：`BuildConfig.USE_NEW_STORE`（Gradle 属性 `-Ptrackr.useNewStore=false` 可以打一个默认走旧存储的包）。
  * - 运行时覆盖：`files/store_switch` 文件，内容 `old` 走旧存储（SharedPreferences），`new` 走新存储（Room + DataStore），

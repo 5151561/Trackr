@@ -262,7 +262,7 @@ class ScheduledReminderReceiverTest {
 
     @Test
     fun testReminderNotification_tapOpensLineDetailViaTrackrLink() = runBlocking {
-        // 第 18 步：点提醒通知发 trackr://line 链接（原来是 6 个 extra），解析出来还是那条线路详情
+        // 点击提醒通知发送 trackr://line 链接，解析出来对应那条线路详情
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         installFakes(startResult = true)
         val reminder = autoStartReminder("tap-link")

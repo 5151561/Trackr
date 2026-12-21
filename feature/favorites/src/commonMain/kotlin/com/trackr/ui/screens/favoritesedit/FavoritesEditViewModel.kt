@@ -16,13 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 编辑收藏（v3 第 22 步，第 33 步修正）：分组和收藏都在这一页管 —— 拖动排序、改名、删除、改分组。
+ * 编辑收藏：分组和收藏都在这一页管 —— 拖动排序、改名、删除、改分组。
  *
- * 第 33 步之前这里读的是 `IRouteGroupRepository.groups`，那只是「路线」一个视图，首页收藏的车
- * （线路详情点 ☆ 收的「线路 + 候车站」）根本不在里面，所以点进编辑页收藏区是空的、分组也一直是「暂无路线」。
- * 现在读收藏合一仓库的 [FavoritesRepository.favoriteItems]，和首页「收藏」是同一份数据、同一个顺序、同一套分组。
+ * 读收藏合一仓库的 [FavoritesRepository.favoriteItems]，和首页「收藏」是同一份数据、同一个顺序、同一套分组。
  *
- * 分组上仍然保留一次性数据修复（[FavoritesGroupDataFix]），时机和原来一样：进这一页时跑一次。
+ * 进这一页时执行一次分组数据修复（[FavoritesGroupDataFix]）。
  */
 class FavoritesEditViewModel(
     private val favorites: FavoritesRepository,

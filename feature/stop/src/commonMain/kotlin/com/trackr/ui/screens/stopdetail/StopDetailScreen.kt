@@ -97,11 +97,11 @@ import com.trackr.ui.motion.trackrLineOriginSharedBounds
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 站点详情（第 21 步，v3）：无状态，只读 [state]、只发 [StopDetailEvent]。三种样子：
+ * 站点详情：无状态，只读 [state]、只发 [StopDetailEvent]。三种样子：
  * 普通（线路列表 +「选几条一起等」）、选线（勾线 +「收藏 / 一起等这 N 条」）、本站一起等进行中。
  *
- * 一起等进行中**不替换线路列表**：只是在上方多一张「最先到」的小卡片（第 36 步）。
- * 之前整页换成追踪视图，同时追好几条线时这个站的其他线路就都点不进去了。
+ * 一起等进行中**不替换线路列表**：只是在上方多一张「最先到」的小卡片，
+ * 以便同时追踪多条线时仍可点进该站的其他线路。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

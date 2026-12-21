@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** 长辈版单栈导航（第 31 步，§8.4、§8.7）：返回、不支持的页面落首页、deep link 落栈。 */
+/** 长辈版单栈导航测试：返回、不支持的页面落首页、deep link 落栈。 */
 class ElderNavigatorTest {
 
     private val line49 = ScreenKey.LineDetail(

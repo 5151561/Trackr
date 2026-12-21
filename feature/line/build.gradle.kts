@@ -1,5 +1,5 @@
-// :feature:line：线路详情 + 时刻表 + 定时提醒入口（重构计划 §2.2）。ViewModel、Koin 模块、entry、页面都在 commonMain
-// （第 20 步 v3 重写）；共用依赖由约定插件 trackr.kmp.feature 提供。
+// :feature:line：线路详情 + 时刻表 + 定时提醒入口。ViewModel、Koin 模块、entry、页面都在 commonMain，
+// 共用依赖由约定插件 trackr.kmp.feature 提供。
 plugins {
     alias(libs.plugins.trackr.kmp.feature)
 }

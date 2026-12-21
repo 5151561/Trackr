@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * D2（第 11 步）：高德 Key 两槽 → `hasMapKey` → 底栏页签 → [Navigator]，走的是 MainActivity 用的同一个 [rememberVisibleTabs]。
+ * 高德 Key 两槽 → `hasMapKey` → 底栏页签 → [Navigator]，走的是和 [TrackrRoot] 一样的 [rememberVisibleTabs]。
  * 有 / 无 Key、只有 Web Key、只有 Android Key，以及停在「路线规划」时 Key 被清空。
  */
 @RunWith(AndroidJUnit4::class)

@@ -89,7 +89,7 @@ import com.trackr.ui.components.arrival.LineBadge
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
-/** 搜索页发给 Route 的事件（重构计划阶段 D：无状态 `XxxScreen(state, onEvent)`） */
+/** 搜索页发给 Route 的事件（无状态 `XxxScreen(state, onEvent)`） */
 sealed interface SearchEvent {
     data class QueryChanged(val query: String) : SearchEvent
     /** 键盘上的「搜索」：把当前词记进最近搜过 */
@@ -107,7 +107,7 @@ internal const val SEARCH_FIELD_TAG = "search_field"
 internal const val SEARCH_RESULT_LIST_TAG = "search_result_list"
 
 /**
- * v3 搜索页（redesign_v3.html「搜索」）：
+ * 搜索页：
  * - 没输入：只显示最近搜过的词（可单删、全清，全清要确认）。
  * - 有结果：「线路」段每个方向一行（「始发 → 终点」），点了直接进那个方向；「车站」段每站一行。
  * - 没结果：说清楚没找到什么，给一句怎么改。

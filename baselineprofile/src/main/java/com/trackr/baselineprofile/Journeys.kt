@@ -10,7 +10,7 @@ import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 
 /**
- * 关键旅程（重构计划 §4.6）：① 冷启动到首页；② 首页滚动；③ 打开线路详情（含车辆列表与单车跟随）；④ 切到「我的」。
+ * 关键旅程：① 冷启动到首页；② 首页滚动；③ 打开线路详情（含车辆列表与单车跟随）；④ 切到「我的」。
  * Baseline Profile 生成器和 Macrobenchmark 共用。
  *
  * 元素按界面文字/语义找（同时兼容标准版「公交 / 我的」与 Dashboard「BUS / ME」），不改应用业务代码。

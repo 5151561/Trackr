@@ -7,7 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 第 11 步：在「更多」页改 Android Key 后由应用级收集器注入 SDK；启动时的值不重复注入，改 Web Key 不注入 */
+/** 在「我的」中修改 Android Key 后由应用级收集器注入 SDK；启动时的值不重复注入，改 Web Key 不注入 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AmapSdkKeySyncTest {
 

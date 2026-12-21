@@ -11,9 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * - [androidKey]：地图 / 搜索 / 定位 SDK 用，和包名 + 签名 SHA-1 绑定；
  * - [webKey]：restapi.amap.com 用，不绑定包名。
  *
- * 计划 §2.5 把 Key 两槽和由它算出的 [hasMapKey] / [canShowMap] 归在 SettingsRepository 下。
- * 第 9 步把 Key 单独成了这个接口（单独的文件、备份排除），第 11 步就把 [hasMapKey] / [canShowMap] 放在这里，
- * 不并进 SettingsRepository：规则只依赖两个 Key 槽，和别的设置无关。规则见 [AmapKeyRules]。
+ * [hasMapKey] / [canShowMap] 同样由本接口提供，与单独排除备份的高德 Key 存储保持在一起；规则见 [AmapKeyRules]。
  */
 interface AmapKeyRepository {
     val iosKey: StateFlow<String?>
@@ -32,7 +30,7 @@ interface AmapKeyRepository {
     /** 生效的 Web Key：用户填的 > 构建时注入的；都没有为空串。不读 Android 槽 */
     val effectiveWebKey: StateFlow<String>
 
-    /** 底栏是否显示「路线」页签（D2）：Android Key 或 Web Key 有一个（Q18：只有 Web Key 也显示） */
+    /** 底栏是否显示「路线」页签：Android Key 或 Web Key 有一个（只有 Web Key 也显示） */
     val hasMapKey: StateFlow<Boolean>
 
     /** 路线页是否画地图：要 Android Key（地图 SDK 只认它）；没有 Android 地图 SDK 的平台恒为 false */
@@ -50,8 +48,8 @@ interface AmapKeyRepository {
 /**
  * 构建时注入的 Key 和平台能力。
  * @param androidKey Android 是 `BuildConfig.AMAP_ANDROID_KEY`
- * @param webKey Android 是 `BuildConfig.AMAP_WEB_KEY`；iOS 构建时注入（第 35 步）
- * @param hasAndroidMapSdk 平台有没有高德 Android 地图 SDK。iOS 为 false：Android 槽不用，[AmapKeyRepository.canShowMap] 恒为 false（第 38 步之前）
+ * @param webKey Android 是 `BuildConfig.AMAP_WEB_KEY`；iOS 构建时注入
+ * @param hasAndroidMapSdk 平台有没有高德 Android 地图 SDK。iOS 为 false：Android 槽不用，[AmapKeyRepository.canShowMap] 取决于是否有可用地图 SDK
  */
 data class AmapKeyDefaults(
     val androidKey: String = "",
@@ -66,7 +64,7 @@ data class AmapKeyDefaults(
     }
 }
 
-/** 由两槽算出的状态（计划 §2.5 的表） */
+/** 由各 Key 槽算出的状态 */
 data class MapKeyStatus(
     val effectiveAndroidKey: String,
     val effectiveWebKey: String,
@@ -75,7 +73,7 @@ data class MapKeyStatus(
     val effectiveIosKey: String = ""
 )
 
-/** §2.5 两槽规则的纯函数：各槽只看自己（用户填的 > 构建时的），互不回落 */
+/** Key 槽规则的纯函数：各槽只看自己（用户填的 > 构建时的），互不回落 */
 object AmapKeyRules {
 
     fun effective(userKey: String?, buildKey: String): String =

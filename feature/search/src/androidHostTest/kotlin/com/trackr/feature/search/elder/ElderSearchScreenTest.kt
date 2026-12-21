@@ -53,7 +53,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 长辈版搜索（§8.7）：系统语音输入返回的文字进 `SearchViewModel`（测试用 [ActivityResultRegistry] 代替识别界面）；
+ * 长辈版搜索测试：系统语音输入返回的文字进 `SearchViewModel`（测试用 [ActivityResultRegistry] 代替识别界面）；
  * 手机没有语音识别时不显示话筒；结果每个方向一行「始发 → 终点」；浅 / 深 × 字号 1.0 / 1.5 / 2.0 尺寸检查并截图。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -225,7 +225,7 @@ class ElderSearchScreenTest {
         composeTestRule.onNodeWithTag(ElderSearchTags.FIELD).assertIsDisplayed()
     }
 
-    /** §8.7：识别界面（这里是测试用的 ActivityResultRegistry）返回「325路。」，查询词进了 SearchViewModel，也记进最近搜过 */
+    /** 识别界面（这里是测试用的 ActivityResultRegistry）返回「325路。」，查询词进了 SearchViewModel，也记进最近搜过 */
     @Test
     fun recognizerResult_reachesSearchViewModel() {
         installRecognizer()

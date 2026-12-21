@@ -8,7 +8,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
 /**
- * iOS：Application Support/trackr.db，用 BundledSQLiteDriver。iOS 工程第 35 步接入。
+ * iOS：Application Support/trackr.db，用 BundledSQLiteDriver。
  */
 @OptIn(ExperimentalForeignApi::class)
 fun createTrackrDatabase(): TrackrDatabase {

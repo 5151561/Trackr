@@ -18,8 +18,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 第 17 步：[DefaultRoutePlanRepository] 的缓存（原 `FavoritesGroupViewModelTest` 经 ViewModel 端到端测的那部分），
- * 这里直接测仓库：算路按「城市 + 6 位小数坐标 + 15 分钟时间桶」缓存，输入提示按「城市 + 关键字」缓存。
+ * [DefaultRoutePlanRepository] 缓存测试：算路按「城市 + 6 位小数坐标 + 15 分钟时间桶」缓存，输入提示按「城市 + 关键字」缓存。
  */
 class RoutePlanRepositoryTest {
 

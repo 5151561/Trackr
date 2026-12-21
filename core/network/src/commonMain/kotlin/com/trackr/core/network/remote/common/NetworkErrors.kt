@@ -6,7 +6,7 @@ import io.ktor.http.Url
 import kotlinx.io.IOException
 
 /**
- * 网络异常信息去敏：异常和日志里的地址只留 scheme + host + path（重构计划 §2.10「异常信息不带 query」）。
+ * 网络异常信息去敏：异常和日志里的地址只留 scheme + host + path（不带 query）。
  */
 object NetworkErrors {
 

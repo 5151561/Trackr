@@ -88,12 +88,11 @@ data class AddLinePickerState(
 )
 
 /**
- * 路线的实时到站与追踪（第 17 步从 `FavoritesGroupViewModel` 拆出，逻辑原样搬）：
+ * 路线的实时到站与追踪：
  * 分组 ETA 刷新（路线变化后防抖 500 ms、新一轮取消旧一轮）、每程候选线的实时信息与「选中的线」、
  * 给某一程加候选线、开始 / 我上车了 / 下一程 / 结束追踪、临时追踪的路线。
  *
- * 第 17 步仍取 Activity 级的一个实例，收藏页和规划页共用（规划页「开始追踪」用的是收藏页卡片上选中的线，
- * 追踪提示也是同一个），和原来一样；第 22 步做路线详情页时改成按路线一个实例。
+ * 由规划页和路线详情页共用一个应用级实例，保持追踪状态和选中候选线一致。
  */
 @OptIn(FlowPreview::class)
 class RouteDetailViewModel(
@@ -929,7 +928,7 @@ class RouteDetailViewModel(
         trackingController.stopTracking(sessionIdFor(group) ?: return)
     }
 
-    // ---- 路线详情页（第 22 步）：改名、改分组、生成返程、删除、临时方案存成收藏 ----
+    // ---- 路线详情页：改名、改分组、生成返程、删除、临时方案存成收藏 ----
 
     /** 改路线名 */
     fun renameGroup(groupId: String, name: String) {

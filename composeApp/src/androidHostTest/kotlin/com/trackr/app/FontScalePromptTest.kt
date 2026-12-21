@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 系统字体放大时的「试试长辈版」提示（第 30 步，重构计划 §8.2、§8.7）：
+ * 系统字体放大时的「试试长辈版」提示：
  * ≥ 1.3 倍且没点过才弹；点「先不用」后不再弹；点「打开长辈版」切到长辈版主题；1.0 不弹。
  * 用真的 [AppShellViewModel] + 内存设置，走和 [TrackrRoot] 一样的接法。
  */

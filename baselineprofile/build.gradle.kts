@@ -1,4 +1,4 @@
-// 第 27 步：Baseline Profile 生成器 + Macrobenchmark（重构计划 §4.6）。
+// Baseline Profile 生成器 + Macrobenchmark。
 // 都要连真机跑，单元测试（./gradlew test）不包含它们：
 //   生成 Baseline Profile：./gradlew :androidApp:generateBaselineProfile
 //   跑基准：./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest

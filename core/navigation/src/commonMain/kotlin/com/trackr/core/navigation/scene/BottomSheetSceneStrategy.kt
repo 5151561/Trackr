@@ -17,11 +17,11 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 
 /**
- * 弹层型目的地（重构计划 §3.7）：entry 的 metadata 带 [bottomSheet] 时，叠在上一页上用 [ModalBottomSheet] 显示。
+ * 弹层型目的地：entry 的 metadata 带 [bottomSheet] 时，叠在上一页上用 [ModalBottomSheet] 显示。
  * 拷自 nav3-recipes 的 bottomsheet recipe（`navigation3-ui` 1.2.0 只自带 `DialogSceneStrategy`）。
  *
- * 用法：`entry<ScreenKey.Xxx>(metadata = BottomSheetSceneStrategy.bottomSheet()) { … }`；
- * 第 21 步「上了哪辆？」、第 22 步「收藏弹层」接上。返回手势 / 下滑 / 点外面都走 [SceneStrategyScope.onBack]，即 `Navigator.back()`。
+ * 用法：`entry<ScreenKey.Xxx>(metadata = BottomSheetSceneStrategy.bottomSheet()) { … }`。
+ * 返回手势 / 下滑 / 点外面都走 [SceneStrategyScope.onBack]，即 `Navigator.back()`。
  *
  * 要排在非弹层的 strategy 前面（NavDisplay 找不到弹层时退回单页显示）。
  */

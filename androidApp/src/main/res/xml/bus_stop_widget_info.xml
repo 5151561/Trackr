@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 第 26 步：周期刷新改由 WorkManager 每 30 分钟跑一次（BusStopWidgetWorker），这里不再让系统定时 onUpdate。
+<!-- 周期刷新由 WorkManager 每 30 分钟执行一次（BusStopWidgetWorker），不再由系统定时触发 onUpdate。
      文件名和 initialLayout 不变：Glance 首次画出前桌面先显示它 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"

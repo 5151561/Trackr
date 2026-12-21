@@ -49,9 +49,9 @@ import kotlinx.serialization.json.Json
 /**
  * 统一实时公交数据仓库实现（过渡用）。
  *
- * 设置、搜索历史经 [TransitLocalStore] 存取（第 9 步）：USE_NEW_STORE 开时是 DataStore `trackr_settings` + Room，
- * 关时是原来的 SharedPreferences `trackr_prefs`；这里的逻辑两边共用一份。
- * 收藏（车、路线、分组）第 14 步整个转给 [DefaultFavoritesRepository]，和 RouteGroupRepository 用同一份。
+ * 设置、搜索历史经 [TransitLocalStore] 存取：USE_NEW_STORE 开时是 DataStore `trackr_settings` + Room，
+ * 关时是 SharedPreferences `trackr_prefs`；这里的逻辑两边共用一份。
+ * 收藏（车、路线、分组）全部委托给 [DefaultFavoritesRepository]，和 RouteGroupRepository 共用同一份数据。
  * 实时查询（附近、站点、线路、时刻表、搜索、定位城市）委托给 commonMain 的 [DefaultRealtimeRepository]。
  *
  * 构造时把存储整个读一次（和旧版一样是同步的，调用方在 IO 线程上读；见 StorageBackend）；之后的改动先改内存里的

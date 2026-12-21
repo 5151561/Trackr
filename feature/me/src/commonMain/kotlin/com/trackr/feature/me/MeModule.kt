@@ -20,7 +20,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * 「我的」页签的 ViewModel（第 25 步）。
+ * 「我的」页签的 ViewModel。
  *
  * 平台不一定有的能力用 `getOrNull()`：状态栏胶囊 `LiveUpdateAccess`、应用内更新 `UpdateChecker`（都只有 Android）、
  * 版本号 `AppVersionInfo`、判上车判定记录 `BoardingTraceLog`。iOS 没绑定时对应那一行不显示。

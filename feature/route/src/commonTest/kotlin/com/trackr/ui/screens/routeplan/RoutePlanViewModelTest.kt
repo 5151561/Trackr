@@ -40,9 +40,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 第 17 步：原 `FavoritesGroupViewModelTest`（:androidApp，Robolectric）里测输入提示、算路、「我的位置」、
- * 高德 Key 只读、方案存收藏的几条，搬到这里测 [RoutePlanViewModel]。
- * 算路缓存 / 时间桶另在 :core:data 的 RoutePlanRepositoryTest 直接测仓库。
+ * [RoutePlanViewModel] 单元测试：覆盖输入提示、算路、「我的位置」、高德 Key 只读、方案存收藏及页面状态事件。
+ * 算路缓存 / 时间桶另在 `:core:data` 的 `RoutePlanRepositoryTest` 直接测仓库。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePlanViewModelTest {
@@ -273,7 +272,7 @@ class RoutePlanViewModelTest {
 
     @Test
     fun amapKeys_followRepository_legacyWebSlotNotUsedAsAndroidKey() = runTest(main.dispatcher) {
-        // 第 11 步：Key 在「更多」页改，这个 VM 只读、跟着仓库走。
+        // Key 在「我的 → 高德 Key」页改，这个 VM 只读、跟着仓库走。
         // 两槽规则本身（原 customAmapApiKey_doesNotFallBackToLegacyWebSlot）在 :core:data 的 AmapKeyRepositoryTest
         val store = MemoryAmapKeyStore(web = "legacy_single_key")
         val amapKeys = DefaultAmapKeyRepository.create(store, SerialWriter(CoroutineScope(Dispatchers.Unconfined)))
@@ -319,7 +318,7 @@ class RoutePlanViewModelTest {
         assertEquals("甲站", reverse.destinationStopName)
     }
 
-    // ---------------- 第 24 步：页面状态与事件 ----------------
+    // ---------------- 页面状态与事件 ----------------
 
     private fun scheme(id: String, minutes: Int, transfers: Int, walk: Int): AmapTransitSchemeResult =
         sampleScheme(id).copy(durationMinutes = minutes, transferCount = transfers, walkingMeters = walk)

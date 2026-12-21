@@ -38,9 +38,7 @@ data class SearchUiState(
 )
 
 /**
- * 线路 / 站点搜索（第 17 步从 HomeViewModel 拆出来，逻辑照搬）。
- *
- * 第 23 步起是 entry 级（重构计划 §3.4）：离开搜索页就清掉，再进来是空的。
+ * 线路 / 站点搜索 ViewModel（entry 级：离开搜索页就清掉，再进来是空的）。
  * 输入框文字存 [SavedStateHandle]，进程被杀后回到搜索页，词还在，并按它重搜一次。
  */
 class SearchViewModel(

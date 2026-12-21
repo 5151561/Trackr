@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * 长辈版 Token（重构计划 §8.3，设计稿 docs/design/redesign_v3_elder.html）。
+ * 长辈版 Token。
  * 语义名和标准版一样，组件不需要知道模式：
  * - 配色：黑字白底 / 白字黑底，正文对背景 ≥ 7:1；品牌蓝、go、warn 加深（深色里提亮）；
  * - 字号：eta 56sp，item 22sp，正文 20sp，最小 18sp（都用 sp，系统字体放大再叠加）；

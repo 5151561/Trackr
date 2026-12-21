@@ -30,7 +30,7 @@ import org.robolectric.shadows.ShadowTextToSpeech
 import java.util.Locale
 
 /**
- * 「读给我听」的 Android 实现（第 33 步，重构计划 §8.6、§8.7）：Robolectric 的 ShadowTextToSpeech 模拟引擎。
+ * 「读给我听」的 Android 实现测试：使用 Robolectric 的 ShadowTextToSpeech 模拟引擎。
  * 初始化回调由测试手动触发；没装引擎 / 不支持中文 / 超时都要降级为 false（页面据此提示用户）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)

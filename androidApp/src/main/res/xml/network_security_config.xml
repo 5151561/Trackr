@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  明文 http 白名单（第 29 步，替换原来的 android:usesCleartextTraffic="true"）。
+  明文 http 白名单（替代全局 android:usesCleartextTraffic="true"）。
 
   本工程自己的接口全是 https：高德 Web 服务
   restapi.amap.com、城市列表 cdn/fastly.jsdelivr.net 与 raw.githubusercontent.com、版本检查

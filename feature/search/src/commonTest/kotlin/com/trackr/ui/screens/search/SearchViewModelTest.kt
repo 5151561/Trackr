@@ -179,7 +179,7 @@ class SearchViewModelTest {
         assertEquals("线路6", viewModel.uiState.value.searchHistory.last())
     }
 
-    // ---- 新增（bus-search.md §5.1） ----
+    // ---- 防抖、取消与搜索行为 ----
 
     @Test
     fun query_debounces300ms_thenSearchesOnce() = runTest(main.dispatcher) {
@@ -408,7 +408,7 @@ class SearchViewModelTest {
         assertEquals(center.second, call.userLng)
     }
 
-    // ---- 第 23 步：输入存 SavedStateHandle（重构计划 §3.4、§3.8） ----
+    // ---- 输入存 SavedStateHandle ----
 
     @Test
     fun query_isWrittenToSavedStateHandle() = runTest(main.dispatcher) {

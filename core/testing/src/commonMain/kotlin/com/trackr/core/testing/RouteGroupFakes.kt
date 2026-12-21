@@ -21,8 +21,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
 /*
- * 第 17 步：路线 / 收藏分组相关的 Fake（原 FavoritesGroupViewModelTest 用 :androidApp 的真实 RouteGroupRepository，
- * 搬进 commonTest 后看不到 :androidApp，这里给一份同样转调 DefaultFavoritesRepository 的实现）。
+ * 路线 / 收藏分组相关的 Fake（供 commonTest 使用，同样转调 DefaultFavoritesRepository）。
  */
 
 /**

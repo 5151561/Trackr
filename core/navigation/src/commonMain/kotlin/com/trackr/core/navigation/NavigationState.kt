@@ -27,7 +27,7 @@ import androidx.savedstate.serialization.encodeToSavedState
 import kotlinx.serialization.PolymorphicSerializer
 
 /**
- * 记住导航状态：每个顶层页签一条返回栈 + 当前页签，都能跨配置变更和进程重建恢复（§3.3、§3.8）。
+ * 记住导航状态：每个顶层页签一条返回栈 + 当前页签，都能跨配置变更和进程重建恢复。
  * 页签集合在一次组合里必须固定（每条栈各占一个 `rememberSerializable` 槽位）；以后页签动态显示 / 隐藏，
  * 栈照样都建，可见性交给 [Navigator.onTabsChanged]。
  */
@@ -43,11 +43,11 @@ fun rememberNavigationState(
         stateSerializer = ScreenKey.serializer(),
         configuration = configuration,
     ) { mutableStateOf(start) }
-    // 升级前恢复出来的当前页签可能已经不是页签了（第 17 步删了「收藏」页签）：回到起始页签
+    // 升级前恢复出来的当前页签可能已经不在顶层页签列表里（如旧版「收藏」页签）：回到起始页签
     remember(current, topLevel) {
         if (current.value !in topLevel) current.value = start
     }
-    // 每条栈跟着页签名走，不按调用位置。第 17 步页签从 4 个变 3 个，按位置存的话旧版存下的第 3 条（收藏）会被「更多」拿走
+    // 每条栈跟着页签名走，不按调用位置，避免页签数量变更后旧版存档的栈错配给其他页签
     val stackSaver = remember(configuration) { navBackStackSaver(configuration) }
     val stacks = topLevel.associateWith { tab ->
         // key(tab) 给每条栈独立的组合身份，等价于以前 saveable 的自定义 key（循环里按位置会互相抢槽位）
@@ -103,19 +103,18 @@ class NavigationState(
 
     /**
      * 起始页签垫底、当前页签在上（recipe 的 exit-through-home 写法）：非起始页签根页按返回会回到起始页签。
-     * 第 16 步 `MainActivity` 不用这个（见 [stacksShown]），计划 §3.1 的返回规则留到第 17 步改 3 页签时启用。
      */
     val stacksInUse: List<ScreenKey>
         get() = if (topLevel == start) listOf(start) else listOf(start, topLevel)
 
     /**
-     * 交给 NavDisplay 的栈。[startUnderneath] = false 时只给当前页签的栈：和第 16 步之前一样，
+     * 交给 NavDisplay 的栈。[startUnderneath] = false 时只给当前页签的栈：
      * 非首页页签根页按返回直接交给系统（退出 App），切页签是整条栈替换（转场走 push）。
      */
     fun stacksShown(startUnderneath: Boolean): List<ScreenKey> =
         if (startUnderneath) stacksInUse else listOf(topLevel)
 
-    /** 「当前页签是 [tab]，且它停在根页」（第 16 步首页轮询开关用过；第 17 步起轮询改由首页 Route 的生命周期控制） */
+    /** 当前页签是 [tab]，且它停在根页。 */
     fun isShowingRootOf(tab: ScreenKey): Boolean =
         topLevel == tab && stacks[tab]?.lastOrNull() == tab
 
@@ -124,11 +123,11 @@ class NavigationState(
         stacksShown(startUnderneath).flatMap { stacks.getValue(it) }
 
     /**
-     * 每条栈各自一组 decorator（保存页内状态 + ViewModel 作用域），切页签不会清掉另一条栈的状态（修 N2）；
+     * 每条栈各自一组 decorator（保存页内状态 + ViewModel 作用域），切页签不会清掉另一条栈的状态；
      * 只有真的从某条栈里弹出的 entry 才清它的 rememberSaveable 状态和 ViewModel。
      *
-     * 所有 entry 共用一个 `ResultEventBus`（§3.5）：弹层用 `LocalResultEventBus.current.sendResult(…)` 回传一次性结果，
-     * 上一页用 `ResultEffect<T> { … }` 收（第 22 步「收藏弹层 → 规划页『去看看』」用）。
+     * 所有 entry 共用一个 `ResultEventBus`：弹层用 `LocalResultEventBus.current.sendResult(…)` 回传一次性结果，
+     * 上一页用 `ResultEffect<T> { … }` 接收。
      */
     @Composable
     fun toDecoratedEntries(

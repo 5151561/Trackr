@@ -24,9 +24,9 @@ import com.trackr.ui.motion.rememberOnDemandSharedLauncher
 import org.jetbrains.compose.resources.getString
 
 /**
- * 站点详情的有状态外壳：收集状态、轮询随 RESUMED 启停（§4.4）、一次性提示、导航。
+ * 站点详情的有状态外壳：收集状态、轮询随 RESUMED 启停、一次性提示、导航。
  *
- * @param screen 画哪个页面：标准版 [StopDetailScreen]，长辈版 `ElderStopDetailScreen`（§8.5：共用 ViewModel 和事件处理，只换页面）。
+ * @param screen 画哪个页面：标准版 [StopDetailScreen]，长辈版 `ElderStopDetailScreen`（共用 ViewModel 和事件处理，只换页面）。
  *   `messageHost` 是一次性提示的宿主（[UserMessageHost]，标准版 Snackbar、长辈版点「知道了」才关），页面放进自己的布局里
  */
 @Composable
@@ -43,7 +43,7 @@ internal fun StopDetailRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // 只在页面处于前台（RESUMED）时轮询；回桌面、锁屏或被其他页面覆盖时停止（重构计划 §4.4）
+    // 只在页面处于前台（RESUMED）时轮询；回桌面、锁屏或被其他页面覆盖时停止
     LifecycleResumeEffect(viewModel) {
         viewModel.onScreenResumed()
         onPauseOrDispose { viewModel.onScreenPaused() }

@@ -17,8 +17,8 @@ import com.trackr.deeplink.DeepLinkIntents
 import kotlinx.coroutines.CancellationException
 
 /**
- * 桌面小组件的 receiver。第 26 步迁 Glance：类名、Manifest 里的声明和 `bus_stop_widget_info.xml` 都不变，
- * 升级前已经加到桌面上的小组件继续由它接管（R9）。界面见 [BusStopWidget]，取数见 [BusStopWidgetUpdater]。
+ * 桌面小组件的 Glance receiver。类名、Manifest 声明和 `bus_stop_widget_info.xml` 保持不变，
+ * 以兼容升级前已添加到桌面的小组件。界面见 [BusStopWidget]，取数见 [BusStopWidgetUpdater]。
  */
 class BusStopWidgetProvider : GlanceAppWidgetReceiver() {
 
@@ -79,7 +79,7 @@ class BusStopWidgetProvider : GlanceAppWidgetReceiver() {
     }
 }
 
-/** 收藏的线路详情链接（小组件主视图、动态快捷方式共用；§3.6） */
+/** 收藏的线路详情链接（小组件主视图、动态快捷方式共用） */
 internal fun FavoriteStationLine.lineDetailLink(): String = DeepLinkUris.line(
     cityId = cityId,
     lineId = lineId,

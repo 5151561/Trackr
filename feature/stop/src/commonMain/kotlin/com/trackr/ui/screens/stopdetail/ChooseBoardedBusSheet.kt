@@ -32,7 +32,7 @@ import com.trackr.ui.icons.TrackrIcons
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 「上了哪辆？」（§2.6 第 ④ 条）：点「我上车了」时不同线的车同时在站、定位又分不清才有。
+ * 「上了哪辆？」：点「我上车了」时不同线的车同时在站、定位又分不清才有。
  * 是导航弹层 `ScreenKey.ChooseBoardedBus`：外面的 ModalBottomSheet 由 `BottomSheetSceneStrategy` 套，这里只画内容。
  * 选完、或待选已经没了（[ChooseBoardedBusState.Closed]）就调 [onClose] 把自己从栈里拿掉。
  */

@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * 一次性提示（计划 §2.1 UDF）：放在 UiState 的 `userMessages` 里，页面显示完回调 `MessageShown(id)` 再删。
- * 页面用 [MeMessageHost] 显示（第 34 步：`UserMessageHost`，长辈版换常驻提示）。
+ * 一次性提示（UDF）：放在 UiState 的 `userMessages` 里，页面显示完回调 `MessageShown(id)` 再删。
+ * 页面用 [MeMessageHost]（基于 `UserMessageHost`，长辈版换常驻提示）显示。
  */
 data class UserMessage(val id: Long, val text: String)
 
@@ -20,7 +20,7 @@ internal fun List<UserMessage>.plusMessage(text: String): List<UserMessage> =
     this + UserMessage(id = (maxOfOrNull { it.id } ?: 0L) + 1, text = text)
 
 /**
- * 「我的」页签里跨页的提示（Koin single）：编辑页保存 / 删除后马上返回，提示交给「我的」页显示（§3.5：结果走共享的状态，不走回调）。
+ * 「我的」页签里跨页的提示（Koin single）：编辑页保存 / 删除后马上返回，提示交给「我的」页显示（结果走共享的状态，不走回调）。
  */
 class MeNotices {
     private val _messages = MutableStateFlow<List<UserMessage>>(emptyList())

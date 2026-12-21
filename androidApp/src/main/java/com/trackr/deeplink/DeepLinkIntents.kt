@@ -11,10 +11,10 @@ import com.trackr.core.navigation.deeplink.DeepLinkParser
 import com.trackr.core.navigation.deeplink.DeepLinkUris
 
 /**
- * Intent 和 `trackr://` 链接之间的转换（重构计划 §3.6）。`MainActivity` 只调这里和 [DeepLinkParser]。
+ * Intent 和 `trackr://` 链接之间的转换。`MainActivity` 只调这里和 [DeepLinkParser]。
  *
  * - 新：小组件、快捷方式、提醒通知、通知「乘车码」按钮发 `ACTION_VIEW` + `trackr://` data，显式指向 [MainActivity]。
- *   Manifest 不注册 `trackr://` 的 intent-filter，别的 App 不能隐式打开（§3.6、[IS]）。
+ *   Manifest 不注册 `trackr://` 的 intent-filter，别的 App 不能隐式打开。
  * - 旧（兼容一个版本，之后删）：6 个 `extra_*`（已固定到桌面的旧快捷方式、还没刷新的小组件、已发出的提醒通知）
  *   和 `OPEN_TRANSIT_CODE` action（旧版静态快捷方式、已发出的追踪通知）。先转成链接，再走同一个解析器和校验。
  */

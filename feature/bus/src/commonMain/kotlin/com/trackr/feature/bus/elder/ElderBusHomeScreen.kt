@@ -106,14 +106,14 @@ internal object ElderBusHomeTags {
     fun nearbyLine(key: String) = "elder_home_line_$key"
 }
 
-/** 长辈版首页列附近几个站（§8.5：附近 3 个站） */
+/** 长辈版首页列附近几个站（附近 3 个站） */
 internal const val ELDER_NEARBY_STOPS = 3
 
 /**
- * 长辈版首页（设计稿 redesign_v3_elder.html「首页」，§8.5）。和标准版共用 [BusHomeUiState] / `BusHomeViewModel`。
+ * 长辈版首页。和标准版共用 [BusHomeUiState] / `BusHomeViewModel`。
  *
  * 顶栏城市名 +「设置」；大搜索框；正在提醒的车（只有最先到的一辆，没有一起等的多线细节）；
- * 「我常坐的车」一张卡一辆车（全部收藏，没有分组 chips、没有「编辑」）；车卡和提醒卡上有「读给我听」（第 33 步）；「离你最近」3 个站；
+ * 「我常坐的车」一张卡一辆车（全部收藏，没有分组 chips、没有「编辑」）；车卡和提醒卡上有「读给我听」；「离你最近」3 个站；
  * 底部固定「出示乘车码」。没有下拉刷新（靠首页 3 秒自动刷新）、没有长按和滑动手势；提示要点「知道了」才关。
  */
 @Composable

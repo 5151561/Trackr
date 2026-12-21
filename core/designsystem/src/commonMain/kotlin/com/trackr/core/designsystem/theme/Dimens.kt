@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * v3 间距与尺寸，通过 `TrackrTheme.dimens` 读取。长辈版（第 30 步）换一套值，字段名不变。
+ * 间距与尺寸 Token，通过 `TrackrTheme.dimens` 读取。长辈版替换一套值，字段名不变。
  */
 @Immutable
 data class TrackrDimens(

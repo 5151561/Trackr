@@ -89,7 +89,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 定时提醒编辑页（第 25 步新增）：改时间、改重复日、开关「到点自动追踪」、删除。
+ * 定时提醒编辑页：改时间、改重复日、开关「到点自动追踪」、删除。
  * 线路和上车站不在这里改，顶部那一行可以跳回线路页。
  *
  * 开了「到点自动开始追踪」但系统没给精确闹钟权限时，页面里提示一句并给「去设置」（[ReminderEditUiState.showExactAlarmHint]）。

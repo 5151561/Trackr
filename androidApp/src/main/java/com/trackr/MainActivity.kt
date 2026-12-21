@@ -29,7 +29,7 @@ import org.koin.android.ext.android.get
 
 /**
  * 应用唯一的 Activity：edge-to-edge、把 Intent 交给 [DeepLinkIntents] / `DeepLinkParser`（小组件、快捷方式、通知的
- * `trackr://` 链接，§3.6），其余都在 `:composeApp` 的 [TrackrRoot] 里。
+ * `trackr://` 链接），其余都在 `:composeApp` 的 [TrackrRoot] 里。
  *
  * 导出的（桌面图标要用），所以链接可能来自别的 App：解析器只认 `trackr://` 已知的几种、校验 id，不转发 Intent。
  */
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         // 页面跳转和乘车码都只在新 Intent 上处理；配置变更 / 进程重建恢复时不重放历史链接。
         handleIntent(intent, navigate = savedInstanceState == null)
 
-        // 根 Composable（主题、底栏、导航）第 17 步搬进 :composeApp 的 TrackrRoot
+        // 根 Composable（主题、底栏、导航）位于 :composeApp 的 TrackrRoot
         setContent {
             TrackrRoot(
                 deepLink = pendingDeepLink,

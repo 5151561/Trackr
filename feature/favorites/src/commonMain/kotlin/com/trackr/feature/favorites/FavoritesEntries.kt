@@ -11,8 +11,8 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * 编辑收藏页的导航入口（第 22 步）。
- * 旧收藏页（`ScreenKey.FavoritesGroup`）已删除，首页「编辑」、路线卡的「去看看」都进这一页。
+ * 编辑收藏页的导航入口。
+ * 首页「编辑」、路线卡的「去看看」都进这一页。
  */
 fun EntryProviderScope<NavKey>.favoritesEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.FavoritesEdit> {

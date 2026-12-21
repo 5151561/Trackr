@@ -10,7 +10,7 @@ import com.trackr.core.model.TransitLeg
 import com.trackr.core.model.WatchLine
 
 /**
- * 站点页「收藏」一组一起等的线（第 21 步，v3「选几条一起等」）：存成只有 1 程、没有下车站的路线；
+ * 站点页「收藏」一组一起等的线：存成只有 1 程、没有下车站的路线；
  * 下次开始这条路线时按一起等追（[TrackingEngine.begin]）。两个方向的换算都在这里，保证存进去的能原样读回。
  */
 object WatchTogetherRoute {

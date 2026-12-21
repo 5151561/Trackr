@@ -45,7 +45,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 
 /**
- * 这次启动用的整套本地存储（第 9 步）。按 [StoreSwitch] 选新旧：
+ * 本次启动使用的整套本地存储。按 [StoreSwitch] 选新旧：
  *
  * - 新：Room `trackr.db` + DataStore `trackr_settings` / `trackr_amap_keys` / `tracking_session`。打开时先跑 [LegacyLibraryMigration]
  *   （旧 SharedPreferences -> 新存储，只读不删）。**迁移出任何错，这次启动就退回旧存储**，用户看到的还是原来的数据，
@@ -58,14 +58,14 @@ class StorageBackend private constructor(
     /** true = 新存储 */
     val usesNewStore: Boolean,
     private val rawTransitStore: TransitLocalStore,
-    /** 收藏合一（车、路线、收藏分组、合一索引；第 14 步） */
+    /** 收藏合一（车、路线、收藏分组、合一索引） */
     private val rawFavoritesStore: FavoritesStore,
     val reminderStore: ReminderStore,
     private val reminderScheduleStateLazy: Lazy<ReminderScheduleState>,
     val amapKeys: AmapKeyRepository,
-    /** 追踪会话（第 12 步）：新存储落 DataStore `tracking_session.json`；旧存储只在内存里（和之前一样，进程没了就没了） */
+    /** 追踪会话：新存储落 DataStore `tracking_session.json`；旧存储只在内存里（进程结束后清空） */
     val trackingSessionStore: TrackingSessionStore,
-    /** 线路站表磁盘缓存（第 20 步）：新存储落 Room `line_stops_cache`；旧存储没有 */
+    /** 线路站表磁盘缓存：新存储落 Room `line_stops_cache`；旧存储没有 */
     val lineStopsCache: LineStopsCache,
     /** 新存储这次启动的迁移结果；旧存储为 null */
     val migrationReport: LegacyLibraryMigration.Report?,
@@ -144,7 +144,7 @@ class StorageBackend private constructor(
             return openLegacy(appContext, writeScope)
         }
 
-        /** 构建时注入的高德 Key（local.properties / 环境变量），两槽各自兜底（§2.5） */
+        /** 构建时注入的高德 Key（local.properties / 环境变量），两槽各自兜底 */
         private fun amapKeyDefaults() = AmapKeyDefaults(
             androidKey = BuildConfig.AMAP_ANDROID_KEY,
             webKey = BuildConfig.AMAP_WEB_KEY,

@@ -57,7 +57,7 @@ internal object ElderStopTags {
 }
 
 /**
- * 长辈版站点页（§8.5，第 34 步）。和标准版共用 `StopDetailViewModel` / [StopDetailUiState] 和 `StopDetailRoute` 的事件处理。
+ * 长辈版站点页。和标准版共用 `StopDetailViewModel` / [StopDetailUiState] 和 `StopDetailRoute` 的事件处理。
  *
  * 顶栏「← 返回」+ 站名；同名几个站台时一行一个大按钮选方向；每条线一张卡（线路号、「→ 终点」、大字到站、运营时间），
  * 点卡片去长辈线路页（在那里「车快到时叫我」「收藏」）；底部固定「出示乘车码」。

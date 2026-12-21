@@ -35,7 +35,7 @@ fun EntryProviderScope<NavKey>.searchEntries(navigator: TrackrNavigator) {
 }
 
 /**
- * 长辈版搜索（§8.4、8.5，第 34 步）：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderSearchScreen]。
+ * 长辈版搜索：同一个 Key、同一个 ViewModel 和事件处理，只换成 [ElderSearchScreen]。
  * 长辈版每页底部都有「出示乘车码」：选了默认平台就直接打开，「每次询问」才弹选择（和其他页一样）。
  */
 fun EntryProviderScope<NavKey>.elderSearchEntries(navigator: TrackrNavigator) {
@@ -90,14 +90,14 @@ val searchModule = module {
 }
 
 /**
- * 搜索页 Route：取 entry 级的 [SearchViewModel]（重构计划 §3.4），把 [SearchEvent] 翻成 VM 调用和导航。
+ * 搜索页 Route：取 entry 级的 [SearchViewModel]，把 [SearchEvent] 翻成 VM 调用和导航。
  * 跳转只在页面 RESUMED 时做，防连点重复入栈（和原来的 dropUnlessResumed 一样）。
  */
 @Composable
 fun SearchRoute(
     navigator: TrackrNavigator,
     viewModel: SearchViewModel = koinViewModel(),
-    /** 画哪个页面：标准版 [SearchScreen]，长辈版 [ElderSearchScreen]（§8.5：共用 ViewModel 和事件处理，只换页面） */
+    /** 画哪个页面：标准版 [SearchScreen]，长辈版 [ElderSearchScreen]（共用 ViewModel 和事件处理，只换页面） */
     screen: @Composable (state: SearchUiState, queryText: String, onEvent: (SearchEvent) -> Unit) -> Unit = { state, queryText, onEvent ->
         SearchScreen(state = state, queryText = queryText, onEvent = onEvent)
     }

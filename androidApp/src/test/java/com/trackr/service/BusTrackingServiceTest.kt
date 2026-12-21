@@ -315,7 +315,7 @@ class BusTrackingServiceTest {
         assertTrue(shadowOf(service).isForegroundStopped)
     }
 
-    // ---------------------------------------------------------------- 一起等（第 15 步）
+    // ---------------------------------------------------------------- 一起等
 
     private fun watchTarget() = TrackingTarget.WatchTogether(
         cityId = "034",
@@ -513,7 +513,7 @@ class BusTrackingServiceTest {
         assertFalse(trackingRepository.legState.value.isActive)
     }
 
-    // ---------------------------------------------------------------- 同时追多项（第 36 步）
+    // ---------------------------------------------------------------- 同时追多项
 
     @Test
     fun completedForegroundRoute_cleansUpNotificationsAndKeepsOtherLineRunning() {

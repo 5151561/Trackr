@@ -28,7 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** 追踪器写进 updatedAtMillis 的「现在」（第 7 步起由调用方传入），这些用例不看它 */
+/** 追踪器写进 updatedAtMillis 的「现在」（由调用方传入），这些用例不看它 */
 private const val NOW_MILLIS = 1_000_000L
 
 /**
@@ -2281,7 +2281,7 @@ class TrackingEngineTest {
 
     @Test
     fun engine_route_usesTargetAlertThreshold_onEveryLeg() {
-        // 第 25 步：路线每一程都按目标里的到站前提醒（「我的」全局设置），不再写死 2；切到下一程也一样
+        // 路线每一程都按目标里的到站前提醒（「我的」全局设置），不再写死 2；切到下一程也一样
         val target = routeTarget().withAlertThresholdStops(3)
         val first = assertNotNull(TrackingEngine.begin("s1", 1, target, NOW_MILLIS))
         assertEquals(3, first.state.alertThresholdStops)
@@ -2696,11 +2696,11 @@ class TrackingEngineTest {
         assertFalse(TrackingEngine.wantsLocation(singleTarget()))
         // 单线路只有开着「上车后自动结束追踪」才用定位（issue #32）
         assertTrue(TrackingEngine.wantsLocation(singleTarget(), stopAfterBoarding = true))
-        // Q17：一起等也用定位判上车
+        // 一起等也用定位判上车
         assertTrue(TrackingEngine.wantsLocation(watchTarget(watchLine("L1", "325"))))
     }
 
-    // ================================================================ 一起等（第 15 步）
+    // ================================================================ 一起等
     // 上车站「科技园站」在每条线上都是第 5 站，坐标 STOP_LAT/STOP_LNG；线路详情第 n 站在 A 以北 (n-5)×111 米
 
     private fun watchLine(id: String, name: String, order: Int = 5) =
@@ -3258,7 +3258,7 @@ class TrackingEngineTest {
         assertTrue(stale.effects.isEmpty())
     }
 
-    // ================================================================ 站点页收藏的一起等路线（第 21 步）
+    // ================================================================ 站点页收藏的一起等路线
 
     @Test
     fun watchRoute_roundTrip_keepsLinesAndStop() {

@@ -1,11 +1,11 @@
 package com.trackr.core.domain.platform
 
 /*
- * 第 17 步从 `:androidApp` 下沉的几个平台能力接口：功能模块（`:feature:*`）看不到 `:androidApp`，
+ * 平台能力接口：功能模块（`:feature:*`）看不到 `:androidApp`，
  * 要用的平台能力都经这里的接口注入，实现留在 `:androidApp` 或对应 feature 的 androidMain。
  */
 
-/** 把高德 Android Key 注入 SDK（Android：`AmapSdkManager.applyApiKey`；iOS 第 38 步） */
+/** 把高德 Key 注入 SDK（Android：`AmapSdkManager.applyApiKey`） */
 fun interface AmapSdkKeyApplier {
     fun apply(customKey: String?)
 }

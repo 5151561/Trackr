@@ -102,7 +102,7 @@ data class ArrivalDisplay(
 }
 
 /**
- * 到站文字统一入口（纯函数，只依赖 kotlinx-datetime 和 kotlin 标准库，第 7 步原样搬进 :core:domain）。
+ * 到站文字统一入口（纯函数，只依赖 kotlinx-datetime 和 kotlin 标准库）。
  *
  * 两步：[stateFor] 由实时数据判出状态，[format] 把状态变成文字。
  * 「快到 / 已到」只认 [ArrivalRules]：ETA 1..45 秒，坐标缺失时不信站间插值。

@@ -54,7 +54,7 @@ import com.trackr.feature.line.resources.line_rail_bus
 import com.trackr.feature.line.resources.line_rail_waiting
 import org.jetbrains.compose.resources.stringResource
 
-// 第 20 步：挪到 commonMain，只保留纵向时间轴（横向走向条与 RouteRailLayoutMode 已删除）
+// 纵向时间轴走向条（commonMain）
 
 /**
  * 车牌简写转换函数：

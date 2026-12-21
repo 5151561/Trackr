@@ -189,7 +189,6 @@ class MeViewModel(
             is MeEvent.SetShowOnLockScreen -> settings.setShowOnLockScreen(event.enabled)
             MeEvent.OpenLiveUpdateSettings -> liveUpdateAccess?.openSettings()
             MeEvent.OpenAlertChannelSettings -> notificationHealthAccess?.openAlertChannelSettings()
-            // 第 30 步只换主题；长辈版导航和页面在第 31–34 步
             is MeEvent.SetElderMode -> settings.setUiMode(if (event.enabled) UiMode.Elder else UiMode.Standard)
             is MeEvent.SetRailMode -> settings.setRailMode(event.mode)
             is MeEvent.SetThemeMode -> settings.setThemeMode(event.mode)

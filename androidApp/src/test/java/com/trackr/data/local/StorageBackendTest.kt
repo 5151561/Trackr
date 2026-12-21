@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * 整套存储端到端（第 9 步）：旧 SharedPreferences 里的数据，经新存储读出来和经旧存储读出来**完全一样**；
+ * 整套存储端到端测试：旧 SharedPreferences 里的数据，经新存储读出来和经旧存储读出来**完全一样**；
  * 旧文件不被改动；USE_NEW_STORE 来回切不丢改动；新存储打不开时退回旧存储。
  */
 @RunWith(RobolectricTestRunner::class)

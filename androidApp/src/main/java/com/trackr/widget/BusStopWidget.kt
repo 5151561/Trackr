@@ -59,7 +59,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 桌面「实时公交候车卡」（第 26 步从 RemoteViews 迁 Glance，外观照 `widget_bus_stop.xml`）。
+ * 桌面「实时公交候车卡」（基于 Glance 实现，外观与 `widget_bus_stop.xml` 保持一致）。
  *
  * 收藏从 [BusStopWidgetUpdater.currentFavorite] 的仓库直接收集，收藏变了界面马上换；
  * 实时结果由 [BusStopWidgetUpdater] 一次取数后写进每个实例的 Glance 状态（[publishEta]）。

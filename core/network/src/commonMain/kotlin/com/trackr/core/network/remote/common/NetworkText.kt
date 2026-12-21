@@ -3,7 +3,7 @@ package com.trackr.core.network.remote.common
 import kotlinx.coroutines.CancellationException
 
 /**
- * 和 runCatching 一样，但协程取消照常往上抛，不包成失败结果（重构计划 §2.10「取消不当成失败」）。
+ * 和 runCatching 一样，但协程取消照常往上抛，不包成失败结果。
  */
 inline fun <T> suspendRunCatching(block: () -> T): Result<T> = try {
     Result.success(block())
@@ -52,7 +52,7 @@ fun ByteArray.toLowerHex(): String {
 /**
  * 定点格式化，小数点永远是 `.`，结果和 JVM 的 `String.format(Locale.ROOT, "%.${digits}f", value)` 一致：
  * 先取 double 的最短十进制表示，再按「四舍五入（HALF_UP）」截到 [digits] 位。
- * commonMain 没有 `String.format`（重构计划 §2.10）。
+ * commonMain 没有 `String.format`，因此在这里提供纯 Kotlin 实现。
  */
 fun formatFixed(value: Double, digits: Int): String {
     require(digits >= 0) { "digits 不能为负" }

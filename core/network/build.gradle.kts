@@ -1,6 +1,6 @@
 // 网络层：KMP（Android + iosArm64 + iosSimulatorArm64）。
 // Ktor 客户端（Android 用 OkHttp 引擎、iOS 用 Darwin 引擎）、高德 Web API、Trackr 数据源协议客户端（CustomTransitProvider，
-// 不内置任何第三方数据源），以及请求合并缓存 SingleFlightCache 和 LRU。重构计划 §2.2、§2.10。
+// 不内置任何第三方数据源），以及请求合并缓存 SingleFlightCache 和 LRU。
 plugins {
     alias(libs.plugins.trackr.kmp.library)
     alias(libs.plugins.kotlin.plugin.serialization)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/line 的页面文案（第 28 步从代码里搬出来）。 -->
+<!-- feature/line 的页面文案。 -->
 <resources>
     <string name="line_rail_waiting">候车中</string>
     <string name="line_rail_bus">车辆</string>
@@ -38,7 +38,7 @@
     <!-- 临时改道提示（部分数据源只在线路名里写「（临时改道）」） -->
     <string name="line_detail_diversion_body">这条线正在%1$s，走向和站点可能和平时不同，以下面的站点为准</string>
     <string name="line_detail_track_this">追踪这班车</string>
-    <!-- 长辈版线路页 / 换站（第 32 步） -->
+    <!-- 长辈版线路页 / 换站 -->
     <string name="line_elder_pick_stop_title">在哪一站上车？</string>
     <string name="line_elder_bus_here">车在这</string>
     <string name="line_elder_bus_coming">车快到</string>

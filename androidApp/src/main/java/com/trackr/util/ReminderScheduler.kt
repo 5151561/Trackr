@@ -21,10 +21,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 定时提醒硬件闹钟调度器 (AlarmManager)
  *
- * 第 4 步从 object 改成类，由 Koin 提供单例，接收器注入它；第 7 步起实现 `:core:domain` 的 [ReminderAlarms]。
- * 每个提醒上次排的触发时刻记在 [ReminderScheduleState] 里（第 9 步）：USE_NEW_STORE 开时在 Room
- * `reminder.lastScheduledTriggerAt`，关时在原来的 `trackr_reminder_schedule_state` 文件。
- * 原来的 object `ReminderScheduler` 已删（只有文件名还沿用旧名）；纯函数和常量在伴生对象里。
+ * 由 Koin 提供单例，实现 `:core:domain` 的 [ReminderAlarms]，接收器直接注入使用。
+ * 每个提醒上次排的触发时刻记在 [ReminderScheduleState] 中：USE_NEW_STORE 开启时存 Room
+ * `reminder.lastScheduledTriggerAt`，关闭时存 `trackr_reminder_schedule_state` 文件。
+ * 纯函数和常量位于伴生对象中。
  */
 class ReminderAlarmScheduler(
     context: Context,

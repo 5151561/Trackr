@@ -46,7 +46,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /**
- * 旧 SharedPreferences -> Room / DataStore（重构计划第 9 步、风险 R1）。
+ * 旧 SharedPreferences -> Room / DataStore 迁移测试。
  * 每个旧 key 都有一条「读旧 JSON」用例；损坏的 JSON 不崩、原文原样备份；旧文件迁移前后一字不差。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -321,7 +321,7 @@ class LegacyLibraryMigrationTest {
         assertEquals("bad-2", backupFile("trackr_prefs_favorites_json_2.json").readText())
     }
 
-    // ---- 收藏合一索引 favorite_items_json（第 14 步） ----
+    // ---- 收藏合一索引 favorite_items_json ----
 
     private val legacyItems = listOf(
         FavoriteItemRecord(FavoriteItemType.ROUTE, "route-2", groupId = "home", sortOrder = 0),

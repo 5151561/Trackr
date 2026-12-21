@@ -41,7 +41,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
         )
     }
 
-    // 路线详情（第 22 步）：和规划页共用一个 RouteDetailViewModel，追踪状态两边一致
+    // 路线详情：和规划页共用一个 RouteDetailViewModel，追踪状态两边一致
     entry<ScreenKey.RouteDetail> { key ->
         val appOwner = LocalAppViewModelStoreOwner.current
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)

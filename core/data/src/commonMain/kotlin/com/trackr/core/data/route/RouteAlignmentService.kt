@@ -32,9 +32,7 @@ import kotlin.uuid.Uuid
 const val MAX_VISIBLE_SCHEMES = 4
 
 /**
- * 路线（换乘组）与实时公交源的对齐（重构计划 §2.5、§2.10 的 RouteAlignmentService）。
- *
- * 第 17 步从 `FavoritesGroupViewModel` 原样搬来，逻辑不变：找真实线路走向与站序、对齐整组 / 规划方案、
+ * 路线（换乘组）与实时公交源的对齐服务：找真实线路走向与站序、对齐整组 / 规划方案、
  * 生成返程路线，以及合成候选线路的对齐备忘（命中 24 小时、没命中 10 分钟）。
  * Koin `single`：规划页、路线详情、编辑收藏共用一份备忘。
  *

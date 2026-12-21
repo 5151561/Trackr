@@ -92,9 +92,9 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 关于页（第 25 步从 `androidMain` 的旧页改成 commonMain）。
+ * 关于页。
  *
- * 「检查更新」只有 Android 有（`AboutUiState.canCheckUpdates`，§2.9）；iOS 走 App Store，这一行不显示。
+ * 「检查更新」只有 Android 有（`AboutUiState.canCheckUpdates`）；iOS 走 App Store，这一行不显示。
  * 应用图标是设计系统里的公交图标，不读平台 Manifest，保证 iOS 也画得出来。
  */
 @Composable

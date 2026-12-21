@@ -28,7 +28,7 @@ import kotlinx.serialization.builtins.serializer
 import java.io.File
 
 /**
- * 旧数据一次性搬家（只在 Android；重构计划 §2.4、第 9 步、风险 R1）。
+ * 旧数据一次性搬家（只在 Android）。
  *
  * 规则：
  * 1. **旧文件一个 key 都不删、不改**。回退旧版本、或把 USE_NEW_STORE 关掉，都还能读到原样的数据。
@@ -44,7 +44,7 @@ import java.io.File
  * 第一次装新版、库文件丢了重建、或者中间用旧存储跑过（代数 +1，见 :androidApp 的 StoreSwitch），都会再导一次；
  * 再导时只替换旧文件里**有**的那几项，旧文件里没有的保持库里的。
  *
- * 收藏合一索引（第 14 步）：旧文件里只有用旧存储跑过第 14 步以后的版本才有 `favorite_items_json`，有就一起导入；
+ * 收藏合一索引：旧文件里只有在支持收藏合一的版本下用旧存储运行过才有 `favorite_items_json`，有就一起导入；
  * 没有时不动库里的索引，启动时 DefaultFavoritesRepository 按车和路线对账补齐（车在前、路线在后，顺序和以前一样）。
  */
 class LegacyLibraryMigration(
@@ -57,7 +57,7 @@ class LegacyLibraryMigration(
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
-    /** 导入结果，写进日志和第 9 步报告 */
+    /** 导入结果，用于记录迁移日志 */
     data class Report(
         val ran: Boolean,
         /** 每项导入的条数；没导（旧文件里没有，或 JSON 坏了）的不在表里 */

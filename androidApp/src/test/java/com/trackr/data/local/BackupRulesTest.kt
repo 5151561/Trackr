@@ -17,7 +17,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 /**
- * 备份规则跟着存储文件名走（重构计划 §2.4、风险 R22）：
+ * 备份规则与存储文件名保持一致：
  * 高德 Key 和追踪会话不能随备份去别的设备；收藏数据库和设置必须能恢复。
  * 改了 DataStore / Room 的文件名而没改备份规则时，这里先失败。
  */

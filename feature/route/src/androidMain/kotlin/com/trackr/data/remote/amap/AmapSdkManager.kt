@@ -34,7 +34,7 @@ object AmapSdkManager {
     @Volatile
     private var lastInitError: String? = null
 
-    /** 构建时注入的 Key（原来直接读 `:androidApp` 的 `BuildConfig.AMAP_*`；第 17 步起由 `MapSdkInitializer` 在启动时传进来） */
+    /** 构建时注入的 Key（由 `MapSdkInitializer` 在启动时传入） */
     @Volatile
     private var builtInAndroidKey: String = ""
 

@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** 第 25 步：开始追踪时把「我的」里的到站前提醒写进目标 */
+/** 开始追踪时将「我的」里的到站前提醒站数写入目标 */
 @RunWith(RobolectricTestRunner::class)
 class AndroidTrackingControllerTest {
 

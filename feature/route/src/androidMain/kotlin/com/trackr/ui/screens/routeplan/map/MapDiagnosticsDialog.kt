@@ -28,8 +28,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
 /**
- * 地图诊断信息：把包名 / SHA-1 / 实际生效的 Key 摆出来，方便对照高德控制台排查。
- * 第 24 步从旧 `RoutePlanScreen.kt` 原样搬来（只在 Android 有）。
+ * 地图诊断信息（仅 Android）：把包名 / SHA-1 / 实际生效的 Key 摆出来，方便对照高德控制台排查。
  */
 @Composable
 internal fun MapDiagnosticsDialog(

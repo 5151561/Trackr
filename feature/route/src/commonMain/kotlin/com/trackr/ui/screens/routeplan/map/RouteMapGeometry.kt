@@ -7,7 +7,7 @@ import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.ProvinceCityCatalog
 
-// 地图要画什么（纯函数，第 24 步从旧 RoutePlanScreen 的 AmapRealVectorMapView 里拆出来，平台实现只管画）。
+// 地图要画什么（纯函数，平台实现只管画）。
 // 所有点都是 GCJ-02（高德方案自带的坐标就是 GCJ-02）。
 
 /** 选中方案的一个覆盖物；平台实现按列表顺序画（先画的在下面） */

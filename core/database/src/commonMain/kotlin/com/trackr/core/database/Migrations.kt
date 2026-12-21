@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /**
- * 1 -> 2（第 14 步，收藏合一）：加 `favorite_item`，按现有数据填好，别的表一行不动。
+ * 1 -> 2（收藏合一）：加 `favorite_item`，按现有数据填好，别的表一行不动。
  *
  * 顺序：先是收藏的车（按原来的 `position`），后面接路线（按收藏页原来的顺序：`sortOrder`，相同时按 `position`）。
  * sortOrder 从 0 连续编号。

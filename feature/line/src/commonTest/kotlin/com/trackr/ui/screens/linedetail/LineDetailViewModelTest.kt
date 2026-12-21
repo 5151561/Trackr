@@ -46,7 +46,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 第 17 步：ViewModel 改拿拆开的接口，这里把三个 Fake 放在一起，保留原测试里 `fakeRepository.xxx` 的写法
+ * 组合线路详情所需的三个 Fake 仓库，方便测试里按 `fakeRepository.xxx` 访问。
  */
 private class LineFakes(city: TransitCity, groups: List<FavoriteGroup> = emptyList()) {
     val settings = FakeSettingsRepository(city)
@@ -240,7 +240,7 @@ class LineDetailViewModelTest {
         assertFalse(viewModel.uiState.value.showTransitCodeButton)
     }
 
-    // ---------- 读给我听（第 33 步） ----------
+    // ---------- 读给我听 ----------
 
     @Test
     fun readAloud_speaksSameArrivalAsMainCard() = runTest(main.dispatcher) {
@@ -1086,7 +1086,7 @@ class LineDetailViewModelTest {
         testScheduler.runCurrent()
 
         assertEquals(1, cache.writes.size)
-        // 站表没变：沿用同一个实例，头部和站序不跟着轮询重组（§4.4）
+        // 站表没变：沿用同一个实例，头部和站序不跟着轮询重组
         assertTrue(firstStatic === viewModel.uiState.value.static)
     }
 

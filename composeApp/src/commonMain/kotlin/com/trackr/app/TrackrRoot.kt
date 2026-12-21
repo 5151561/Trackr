@@ -92,11 +92,11 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * 应用的根 Composable（重构计划 §2.2、§3.3、§8.4）：主题和导航结构都按 [AppShellViewModel] 的界面模式选——
+ * 应用的根 Composable：主题和导航结构都按 [AppShellViewModel] 的界面模式选——
  * 标准版是底栏 + 各页签的返回栈（[TrackrNavApp]），长辈版是一条栈、没有底栏（[ElderNavApp]）。
- * 第 17 步从 `MainActivity` 原样搬来；`MainActivity` 只剩 Intent 处理和 `setContent { TrackrRoot(…) }`。
+ * `MainActivity` 只负责 Intent 处理和 `setContent { TrackrRoot(…) }`。
  *
- * @param deepLink 待落栈的链接（`DeepLinkParser` 解析小组件 / 快捷方式 / 通知的 `trackr://` 得到，§3.6）。
+ * @param deepLink 待落栈的链接（`DeepLinkParser` 解析小组件 / 快捷方式 / 通知的 `trackr://` 得到）。
  *   落完调 [onDeepLinkConsumed]，调用方把它清掉（一次性消费）。乘车码链接不入栈，由平台层直接处理，不传进来。
  */
 @Composable
@@ -105,7 +105,7 @@ fun TrackrRoot(
     onDeepLinkConsumed: () -> Unit = {},
     onAmapPrivacyAccepted: () -> Unit = {}
 ) {
-    // 界面模式在 NavDisplay 之上读（§8.2）：决定主题和导航结构（标准版 / 长辈版，§8.4）
+    // 界面模式在 NavDisplay 之上读：决定主题和导航结构（标准版 / 长辈版）
     val shellViewModel = koinViewModel<AppShellViewModel>()
     val shell by shellViewModel.shell.collectAsStateWithLifecycle()
     val reducedMotion = rememberSystemReducedMotion()
@@ -171,7 +171,7 @@ fun TrackrRoot(
                     val privacyConsent by amapKeys.privacyConsent.collectAsStateWithLifecycle()
                     // 长辈版没有地图规划，不建地图会话
                     PlatformHost(enabled = privacyConsent == true && displayed.uiMode == UiMode.Standard) {
-                        // 标准版 3 个页签各一条栈；长辈版一条栈、没有底栏（§8.4）。切换模式时新模式从首页开始（Q9）
+                        // 标准版 3 个页签各一条栈；长辈版一条栈、没有底栏。切换模式时新模式从首页开始
                         UiModeNavHost(
                             uiMode = displayed.uiMode,
                             standard = {
@@ -227,7 +227,7 @@ private fun TrackrNavApp(
     onAmapPrivacyAccepted: () -> Unit,
     onAllowThemeSnapshotChanged: (Boolean) -> Unit = {},
 ) {
-    // 3 个页签各一条返回栈 + 当前页签，跨进程重建恢复（:core:navigation，重构计划 §3.3）
+    // 3 个页签各一条返回栈 + 当前页签，跨进程重建恢复（:core:navigation）
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
 
@@ -258,10 +258,10 @@ private fun TrackrNavApp(
         }
     }
 
-    // 收藏变化后同步桌面快捷方式与小组件：第 4 步起在应用级作用域里做（见 FavoritesShortcutWidgetSync）
-    // 首页轮询开关：第 17 步起由首页 Route 的 LifecycleStartEffect 控制（重构计划 §4.4）
+    // 收藏变化后同步桌面快捷方式与小组件：在应用级作用域里做（见 FavoritesShortcutWidgetSync）
+    // 首页轮询开关：由首页 Route 的 LifecycleStartEffect 控制
 
-    // 来自桌面小组件、快捷方式或通知栏的跳转（§3.6）：合成返回栈，按返回回到页签根页。一次性消费，重放结果也不变
+    // 来自桌面小组件、快捷方式或通知栏的跳转：合成返回栈，按返回回到页签根页。一次性消费，重放结果也不变
     // 首帧就带着的链接（冷启动）：只有它需要补关首页轮询，见下面
     val coldStartLink = remember { deepLink }
     LaunchedEffect(deepLink) {
@@ -484,7 +484,7 @@ private fun TrackrNavApp(
                     ),
                     onBack = { navigator.back() },
                     modifier = Modifier.fillMaxSize().trackrLayoutTrace("nav_display"),
-                    // 弹层型目的地（§3.7）：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
+                    // 弹层型目的地：entry 带 BottomSheetSceneStrategy.bottomSheet() 就叠在上一页上；其余照常单页
                     sceneStrategies = remember { listOf(BottomSheetSceneStrategy<NavKey>()) },
                     transitionSpec = navTransitions.push,
                     popTransitionSpec = navTransitions.pop,

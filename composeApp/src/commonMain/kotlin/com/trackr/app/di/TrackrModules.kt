@@ -21,7 +21,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /**
- * 路线规划 / 收藏共用的数据层对象（第 17 步从 `FavoritesGroupViewModel` 拆出来，都是 `single`）：
+ * 路线规划 / 收藏共用的数据层对象（都是 `single`）：
  * 对齐备忘、算路 / 输入提示缓存跟着进程，规划页、路线、编辑收藏共用一份。
  * 迁移版本号 [LocalMigrationFlags] 由平台层提供（Android：存在设置里）。
  */
@@ -35,7 +35,7 @@ val routeDataModule: Module = module {
     single { FavoritesGroupDataFix(groupRepository = get(), alignment = get(), migrationFlags = get()) }
 }
 
-/** 根级壳状态（界面模式、字号提示，§8.2）；TrackrRoot 在 Activity 级取 */
+/** 根级壳状态（界面模式、字号提示）；TrackrRoot 在 Activity 级取 */
 val appShellModule: Module = module {
     viewModel { AppShellViewModel(settings = get()) }
 }

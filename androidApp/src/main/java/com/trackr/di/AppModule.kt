@@ -96,14 +96,14 @@ val appModule: Module = module {
     single { TransitProviderCoordinator(get<DelegatingCustomTransitProvider>()) }
     single { AmapTransitApiClient(get()) }
 
-    // 本地存储（第 9 步）：按 USE_NEW_STORE 选新（Room + DataStore，打开时先导入旧数据）或旧（SharedPreferences）
+    // 本地存储：按 USE_NEW_STORE 选新（Room + DataStore，打开时先导入旧数据）或旧（SharedPreferences）
     single { StorageBackend.open(androidContext(), get(AppScopeQualifier)) } onClose { it?.close() }
     single<TransitLocalStore> { get<StorageBackend>().transitStore }
     single<FavoritesStore> { get<StorageBackend>().favoritesStore }
     single<ReminderStore> { get<StorageBackend>().reminderStore }
     single<ReminderScheduleState> { get<StorageBackend>().reminderScheduleState }
     single<AmapKeyRepository> { get<StorageBackend>().amapKeys }
-    // 线路站表磁盘缓存（第 20 步，只用来先显示）
+    // 线路站表磁盘缓存（只用于先显示）
     single<LineStopsCache> { get<StorageBackend>().lineStopsCache }
 
     single<ITransitRepository> {
@@ -116,9 +116,9 @@ val appModule: Module = module {
             fetchScope = get(AppScopeQualifier)
         )
     }
-    // 收藏合一（第 14 步）：唯一一份，TransitRepository 和 RouteGroupRepository 都转调它
+    // 收藏合一：唯一一份，TransitRepository 和 RouteGroupRepository 都转调它
     single<DefaultFavoritesRepository> { RouteGroupRepository.openFavorites(get<FavoritesStore>()) }
-    // 拆开的仓库接口（重构计划 §2.5）：第 9 步换存储之前都是同一个 TransitRepository
+    // 细粒度仓库接口绑定
     single<SettingsRepository> { get<ITransitRepository>() }
     single<FavoritesRepository> { get<DefaultFavoritesRepository>() }
     single<RealtimeRepository> { get<ITransitRepository>() }
@@ -135,7 +135,7 @@ val appModule: Module = module {
 
     // 收藏真变了才同步桌面快捷方式和小组件（原来挂在 MainActivity 的组合里）
     single { FavoritesShortcutWidgetSync(androidContext(), get(), get(AppScopeQualifier)) }
-    // 桌面小组件取数（第 26 步）：所有实例共用一次请求，走 RealtimeRepository 的合并缓存
+    // 桌面小组件取数：所有实例共用一次请求，走 RealtimeRepository 的合并缓存
     single { BusStopWidgetUpdater(favoritesRepository = get(), realtime = get()) }
 
     // 原来是 object 的有状态组件，改成类后由 Koin 提供唯一实例
@@ -153,13 +153,13 @@ val appModule: Module = module {
     single {
         ArrivalAlertNotifier(
             liveProgressNotifier = get(),
-            // 强提醒的锁屏可见性跟常驻通知同一份设置（D3）
+            // 强提醒的锁屏可见性跟常驻通知共用同一份设置
             showOnLockScreenSetting = { get<ITransitRepository>().showOnLockScreen.value }
         )
     }
     single<ReminderAlarms> { ReminderAlarmScheduler(androidContext(), get()) }
 
-    // 追踪会话的唯一数据源（第 12 步）：UI、通知动作、追踪服务都读写它
+    // 追踪会话的唯一数据源：UI、通知动作、追踪服务都读写它
     single<TrackingRepository> {
         DefaultTrackingRepository(
             store = get<StorageBackend>().trackingSessionStore,
@@ -187,8 +187,8 @@ val appModule: Module = module {
             appScope = get(AppScopeQualifier)
         )
     }
-    // AmapSdkKeyApplier（把 Key 注入高德 SDK）第 17 步随 SDK 封装挪到 :feature:route 的 routeAndroidModule
-    // 用户改了 Android Key 就重新注入 SDK（第 11 步：Key 对话框在「更多」页，不再由规划页 VM 注入）
+    // AmapSdkKeyApplier（把 Key 注入高德 SDK）随 SDK 封装提供于 :feature:route 的 routeAndroidModule
+    // 用户修改 Android Key 后重新注入 SDK
     single { AmapSdkKeySync(get(), get(), get(AppScopeQualifier)) }
 
     // 原来每个 AboutViewModel 都新建一个检查器，这里保持 factory
@@ -201,6 +201,6 @@ val appModule: Module = module {
 
 /**
  * 启动时装载的全部 Koin 模块；`KoinGraphVerifyTest` 逐个校验。
- * 第 17 步：原来的 viewModelModule 拆进各功能模块（`:composeApp` 的 [trackrModules]），页面要的 Android 能力在 [platformBridgeModule]。
+ * 各功能模块的 ViewModel 定义在 `:composeApp` 的 [trackrModules]，页面所需的 Android 能力由 [platformBridgeModule] 提供。
  */
 val appModules: List<Module> = listOf(appModule, platformBridgeModule) + trackrModules

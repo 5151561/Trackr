@@ -48,7 +48,7 @@ class LiveProgressNotifier(
     internal val themes = NotificationThemes(settings)
 
     /**
-     * 一起等时通知要多写的东西（第 15 步）：等车时的几条线（按到站先后）和「上了哪辆？」待选。
+     * 一起等时通知附加信息：等车时的几条线（按到站先后）和「上了哪辆？」待选。
      * 单线路、路线传 null。
      */
     data class WatchNotice(
@@ -534,7 +534,7 @@ class LiveProgressNotifier(
     }
 
     /**
-     * 一起等的通知文字（第 15 步，R6：只写前 2 条）。
+     * 一起等的通知文字（最多展示前 2 条）。
      * - 等车：标题写最先到的那辆（「325 4 分钟到 科技园」），正文写它的小字和第 2 条线（「还有 2 站 · M194 9 分钟」）
      * - 「上了哪辆？」：标题写哪几条线都在站
      * - 乘车：没有下车站，写还有几站到终点
@@ -604,7 +604,7 @@ class LiveProgressNotifier(
     }
 
     /**
-     * 「乘车码」按钮：打开 App 的乘车码入口（`trackr://transit-code?provider=`，和桌面快捷方式一样，§3.6）。
+     * 「乘车码」按钮：打开 App 的乘车码入口（`trackr://transit-code?provider=`，与桌面快捷方式一致）。
      * 默认平台选了「每次询问」或读不到时，装了支付宝用支付宝，否则云闪付。
      */
     private fun transitCodePendingIntent(context: Context, requestCode: Int): PendingIntent {
@@ -625,7 +625,7 @@ class LiveProgressNotifier(
         )
     }
 
-    /** 点通知本身：有「上了哪辆？」待选发 `trackr://tracking/board?session=`（§3.6），否则只拉起 App（页面不变） */
+    /** 点通知本身：有「上了哪辆？」待选发 `trackr://tracking/board?session=`，否则只拉起 App（页面不变） */
     internal fun contentIntent(context: Context, watch: WatchNotice?): Intent {
         val sessionId = watch?.sessionId.orEmpty()
         if (watch?.boardChoice != null && sessionId.isNotBlank()) {
@@ -831,12 +831,12 @@ class LiveProgressNotifier(
         /** 读取失败时的兜底值，与设置项默认值（开启）一致；常驻通知和强提醒共用 */
         internal const val LIVE_NOTIFICATION_ENABLED_FALLBACK = true
 
-        /** 锁屏开关关掉时锁屏上的标题（D3） */
+        /** 锁屏开关关掉时锁屏上的标题 */
         internal const val LOCK_SCREEN_PUBLIC_TITLE = "追客 · 追踪中"
 
         /**
-         * 「乘车码」按钮在 [NotificationAction] 里的标识。第 18 步起按钮发的是 `trackr://transit-code` 链接，
-         * 这个 action 只剩旧版兼容（已发出的旧通知，`DeepLinkIntents` 还认它）。
+         * 「乘车码」按钮在 [NotificationAction] 里的标识。按钮当前发的是 `trackr://transit-code` 链接，
+         * 这个 action 仅保留用于兼容已发出的旧版通知（`DeepLinkIntents` 仍识别它）。
          */
         const val ACTION_OPEN_TRANSIT_CODE = "com.github.u5151561.trackr.action.OPEN_TRANSIT_CODE"
     }

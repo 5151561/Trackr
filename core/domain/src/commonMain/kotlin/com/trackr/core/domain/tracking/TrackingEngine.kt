@@ -16,7 +16,7 @@ import com.trackr.core.model.TransitLeg
 import com.trackr.core.model.UserFix
 
 /**
- * 追踪状态机（纯函数，重构计划 §2.6）。
+ * 追踪状态机（纯函数）。
  *
  * 合并了原来分散的逻辑：单线选车与提醒（[SingleLegTracker]）、路线两阶段与提醒编排（[GroupLegTracker]）、
  * 定位判上车（[BoardingDetector]）、定位档位（[LocationCadence]）、到站口径（[ArrivalRules]），
@@ -165,7 +165,7 @@ object TrackingEngine {
 
             is TrackingTarget.Route -> {
                 val group = target.group
-                // 第 21 步：站点页收藏的「1 程、没有下车站」的路线按一起等追（否则上车即到「终点」）
+                // 站点页收藏的「1 程、没有下车站」的路线按一起等追（否则上车即到「终点」）
                 val watch = WatchTogetherRoute.watchTargetOf(group, target.alertThresholdStops)
                 if (watch != null) {
                     WatchTogetherTracker.begin(
@@ -182,7 +182,7 @@ object TrackingEngine {
                 }
             }
 
-            // 一起等：只有 1 程、没有下车站的临时路线（第 15 步）
+            // 一起等：只有 1 程、没有下车站的临时路线
             is TrackingTarget.WatchTogether -> WatchTogetherTracker.begin(sessionId, generation, target, nowMillis)
         }
 
@@ -321,11 +321,11 @@ object TrackingEngine {
                     (target.nextTarget != null && wantsLocation(target.nextTarget!!, stopAfterBoarding))
                 ))
 
-    // ---------------------------------------------------------------- 一起等（第 15 步）
+    // ---------------------------------------------------------------- 一起等
 
     /**
      * 一起等 / 路线多线等车这一轮要请求什么；不是多线等车、或已上车（上车后按 [TrackingSession.leg] 请求那一条线）时为 null。
-     * 等车：1 次站点请求，条数不影响请求数（Q8）；待确认 / 「上了哪辆？」：只请求在站车所在的线（Q16）。
+     * 等车：1 次站点请求，条数不影响请求数；待确认 / 「上了哪辆？」：只请求在站车所在的线。
      */
     fun watchPollPlan(session: TrackingSession): WatchPollPlan? = WatchTogetherTracker.plan(session)
 
@@ -661,7 +661,7 @@ object TrackingEngine {
      * 手动“我已上车”：锁定待确认的车，否则锁 order 在 A..A+1 且离上车站 A 最近的车，切入 ON_BOARD；
      * 锁不到时下一次轮询按同样规则补锁。不在等车阶段时返回 null（什么都不做）。
      *
-     * 一起等按 §2.6 的一条规则在所有在等的线里选（见 `WatchTogetherTracker.confirmBoarded`）：分不清时写
+     * 一起等按统一判车规则在所有在等的线里选（见 `WatchTogetherTracker.confirmBoarded`）：分不清时写
      * `boardChoice`、会话仍在等车；选中后会话切到那条线（代际号 +1）。
      *
      * @param lastBuses 最近一次成功轮询拿到的在途车辆

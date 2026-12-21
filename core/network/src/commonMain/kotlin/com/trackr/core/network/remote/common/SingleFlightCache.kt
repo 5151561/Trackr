@@ -21,7 +21,7 @@ import kotlinx.coroutines.async
  * - 只缓存成功结果，失败不缓存；[ttlMillis] <= 0 时只做去重不缓存。
  * - 缓存按 LRU 淘汰，最多 [maxEntries] 条。
  *
- * commonMain 写法（重构计划 §2.10、R21）：锁用 atomicfu 的 [SynchronizedObject]（JVM 上就是 synchronized），
+ * commonMain 实现：锁用 atomicfu 的 [SynchronizedObject]（JVM 上就是 synchronized），
  * LRU 用普通 LinkedHashMap「读时删了再插」维护顺序，时间从注入的单调时钟 [clock] 读。
  */
 class SingleFlightCache<K : Any, V : Any>(

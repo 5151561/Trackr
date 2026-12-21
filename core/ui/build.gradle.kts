@@ -1,5 +1,5 @@
 // 业务通用组件：KMP + Compose Multiplatform（Android + iosArm64 + iosSimulatorArm64）。
-// 被两个以上 feature 用的东西放这里（重构计划 §2.2）：组件和轮询协调器等纯逻辑都在 commonMain；
+// 被两个以上 feature 用的东西放这里：组件和轮询协调器等纯逻辑都在 commonMain；
 // androidMain / iosMain 只放平台实现（剪贴板），androidMain 另有 LiveUpdateSettings 接口。
 plugins {
     alias(libs.plugins.trackr.kmp.library)
@@ -22,7 +22,7 @@ kotlin {
             implementation(libs.compose.mp.foundation)
             implementation(libs.compose.mp.ui)
             implementation(libs.compose.mp.material3)
-            // :core:designsystem 的图标（Res.drawable.*，第 19 步乘车码按钮等 commonMain 组件用）
+            // :core:designsystem 的图标（Res.drawable.*，乘车码按钮等 commonMain 组件用）
             implementation(libs.compose.mp.components.resources)
             implementation(libs.jetbrains.lifecycle.viewmodel)
             implementation(libs.jetbrains.lifecycle.runtime.compose)

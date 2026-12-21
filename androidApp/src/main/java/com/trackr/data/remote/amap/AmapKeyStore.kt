@@ -21,8 +21,7 @@ import android.content.SharedPreferences
  * 因此不做槽位互换：值保留在 Web 槽位，Android 槽位为空时回落 BuildConfig 内置 Key，
  * 不再拿 Web 槽位的值去喂 SDK（否则只填了 Web Key 的用户会"SDK 必败 + Web 重试"）。
  *
- * 第 4 步从 object 改成类，由 Koin 提供单例。状态都在 [PREFS_NAME] 文件里，实现仍是伴生对象里的原函数，
- * 实例只绑定应用 Context。
+ * 由 Koin 提供单例；状态保存在 [PREFS_NAME] 文件中，实例仅绑定应用 Context。
  */
 class AmapKeyStorage(context: Context) {
 

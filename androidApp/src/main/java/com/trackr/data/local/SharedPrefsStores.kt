@@ -23,10 +23,9 @@ import kotlinx.serialization.json.Json
 import com.trackr.data.remote.amap.AmapKeyStorage as LegacyAmapKeyStore
 
 /*
- * 旧存储：原来的 SharedPreferences + JSON（USE_NEW_STORE 关掉时用，风险 R1）。
+ * 旧存储：SharedPreferences + JSON（USE_NEW_STORE 关闭时使用）。
  *
- * 这些类是第 9 步之前三个仓库里读写 SharedPreferences 的代码原样搬出来的：文件名、key、JSON 格式、
- * 损坏时的备份（148d67c）、apply() 的写法都没变。旧存储至少保留一个发版周期，之后整体删掉。
+ * 保留原有的文件名、key、JSON 格式、损坏时的备份以及 apply() 写入方式，用于兼容回退。
  */
 
 private val legacyJson = Json {
@@ -44,7 +43,7 @@ private inline fun <reified T> decodeOrEmpty(raw: String?): List<T> {
     }
 }
 
-/** `trackr_prefs`：设置、搜索历史、收藏页数据修复版本号（收藏的车第 14 步由 [SharedPrefsFavoritesStore] 读写） */
+/** `trackr_prefs`：设置、搜索历史、收藏页数据修复版本号（收藏的车由 [SharedPrefsFavoritesStore] 读写） */
 class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLocalStore {
 
     constructor(context: Context) : this(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
@@ -52,7 +51,7 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
     override suspend fun load(): TransitLocalSnapshot = TransitLocalSnapshot(
         // 旧版 hasSavedCity = prefs.contains(...)；存的是空串时也算存过
         selectedCityJson = if (prefs.contains(KEY_SELECTED_CITY)) prefs.getString(KEY_SELECTED_CITY, null).orEmpty() else null,
-        // D1：旧的聚合配置按和新存储导入同样的规则落成主数据源（只读，不改旧文件）
+        // 旧的聚合配置按和新存储导入同样的规则落成主数据源（只读，不改旧文件）
         engineMode = LegacyDataSource.resolve(
             engineMode = prefs.getString(KEY_ENGINE_MODE, null),
             aggregatedPriority = prefs.getString(KEY_AGGREGATED_PRIORITY, null)
@@ -210,7 +209,7 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
 
 /**
  * `trackr_route_groups`：路线、收藏分组、合一索引；JSON 损坏时先把原文存到 `<key>_corrupt_backup_<时间戳>`（只留最新一份）。
- * 第 14 步起不再单独当存储用，由 [SharedPrefsFavoritesStore] 调用。
+ * 由 [SharedPrefsFavoritesStore] 调用，不单独作为存储入口使用。
  */
 class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
 
@@ -242,7 +241,7 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
         }
     }
 
-    /** 合一索引（第 14 步新增）；没存过为 null。损坏时先备份原文，也给 null（仓库按车和路线现有的顺序重新推出来） */
+    /** 合一索引；没存过为 null。损坏时先备份原文，也给 null（仓库按车和路线现有的顺序重新推出来） */
     fun loadFavoriteItems(): List<FavoriteItemRecord>? {
         val rawJson = prefs.getString(KEY_FAVORITE_ITEMS, null)
         if (rawJson.isNullOrBlank()) return null
@@ -330,8 +329,8 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
 }
 
 /**
- * 收藏合一的旧存储（第 14 步）：收藏的车在 `trackr_prefs` 的 `favorites_json`，路线、收藏分组、合一索引在
- * `trackr_route_groups`（见 [SharedPrefsRouteGroupStore]）。读法和第 14 步之前一样；写入时只写给了的部分，各自 apply()。
+ * 收藏合一的旧存储：收藏的车在 `trackr_prefs` 的 `favorites_json`，路线、收藏分组、合一索引在
+ * `trackr_route_groups`（见 [SharedPrefsRouteGroupStore]）。写入时只写给了的部分，各自 apply()。
  */
 class SharedPrefsFavoritesStore(
     private val transitPrefs: SharedPreferences,

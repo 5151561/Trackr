@@ -2,7 +2,7 @@ package com.trackr.app
 
 import androidx.compose.runtime.Composable
 
-/** 包在 NavDisplay 外面的平台部分。Android：Activity 级的高德地图会话（切页签不销毁地图，§3.4） */
+/** 包在 NavDisplay 外面的平台部分。Android：Activity 级的高德地图会话（切页签不销毁地图） */
 @Composable
 internal expect fun PlatformHost(enabled: Boolean, content: @Composable () -> Unit)
 

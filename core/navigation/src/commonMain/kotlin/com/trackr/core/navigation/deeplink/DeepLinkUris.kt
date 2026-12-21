@@ -4,7 +4,7 @@ import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.TransitCodeProvider
 
 /**
- * 拼 `trackr://` 链接（重构计划 §3.6 表）。小组件、快捷方式、通知、提醒都用这里拼，和 [DeepLinkParser] 对称。
+ * 拼 `trackr://` 链接。小组件、快捷方式、通知、提醒都用这里拼，和 [DeepLinkParser] 对称。
  *
  * 路径段和查询参数按 UTF-8 百分号编码，兼容带中文和冒号的 lineId / stopId。
  */

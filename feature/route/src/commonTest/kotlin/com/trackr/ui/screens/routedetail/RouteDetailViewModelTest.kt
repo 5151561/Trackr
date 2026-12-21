@@ -45,8 +45,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 第 17 步：原 `FavoritesGroupViewModelTest`（:androidApp，Robolectric）里测候选线、分组 ETA、追踪的几条，
- * 搬到这里测 [RouteDetailViewModel]。临时追踪转收藏那条和规划页 [RoutePlanViewModel] 共用一个仓库，和应用里一样。
+ * [RouteDetailViewModel] 单元测试：覆盖候选线、分组 ETA、追踪与临时追踪转收藏。
+ * 临时追踪转收藏用例和规划页 [RoutePlanViewModel] 共用一个仓库，与应用内一致。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteDetailViewModelTest {

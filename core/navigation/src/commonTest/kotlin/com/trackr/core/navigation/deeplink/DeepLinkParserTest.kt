@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** 重构计划 §3.6 的链接表：每种链接、和 [DeepLinkUris] 往返、部分数据源的中文 id、外部传进来的坏输入。 */
+/** `trackr://` 链接解析测试：每种链接、和 [DeepLinkUris] 往返、部分数据源的中文 id、外部传进来的坏输入。 */
 class DeepLinkParserTest {
 
     private fun homeStack(vararg keys: ScreenKey) = DeepLink.Stack(ScreenKey.Home, keys.toList())

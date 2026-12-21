@@ -142,7 +142,7 @@ fun FavoriteGroupEntity.toModel() = FavoriteGroup(
     colorKey = color
 )
 
-// ---- 收藏合一索引（第 14 步） ----
+// ---- 收藏合一索引 ----
 
 fun FavoriteItemRecord.toEntity() = FavoriteItemEntity(
     id = key,

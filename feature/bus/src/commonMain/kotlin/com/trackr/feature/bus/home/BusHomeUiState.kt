@@ -30,7 +30,7 @@ enum class LocationIssue {
  * 公交首页的状态（v3「公交」页）。
  *
  * 上半部分是数据（ViewModel 自己用、测试断言用），下半部分 [trackingCards]、[favoriteRows]、[nearbyCards]
- * 是给页面画的扁平 UI 模型（重构计划 §4.1）：每次数据变了由 [BusHomeMapper] 重新算，没变的行沿用旧实例。
+ * 是给页面画的扁平 UI 模型：每次数据变了由 [BusHomeMapper] 重新算，没变的行沿用旧实例。
  */
 data class BusHomeUiState(
     val currentCity: TransitCity = DEFAULT_CITY,
@@ -54,7 +54,7 @@ data class BusHomeUiState(
     val favorites: List<FavoriteStationLine> = emptyList(),
     /** 收藏的车的实时到站，key 是 [FavoriteStationLine.id] */
     val favoritesRealtime: Map<String, NearbyStop> = emptyMap(),
-    /** 收藏合一列表（车和路线排在一起，第 14 步） */
+    /** 收藏合一列表（车和路线排在一起） */
     val favoriteItems: List<FavoriteItem> = emptyList(),
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
     /** 分组 chips 选中的分组；null =「全部」 */
@@ -80,7 +80,7 @@ data class BusHomeUiState(
     val favoritesCurrentCityOnly: Boolean = false,
     /** 收藏栏是否已展开全部（issue #61）；默认折叠，不持久化 */
     val isFavoritesExpanded: Boolean = false,
-    /** 一次性消息（重构计划 §2.1 UDF）：页面显示后回调 [BusHomeEvent.MessageShown] */
+    /** 一次性消息（UDF）：页面显示后回调 [BusHomeEvent.MessageShown] */
     val userMessages: List<UserMessage> = emptyList(),
 
     // ---- 给页面画的 UI 模型 ----

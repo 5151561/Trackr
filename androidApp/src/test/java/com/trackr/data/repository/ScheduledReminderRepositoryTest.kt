@@ -239,7 +239,7 @@ class ScheduledReminderRepositoryTest {
     }
     @Test
     fun testEditExistingReminder_replacesInPlace_andReschedulesAlarm() = runTest(testDispatcher) {
-        // 第 25 步「我的」里能改提醒：同一个 id 再保存 = 原位替换（顺序不变）+ 按新时间重排闹钟
+        // 编辑已有提醒：同一个 id 再次保存 = 原位替换（顺序不变）+ 按新时间重排闹钟
         val alarms = FakeReminderAlarms()
         val repo = ScheduledReminderRepository(SharedPrefsReminderStore(context), alarms, testDispatcher)
         repo.saveReminder(sampleReminder("edit-1"))

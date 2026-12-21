@@ -29,12 +29,12 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 /**
- * 追踪会话的唯一数据源（重构计划 §2.6）。
+ * 追踪会话的唯一数据源。
  *
  * UI、通知动作、追踪服务都读写这里：UI 和通知动作发命令（开始 / 我上车了 / 下一程 / 改提醒站数 / 结束），
  * 追踪服务轮询后用 [update] 写回（先核对 sessionId + 代际号，旧的结果直接丢）。会话落盘，进程被杀后读回来继续。
  *
- * 第 36 步起同时追多项：仓库里是一份**会话列表**（按开始先后排），每份各自有代际号、互不影响 ——
+ * 支持同时追多项：仓库里是一份**会话列表**（按开始先后排），每份各自有代际号、互不影响 ——
  * 再追踪同站的另一条线、或者另一个站的另一条线，都只是往列表里加一份，不会覆盖前面的。
  * [session]、[legState]、[groupSession] 是列表第一份（主会话）的视图，留给只关心一项的地方；
  * 页面按 lineId / sessionId 找自己那一份用 [sessions] / [sessionById]。
@@ -159,7 +159,7 @@ interface TrackingSessionStore {
     suspend fun write(sessions: List<TrackingSession>)
 }
 
-/** 不落盘的会话存储（旧存储 USE_NEW_STORE=old 时用，和第 12 步之前一样：进程没了会话就没了） */
+/** 不落盘的会话存储（旧存储 USE_NEW_STORE=old 时用：进程结束后会话不保留） */
 class InMemoryTrackingSessionStore : TrackingSessionStore {
     private var value: List<TrackingSession> = emptyList()
     override suspend fun read(): List<TrackingSession> = value

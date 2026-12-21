@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** 「我的」里「高德 Key」那一行的状态文字（第 11 步起；第 25 步从「更多」页带过来） */
+/** 「我的」里「高德 Key」那一行的状态文字 */
 internal fun amapKeyStatusText(hasMapKey: Boolean, canShowMap: Boolean): String = when {
     canShowMap -> "地图与规划可用"
     hasMapKey -> "仅路线规划"
@@ -21,11 +21,11 @@ internal fun isAmapKeyFormatAcceptable(key: String): Boolean =
     key.isBlank() || key.length == 32 && key.all { it.isLetterOrDigit() }
 
 /**
- * 高德 Key 页状态（第 11 步的对话框改成「我的」页签的子页）。
+ * 高德 Key 页状态。
  *
  * 高德的「Android 平台 Key」和「Web 服务 Key」不通用：两个输入框各写各的槽，互不回落。
  *
- * @param showAndroidSlot 平台有高德 Android 地图 SDK 才显示 Android 槽（iOS 第 38 步之前没有）
+ * @param showAndroidSlot 平台有高德 Android 地图 SDK 才显示 Android 槽
  * @param appId 包名（iOS 是 Bundle ID），高德控制台绑定 Key 用
  * @param sha1 签名 SHA-1；平台没有（iOS）为 null，读不到为空串
  */

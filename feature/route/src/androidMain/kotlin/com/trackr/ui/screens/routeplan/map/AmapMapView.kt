@@ -45,7 +45,7 @@ private const val LABEL_LOCATION_UPDATE_THRESHOLD_METERS = 15
 
 /**
  * 真实高德 3D 矢量地图视图（TextureMapView），实例由 [AmapMapSession] 托管。
- * 第 24 步从旧 `RoutePlanScreen.kt` 搬来，画什么由 [RouteMapGeometry]（commonMain）算。
+ * 画什么由 [RouteMapGeometry]（commonMain）算。
  *
  * 地图实例不随本 composable 创建 / 销毁：切走页签只是把容器从窗口摘下（onPause），
  * 回来时同一实例重新挂上（onResume），所以不会重新初始化、也不会丢相机位置。

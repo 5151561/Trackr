@@ -33,7 +33,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
         val routePlanViewModel: RoutePlanViewModel = koinViewModel(viewModelStoreOwner = appOwner)
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)
         val lifecycleOwner = LocalLifecycleOwner.current
-        // 第 24 步：页面在 commonMain（RoutePlanRoute），地图会话从 LocalAmapMapSession 取（RouteMap 的 Android 实现里）
+        // 页面在 commonMain（RoutePlanRoute），地图会话从 LocalAmapMapSession 取（RouteMap 的 Android 实现里）
         RoutePlanRoute(
             viewModel = routePlanViewModel,
             routeDetailViewModel = routeDetailViewModel,
@@ -50,7 +50,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
         )
     }
 
-    // 路线详情（第 22 步）：和规划页共用一个 RouteDetailViewModel，追踪状态两边一致
+    // 路线详情：和规划页共用一个 RouteDetailViewModel，追踪状态两边一致
     entry<ScreenKey.RouteDetail> { key ->
         val appOwner = LocalAppViewModelStoreOwner.current
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)
@@ -67,7 +67,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
     }
 }
 
-/** 高德 Android SDK 相关的绑定（§2.9：SDK 封装在 :feature:route 的 androidMain） */
+/** 高德 Android SDK 相关的绑定（SDK 封装在 :feature:route 的 androidMain） */
 val routeAndroidModule = module {
     // SDK 优先、失败才走 Web 的高德通道（原 FavoritesGroupViewModel 的内部类）；SDK 建不出来时只走 Web
     single<AmapRouteGateway> {

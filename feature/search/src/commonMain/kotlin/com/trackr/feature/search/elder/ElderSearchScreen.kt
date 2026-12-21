@@ -72,7 +72,7 @@ internal object ElderSearchTags {
 }
 
 /**
- * 长辈版搜索（设计稿「找线路」，§8.5）。和标准版共用 `SearchViewModel` / [SearchUiState] 和 `SearchRoute` 的事件处理。
+ * 长辈版搜索。和标准版共用 `SearchViewModel` / [SearchUiState] 和 `SearchRoute` 的事件处理。
  *
  * 大输入框 +「按这里说话」（系统语音输入，[speechInput] 为 null 即手机没有语音识别时不显示）；
  * 没输入时列最近搜过的词（一行一个，点了就搜；不放删除，没有长按）；

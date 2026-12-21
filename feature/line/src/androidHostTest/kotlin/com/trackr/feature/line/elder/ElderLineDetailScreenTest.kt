@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 长辈版线路页（§8.7）：可点元素都 ≥ 64dp、没有底部页签和地图入口、没有走向条 / 时刻表 / 定时提醒、
+ * 长辈版线路页：可点元素都 ≥ 64dp、没有底部页签和地图入口、没有走向条 / 时刻表 / 定时提醒、
  * 「出示乘车码」一直在；浅 / 深 × 字号 1.0 / 1.5 / 2.0 文字不被裁并生成截图；换站；状态恢复。
  */
 @RunWith(RobolectricTestRunner::class)

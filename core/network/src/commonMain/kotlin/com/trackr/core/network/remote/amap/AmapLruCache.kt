@@ -7,7 +7,7 @@ import kotlinx.atomicfu.locks.synchronized
  * 线程安全的轻量 LRU 内存缓存（commonMain，不依赖 android.util.LruCache）。
  *
  * 用于高德输入提示、公交算路等「同参数短时间内重复请求」的场景，减少额度消耗。
- * 写法：atomicfu 锁 + 普通 LinkedHashMap「读时删了再插」，最旧的在最前（重构计划 §2.10）。
+ * 写法：atomicfu 锁 + 普通 LinkedHashMap「读时删了再插」，最旧的在最前。
  */
 class AmapLruCache<K : Any, V : Any>(private val maxSize: Int) {
 

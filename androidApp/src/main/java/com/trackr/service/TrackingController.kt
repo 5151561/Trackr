@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * `:core:domain` 里 [TrackingController] 的 Android 实现：命令都写进 [TrackingRepository]，
  * 开始追踪时再用 sessionId 启动前台服务 [BusTrackingService]（服务收集仓库里的会话，结束 / 切程不用再发 Intent）。
  *
- * @param alertThresholdStops 读「我的」里的到站前提醒站数（第 25 步）；每次开始追踪都写进目标，
+ * @param alertThresholdStops 读取「我的」中的到站前提醒站数；每次开始追踪都写入目标，
  *   线路页、站点页、路线、定时提醒的追踪都按它提醒
  * @param starter 启动前台服务（测试替换）；后台不允许时抛 IllegalStateException（Android 12+ 是
  *   ForegroundServiceStartNotAllowedException）或 SecurityException

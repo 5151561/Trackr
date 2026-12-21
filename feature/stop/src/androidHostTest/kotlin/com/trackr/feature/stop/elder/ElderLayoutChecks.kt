@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import java.io.File
 
 /**
- * 长辈版页面的尺寸检查（§8.7）。要配合 `@GraphicsMode(NATIVE)`：默认图形模式下 Robolectric 不真量字宽。
+ * 长辈版页面的尺寸检查。要配合 `@GraphicsMode(NATIVE)`：默认图形模式下 Robolectric 不真量字宽。
  */
 internal object ElderLayoutChecks {
 

@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * 统一实时公交数据仓库契约（只在 `:androidApp` 里用）。
  *
- * 第 8 步把原来的上帝接口拆成 `:core:data` 里的 [SettingsRepository]、[FavoritesRepository]、
- * [RealtimeRepository]、[SearchHistoryRepository]（定位另有 `LocationRepository`），这里只是把它们合在一起。
- * 功能模块的 ViewModel 只拿要用的小接口；Koin 把这些小接口都绑到同一个 `TransitRepository` 实例上，
- * `:androidApp` 自己的追踪服务、提醒接收器、小组件同步直接拿这个合并接口。
+ * 聚合 `:core:data` 中的 [SettingsRepository]、[FavoritesRepository]、[RealtimeRepository]、
+ * [SearchHistoryRepository]（定位另有 `LocationRepository`）。
+ * 功能模块的 ViewModel 只依赖所需的细粒度接口；Koin 将这些接口绑定到同一实现，
+ * `:androidApp` 的追踪服务、提醒接收器、小组件同步直接依赖此合并接口。
  */
 interface ITransitRepository : SettingsRepository, FavoritesRepository, RealtimeRepository, SearchHistoryRepository {
 

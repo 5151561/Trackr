@@ -53,8 +53,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * 第 17 步：HomeViewModel 改拿拆开的接口，这里把几个 Fake 放在一起，保留原测试里 `fakeRepository.xxx` 的写法
- * （转发方式同旧 FakeTransitRepository）。
+ * 组合首页所需的几个 Fake 仓库，方便测试里按 `fakeRepository.xxx` 访问。
  */
 private class HomeFakes(city: TransitCity, val favoritesRepo: FakeFavoritesRepository = FakeFavoritesRepository()) {
     val settings = FakeSettingsRepository(city)
@@ -722,7 +721,7 @@ class BusHomeViewModelTest {
         assertEquals(callsBefore, fakeRepository.location.bestFixCalls.size)
     }
 
-    // ---- 第 19 步新加 ----
+    // ---- 收藏 / 追踪 / 乘车码 ----
 
     private fun fav(id: String, line: String, stop: String) = FavoriteStationLine(
         id = id,
@@ -830,7 +829,7 @@ class BusHomeViewModelTest {
         testScheduler.runCurrent()
         val before = viewModel.uiState.value.nearbyCards
 
-        // 再刷一次，数据一样：沿用旧列表实例（§4.1 强跳过）
+        // 再刷一次，数据一样：沿用旧列表实例（强跳过）
         viewModel.refresh()
         testScheduler.runCurrent()
         assertTrue(before === viewModel.uiState.value.nearbyCards)
@@ -969,7 +968,7 @@ class BusHomeViewModelTest {
         assertEquals(1, trackingRepository.sessions.value.size)
     }
 
-    // ---- 第 33 步：读给我听 ----
+    // ---- 读给我听 ----
 
     @Test
     fun testFavoriteRow_spokenSentence() = runTest(main.dispatcher) {

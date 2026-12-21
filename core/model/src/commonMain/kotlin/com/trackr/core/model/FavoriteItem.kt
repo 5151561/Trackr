@@ -3,7 +3,7 @@ package com.trackr.core.model
 import kotlinx.serialization.Serializable
 
 /*
- * 收藏合一（重构计划第 14 步）：收藏的车（站 + 线）和路线排在同一个列表里，共用一套顺序和分组。
+ * 收藏合一：收藏的车（站 + 线）和路线排在同一个列表里，共用一套顺序和分组。
  * issue #47 起多一种：收藏的站。
  */
 
@@ -32,7 +32,7 @@ data class FavoriteItemRecord(
 }
 
 /**
- * 合一列表里的一条收藏。[key] 在两种类型之间也不重复，可以直接当 Lazy 列表的 key（§4.3）。
+ * 合一列表里的一条收藏。[key] 在各类型之间也不重复，可以直接当 Lazy 列表的 key。
  */
 sealed interface FavoriteItem {
     val key: String

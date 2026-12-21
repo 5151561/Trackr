@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.trackr.android.application)
     alias(libs.plugins.kotlin.plugin.compose)
     alias(libs.plugins.kotlin.plugin.serialization)
-    // 第 27 步：消费 :baselineprofile 生成的 Baseline Profile；另会加 nonMinifiedRelease、benchmarkRelease 两个构建类型（生成和测量用）
+    // 消费 :baselineprofile 生成的 Baseline Profile；另会加 nonMinifiedRelease、benchmarkRelease 两个构建类型（生成和测量用）
     alias(libs.plugins.androidx.baselineprofile)
     id("jacoco")
 }
@@ -42,7 +42,7 @@ android {
         versionName = "0.2.5-beta.1"
 
         buildConfigField("String", "AMAP_WEB_KEY", "\"$amapWebServiceKey\"")
-        // 第 9 步存储开关 USE_NEW_STORE 的默认值（true = Room + DataStore）；运行时可用 files/store_switch 覆盖，见 StoreSwitch
+        // 存储开关 USE_NEW_STORE 的默认值（true = Room + DataStore）；运行时可用 files/store_switch 覆盖，见 StoreSwitch
         buildConfigField(
             "boolean",
             "USE_NEW_STORE",
@@ -165,17 +165,17 @@ dependencies {
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.koin.compose.viewmodel)
-    // 第 26 步：桌面小组件迁 Glance，周期刷新走 WorkManager
+    // 桌面小组件使用 Glance，周期刷新走 WorkManager
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.work.runtime.ktx)
-    // 第 27 步：安装后把 Baseline Profile 交给 ART 预编译（商店外安装也生效）
+    // 安装后把 Baseline Profile 交给 ART 预编译（商店外安装也生效）
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.glance.appwidget.testing)
     testImplementation(project(":core:testing"))
-    // 第 17 步：页面和 ViewModel 搬进了功能模块；截图测试、Koin 图校验要直接用它们（只在测试里，正式代码只依赖 :composeApp）
+    // 页面和 ViewModel 在各功能模块；截图测试、Koin 图校验需要直接引用它们（仅限测试，正式代码只依赖 :composeApp）
     testImplementation(project(":feature:bus"))
     testImplementation(project(":feature:search"))
     testImplementation(project(":feature:stop"))

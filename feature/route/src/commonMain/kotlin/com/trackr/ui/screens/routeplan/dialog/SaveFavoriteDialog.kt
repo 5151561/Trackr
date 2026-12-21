@@ -47,7 +47,6 @@ import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 存进收藏：路线名 + 分组（「全部」= 不指定，回落到收藏页当前选中的分组）+ 新建分组。
- * 第 24 步从旧页面原样搬进 commonMain；v3 的收藏弹层（只问名字和分组）是第 22 步。
  */
 @Composable
 internal fun SaveFavoriteDialog(

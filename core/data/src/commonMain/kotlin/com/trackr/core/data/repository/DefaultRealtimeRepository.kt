@@ -56,8 +56,8 @@ fun interface PlatformGeocoder {
 }
 
 /**
- * [RealtimeRepository] 的实现：查询逻辑原样搬自 `TransitRepository`（重构计划 §2.5）。
- * 设置、收藏、搜索历史仍由 `TransitRepository`（第 9 步换存储）提供，这里只读。
+ * [RealtimeRepository] 的默认实现，负责实时线路 / 站点查询与线路详情短缓存。
+ * 设置、收藏、搜索历史通过对应仓库接口只读获取。
  *
  * @param clock 线路详情短缓存用的单调时钟；测试可注入
  * @param fetchScope 线路详情合并请求的执行作用域；测试可注入

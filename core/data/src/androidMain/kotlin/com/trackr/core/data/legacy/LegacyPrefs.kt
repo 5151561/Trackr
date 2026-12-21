@@ -1,7 +1,7 @@
 package com.trackr.core.data.legacy
 
 /**
- * 旧版 SharedPreferences 的文件名和键名（重构计划 §2.4「旧数据迁移」表）。
+ * 旧版 SharedPreferences 的文件名和键名。
  * 旧文件一个都不删、一个 key 都不改，保留一个发版周期；回退旧版本仍能读到。
  */
 object LegacyPrefs {
@@ -20,7 +20,7 @@ object LegacyPrefs {
     const val KEY_SEARCH_HISTORY = "search_history_json"
     const val KEY_SELECTED_CITY = "selected_city_json"
     const val KEY_ENGINE_MODE = "engine_mode"
-    /** 旧的聚合优先级：只在导入时用来定主数据源（D1），不再导进新存储 */
+    /** 旧的聚合优先级：只在导入时用来定主数据源，不再导进新存储 */
     const val KEY_AGGREGATED_PRIORITY = "aggregated_source_priority"
     const val KEY_TRANSIT_CODE_PROVIDER = "preferred_transit_code_provider"
     const val KEY_NEARBY_STOPS_COUNT = "nearby_stops_count"
@@ -38,7 +38,7 @@ object LegacyPrefs {
     const val KEY_GROUPS = "groups_list_json"
     const val KEY_FAVORITE_GROUPS = "favorite_groups_list_json"
 
-    /** 收藏合一索引（第 14 步起，旧存储模式下才写）：`List<FavoriteItemRecord>` 的 JSON */
+    /** 收藏合一索引（旧存储模式下才写）：`List<FavoriteItemRecord>` 的 JSON */
     const val KEY_FAVORITE_ITEMS = "favorite_items_json"
 
     /** 收藏的站（issue #47 起，旧存储模式下才写）：`List<FavoriteStation>` 的 JSON */

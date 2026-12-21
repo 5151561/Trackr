@@ -4,8 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 要追踪什么（重构计划 §2.6）。开始追踪时由 UI / 提醒传给 `TrackingController.start`，存在会话里，进程重建后据此继续。
- * 第 15 步加 `WatchTogether`（一起等多条线）。
+ * 要追踪的目标。开始追踪时由 UI / 提醒传给 `TrackingController.start`，存在会话里，进程重建后据此继续。
+ * 支持单线路（`SingleLine`）、路线（`Route`）与一起等（`WatchTogether`）。
  */
 @Serializable
 sealed interface TrackingTarget {
@@ -60,13 +60,13 @@ sealed interface TrackingTarget {
         val startLeg: Int = 0,
         val selectedLineIds: Map<Int, String> = emptyMap(),
         val selectedLinesByLeg: Map<Int, List<String>> = emptyMap(),
-        /** 每一程车离上车站 / 下车站还有几站时提醒（第 25 步起取「我的」里的全局设置；旧会话没有这个字段 = 2） */
+        /** 每一程车离上车站 / 下车站还有几站时提醒（取「我的」里的全局设置；旧会话没有这个字段 = 2） */
         val alertThresholdStops: Int = AlertThreshold.DEFAULT_STOPS,
         override val autoStopAtMillis: Long? = null
     ) : TrackingTarget
 
     /**
-     * 一起等（第 15 步）：在同一个站等 [lines] 里任意一条线，谁先到就提醒谁，条数不设上限（Q8）。
+     * 一起等：在同一个站等 [lines] 里任意一条线，谁先到就提醒谁，条数不设上限。
      * 就是「只有 1 程、没有下车站」的临时路线：等车阶段每轮只请求 1 次这个站的站点接口；上车后只追坐上的那辆。
      *
      * @param stopId 上车站（站点接口用的 id）
@@ -115,7 +115,7 @@ data class WatchLine(
  * @param stopsRemaining 这辆车离上车站还有几站，-1 = 没车
  * @param isArrived 这辆车已到上车站
  * @param hasData 最近一次请求拿到了这条线的数据（false = 某线无数据）
- * @param candidateBusId 定位判上车（Q17）：车到站、人在站附近，正在确认是否上了这辆
+ * @param candidateBusId 定位判上车：车到站、人在站附近，正在确认是否上了这辆
  * @param approachAlertedBusId 已经为哪辆车发过「快到了」提醒（换车才再提醒）
  * @param arrivedAlertedBusId 已经为哪辆车发过「到站了」提醒
  */
@@ -147,8 +147,8 @@ data class WatchedLine(
 )
 
 /**
- * 「上了哪辆？」：点「我上车了」时不同线的车同时在站、定位又分不清（§2.6 第 ④ 条），等用户选。
- * @param sinceMillis 写下的时刻（墙钟）；超过 5 分钟没选就清掉，回到等车（Q16 的上限）
+ * 「上了哪辆？」：点「我上车了」时不同线的车同时在站、定位又分不清，等用户选。
+ * @param sinceMillis 写下的时刻（墙钟）；超过 5 分钟没选就清掉，回到等车
  */
 @Serializable
 data class BoardChoice(
@@ -185,16 +185,16 @@ data class TrackingLegParams(
 
 /**
  * 一份追踪会话（`TrackingRepository` 里可以同时有多份，一起存进 `tracking_session.json`；
- * 第 36 步起同时追多项，每份各自有代际号、各自轮询、各自一条常驻通知）。
+ * 支持同时追多项，每份各自有代际号、各自轮询、各自一条常驻通知）。
  *
  * @param sessionId 这次会话的标识，服务只收它
  * @param generation 代际号：开始 / 切程 / 停止都 +1；轮询结果回来先比对，旧的直接丢
  * @param leg 当前这一程的轮询参数
  * @param state 当前这一程的状态（通知、首页追踪卡、收藏页都读它）
  * @param interrupted 进程被杀后读回的会话，追踪服务还没接上（接上后清掉）
- * @param watchedLines 一起等等车时每条线的情况，按到站先后排（第 15 步）；单线路、路线、一起等上车后为空。
+ * @param watchedLines 一起等等车时每条线的情况，按到站先后排；单线路、路线、一起等上车后为空。
  *   一起等时 [leg] 和 [state] 写的是排第一的那条线
- * @param boardChoice 一起等「上了哪辆？」待选（第 15 步）；没有时为 null
+ * @param boardChoice 一起等「上了哪辆？」待选；没有时为 null
  */
 @Serializable
 data class TrackingSession(

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/stop 的页面文案（第 28 步从代码里搬出来）。 -->
+<!-- feature/stop 的页面文案。 -->
 <resources>
     <string name="stop_choose_title">上了哪辆？</string>
     <string name="stop_not_yet">还没上</string>
@@ -18,7 +18,7 @@
     <string name="stop_unfavorite_station">取消收藏这个站</string>
     <string name="stop_default_platform_prompt">默认方向改成「%1$s」？</string>
     <string name="stop_default_platform_accept">改成%1$s</string>
-    <!-- 长辈版站点页（第 34 步） -->
+    <!-- 长辈版站点页 -->
     <string name="stop_elder_pick_platform">在哪个方向上车？</string>
     <!-- 跳外部地图导航 -->
     <string name="stop_navigate_to_station">导航到此站</string>

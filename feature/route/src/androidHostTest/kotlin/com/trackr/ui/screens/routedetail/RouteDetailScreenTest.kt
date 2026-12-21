@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** v3 路线详情页（第 22 步）：喂手写状态，记下发出的事件 */
+/** 路线详情页测试：喂手写状态，记下发出的事件 */
 @RunWith(RobolectricTestRunner::class)
 class RouteDetailScreenTest {
 

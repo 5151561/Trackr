@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.trackr.core.designsystem.theme.extendedColors
 
-// 第 17 步从 LegTimelineItem.kt 挪来：收藏页（:feature:favorites）和规划页（:feature:route）都用
+// 收藏页（:feature:favorites）和规划页（:feature:route）共用的程段配色
 
 /** 第 1 程用 primary，第 2 程及以后用 legSecondary */
 @Composable

@@ -45,8 +45,8 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 
 /**
- * 第 17 步：功能模块看不到 `:androidApp`，页面和 ViewModel 要用的 Android 能力经接口注入，
- * 这里给出 Android 实现（都原样转调原来的工具对象）。
+ * 功能模块不直接依赖 `:androidApp`，页面和 ViewModel 所需的 Android 能力通过接口注入，
+ * 由本模块提供对应的 Android 实现。
  */
 val platformBridgeModule: Module = module {
     single<TransitCodeLauncher> { AndroidTransitCodeLauncher(androidContext()) }
@@ -55,12 +55,12 @@ val platformBridgeModule: Module = module {
     // 站点页「导航到此站」：跳外部地图 App 的路线页
     single<ExternalMapNavigator> { AndroidExternalMapNavigator(androidContext()) }
     single<AppSigningInfo> { AndroidAppSigningInfo(androidContext()) }
-    // 「读给我听」（第 33 步）：进程级一个，第一次读才建引擎；Koin 关闭时释放
+    // 「读给我听」：进程级单例，首次朗读时创建引擎，Koin 关闭时释放
     single<Announcer> { AndroidTtsAnnouncer(androidContext(), get(AppScopeQualifier)) } onClose {
         (it as? AndroidTtsAnnouncer)?.shutdown()
     }
     single<LiveUpdateSettings> { AndroidLiveUpdateSettings }
-    // 「我的」页「状态栏胶囊」那一行（第 25 步）
+    // 「我的」页「状态栏胶囊」入口
     single<LiveUpdateAccess> { AndroidLiveUpdateAccess(androidContext(), get()) }
     // 「我的」页的通知可靠性体检：通知权限 / 到站强提醒渠道 / 追踪进度渠道
     single<NotificationHealthAccess> { AndroidNotificationHealthAccess(androidContext()) }

@@ -55,7 +55,7 @@ import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 「附近」：固定 6 个站（v3），每个站一张卡，站名一行点进站点页，下面每条线一行点进线路页。
- * 卡里的线不多，用 Column 不用 Lazy（§4.3）。
+ * 卡里的线不多，用 Column 不用 Lazy。
  */
 internal fun LazyGridScope.nearbySection(
     state: BusHomeUiState,

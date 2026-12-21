@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * v3 编辑收藏页（第 22 步，第 33 步改成车 + 路线合一）：两种收藏都显示、分组按条数统计、
+ * 编辑收藏页（车 + 路线合一）：两种收藏都显示、分组按条数统计、
  * 点一条改分组、删除先确认。
  */
 @RunWith(RobolectricTestRunner::class)

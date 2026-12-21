@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/route 的页面文案（第 28 步从代码里搬出来）。 -->
+<!-- feature/route 的页面文案。 -->
 <resources>
     <string name="route_map_diag_title">地图诊断信息</string>
     <string name="route_map_not_loaded">底图还没加载出来</string>

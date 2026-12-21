@@ -84,7 +84,7 @@ class SettingsMigrationTest {
 
     @Test
     fun settings_alertThresholdStops_copiedOnlyWhenPresent() = runBlocking {
-        // 旧版没有这个键（第 25 步新加）：不写，读的时候按默认 2
+        // 旧版没有这个键：不写，读的时候按默认 2
         val untouched = LegacySettingsMigration(context, generation = 0).migrate(emptyPreferences())
         assertNull(untouched[SettingsKeys.ALERT_THRESHOLD_STOPS])
 

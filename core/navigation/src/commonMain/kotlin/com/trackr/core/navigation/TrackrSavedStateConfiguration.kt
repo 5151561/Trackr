@@ -10,7 +10,7 @@ import kotlinx.serialization.modules.subclass
  * 返回栈存进 SavedState 用的配置：把 [ScreenKey] 的每个子类登记为 [NavKey] 的多态子类。
  *
  * Android 上 `rememberNavBackStack(vararg)` 靠反射可以不登记，但 iOS 等平台没有这个重载，
- * 必须传带 `polymorphic(NavKey::class)` 的配置（§3.8）。两端统一用这一份。
+ * 必须传带 `polymorphic(NavKey::class)` 的配置。两端统一用这一份。
  */
 val TrackrSavedStateConfiguration: SavedStateConfiguration = SavedStateConfiguration {
     serializersModule = SerializersModule {

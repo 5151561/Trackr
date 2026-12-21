@@ -128,7 +128,7 @@ class TrackrDataStoresTest {
 
     @Test
     fun trackingSession_step12File_withoutWatchFields_readsBackWithDefaults() = runBlocking {
-        // 第 12 步写的会话没有 watchedLines / boardChoice：读回来给默认值，照常接着追
+        // 旧版单对象会话没有 watchedLines / boardChoice：读回来给默认值，照常接着追
         val file = File(dir, TrackrDataStoreFiles.TRACKING_SESSION)
         file.writeText(
             """{"sessionId":"s1","generation":2,""" +

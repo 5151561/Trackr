@@ -19,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * 首次打开时字号提示不能叠在定位说明上（第 30 步遗留）：定位说明、以及它发出的系统权限申请都结束后，
+ * 首次打开时字号提示不能叠在定位说明上：定位说明、以及它发出的系统权限申请都结束后，
  * 「字太小看不清？」才弹出来。和 [TrackrRoot] 一样，提示放在 [LocationPermissionOnboarding] 的 afterOnboarding 里。
  */
 @RunWith(AndroidJUnit4::class)

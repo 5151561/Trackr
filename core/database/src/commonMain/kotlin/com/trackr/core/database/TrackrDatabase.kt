@@ -28,12 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
 /**
- * 追客本地数据库（Android：`databases/trackr.db`，参与备份；重构计划 §2.4）。
+ * 追客本地数据库（Android：`databases/trackr.db`，参与备份）。
  *
  * 改表结构：版本号 +1、在 [TRACKR_MIGRATIONS] 里加 Migration、用 schemas/ 里导出的 JSON 做迁移测试，**不要**开 destructive fallback。
  *
- * - 版本 1（第 9 步）：车、路线、分组、提醒、搜索历史、站表缓存、迁移标记。
- * - 版本 2（第 14 步）：加 `favorite_item`（收藏合一的顺序和分组），见 [MIGRATION_1_2]。
+ * - 版本 1：车、路线、分组、提醒、搜索历史、站表缓存、迁移标记。
+ * - 版本 2：加 `favorite_item`（收藏合一的顺序和分组），见 [MIGRATION_1_2]。
  * - 版本 3（issue #38）：`favorite_group` 加 `color`（分组颜色），见 [MIGRATION_2_3]。
  * - 版本 4（issue #47）：加 `favorite_station`（收藏的站），见 [MIGRATION_3_4]。
  * - 版本 5（issue #79）：`reminder` 加 `routeGroupId`（一起等 / 路线定时提醒），见 [MIGRATION_4_5]。
