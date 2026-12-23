@@ -1,13 +1,13 @@
 {
-  "versionCode": 28,
-  "versionName": "0.2.5-beta.2",
+  "versionCode": 29,
+  "versionName": "0.2.5-beta.3",
   "minSupportedVersionCode": 1,
-  "changelog": "## 测试版更新\n- 站点详情支持本地规则按上行、下行分组，收藏站点可恢复默认方向。\n- Android 通知和桌面图标支持跟随主题与图标包切换。\n\n请导入启用了 `endpoints.stop.splitByDirection` 的规则。仅在返回单个无物理站台 ID 的站点且线路方向同时包含且仅包含 0 和 1 时拆分。已有物理站台的数据仍按站台展示。",
-  "downloadUrl": "https://github.com/5151561/Trackr/releases/tag/v0.2.5-beta.2",
+  "changelog": "## 测试版更新\n\n- 新增数据备份与恢复功能，支持数据源、分组、收藏与设置的导出与迁移。\n- 路线规划地图常驻显示周边公交站，并支持快捷设为起点或终点。\n- 经典首页顶栏将城市切换与搜索框并排显示，提升操作效率。\n- 桌面图标别名切换改为延后到应用退后台时生效，避免前台切换时被系统结束进程。\n- 修复重开定位后无法即时出点、后台定位回落、收藏渐进刷新、过期时刻表过滤与城市匹配短路等问题。\n- 移除关于页的 Telegram 群组入口。",
+  "downloadUrl": "https://github.com/5151561/Trackr/releases/tag/v0.2.5-beta.3",
   "downloadUrls": {
-    "arm64-v8a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.2/trackr-0.2.5-beta.2-arm64-v8a.apk",
-    "armeabi-v7a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.2/trackr-0.2.5-beta.2-armeabi-v7a.apk"
+    "arm64-v8a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.3/trackr-0.2.5-beta.3-arm64-v8a.apk",
+    "armeabi-v7a": "https://github.com/5151561/Trackr/releases/download/v0.2.5-beta.3/trackr-0.2.5-beta.3-armeabi-v7a.apk"
   },
-  "publishTime": "2026-12-17",
+  "publishTime": "2026-12-23",
   "forceUpdate": false
 }
