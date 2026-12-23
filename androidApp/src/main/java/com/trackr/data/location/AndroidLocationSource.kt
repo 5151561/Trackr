@@ -5,10 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -140,6 +138,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
         return selectTrackingProviders(enabled, tier, Build.VERSION.SDK_INT)
     }
 
+    @SuppressLint("MissingPermission") // 权限在 hasAnyPermission() 中检查
     private fun listen(providers: List<String>, minTimeMillis: Long): Flow<UserFix> = callbackFlow {
         val lm = locationManager
         if (lm == null || !hasAnyPermission()) {
@@ -153,32 +152,32 @@ class AndroidLocationSource(context: Context) : LocationSource {
                 false
             }
         }
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                trySend(location.toUserFix())
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-        }
-        var requestedAny = false
+        val request = LocationRequestCompat.Builder(minTimeMillis)
+            .setQuality(
+                if (hasPrecisePermission()) LocationRequestCompat.QUALITY_HIGH_ACCURACY
+                else LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY
+            )
+            .setMinUpdateIntervalMillis(0L)
+            .build()
+        val executor = ContextCompat.getMainExecutor(appContext)
+        // 每个 provider 一个监听器：同一个监听器重复注册会替换掉前一个 provider
+        val listeners = mutableListOf<LocationListenerCompat>()
         for (provider in enabled) {
+            val listener = LocationListenerCompat { location -> trySend(location.toUserFix()) }
             try {
-                lm.requestLocationUpdates(provider, minTimeMillis, 0f, listener, Looper.getMainLooper())
-                requestedAny = true
+                LocationManagerCompat.requestLocationUpdates(lm, provider, request, executor, listener)
+                listeners += listener
             } catch (_: SecurityException) {
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot request location updates from $provider", e)
             }
         }
-        if (!requestedAny) {
+        if (listeners.isEmpty()) {
             close()
         }
         awaitClose {
-            try {
-                lm.removeUpdates(listener)
-            } catch (_: Exception) {
+            listeners.forEach { listener ->
+                runCatching { LocationManagerCompat.removeUpdates(lm, listener) }
             }
         }
     }
