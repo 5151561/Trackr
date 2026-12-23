@@ -15,13 +15,14 @@ fun resolveLineCity(
         ?: line?.mygolbsCityCode?.takeIf { it.isNotBlank() }
     val name = cityName.ifBlank { line?.mygolbsCityName.orEmpty() }
     val city = TransitCity(cityId, name, mygolbsCityCode = code)
+    val cleanName = ProvinceCityCatalog.cleanCityName(name)
+    val selectedCleanName = ProvinceCityCatalog.cleanCityName(selected.cityName)
+    val codeConflict = code != null && !selected.mygolbsCityCode.isNullOrBlank() && code != selected.mygolbsCityCode
     val sameCity = when {
-        cityId.isNotBlank() && selected.cityId.isNotBlank() -> cityId == selected.cityId
-        cityId.isNotBlank() && cityId == selected.mygolbsCityCode -> true
-        code != null && !selected.mygolbsCityCode.isNullOrBlank() -> code == selected.mygolbsCityCode
-        code != null && code == selected.cityId -> true
-        name.isNotBlank() -> city.matchesCity(selected)
-        else -> cityId.isBlank() && code == null
+        cityId.isNotBlank() && (cityId == selected.cityId || cityId == selected.mygolbsCityCode) -> true
+        code != null && (code == selected.mygolbsCityCode || code == selected.cityId) -> true
+        !codeConflict && cleanName.isNotBlank() && cleanName == selectedCleanName -> true
+        else -> cityId.isBlank() && code == null && name.isBlank()
     }
     if (!sameCity) return city
     return selected.copy(

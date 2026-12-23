@@ -405,7 +405,9 @@ class BusHomeViewModel(
 
     private fun refreshFavoritesRealtime() {
         viewModelScope.launch {
-            val result = realtime.refreshFavoritesRealtime()
+            val result = realtime.refreshFavoritesRealtime { key, stop ->
+                edit { it.copy(favoritesRealtime = it.favoritesRealtime + (key to stop)) }
+            }
             val map = result.getOrNull().orEmpty()
             if (map.isNotEmpty()) {
                 edit { it.copy(favoritesRealtime = map) }
@@ -425,8 +427,12 @@ class BusHomeViewModel(
             edit { it.copy(isRefreshing = true, isLocating = true, locationIssue = null) }
 
             val favJob = launch {
-                val favResult = realtime.refreshFavoritesRealtime()
-                edit { it.copy(favoritesRealtime = favResult.getOrNull().orEmpty()) }
+                val favResult = realtime.refreshFavoritesRealtime { key, stop ->
+                    edit { it.copy(favoritesRealtime = it.favoritesRealtime + (key to stop)) }
+                }
+                favResult.getOrNull()?.let { map ->
+                    edit { it.copy(favoritesRealtime = map) }
+                }
             }
 
             // 不切城市时附近站只看已选城市，和逆地理无关；要切城市就得先等定位和逆地理定下城市

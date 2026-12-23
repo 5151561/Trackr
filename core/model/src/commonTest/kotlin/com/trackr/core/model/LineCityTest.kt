@@ -11,6 +11,9 @@ class LineCityTest {
         assertEquals(selected, resolveLineCity(selected, "", "", null))
         assertEquals(selected, resolveLineCity(selected, "", "上海市", ""))
         assertEquals(selected, resolveLineCity(selected, "", "", "310000"))
+        assertEquals(selected, resolveLineCity(selected, "310000", "上海", null))
+        assertEquals(selected, resolveLineCity(selected, "legacy_sh", "上海市", "310000"))
+        assertEquals(selected, resolveLineCity(selected, "legacy_sh", "上海", null))
     }
 
     @Test
@@ -19,5 +22,6 @@ class LineCityTest {
         assertEquals(other, resolveLineCity(selected, "051", "深圳", "440300"))
         assertEquals(other.copy(cityId = ""), resolveLineCity(selected.copy(cityId = ""), "", "深圳", "440300"))
         assertEquals(TransitCity("", "深圳"), resolveLineCity(selected, "", "深圳", null))
+        assertEquals(TransitCity("051", ""), resolveLineCity(selected, "051", "", null))
     }
 }

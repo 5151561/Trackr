@@ -93,7 +93,8 @@ class AndroidLocationSource(context: Context) : LocationSource {
      * 按档位持续定位（供追踪服务判上车 / 下车使用）。
      *
      * 只在有精确定位权限时出数据：模糊定位精度在公里级，判断不了人在不在车上。
-     * Android 12+ 有 fused 就只用 fused；否则高精度档同时听 gps 和 network，省电档只听 network（都没有时退回 gps）。
+     * Android 12+ 保留 fused，但高精度档仍同时监听 gps 与 network、省电档同时监听 network，
+     * 避免部分国产机型锁屏后台下 fused 不回调或停在旧缓存位置导致误判「错过」。
      * 多个来源同时回调时「差的不顶掉好的」由调用方按 `TrackingEngine.shouldAcceptServiceFix` 过滤。
      * 收集结束即注销监听。
      */
@@ -136,15 +137,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
 
     private fun pickTrackingProviders(lm: LocationManager, tier: LocationCadence.Tier): List<String> {
         val enabled = runCatching { lm.getProviders(true) }.getOrDefault(emptyList())
-        return buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in enabled) {
-                add(LocationManager.FUSED_PROVIDER)
-                return@buildList
-            }
-            if (tier.highAccuracy && LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
-            if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)
-            if (isEmpty() && LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
-        }
+        return selectTrackingProviders(enabled, tier, Build.VERSION.SDK_INT)
     }
 
     private fun listen(providers: List<String>, minTimeMillis: Long): Flow<UserFix> = callbackFlow {
@@ -200,6 +193,19 @@ class AndroidLocationSource(context: Context) : LocationSource {
         )
         val ACTIVE_PROVIDERS = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
     }
+}
+
+internal fun selectTrackingProviders(
+    enabled: List<String>,
+    tier: LocationCadence.Tier,
+    sdkInt: Int = Build.VERSION.SDK_INT
+): List<String> = buildList {
+    if (sdkInt >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in enabled) {
+        add(LocationManager.FUSED_PROVIDER)
+    }
+    if (tier.highAccuracy && LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
+    if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)
+    if (isEmpty() && LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
 }
 
 /**

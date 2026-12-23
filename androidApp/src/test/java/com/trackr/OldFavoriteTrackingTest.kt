@@ -97,6 +97,11 @@ class OldFavoriteTrackingTest {
             override suspend fun refreshFavoritesRealtime() = realtime.refreshFavoritesRealtime().also {
                 refreshed.complete(it.getOrNull()?.containsKey(favorite.id) == true)
             }
+
+            override suspend fun refreshFavoritesRealtime(onItemLoaded: (String, com.trackr.core.model.NearbyStop) -> Unit) =
+                realtime.refreshFavoritesRealtime(onItemLoaded).also {
+                    refreshed.complete(it.getOrNull()?.containsKey(favorite.id) == true)
+                }
         }
         val home = BusHomeViewModel(
             settings, favorites, homeRealtime, FakeUserLocationStore(), FakeLocationRepository(),

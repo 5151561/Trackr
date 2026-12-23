@@ -46,6 +46,8 @@ class RealtimeRepositoryLineDetailCacheTest {
         @kotlin.concurrent.Volatile var gate: CompletableDeferred<Unit>? = null
         @kotlin.concurrent.Volatile var failNext: Boolean = false
         @kotlin.concurrent.Volatile var timetableNextDeparture: String? = null
+        @kotlin.concurrent.Volatile var timetableGate: CompletableDeferred<Unit>? = null
+        @kotlin.concurrent.Volatile var lineGates: Map<String, CompletableDeferred<Unit>> = emptyMap()
 
         override fun supportsLine(lineId: String): Boolean = true
         override fun supportsStop(request: StopDetailRequest): Boolean = true
@@ -57,16 +59,19 @@ class RealtimeRepositoryLineDetailCacheTest {
         override suspend fun getNearbyStops(city: TransitCity, wgsLat: Double, wgsLng: Double, limit: Int) =
             emptyList<NearbyStop>()
         override suspend fun getStopDetail(city: TransitCity, request: StopDetailRequest) = emptyList<NearbyStop>()
-        override suspend fun getTimetable(city: TransitCity, line: BusLineDirection, atTimeHHMM: String?) =
-            LineTimetable(
+        override suspend fun getTimetable(city: TransitCity, line: BusLineDirection, atTimeHHMM: String?): LineTimetable {
+            timetableGate?.await()
+            return LineTimetable(
                 lineId = line.lineId,
                 lineName = line.name,
                 nextDeparture = timetableNextDeparture
             )
+        }
 
         override suspend fun getLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
             val n = lineDetailCalls.incrementAndFetch()
             gate?.await()
+            lineGates[request.lineId]?.await()
             if (failNext) {
                 failNext = false
                 throw IOException("upstream error")
@@ -197,11 +202,104 @@ class RealtimeRepositoryLineDetailCacheTest {
             searchHistory = FakeSearchHistoryRepository(),
             userLocation = { null },
             clock = MonotonicClock { now },
-            fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            nowHHmm = { "07:00" }
         )
 
         val result = repo.refreshFavoritesRealtime().getOrThrow()
 
         assertEquals("07:20", result.getValue("fav_1").lines.single().preArrivalTime)
+    }
+
+    @Test
+    fun favoriteWithoutBuses_filtersExpiredTimetableNextDeparture() = runBlocking {
+        provider.timetableNextDeparture = "12:15"
+        val favorites = FakeFavoritesRepository(
+            initialFavorites = listOf(
+                FavoriteStationLine(
+                    id = "fav_1",
+                    cityId = city.cityId,
+                    cityName = city.cityName,
+                    lineId = "line_1",
+                    lineName = "49路",
+                    startStop = "A",
+                    endStop = "B",
+                    targetStopId = "s1",
+                    targetStopName = "A",
+                    targetOrder = 1
+                )
+            )
+        )
+        val repo = DefaultRealtimeRepository(
+            coordinator = TransitProviderCoordinator(provider),
+            settings = FakeSettingsRepository(),
+            favoritesRepository = favorites,
+            searchHistory = FakeSearchHistoryRepository(),
+            userLocation = { null },
+            clock = MonotonicClock { now },
+            fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            nowHHmm = { "15:00" }
+        )
+
+        val result = repo.refreshFavoritesRealtime().getOrThrow()
+
+        assertEquals(null, result.getValue("fav_1").lines.single().preArrivalTime)
+    }
+
+    @Test
+    fun refreshFavoritesRealtime_emitsFastItemBeforeSlowItemFinishes() = runBlocking {
+        val slowGate = CompletableDeferred<Unit>()
+        provider.lineGates = mapOf("line_slow" to slowGate)
+        val favorites = FakeFavoritesRepository(
+            initialFavorites = listOf(
+                FavoriteStationLine(
+                    id = "fav_fast",
+                    cityId = city.cityId,
+                    cityName = city.cityName,
+                    lineId = "line_fast",
+                    lineName = "1路",
+                    startStop = "A",
+                    endStop = "B",
+                    targetStopId = "s1",
+                    targetStopName = "A",
+                    targetOrder = 1
+                ),
+                FavoriteStationLine(
+                    id = "fav_slow",
+                    cityId = city.cityId,
+                    cityName = city.cityName,
+                    lineId = "line_slow",
+                    lineName = "2路",
+                    startStop = "A",
+                    endStop = "B",
+                    targetStopId = "s1",
+                    targetStopName = "A",
+                    targetOrder = 1
+                )
+            )
+        )
+        val repo = DefaultRealtimeRepository(
+            coordinator = TransitProviderCoordinator(provider),
+            settings = FakeSettingsRepository(),
+            favoritesRepository = favorites,
+            searchHistory = FakeSearchHistoryRepository(),
+            userLocation = { null },
+            clock = MonotonicClock { now },
+            fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            nowHHmm = { "07:00" }
+        )
+
+        val fastArrived = CompletableDeferred<String>()
+        val job = async(Dispatchers.Default) {
+            repo.refreshFavoritesRealtime { key, _ ->
+                if (key == "fav_fast") fastArrived.complete(key)
+            }
+        }
+
+        // 快的那条在慢的那条还没放行前就已经回调出来了
+        assertEquals("fav_fast", withTimeout(1_000L) { fastArrived.await() })
+        slowGate.complete(Unit)
+        val all = job.await().getOrThrow()
+        assertEquals(setOf("fav_fast", "fav_slow"), all.keys)
     }
 }

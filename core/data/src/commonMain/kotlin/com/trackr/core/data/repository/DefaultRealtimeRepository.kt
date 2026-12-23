@@ -39,7 +39,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
+import kotlin.time.Clock
 
 /**
  * 系统自带的逆地理（Android：`android.location.Geocoder`；iOS 暂无）。
@@ -71,7 +73,9 @@ class DefaultRealtimeRepository(
     private val userLocation: () -> Pair<Double, Double>?,
     private val geocoder: PlatformGeocoder = PlatformGeocoder.None,
     clock: MonotonicClock = ProcessMonotonicClock,
-    fetchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fetchScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** 过滤时刻表过期班次用的当前东八区 HH:mm；测试可注入 */
+    private val nowHHmm: () -> String = { shanghaiNowHHmm() }
 ) : RealtimeRepository {
 
     /** 内存中的静态站表有界 LRU 缓存（sourceKey|lineCityKey|lineId -> List<BusStop>），受 [stopsLock] 保护 */
@@ -338,18 +342,28 @@ class DefaultRealtimeRepository(
     override fun stopDetailIncludesBuses(source: DataSourceType): Boolean =
         coordinator.providerFor(source)?.stopDetailIncludesBuses() ?: true
 
-    /** 收藏线路没车、线路详情又没给下一班时，用时刻表兜一次（30 秒内同一条线复用） */
+    /** 收藏线路没车、线路详情又没给下一班时，用时刻表兜一次（30 秒内同一条线复用，限时避免拖慢整批收藏） */
     private suspend fun nextDepartureFromTimetable(city: TransitCity, line: BusLineDirection): String? {
+        val now = nowHHmm()
         val key = "${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
-        val timetable = runCatching {
-            favoriteTimetableFlights.get(key) {
-                coordinator.getTimetable(city, line, null, settings.engineMode.value)
-            }
-        }.getOrNull() ?: return null
-        return timetable.nextDeparture
+        val timetable = withTimeoutOrNull(FAVORITE_TIMETABLE_TIMEOUT_MS) {
+            runCatching {
+                favoriteTimetableFlights.get(key) {
+                    coordinator.getTimetable(city, line, now, settings.engineMode.value)
+                }
+            }.getOrNull()
+        } ?: return null
+        return timetable.todayDepartures.firstOrNull { it >= now }
+            ?: timetable.yesterdayDepartures.firstOrNull { it >= now }
+            ?: timetable.nextDeparture?.takeIf { it >= now }
     }
 
-    override suspend fun refreshFavoritesRealtime(): Result<Map<String, NearbyStop>> = runCatching {
+    override suspend fun refreshFavoritesRealtime(): Result<Map<String, NearbyStop>> =
+        refreshFavoritesRealtime { _, _ -> }
+
+    override suspend fun refreshFavoritesRealtime(
+        onItemLoaded: (String, NearbyStop) -> Unit
+    ): Result<Map<String, NearbyStop>> = runCatching {
         val favs = favoritesRepository.favorites.value
         val stations = favoritesRepository.favoriteStations.value
         if (favs.isEmpty() && stations.isEmpty()) return@runCatching emptyMap()
@@ -358,7 +372,16 @@ class DefaultRealtimeRepository(
             val gate = Semaphore(FAVORITES_REFRESH_CONCURRENCY)
             // 收藏的站（issue #47）：每个站 1 次站点请求，找回默认站台
             val stationTasks = stations.map { station ->
-                async { station.id to gate.withPermit { fetchFavoriteStation(station) } }
+                async {
+                    val stop = gate.withPermit { fetchFavoriteStation(station) }
+                    if (stop != null) {
+                        val key = FavoriteItem.stationKey(station.id)
+                        onItemLoaded(key, stop)
+                        key to stop
+                    } else {
+                        null
+                    }
+                }
             }
             val tasks = favs.map { fav ->
                 async {
@@ -430,13 +453,12 @@ class DefaultRealtimeRepository(
                             wgsLng = fav.wgsLng,
                             lines = listOf(lineStatus)
                         )
+                        onItemLoaded(fav.id, stop)
                         fav.id to stop
                     } else null
                 }
             }
-            val stationResults = stationTasks.awaitAll().mapNotNull { (id, stop) ->
-                stop?.let { FavoriteItem.stationKey(id) to it }
-            }
+            val stationResults = stationTasks.awaitAll().filterNotNull()
             tasks.awaitAll().filterNotNull().toMap() + stationResults
         }
     }
@@ -474,10 +496,23 @@ class DefaultRealtimeRepository(
 
         /** 收藏卡时刻表回落缓存时长 */
         const val FAVORITE_TIMETABLE_TTL_MS = 30_000L
+        /** 收藏卡时刻表回落单次超时上限，避免慢接口阻塞收藏刷新 */
+        const val FAVORITE_TIMETABLE_TIMEOUT_MS = 1_500L
         /** 内存静态站表缓存条目上限 */
         const val STOPS_CACHE_MAX_ENTRIES = 256
         /** 首页收藏实时刷新的最大并发请求数 */
         const val FAVORITES_REFRESH_CONCURRENCY = 6
+
+        private const val SHANGHAI_OFFSET_MILLIS = 8 * 60 * 60 * 1_000L
+        private const val DAY_MILLIS = 24 * 60 * 60 * 1_000L
+
+        internal fun shanghaiNowHHmm(nowMillis: Long = Clock.System.now().toEpochMilliseconds()): String {
+            val dayMillis = ((nowMillis + SHANGHAI_OFFSET_MILLIS) % DAY_MILLIS + DAY_MILLIS) % DAY_MILLIS
+            val totalMinutes = (dayMillis / 60_000L).toInt()
+            val hour = totalMinutes / 60
+            val minute = totalMinutes % 60
+            return "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+        }
     }
 }
 

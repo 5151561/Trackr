@@ -367,6 +367,10 @@ class TransitRepository(
     override suspend fun refreshFavoritesRealtime(): Result<Map<String, NearbyStop>> =
         realtime.refreshFavoritesRealtime()
 
+    override suspend fun refreshFavoritesRealtime(
+        onItemLoaded: (String, NearbyStop) -> Unit
+    ): Result<Map<String, NearbyStop>> = realtime.refreshFavoritesRealtime(onItemLoaded)
+
     override suspend fun unreachableCities(cities: List<TransitCity>): Set<String> =
         realtime.unreachableCities(cities)
 

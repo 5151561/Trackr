@@ -279,6 +279,16 @@ interface RealtimeRepository {
     suspend fun refreshFavoritesRealtime(): Result<Map<String, NearbyStop>>
 
     /**
+     * 逐条回调版本的收藏实时刷新：每条收藏查回后立即回调 [onItemLoaded]，避免整批被最慢的一条阻塞。
+     * 默认实现回落到 [refreshFavoritesRealtime]，Fake 不用改。
+     */
+    suspend fun refreshFavoritesRealtime(
+        onItemLoaded: (String, NearbyStop) -> Unit
+    ): Result<Map<String, NearbyStop>> = refreshFavoritesRealtime().onSuccess { map ->
+        map.forEach(onItemLoaded)
+    }
+
+    /**
      * 这批城市里哪些当前连不上数据源（支持 `cityReachability` 能力的数据源用于标离线）。
      * 默认空集，Fake 不用改。
      */
