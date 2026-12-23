@@ -3,11 +3,13 @@ package com.trackr.feature.me
 import com.trackr.ui.screens.me.CustomColorThemesViewModel
 import com.trackr.ui.screens.me.ThemeJsonIoViewModel
 import com.trackr.ui.screens.me.ThemeSettingsViewModel
+import com.trackr.core.data.backup.TrackrBackupService
 import com.trackr.core.data.repository.PendingRuleImportHolder
 import com.trackr.core.domain.platform.AppVersionInfo
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.ui.screens.me.AboutViewModel
 import com.trackr.ui.screens.me.AmapKeyViewModel
+import com.trackr.ui.screens.me.BackupViewModel
 import com.trackr.ui.screens.me.DataSourceSwitcher
 import com.trackr.ui.screens.me.DataSourceViewModel
 import com.trackr.ui.screens.me.RuleImportViewModel
@@ -88,6 +90,23 @@ val meModule = module {
         )
     }
     viewModel { AmapKeyViewModel(amapKeys = get(), signingInfo = get(), defaults = get(), notices = get()) }
+    factory {
+        TrackrBackupService(
+            settings = get(),
+            favorites = get(),
+            reminders = getOrNull(),
+            alarms = getOrNull(),
+            appVersion = getOrNull<AppVersionInfo>()?.name,
+        )
+    }
+    viewModel {
+        BackupViewModel(
+            settings = get(),
+            favorites = get(),
+            backupService = get(),
+            reminders = getOrNull(),
+        )
+    }
     viewModel {
         val version = getOrNull<AppVersionInfo>() ?: AppVersionInfo(1, "0.0.1")
         AboutViewModel(

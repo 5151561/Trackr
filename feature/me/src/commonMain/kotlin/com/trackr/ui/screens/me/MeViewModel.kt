@@ -85,6 +85,7 @@ sealed interface MeEvent {
 
     data object OpenAmapKey : MeEvent
     data object OpenDataSource : MeEvent
+    data object OpenBackup : MeEvent
     data object OpenAbout : MeEvent
     data object OpenThemeSettings : MeEvent
 }
@@ -196,6 +197,7 @@ class MeViewModel(
             // 导航与系统权限申请由 Route 处理
             MeEvent.OpenAmapKey,
             MeEvent.OpenDataSource,
+            MeEvent.OpenBackup,
             MeEvent.OpenAbout,
             MeEvent.OpenThemeSettings,
             MeEvent.RequestBackgroundLocation -> Unit

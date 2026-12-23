@@ -18,6 +18,8 @@ import com.trackr.core.model.EngineMode
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.GroupColor
 import com.trackr.core.model.FavoriteItem
+import com.trackr.core.model.FavoriteItemRecord
+import com.trackr.core.model.FavoriteItemType
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LineTimetable
@@ -363,6 +365,54 @@ class FakeFavoritesRepository(
         val byId = _favoriteGroups.value.associateBy { it.id }
         _favoriteGroups.value = (groupIds.mapNotNull { byId[it] } + _favoriteGroups.value.filterNot { it.id in groupIds })
             .mapIndexed { index, group -> group.copy(sortOrder = index) }
+    }
+
+    override suspend fun restoreFavorites(
+        stops: List<FavoriteStationLine>,
+        routes: List<TransitGroup>,
+        stations: List<FavoriteStation>,
+        groups: List<FavoriteGroup>,
+        items: List<FavoriteItemRecord>,
+        replace: Boolean
+    ) {
+        if (replace) {
+            _favoriteGroups.value = groups.distinctBy { it.id }
+                .sortedBy { it.sortOrder }
+                .mapIndexed { i, g -> g.copy(sortOrder = i) }
+            _favorites.value = stops.distinctBy { it.id }
+            _favoriteStations.value = stations.distinctBy { it.id }
+            _routes.value = routes.distinctBy { it.id }
+            groupOf.clear()
+            val validGroupIds = _favoriteGroups.value.mapTo(HashSet()) { it.id }
+            val sortedItems = items.sortedBy { it.sortOrder }
+            order = sortedItems.map { it.key }
+            sortedItems.forEach { rec ->
+                groupOf[rec.key] = rec.groupId?.takeIf { it in validGroupIds }
+            }
+        } else {
+            val existingGroupIds = _favoriteGroups.value.mapTo(HashSet()) { it.id }
+            _favoriteGroups.value = (_favoriteGroups.value + groups.distinctBy { it.id }.filterNot { it.id in existingGroupIds })
+                .mapIndexed { i, g -> g.copy(sortOrder = i) }
+            val validGroupIds = _favoriteGroups.value.mapTo(HashSet()) { it.id }
+
+            val existingStopIds = _favorites.value.mapTo(HashSet()) { it.id }
+            _favorites.value = _favorites.value + stops.distinctBy { it.id }.filterNot { it.id in existingStopIds }
+
+            val existingStationIds = _favoriteStations.value.mapTo(HashSet()) { it.id }
+            _favoriteStations.value = _favoriteStations.value + stations.distinctBy { it.id }.filterNot { it.id in existingStationIds }
+
+            val existingRouteIds = _routes.value.mapTo(HashSet()) { it.id }
+            _routes.value = _routes.value + routes.distinctBy { it.id }.filterNot { it.id in existingRouteIds }
+
+            val currentOrder = _favoriteItems.value.map { it.key }
+            val existingKeys = currentOrder.toHashSet()
+            val addedItems = items.filterNot { it.key in existingKeys }.sortedBy { it.sortOrder }
+            order = currentOrder + addedItems.map { it.key }
+            addedItems.forEach { rec ->
+                groupOf[rec.key] = rec.groupId?.takeIf { it in validGroupIds }
+            }
+        }
+        refresh()
     }
 }
 

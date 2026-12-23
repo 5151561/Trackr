@@ -105,6 +105,10 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data class DataSourceDetail(val ruleDigest: String? = null) : ScreenKey
 
+    /** 数据备份与恢复（「我的」页签子页）：导出或恢复数据源、分组、收藏、提醒与设置 */
+    @Serializable
+    data object Backup : ScreenKey
+
     /** 路线详情（公交页签子页） */
     @Serializable
     data class RouteDetail(val groupId: String) : ScreenKey

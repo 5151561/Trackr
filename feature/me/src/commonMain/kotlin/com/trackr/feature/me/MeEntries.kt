@@ -29,6 +29,10 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.core.navigation.ScreenKey
+import com.trackr.core.data.backup.TrackrBackupCodec
+import com.trackr.ui.screens.me.BackupEvent
+import com.trackr.ui.screens.me.BackupScreen
+import com.trackr.ui.screens.me.BackupViewModel
 import com.trackr.ui.screens.me.AboutEvent
 import com.trackr.ui.screens.me.AboutScreen
 import com.trackr.ui.screens.me.AboutViewModel
@@ -145,6 +149,10 @@ fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.About> {
         AboutRoute(viewModel = koinViewModel(), navigator = navigator)
     }
+
+    entry<ScreenKey.Backup> {
+        BackupRoute(viewModel = koinViewModel(), navigator = navigator)
+    }
 }
 
 @Composable
@@ -171,6 +179,7 @@ private fun MeRoute(viewModel: MeViewModel, navigator: TrackrNavigator) {
             when (event) {
                 MeEvent.OpenAmapKey -> whenResumed { navigator.open(ScreenKey.AmapKey) }
                 MeEvent.OpenDataSource -> whenResumed { navigator.open(ScreenKey.DataSource) }
+                MeEvent.OpenBackup -> whenResumed { navigator.open(ScreenKey.Backup) }
                 MeEvent.OpenAbout -> whenResumed { navigator.open(ScreenKey.About) }
                 MeEvent.OpenThemeSettings -> whenResumed { navigator.open(ScreenKey.ThemeSettings) }
                 MeEvent.RequestBackgroundLocation -> bgLocationRequester?.request()
@@ -484,6 +493,58 @@ private fun ThemeJsonIoRoute(
                 }
                 is ThemeJsonIoEvent.SaveJsonFile -> {
                     fileExporter?.invoke(event.suggestedName, event.json)
+                }
+                else -> viewModel.onEvent(event)
+            }
+        },
+    )
+}
+
+@Composable
+private fun BackupRoute(
+    viewModel: BackupViewModel,
+    navigator: TrackrNavigator,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val back = dropUnlessResumed { navigator.popChildPage() }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
+    val filePicker = rememberJsonFilePicker(maxBytes = TrackrBackupCodec.MAX_BACKUP_BYTES) { result ->
+        viewModel.onEvent(
+            when (result) {
+                is JsonFilePickResult.Content -> BackupEvent.FileLoaded(result.text, result.displayName)
+                is JsonFilePickResult.Error -> BackupEvent.FileFailed(result.message)
+            }
+        )
+    }
+    val fileExporter = rememberJsonFileExporter { result ->
+        viewModel.onEvent(
+            when (result) {
+                is JsonFileExportResult.Saved -> BackupEvent.ExportSaved(result.displayName)
+                is JsonFileExportResult.Error -> BackupEvent.ExportFailed(result.message)
+            }
+        )
+    }
+
+    BackupScreen(
+        state = state,
+        canPickFile = filePicker != null,
+        canExportFile = fileExporter != null,
+        onEvent = { event ->
+            when (event) {
+                BackupEvent.Back -> back()
+                BackupEvent.PickFile -> filePicker?.invoke()
+                BackupEvent.ExportToFile -> {
+                    val json = viewModel.buildExportJson()
+                    fileExporter?.invoke(viewModel.suggestedExportFileName(), json)
+                }
+                BackupEvent.CopyExportJson -> {
+                    val json = viewModel.buildExportJson()
+                    scope.launch {
+                        clipboard.setClipEntry(plainTextClipEntry(json))
+                    }
+                    viewModel.onEvent(BackupEvent.ExportCopied)
                 }
                 else -> viewModel.onEvent(event)
             }

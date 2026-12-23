@@ -1,0 +1,379 @@
+package com.trackr.core.data.backup
+
+import com.trackr.core.data.local.FavoritesSnapshot
+import com.trackr.core.data.local.FavoritesStore
+import com.trackr.core.data.local.FavoritesWrite
+import com.trackr.core.data.repository.DefaultFavoritesRepository
+import com.trackr.core.model.CandidateLine
+import com.trackr.core.model.CustomSourceConfig
+import com.trackr.core.model.CustomSourceMode
+import com.trackr.core.model.FavoriteGroup
+import com.trackr.core.model.FavoriteItem
+import com.trackr.core.model.FavoriteStation
+import com.trackr.core.model.FavoriteStationLine
+import com.trackr.core.model.GroupColor
+import com.trackr.core.model.RailMode
+import com.trackr.core.model.SavedRule
+import com.trackr.core.model.ScheduledReminder
+import com.trackr.core.model.ThemeMode
+import com.trackr.core.model.TrackrBackup
+import com.trackr.core.model.TrackrFavoritesBackup
+import com.trackr.core.model.TransitCity
+import com.trackr.core.model.TransitCodeProvider
+import com.trackr.core.model.TransitGroup
+import com.trackr.core.model.TransitLeg
+import com.trackr.core.model.UiMode
+import com.trackr.core.testing.FakeReminderAlarms
+import com.trackr.core.testing.FakeSettingsRepository
+import com.trackr.data.repository.FakeScheduledReminderRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrackrBackupServiceTest {
+
+    private val shanghai = TransitCity(cityId = "021", cityName = "上海", province = "上海")
+    private val beijing = TransitCity(cityId = "010", cityName = "北京", province = "北京")
+
+    private val ruleA = SavedRule(
+        ruleJson = """{"name":"规则A","version":1}""",
+        ruleName = "规则A",
+        ruleDigest = "digest-a",
+        approvedHostsCsv = "api.a.example.com",
+        token = "secret-a",
+    )
+    private val ruleB = SavedRule(
+        ruleJson = """{"name":"规则B","version":1}""",
+        ruleName = "规则B",
+        ruleDigest = "digest-b",
+        approvedHostsCsv = "api.b.example.com",
+        token = "secret-b",
+    )
+
+    private val stop1 = FavoriteStationLine(
+        id = "stop_1",
+        cityId = "021",
+        cityName = "上海",
+        lineId = "line_49",
+        lineName = "49路",
+        direction = 0,
+        startStop = "上海体育馆",
+        endStop = "汉口路",
+        targetStopId = "st_1",
+        targetStopName = "上海体育馆",
+        targetOrder = 3,
+    )
+    private val stop2 = FavoriteStationLine(
+        id = "stop_2",
+        cityId = "021",
+        cityName = "上海",
+        lineId = "line_71",
+        lineName = "71路",
+        direction = 0,
+        startStop = "申昆路",
+        endStop = "延安东路外滩",
+        targetStopId = "st_2",
+        targetStopName = "凯旋路",
+        targetOrder = 5,
+    )
+    private val station1 = FavoriteStation(
+        id = "station_1",
+        cityId = "021",
+        cityName = "上海",
+        stopName = "徐家汇",
+        stopId = "st_xjh",
+        platformLabel = "往东",
+    )
+    private val route1 = TransitGroup(
+        id = "route_1",
+        name = "早高峰通勤",
+        legs = listOf(
+            TransitLeg(
+                legIndex = 0,
+                fromStopName = "徐家汇",
+                toStopName = "人民广场",
+                candidateLines = listOf(
+                    CandidateLine(cityId = "021", lineId = "line_49", lineName = "49路")
+                ),
+            )
+        ),
+    )
+    private val reminder1 = ScheduledReminder(
+        id = "rem_1",
+        enabled = true,
+        hour = 8,
+        minute = 15,
+        cityId = "021",
+        cityName = "上海",
+        lineId = "line_49",
+        lineName = "49路",
+        direction = 0,
+        endStopName = "汉口路",
+        targetStopId = "st_1",
+        targetStopName = "上海体育馆",
+        targetOrder = 3,
+    )
+    private val reminder2 = reminder1.copy(id = "rem_2", hour = 18, minute = 30, enabled = false)
+
+    @Test
+    fun exportAndReplaceRestoreRoundTripPreservesAllData() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val sourceSettings = FakeSettingsRepository().apply {
+            setCustomSource(
+                CustomSourceConfig(
+                    mode = CustomSourceMode.LOCAL_RULE,
+                    token = ruleA.token,
+                    ruleJson = ruleA.ruleJson,
+                    ruleName = ruleA.ruleName,
+                    ruleDigest = ruleA.ruleDigest,
+                    approvedHostsCsv = ruleA.approvedHostsCsv,
+                    privacyConfirmed = true,
+                    savedRules = listOf(ruleA, ruleB),
+                )
+            )
+            selectCity(shanghai)
+            setPreferredTransitCodeProvider(TransitCodeProvider.ALIPAY)
+            setShowTransitCodeButton(false)
+            setVoiceAlerts(true)
+            setAlertThresholdStops(3)
+            setRailMode(RailMode.Vertical)
+            setThemeMode(ThemeMode.Dark)
+            setUiMode(UiMode.Elder)
+        }
+        val sourceFavs = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val group = sourceFavs.createGroup("早班", color = GroupColor.Preset.BLUE)
+        sourceFavs.toggleFavorite(stop1)
+        sourceFavs.toggleStation(station1)
+        sourceFavs.saveRoute(route1)
+        sourceFavs.setGroup(FavoriteItem.stopKey(stop1.id), group.id)
+        sourceFavs.setGroup(FavoriteItem.stationKey(station1.id), group.id)
+        sourceFavs.setGroup(FavoriteItem.routeKey(route1.id), group.id)
+        sourceFavs.move(listOf(FavoriteItem.routeKey(route1.id), FavoriteItem.stationKey(station1.id), FavoriteItem.stopKey(stop1.id)))
+
+        val sourceReminders = FakeScheduledReminderRepository(listOf(reminder1, reminder2))
+        val exporter = TrackrBackupService(
+            settings = sourceSettings,
+            favorites = sourceFavs,
+            reminders = sourceReminders,
+            appVersion = "0.2.5",
+            now = { 1700000000000L },
+        )
+
+        val json = TrackrBackupCodec.encode(exporter.createBackup())
+        val parsed = assertIs<BackupParseResult.Success>(TrackrBackupCodec.parse(json))
+        assertEquals("0.2.5", parsed.summary.appVersion)
+        assertEquals("规则A", parsed.summary.activeSourceLabel)
+        assertEquals(2, parsed.summary.savedRulesCount)
+        assertTrue(parsed.summary.hasTokens)
+        assertEquals(listOf("api.a.example.com", "api.b.example.com"), parsed.summary.sourceHosts)
+        assertEquals(1, parsed.summary.stopsCount)
+        assertEquals(1, parsed.summary.stationsCount)
+        assertEquals(1, parsed.summary.routesCount)
+        assertEquals(2, parsed.summary.remindersCount)
+
+        // 恢复到一台全新的目标设备
+        val targetSettings = FakeSettingsRepository()
+        val targetFavs = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val oldReminder = reminder1.copy(id = "old_rem")
+        val targetReminders = FakeScheduledReminderRepository(listOf(oldReminder))
+        val targetAlarms = FakeReminderAlarms()
+
+        val restorer = TrackrBackupService(
+            settings = targetSettings,
+            favorites = targetFavs,
+            reminders = targetReminders,
+            alarms = targetAlarms,
+        )
+        val report = restorer.restore(parsed.backup, BackupRestoreOptions(mode = BackupRestoreMode.Replace))
+
+        assertTrue(report.restoredDataSource)
+        assertTrue(report.restoredPreferences)
+        assertEquals("digest-a", targetSettings.customSource.value.ruleDigest)
+        assertEquals(2, targetSettings.customSource.value.ruleLibrary.size)
+        assertEquals("secret-a", targetSettings.customSource.value.token)
+        assertEquals(shanghai, targetSettings.selectedCity.value)
+        assertEquals(TransitCodeProvider.ALIPAY, targetSettings.preferredTransitCodeProvider.value)
+        assertFalse(targetSettings.showTransitCodeButton.value)
+        assertTrue(targetSettings.voiceAlerts.value)
+        assertEquals(3, targetSettings.alertThresholdStops.value)
+        assertEquals(RailMode.Vertical, targetSettings.railMode.value)
+        assertEquals(ThemeMode.Dark, targetSettings.themeMode.value)
+        assertEquals(UiMode.Elder, targetSettings.uiMode.value)
+
+        // 分组、颜色、顺序和归属完全还原
+        val restoredGroup = targetFavs.favoriteGroups.value.firstOrNull { it.id == group.id }
+        assertNotNull(restoredGroup)
+        assertEquals("早班", restoredGroup.name)
+        assertEquals(GroupColor.Preset.BLUE, restoredGroup.color)
+        assertEquals(
+            listOf(FavoriteItem.routeKey(route1.id), FavoriteItem.stationKey(station1.id), FavoriteItem.stopKey(stop1.id)),
+            targetFavs.favoriteItems.value.map { it.key },
+        )
+        assertTrue(targetFavs.favoriteItems.value.all { it.groupId == group.id })
+
+        // 提醒替换并重排闹钟
+        assertEquals(setOf("rem_1", "rem_2"), targetReminders.reminders.value.map { it.id }.toSet())
+        assertEquals(setOf("rem_1"), targetAlarms.scheduled.keys)
+    }
+
+    @Test
+    fun exportWithoutTokensStripsAllCredentials() {
+        val settings = FakeSettingsRepository().apply {
+            setCustomSource(
+                CustomSourceConfig(
+                    mode = CustomSourceMode.LOCAL_RULE,
+                    token = ruleA.token,
+                    ruleJson = ruleA.ruleJson,
+                    ruleName = ruleA.ruleName,
+                    ruleDigest = ruleA.ruleDigest,
+                    approvedHostsCsv = ruleA.approvedHostsCsv,
+                    privacyConfirmed = true,
+                    savedRules = listOf(ruleA, ruleB),
+                )
+            )
+        }
+        val service = TrackrBackupService(
+            settings = settings,
+            favorites = com.trackr.core.testing.FakeFavoritesRepository(),
+        )
+
+        val backup = service.createBackup(BackupExportOptions(includeDataSource = true, includeTokens = false))
+        val source = assertNotNull(backup.dataSource)
+        assertEquals("", source.token)
+        assertTrue(source.savedRules.all { it.token.isEmpty() })
+        assertFalse(BackupSummary.from(backup).hasTokens)
+    }
+
+    @Test
+    fun mergeRestoreKeepsExistingItemsAndAppendsNewOnes() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val currentSettings = FakeSettingsRepository().apply {
+            setCustomSource(
+                CustomSourceConfig(
+                    mode = CustomSourceMode.LOCAL_RULE,
+                    token = ruleA.token,
+                    ruleJson = ruleA.ruleJson,
+                    ruleName = ruleA.ruleName,
+                    ruleDigest = ruleA.ruleDigest,
+                    approvedHostsCsv = ruleA.approvedHostsCsv,
+                    privacyConfirmed = true,
+                    savedRules = listOf(ruleA),
+                )
+            )
+            selectCity(beijing)
+        }
+        val currentFavs = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        currentFavs.toggleFavorite(stop1)
+        val currentReminders = FakeScheduledReminderRepository(listOf(reminder1))
+
+        val incomingBackup = TrackrBackup(
+            exportedAtMillis = 1L,
+            dataSource = CustomSourceConfig(
+                mode = CustomSourceMode.LOCAL_RULE,
+                token = ruleB.token,
+                ruleJson = ruleB.ruleJson,
+                ruleName = ruleB.ruleName,
+                ruleDigest = ruleB.ruleDigest,
+                approvedHostsCsv = ruleB.approvedHostsCsv,
+                privacyConfirmed = true,
+                savedRules = listOf(ruleA, ruleB),
+            ),
+            selectedCity = shanghai,
+            favorites = TrackrFavoritesBackup(
+                groups = listOf(FavoriteGroup(id = "g_new", name = "周末", sortOrder = 0, color = GroupColor.Preset.GREEN)),
+                stops = listOf(stop1, stop2),
+                stations = listOf(station1),
+                routes = emptyList(),
+                items = emptyList(),
+            ),
+            reminders = listOf(reminder1, reminder2),
+        )
+
+        val service = TrackrBackupService(
+            settings = currentSettings,
+            favorites = currentFavs,
+            reminders = currentReminders,
+        )
+        service.restore(
+            backup = incomingBackup,
+            options = BackupRestoreOptions(
+                mode = BackupRestoreMode.Merge,
+                restoreDataSource = true,
+                restoreFavorites = true,
+                restoreReminders = true,
+                restorePreferences = false,
+            ),
+        )
+
+        // 当前源保留规则A，但规则库合并了规则B
+        assertEquals("digest-a", currentSettings.customSource.value.ruleDigest)
+        assertEquals(setOf("digest-a", "digest-b"), currentSettings.customSource.value.ruleLibrary.map { it.ruleDigest }.toSet())
+        // 已选过城市在合并模式下保留
+        assertEquals(beijing, currentSettings.selectedCity.value)
+        // 收藏去重合并
+        assertEquals(setOf("stop_1", "stop_2"), currentFavs.favorites.value.map { it.id }.toSet())
+        assertEquals(listOf("station_1"), currentFavs.favoriteStations.value.map { it.id })
+        assertTrue(currentFavs.favoriteGroups.value.any { it.id == "g_new" })
+        // 提醒去重合并
+        assertEquals(setOf("rem_1", "rem_2"), currentReminders.reminders.value.map { it.id }.toSet())
+    }
+
+    @Test
+    fun codecRejectsInvalidOrFutureVersionBackups() {
+        assertIs<BackupParseResult.Error>(TrackrBackupCodec.parse(""))
+        assertIs<BackupParseResult.Error>(TrackrBackupCodec.parse("not json"))
+        assertIs<BackupParseResult.Error>(TrackrBackupCodec.parse("""{"format":"other","schemaVersion":1}"""))
+        val futureError = assertIs<BackupParseResult.Error>(
+            TrackrBackupCodec.parse("""{"format":"trackr-backup","schemaVersion":99}""")
+        )
+        assertTrue(futureError.message.contains("v99"))
+        assertIs<BackupParseResult.Error>(
+            TrackrBackupCodec.parse("""{"format":"trackr-backup","schemaVersion":1}""")
+        )
+    }
+
+    private class InMemoryFavoritesStore : FavoritesStore {
+        private var snapshot = FavoritesSnapshot()
+        override suspend fun load(): FavoritesSnapshot = snapshot
+        override suspend fun write(change: FavoritesWrite) {
+            snapshot = snapshot.copy(
+                stops = change.stops ?: snapshot.stops,
+                routes = change.routes ?: snapshot.routes,
+                groups = change.groups ?: snapshot.groups,
+                items = when {
+                    change.items != null -> change.items
+                    change.itemUpdates.isNotEmpty() -> {
+                        val updated = change.itemUpdates.associateBy { it.key }
+                        val kept = snapshot.items.orEmpty().map { updated[it.key] ?: it }
+                        val existingKeys = kept.mapTo(HashSet()) { it.key }
+                        kept + change.itemUpdates.filterNot { it.key in existingKeys }
+                    }
+                    else -> snapshot.items
+                },
+                stations = change.stations ?: snapshot.stations,
+                groupsInitialized = snapshot.groupsInitialized || change.markGroupsInitialized,
+            )
+        }
+    }
+}

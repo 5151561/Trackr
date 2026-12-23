@@ -61,6 +61,7 @@ class NavigationStateRestorationTest {
         ScreenKey.CustomColorThemes, ScreenKey.ColorTokenEditor(themeId = "t1"),
         ScreenKey.ThemeJsonIo(initialTab = "export", themeId = "t1"),
         ScreenKey.DataSource, ScreenKey.DataSourceImport, ScreenKey.DataSourceDetail(ruleDigest = "d1"),
+        ScreenKey.Backup,
     )
 
     class PageViewModel : ViewModel() {
@@ -272,5 +273,6 @@ class NavigationStateRestorationTest {
             ScreenKey.DataSource -> ScreenKey.DataSource.serializer()
             ScreenKey.DataSourceImport -> ScreenKey.DataSourceImport.serializer()
             is ScreenKey.DataSourceDetail -> ScreenKey.DataSourceDetail.serializer()
+            ScreenKey.Backup -> ScreenKey.Backup.serializer()
         }.descriptor.serialName
 }

@@ -1,0 +1,263 @@
+package com.trackr.core.data.backup
+
+import com.trackr.core.data.repository.FavoritesRepository
+import com.trackr.core.data.repository.SettingsRepository
+import com.trackr.core.domain.platform.ReminderAlarms
+import com.trackr.core.model.CustomSourceConfig
+import com.trackr.core.model.FavoriteItem
+import com.trackr.core.model.FavoriteItemRecord
+import com.trackr.core.model.FavoriteItemType
+import com.trackr.core.model.RailMode
+import com.trackr.core.model.ThemeMode
+import com.trackr.core.model.TrackrBackup
+import com.trackr.core.model.TrackrFavoritesBackup
+import com.trackr.core.model.TrackrPreferencesBackup
+import com.trackr.core.model.UiMode
+import com.trackr.data.repository.IScheduledReminderRepository
+import kotlin.time.Clock
+
+/**
+ * 备份导出与恢复协调器：读写数据源、收藏与分组、定时提醒、城市与偏好设置。
+ */
+class TrackrBackupService(
+    private val settings: SettingsRepository,
+    private val favorites: FavoritesRepository,
+    private val reminders: IScheduledReminderRepository? = null,
+    private val alarms: ReminderAlarms? = null,
+    private val appVersion: String? = null,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) {
+
+    /** 采集当前所有可备份项，按 [options] 组装成 [TrackrBackup] */
+    fun createBackup(options: BackupExportOptions = BackupExportOptions()): TrackrBackup {
+        val dataSource = if (options.includeDataSource) {
+            val current = settings.customSource.value
+            val normalized = current.copy(savedRules = current.ruleLibrary)
+            if (normalized.isConfigured || normalized.savedRules.isNotEmpty()) {
+                if (options.includeTokens) normalized else stripTokens(normalized)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val favoritesBackup = if (options.includeFavorites) {
+            val items = favorites.favoriteItems.value.map { item ->
+                when (item) {
+                    is FavoriteItem.Stop -> FavoriteItemRecord(
+                        type = FavoriteItemType.STOP,
+                        refId = item.stop.id,
+                        groupId = item.groupId,
+                        sortOrder = item.sortOrder,
+                    )
+                    is FavoriteItem.Route -> FavoriteItemRecord(
+                        type = FavoriteItemType.ROUTE,
+                        refId = item.route.id,
+                        groupId = item.groupId,
+                        sortOrder = item.sortOrder,
+                    )
+                    is FavoriteItem.Station -> FavoriteItemRecord(
+                        type = FavoriteItemType.STATION,
+                        refId = item.station.id,
+                        groupId = item.groupId,
+                        sortOrder = item.sortOrder,
+                    )
+                }
+            }
+            TrackrFavoritesBackup(
+                groups = favorites.favoriteGroups.value,
+                stops = favorites.favorites.value,
+                stations = favorites.favoriteStations.value,
+                routes = favorites.routes.value,
+                items = items,
+            )
+        } else {
+            null
+        }
+
+        val remindersBackup = if (options.includeReminders && reminders != null) {
+            reminders.reminders.value
+        } else {
+            null
+        }
+
+        val selectedCity = if (options.includePreferences || dataSource != null) {
+            if (settings.hasSavedCity.value) settings.selectedCity.value else null
+        } else {
+            null
+        }
+
+        val preferencesBackup = if (options.includePreferences) {
+            TrackrPreferencesBackup(
+                preferredTransitCodeProvider = settings.preferredTransitCodeProvider.value,
+                showTransitCodeButton = settings.showTransitCodeButton.value,
+                autoStopAfterBoarding = settings.autoStopAfterBoarding.value,
+                voiceAlerts = settings.voiceAlerts.value,
+                sortLinesByArrival = settings.sortLinesByArrival.value,
+                favoritesCurrentCityOnly = settings.favoritesCurrentCityOnly.value,
+                nearbyStopsCount = settings.nearbyStopsCount.value,
+                isLiveNotificationEnabled = settings.isLiveNotificationEnabled.value,
+                showOnLockScreen = settings.showOnLockScreen.value,
+                alertThresholdStops = settings.alertThresholdStops.value,
+                uiMode = settings.uiMode.value.name,
+                railMode = settings.railMode.value.name,
+                themeMode = settings.themeMode.value.name,
+                themeColors = settings.themeColors.value,
+                customColorThemes = settings.customColorThemes.value,
+                uxProfile = settings.uxProfile.value,
+            )
+        } else {
+            null
+        }
+
+        return TrackrBackup(
+            format = TrackrBackup.FORMAT_ID,
+            schemaVersion = TrackrBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtMillis = now(),
+            appVersion = appVersion,
+            dataSource = dataSource,
+            selectedCity = selectedCity,
+            favorites = favoritesBackup,
+            reminders = remindersBackup,
+            preferences = preferencesBackup,
+        )
+    }
+
+    /** 按 [options] 将 [backup] 恢复到各仓库 */
+    suspend fun restore(
+        backup: TrackrBackup,
+        options: BackupRestoreOptions = BackupRestoreOptions(),
+    ): BackupRestoreReport {
+        val replace = options.mode == BackupRestoreMode.Replace
+        var restoredDataSource = false
+        var restoredCity = false
+        var restoredGroupsCount = 0
+        var restoredFavoritesCount = 0
+        var restoredRemindersCount = 0
+        var restoredPreferences = false
+
+        // 1. 数据源
+        val incomingSource = backup.dataSource
+        if (options.restoreDataSource && incomingSource != null) {
+            val hasUsefulSource = incomingSource.isConfigured || incomingSource.ruleLibrary.isNotEmpty()
+            if (hasUsefulSource) {
+                val target = if (replace) {
+                    incomingSource.copy(savedRules = incomingSource.ruleLibrary)
+                } else {
+                    mergeDataSource(current = settings.customSource.value, incoming = incomingSource)
+                }
+                settings.setCustomSource(target)
+                restoredDataSource = true
+            }
+        }
+
+        // 2. 收藏与分组
+        val incomingFavs = backup.favorites
+        if (options.restoreFavorites && incomingFavs != null) {
+            favorites.restoreFavorites(
+                stops = incomingFavs.stops,
+                routes = incomingFavs.routes,
+                stations = incomingFavs.stations,
+                groups = incomingFavs.groups,
+                items = incomingFavs.items,
+                replace = replace,
+            )
+            restoredGroupsCount = incomingFavs.groups.size
+            restoredFavoritesCount = incomingFavs.totalFavoritesCount
+        }
+
+        // 3. 定时提醒
+        val incomingReminders = backup.reminders
+        if (options.restoreReminders && incomingReminders != null && reminders != null) {
+            if (replace) {
+                val incomingIds = incomingReminders.mapTo(HashSet()) { it.id }
+                reminders.reminders.value
+                    .filterNot { it.id in incomingIds }
+                    .forEach { old ->
+                        alarms?.cancel(old.id)
+                        reminders.deleteReminder(old.id)
+                    }
+                incomingReminders.forEach { reminder ->
+                    reminders.saveReminder(reminder)
+                    if (reminder.enabled) alarms?.schedule(reminder) else alarms?.cancel(reminder.id)
+                }
+                restoredRemindersCount = incomingReminders.size
+            } else {
+                val existingIds = reminders.reminders.value.mapTo(HashSet()) { it.id }
+                val added = incomingReminders.filterNot { it.id in existingIds }
+                added.forEach { reminder ->
+                    reminders.saveReminder(reminder)
+                    if (reminder.enabled) alarms?.schedule(reminder) else alarms?.cancel(reminder.id)
+                }
+                restoredRemindersCount = added.size
+            }
+        }
+
+        // 4. 城市（恢复数据源或偏好时一并恢复，合并模式下仅当本机尚未选过城市时才覆盖）
+        val city = backup.selectedCity
+        if (city != null && (options.restorePreferences || options.restoreDataSource)) {
+            if (replace || !settings.hasSavedCity.value) {
+                settings.selectCity(city)
+                restoredCity = true
+            }
+        }
+
+        // 5. 偏好设置与自定义配色
+        val incomingPrefs = backup.preferences
+        if (options.restorePreferences && incomingPrefs != null) {
+            incomingPrefs.preferredTransitCodeProvider?.let { settings.setPreferredTransitCodeProvider(it) }
+            incomingPrefs.showTransitCodeButton?.let { settings.setShowTransitCodeButton(it) }
+            incomingPrefs.autoStopAfterBoarding?.let { settings.setAutoStopAfterBoarding(it) }
+            incomingPrefs.voiceAlerts?.let { settings.setVoiceAlerts(it) }
+            incomingPrefs.sortLinesByArrival?.let { settings.setSortLinesByArrival(it) }
+            incomingPrefs.favoritesCurrentCityOnly?.let { settings.setFavoritesCurrentCityOnly(it) }
+            incomingPrefs.nearbyStopsCount?.let { settings.setNearbyStopsCount(it) }
+            incomingPrefs.isLiveNotificationEnabled?.let { settings.setLiveNotificationEnabled(it) }
+            incomingPrefs.showOnLockScreen?.let { settings.setShowOnLockScreen(it) }
+            incomingPrefs.alertThresholdStops?.let { settings.setAlertThresholdStops(it) }
+            incomingPrefs.uiMode?.let { name ->
+                UiMode.entries.firstOrNull { it.name == name }?.let { settings.setUiMode(it) }
+            }
+            incomingPrefs.railMode?.let { name ->
+                RailMode.entries.firstOrNull { it.name == name }?.let { settings.setRailMode(it) }
+            }
+            incomingPrefs.themeMode?.let { name ->
+                ThemeMode.entries.firstOrNull { it.name == name }?.let { settings.setThemeMode(it) }
+            }
+            incomingPrefs.themeColors?.let { settings.setThemeColors(it) }
+            incomingPrefs.customColorThemes?.let { settings.setCustomColorThemes(it) }
+            incomingPrefs.uxProfile?.let { settings.setUxProfile(it) }
+            restoredPreferences = true
+        }
+
+        return BackupRestoreReport(
+            restoredDataSource = restoredDataSource,
+            restoredCity = restoredCity,
+            restoredGroupsCount = restoredGroupsCount,
+            restoredFavoritesCount = restoredFavoritesCount,
+            restoredRemindersCount = restoredRemindersCount,
+            restoredPreferences = restoredPreferences,
+        )
+    }
+
+    private fun stripTokens(config: CustomSourceConfig): CustomSourceConfig = config.copy(
+        token = "",
+        savedRules = config.ruleLibrary.map { it.copy(token = "") },
+    )
+
+    private fun mergeDataSource(
+        current: CustomSourceConfig,
+        incoming: CustomSourceConfig,
+    ): CustomSourceConfig {
+        val currentRules = current.ruleLibrary
+        val existingDigests = currentRules.mapTo(HashSet()) { it.ruleDigest }
+        val mergedRules = (currentRules + incoming.ruleLibrary.filterNot { it.ruleDigest in existingDigests })
+            .take(CustomSourceConfig.MAX_SAVED_RULES)
+        return if (!current.isConfigured && incoming.isConfigured) {
+            incoming.copy(savedRules = mergedRules)
+        } else {
+            current.copy(savedRules = mergedRules)
+        }
+    }
+}

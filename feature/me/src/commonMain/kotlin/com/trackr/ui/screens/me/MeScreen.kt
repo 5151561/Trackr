@@ -79,6 +79,8 @@ import com.trackr.feature.me.resources.me_background_location_desc_off
 import com.trackr.feature.me.resources.me_export_boarding_trace
 import com.trackr.feature.me.resources.me_export_boarding_trace_desc
 import com.trackr.feature.me.resources.me_voice_alerts
+import com.trackr.feature.me.resources.me_backup_desc
+import com.trackr.feature.me.resources.me_backup_title
 import com.trackr.feature.me.resources.me_data_source
 import com.trackr.feature.me.resources.me_elder_mode
 import com.trackr.feature.me.resources.me_group_display
@@ -199,6 +201,13 @@ fun MeScreen(
                         valueColor = if (state.customSource.isConfigured) null else TrackrTheme.colors.warn,
                         onClick = { onEvent(MeEvent.OpenDataSource) },
                         modifier = Modifier.testTag("row_data_source")
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(MeRes.string.me_backup_title),
+                        subtitle = stringResource(MeRes.string.me_backup_desc),
+                        onClick = { onEvent(MeEvent.OpenBackup) },
+                        modifier = Modifier.testTag("row_backup")
                     )
                     GroupDivider()
                     SwitchRow(

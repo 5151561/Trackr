@@ -333,6 +333,83 @@ class DefaultFavoritesRepository private constructor(
         commit(next, FavoritesWrite(groups = next.groups))
     }
 
+    override suspend fun restoreFavorites(
+        stops: List<FavoriteStationLine>,
+        routes: List<TransitGroup>,
+        stations: List<FavoriteStation>,
+        groups: List<FavoriteGroup>,
+        items: List<FavoriteItemRecord>,
+        replace: Boolean
+    ) = locked {
+        val nextGroups: List<FavoriteGroup>
+        val nextStops: List<FavoriteStationLine>
+        val nextRoutes: List<TransitGroup>
+        val nextStations: List<FavoriteStation>
+        val rawItems: List<FavoriteItemRecord>
+
+        if (replace) {
+            nextGroups = groups.distinctBy { it.id }
+                .sortedBy { it.sortOrder }
+                .mapIndexed { index, g -> g.copy(sortOrder = index) }
+            nextStops = stops.distinctBy { it.id }
+            nextRoutes = routes.distinctBy { it.id }
+            nextStations = stations.distinctBy { it.id }
+            rawItems = items
+        } else {
+            val existingGroupIds = state.groups.mapTo(HashSet()) { it.id }
+            val mergedGroups = state.groups + groups.distinctBy { it.id }.filterNot { it.id in existingGroupIds }
+            nextGroups = mergedGroups.mapIndexed { index, g -> g.copy(sortOrder = index) }
+
+            val existingStopIds = state.stops.mapTo(HashSet()) { it.id }
+            nextStops = state.stops + stops.distinctBy { it.id }.filterNot { it.id in existingStopIds }
+
+            val existingRouteIds = state.routes.mapTo(HashSet()) { it.id }
+            nextRoutes = state.routes + routes.distinctBy { it.id }.filterNot { it.id in existingRouteIds }
+
+            val existingStationIds = state.stations.mapTo(HashSet()) { it.id }
+            nextStations = state.stations + stations.distinctBy { it.id }.filterNot { it.id in existingStationIds }
+
+            val existingItemKeys = state.items.mapTo(HashSet()) { it.key }
+            val baseOrder = (state.items.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val addedItems = items
+                .filterNot { it.key in existingItemKeys }
+                .sortedBy { it.sortOrder }
+                .mapIndexed { index, record -> record.copy(sortOrder = baseOrder + index) }
+            rawItems = state.items + addedItems
+        }
+
+        val validGroupIds = nextGroups.mapTo(HashSet()) { it.id }
+        val sanitizedItems = rawItems.map { record ->
+            if (record.groupId != null && record.groupId !in validGroupIds) record.copy(groupId = null) else record
+        }
+        val sanitizedRoutes = nextRoutes.map { route ->
+            if (route.customGroupId != null && route.customGroupId !in validGroupIds) {
+                route.copy(customGroupId = null)
+            } else {
+                route
+            }
+        }
+        val reconciledItems = FavoriteItemOrder.reconcile(
+            stops = nextStops,
+            routes = sanitizedRoutes,
+            groups = nextGroups,
+            items = sanitizedItems,
+            stations = nextStations
+        )
+        var next = arrange(nextStops, sanitizedRoutes, nextGroups, reconciledItems, nextStations)
+        next = next.copy(routes = next.routes.mapIndexed { index, route -> route.copy(sortOrder = index) })
+        commit(
+            next,
+            FavoritesWrite(
+                stops = next.stops,
+                routes = next.routes,
+                stations = next.stations,
+                groups = next.groups,
+                items = next.items
+            )
+        )
+    }
+
     // ---- 内部 ----
 
     private suspend fun <T> locked(block: suspend () -> T): T = withContext(ioDispatcher) {

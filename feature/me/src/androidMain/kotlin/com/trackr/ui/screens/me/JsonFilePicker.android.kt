@@ -10,36 +10,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
-import com.trackr.core.network.provider.rule.RuleValidator
 import java.io.ByteArrayOutputStream
 
 @Composable
 internal actual fun rememberJsonFilePicker(
+    maxBytes: Int,
     onResult: (JsonFilePickResult) -> Unit
 ): (() -> Unit)? {
     val context = LocalContext.current
     val latestOnResult = rememberUpdatedState(onResult)
+    val latestMaxBytes = rememberUpdatedState(maxBytes)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        latestOnResult.value(readJsonFromUri(context, uri))
+        latestOnResult.value(readJsonFromUri(context, uri, latestMaxBytes.value))
     }
     return remember(launcher) {
         {
             try {
                 launcher.launch(arrayOf("application/json", "text/plain", "*/*"))
             } catch (_: ActivityNotFoundException) {
-                latestOnResult.value(JsonFilePickResult.Error("无法打开系统文件选择器，请直接粘贴 JSON 规则"))
+                latestOnResult.value(JsonFilePickResult.Error("无法打开系统文件选择器，请直接粘贴 JSON"))
             }
         }
     }
 }
 
-private fun readJsonFromUri(context: Context, uri: Uri): JsonFilePickResult {
+private fun readJsonFromUri(context: Context, uri: Uri, maxBytes: Int): JsonFilePickResult {
     return try {
         val displayName = queryDisplayName(context, uri)
         val input = context.contentResolver.openInputStream(uri)
             ?: return JsonFilePickResult.Error("无法读取所选文件")
-        val maxBytes = RuleValidator.MAX_RULE_BYTES
         val bytes = input.use { stream ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8 * 1024)
@@ -49,7 +49,8 @@ private fun readJsonFromUri(context: Context, uri: Uri): JsonFilePickResult {
                 if (n < 0) break
                 total += n
                 if (total > maxBytes) {
-                    return JsonFilePickResult.Error("规则文件超过 ${maxBytes / 1024} KB 上限")
+                    val limitLabel = if (maxBytes >= 1024 * 1024) "${maxBytes / (1024 * 1024)} MB" else "${maxBytes / 1024} KB"
+                    return JsonFilePickResult.Error("文件超过 $limitLabel 上限")
                 }
                 out.write(buf, 0, n)
             }

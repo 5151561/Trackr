@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import com.trackr.core.network.provider.rule.RuleValidator
 import platform.Foundation.NSData
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
@@ -28,9 +27,11 @@ import platform.darwin.NSObject
 
 @Composable
 internal actual fun rememberJsonFilePicker(
+    maxBytes: Int,
     onResult: (JsonFilePickResult) -> Unit
 ): (() -> Unit)? {
     val latestOnResult = rememberUpdatedState(onResult)
+    val latestMaxBytes = rememberUpdatedState(maxBytes)
     var activeDelegate by remember { mutableStateOf<IosJsonPickerDelegate?>(null) }
     DisposableEffect(Unit) {
         onDispose { activeDelegate = null }
@@ -39,9 +40,9 @@ internal actual fun rememberJsonFilePicker(
         {
             val presenter = findTopViewController()
             if (presenter == null) {
-                latestOnResult.value(JsonFilePickResult.Error("无法打开系统文件选择器，请直接粘贴 JSON 规则"))
+                latestOnResult.value(JsonFilePickResult.Error("无法打开系统文件选择器，请直接粘贴 JSON"))
             } else {
-                val delegate = IosJsonPickerDelegate { result ->
+                val delegate = IosJsonPickerDelegate(latestMaxBytes.value) { result ->
                     activeDelegate = null
                     if (result != null) latestOnResult.value(result)
                 }
@@ -59,6 +60,7 @@ internal actual fun rememberJsonFilePicker(
 }
 
 private class IosJsonPickerDelegate(
+    private val maxBytes: Int,
     private val onFinish: (JsonFilePickResult?) -> Unit
 ) : NSObject(), UIDocumentPickerDelegateProtocol {
 
@@ -76,8 +78,9 @@ private class IosJsonPickerDelegate(
             val data = NSData.dataWithContentsOfURL(url)
             if (data == null) {
                 JsonFilePickResult.Error("无法读取所选文件")
-            } else if (data.length.toLong() > RuleValidator.MAX_RULE_BYTES.toLong()) {
-                JsonFilePickResult.Error("规则文件超过 ${RuleValidator.MAX_RULE_BYTES / 1024} KB 上限")
+            } else if (data.length.toLong() > maxBytes.toLong()) {
+                val limitLabel = if (maxBytes >= 1024 * 1024) "${maxBytes / (1024 * 1024)} MB" else "${maxBytes / 1024} KB"
+                JsonFilePickResult.Error("文件超过 $limitLabel 上限")
             } else {
                 val text = NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString()
                 if (text.isNullOrBlank()) {

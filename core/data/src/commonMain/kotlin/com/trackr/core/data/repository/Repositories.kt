@@ -16,6 +16,7 @@ import com.trackr.core.model.EngineMode
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.GroupColor
 import com.trackr.core.model.FavoriteItem
+import com.trackr.core.model.FavoriteItemRecord
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LineTimetable
@@ -201,6 +202,19 @@ interface FavoritesRepository {
     /** 删分组：组里的收藏（车和路线）都变不分组，不删 */
     suspend fun deleteGroup(groupId: String)
     suspend fun reorderGroups(groupIds: List<String>)
+
+    /**
+     * 批量恢复收藏与分组（备份恢复用）。
+     * @param replace true = 整份覆盖当前收藏；false = 合并（保留现有项，按 id 补入备份中的新分组和收藏）
+     */
+    suspend fun restoreFavorites(
+        stops: List<FavoriteStationLine>,
+        routes: List<TransitGroup>,
+        stations: List<FavoriteStation>,
+        groups: List<FavoriteGroup>,
+        items: List<FavoriteItemRecord>,
+        replace: Boolean
+    )
 }
 
 /** 搜索历史：最近的在前，最多 20 条，不分大小写去重 */
@@ -285,7 +299,7 @@ interface RealtimeRepository {
     suspend fun refreshFavoritesRealtime(
         onItemLoaded: (String, NearbyStop) -> Unit
     ): Result<Map<String, NearbyStop>> = refreshFavoritesRealtime().onSuccess { map ->
-        map.forEach(onItemLoaded)
+        map.forEach { (key, value) -> onItemLoaded(key, value) }
     }
 
     /**
