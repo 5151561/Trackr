@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
@@ -221,13 +222,30 @@ class BusHomeScreenTest {
     }
 
     @Test
-    fun searchEntry_hasSpacingBelowTopBar() {
-        setContent(stateOf())
+    @Config(qualifiers = "w390dp-h926dp")
+    fun cityAndSearch_shareSingleTopBarRow_andHandleLongCityName() {
+        val longCity = TransitCity(cityId = "999", cityName = "黔西南布依族苗族自治州", province = "贵州")
+        val city = mutableStateOf(shenzhen)
+        composeTestRule.setContent {
+            TrackrTheme {
+                BusHomeScreen(state = stateOf().copy(currentCity = city.value), onEvent = { events += it })
+            }
+        }
 
         val cityBounds = composeTestRule.onNodeWithTag(BusHomeTags.CITY_TITLE).getUnclippedBoundsInRoot()
         val searchBounds = composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).getUnclippedBoundsInRoot()
-        val gap = searchBounds.top - cityBounds.bottom
-        assertTrue("搜索框与顶栏间距不足：$gap", gap >= 12.dp)
+        assertTrue("搜索框应在城市按钮右侧：city=$cityBounds search=$searchBounds", searchBounds.left >= cityBounds.right)
+        assertTrue("城市按钮与搜索框应在同一行：city=$cityBounds search=$searchBounds", cityBounds.top < searchBounds.bottom && searchBounds.top < cityBounds.bottom)
+
+        composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).performClick()
+        assertEquals(BusHomeEvent.OpenSearch, events.last())
+
+        // 长城市名应截断，不把搜索框挤没
+        composeTestRule.runOnIdle { city.value = longCity }
+        val longCityBounds = composeTestRule.onNodeWithTag(BusHomeTags.CITY_TITLE).getUnclippedBoundsInRoot()
+        val longSearchBounds = composeTestRule.onNodeWithTag(BusHomeTags.SEARCH).getUnclippedBoundsInRoot()
+        assertTrue("长城市名下搜索框仍应保留足够宽度：$longSearchBounds", (longSearchBounds.right - longSearchBounds.left) >= 160.dp)
+        assertTrue("长城市名下仍应在同一行：city=$longCityBounds search=$longSearchBounds", longCityBounds.top < longSearchBounds.bottom && longSearchBounds.top < longCityBounds.bottom)
     }
 
     @Test
@@ -424,6 +442,7 @@ class BusHomeScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w390dp-h926dp")
     fun cityLines_belowNearby_collapsedToThree_andExpandsOnToggle() {
         val lines = (1..5).map { i ->
             CityLineUi(
@@ -446,7 +465,7 @@ class BusHomeScreenTest {
 
         // 排在「附近」下面
         val list = composeTestRule.onNodeWithTag(BusHomeTags.LIST)
-        list.performScrollToNode(hasText("C1 路"))
+        list.performScrollToNode(hasTestTag(BusHomeTags.NEARBY_HEADER))
         val nearbyTop = composeTestRule.onNodeWithTag(BusHomeTags.NEARBY_HEADER).getUnclippedBoundsInRoot().top
         val cityLinesTop = composeTestRule.onNodeWithText("本城线路", substring = true).getUnclippedBoundsInRoot().top
         assertTrue(cityLinesTop > nearbyTop)
@@ -758,8 +777,8 @@ class BusHomeScreenTest {
         }
 
         fun checkSwitch(route: Int, target: UxProfile, leaveHome: Boolean = false) {
-            // 搜索框和收藏标题占前两项，路线编号从 1 开始。
-            composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToIndex(route + 1)
+            // 收藏标题占第 0 项，路线编号从 1 开始。
+            composeTestRule.onNodeWithTag(BusHomeTags.LIST).performScrollToIndex(route)
             val favorite = composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow("route_$route"))
             favorite.assertIsDisplayed()
             if (leaveHome) composeTestRule.runOnIdle { showHome.value = false }

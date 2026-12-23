@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
@@ -135,6 +137,7 @@ fun BusHomeScreen(
                 BusHomeTopBar(
                     cityName = state.currentCity.cityName,
                     onCityClick = { onEvent(BusHomeEvent.OpenCityPicker) },
+                    onSearchClick = { onEvent(BusHomeEvent.OpenSearch) },
                     scrollBehavior = topBarScrollBehavior!!
                 )
             })
@@ -212,11 +215,6 @@ fun BusHomeScreen(
                     }
                 })
 
-                if (!fixedHeader) {
-                    fullWidthItem(key = "search", contentType = "search") {
-                        SearchEntry(onClick = { onEvent(BusHomeEvent.OpenSearch) })
-                    }
-                }
                 val showQuickPay = inlineCode && state.showTransitCodeButton
                 val showNearest = kit.showNearestShortcut && state.nearbyCards.isNotEmpty()
                 if (showQuickPay || showNearest) {
@@ -287,32 +285,79 @@ fun BusHomeScreen(
     }
 }
 
-/** 顶栏：大标题是城市名（v3），点它换城市；和「我的」页一样滚动收起成一条 */
+/** 顶栏：沿用 LargeTopAppBar 滚动收起，将城市切换按钮与搜索框并排放在 title 行里 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BusHomeTopBar(
     cityName: String,
     onCityClick: () -> Unit,
+    onSearchClick: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior
 ) {
+    val dimens = TrackrTheme.dimens
     LargeTopAppBar(
         title = {
-            Surface(
-                onClick = onCityClick,
-                shape = CircleShape,
-                // 透明底：展开 / 收起时都让标题栏自己的底色透出来，只保留点击涟漪
-                color = Color.Transparent,
-                modifier = Modifier.testTag(BusHomeTags.CITY_TITLE)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = dimens.screenPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dimens.spaceS)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 4.dp)
+                Surface(
+                    onClick = onCityClick,
+                    shape = CircleShape,
+                    // 透明底：展开 / 收起时都让标题栏自己的底色透出来，只保留点击涟漪
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .widthIn(max = 140.dp)
+                        .testTag(BusHomeTags.CITY_TITLE)
                 ) {
-                    Text(text = cityName, fontWeight = FontWeight.Bold)
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
-                        contentDescription = stringResource(BusRes.string.bus_home_switch_city)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = cityName,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
+                            contentDescription = stringResource(BusRes.string.bus_home_switch_city)
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onSearchClick,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .testTag(BusHomeTags.SEARCH)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = dimens.spaceM, vertical = dimens.spaceS),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = vectorResource(Res.drawable.ic_search),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(dimens.spaceS))
+                        Text(
+                            text = stringResource(BusRes.string.bus_home_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         },
@@ -322,38 +367,6 @@ private fun BusHomeTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     )
-}
-
-@Composable
-private fun SearchEntry(onClick: () -> Unit) {
-    val dimens = TrackrTheme.dimens
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimens.screenPadding)
-            .testTag(BusHomeTags.SEARCH)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = dimens.spaceL, vertical = dimens.spaceM),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = vectorResource(Res.drawable.ic_search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(dimens.spaceS))
-            Text(
-                text = stringResource(BusRes.string.bus_home_search_hint),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
 }
 
 /** 定位拿不到时的常驻提示（是状态，不是一次性消息）：文案和按钮跟着原因变，见 [LocationIssue] */
