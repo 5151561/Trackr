@@ -78,7 +78,7 @@ flowchart TD
 
 桌面图标跟随解析后的 `iconPack`。标准图标保留四色轨迹，点阵图标使用黑底、白色轨迹和红色终点。单独切换配色不改变桌面图标。系统开启单色主题图标时使用自适应图标的单色层。
 
-`LauncherIconSync` 在应用作用域监听图标包，切换两个 `activity-alias`，并刷新收藏动态快捷方式。两份别名都要保留乘车码快捷方式元数据。通知和小组件直接指向始终启用的 `MainActivity`，不持有可能失效的别名。用 `LauncherIconSyncTest` 验证切换前后只有一个入口。真机另查升级后图标位置、长按快捷方式和桌面刷新延迟。
+`LauncherIconSync` 在应用作用域监听图标包，仅在应用退到后台时切换两个 `activity-alias`（避免前台禁用当前别名触发系统以 `disabled-package` 结束正在运行的 Activity），并刷新收藏动态快捷方式。两份别名都要保留乘车码快捷方式元数据。通知和小组件直接指向始终启用的 `MainActivity`，不持有可能失效的别名。用 `LauncherIconSyncTest` 验证切换前后只有一个入口且前台不切换。真机另查升级后图标位置、长按快捷方式和桌面刷新延迟。
 
 ### Android 系统通知
 

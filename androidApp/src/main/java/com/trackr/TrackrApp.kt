@@ -31,6 +31,9 @@ class TrackrApp : Application() {
         // 网络客户端、数据源、存储和仓库由 Koin 懒构建。startKoin 只登记定义，不触发磁盘 I/O
         startKoinOnce()
 
+        val foregroundState = AppForegroundState()
+        registerActivityLifecycleCallbacks(foregroundState)
+
         // 纯内存记录构建时 Key，不触碰高德 SDK；隐私说明同意后按需初始化。
         get<MapSdkInitializer>().configureBuiltInKeys(BuildConfig.AMAP_ANDROID_KEY, BuildConfig.AMAP_WEB_KEY)
 
@@ -51,7 +54,7 @@ class TrackrApp : Application() {
                 val repository = koin.get<ITransitRepository>()
                 // 收藏真变了才同步桌面快捷方式和小组件
                 koin.get<FavoritesShortcutWidgetSync>().start()
-                LauncherIconSync(this@TrackrApp).observe(repository)
+                LauncherIconSync(this@TrackrApp).observe(repository, foregroundState.inForeground)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
