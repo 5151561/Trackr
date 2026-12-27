@@ -76,6 +76,16 @@ class ArrivalAlertNotifier(
             .build()
     }
 
+    private fun postStatusNotification(context: Context, id: Int, notification: Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot post tracking status: missing notification permission", e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to post tracking status", e)
+        }
+    }
+
     fun triggerTrackingExpired(
         context: Context,
         state: TrackingSessionState,
@@ -96,7 +106,7 @@ class ArrivalAlertNotifier(
             requestCode = NOTIFICATION_ID_EXPIRED,
             timeoutMillis = TIMEOUT_STATUS_MILLIS
         )
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_EXPIRED, notification) }
+        postStatusNotification(context, NOTIFICATION_ID_EXPIRED, notification)
     }
 
     fun triggerTrackingInterrupted(context: Context, state: TrackingSessionState) {
@@ -109,7 +119,7 @@ class ArrivalAlertNotifier(
             requestCode = NOTIFICATION_ID_INTERRUPTED,
             timeoutMillis = TIMEOUT_STATUS_MILLIS
         )
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_INTERRUPTED, notification) }
+        postStatusNotification(context, NOTIFICATION_ID_INTERRUPTED, notification)
     }
 
     /**
@@ -130,7 +140,7 @@ class ArrivalAlertNotifier(
             requestCode = NOTIFICATION_ID_BOARDED,
             timeoutMillis = TIMEOUT_STATUS_MILLIS
         )
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_BOARDED, notification) }
+        postStatusNotification(context, NOTIFICATION_ID_BOARDED, notification)
     }
 
     /** 最长追踪时长写成文案（「3 小时」），常量改了文案自动跟着变 */

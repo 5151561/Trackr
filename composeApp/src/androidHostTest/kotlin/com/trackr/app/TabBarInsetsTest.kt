@@ -166,8 +166,8 @@ class TabBarInsetsTest {
                                     .offset { IntOffset(0, fabCollapseOffset().roundToInt()) },
                             )
                         },
-                    ) { _ ->
-                        Box(Modifier.fillMaxSize())
+                    ) { padding ->
+                        Box(Modifier.fillMaxSize().padding(padding))
                     }
                 }
             }

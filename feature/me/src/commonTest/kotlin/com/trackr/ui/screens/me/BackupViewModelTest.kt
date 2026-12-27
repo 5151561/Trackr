@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,6 +111,32 @@ class BackupViewModelTest {
         assertTrue(parsed.summary.hasFavorites)
         assertFalse(parsed.summary.hasDataSource)
         assertFalse(parsed.summary.hasPreferences)
+    }
+
+    @Test
+    fun failedFileReadInvalidatesPreviousRestore() = runTest(main.dispatcher) {
+        val raw = TrackrBackupCodec.encode(TrackrBackup(favorites = TrackrFavoritesBackup()))
+        viewModel.onEvent(BackupEvent.FileLoaded(raw, "old.json"))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canRestore)
+
+        viewModel.onEvent(BackupEvent.FileFailed("读取失败"))
+        advanceUntilIdle()
+        with(viewModel.uiState.value) {
+            assertFalse(canRestore)
+            assertNull(parsedBackup)
+            assertNull(importFileName)
+            assertEquals("", importJson)
+            assertEquals("读取失败", importFileError)
+        }
+        viewModel.onEvent(BackupEvent.ConfirmRestore)
+        advanceUntilIdle()
+        assertEquals(listOf("s1"), favorites.favorites.value.map { it.id })
+
+        viewModel.onEvent(BackupEvent.FileLoaded(raw, "new.json"))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canRestore)
+        assertNull(viewModel.uiState.value.importFileError)
     }
 
     @Test

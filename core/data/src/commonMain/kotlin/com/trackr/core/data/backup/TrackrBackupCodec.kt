@@ -3,8 +3,8 @@ package com.trackr.core.data.backup
 import com.trackr.core.model.TrackrBackup
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Trackr 备份 JSON 编解码与格式校验。
@@ -46,12 +46,12 @@ object TrackrBackupCodec {
             return BackupParseResult.Error("不是合法的 JSON 格式：${e.message ?: "解析失败"}")
         } ?: return BackupParseResult.Error("备份文件根节点必须是 JSON 对象")
 
-        val format = root["format"]?.jsonPrimitive?.content
+        val format = (root["format"] as? JsonPrimitive)?.content
         if (format != TrackrBackup.FORMAT_ID) {
             return BackupParseResult.Error("不是 Trackr 备份文件（缺少或无法识别的 format 字段）")
         }
 
-        val schemaVersion = root["schemaVersion"]?.jsonPrimitive?.intOrNull
+        val schemaVersion = (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
             ?: return BackupParseResult.Error("备份文件缺少有效的 schemaVersion")
         if (schemaVersion < 1) {
             return BackupParseResult.Error("无效的备份版本号：$schemaVersion")

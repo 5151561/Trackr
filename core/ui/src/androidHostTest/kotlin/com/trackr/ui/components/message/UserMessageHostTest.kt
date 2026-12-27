@@ -1,10 +1,12 @@
 package com.trackr.ui.components.message
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
@@ -48,7 +50,7 @@ class UserMessageHostTest {
                         }
                     )
                 }
-            ) { Text("页面") }
+            ) { padding -> Text("页面", modifier = Modifier.padding(padding)) }
         }
     }
 

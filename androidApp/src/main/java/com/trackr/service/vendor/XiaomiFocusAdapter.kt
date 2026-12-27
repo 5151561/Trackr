@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.trackr.core.domain.arrival.ArrivalRules
@@ -153,7 +154,11 @@ object XiaomiFocusAdapter {
                 .apply { extras.putString(EXTRA_KEY, buildCancelPayload()) }
                 .build()
             // 小米状态栏服务在 notify 时读取 cancel 参数；随后撤掉普通通知兜底。
-            manager.notify(notificationId, cancellation)
+            try {
+                manager.notify(notificationId, cancellation)
+            } catch (e: SecurityException) {
+                Log.w("XiaomiFocusAdapter", "Cannot post focus cancellation, removing notification directly", e)
+            }
             manager.cancel(notificationId)
         }
     }

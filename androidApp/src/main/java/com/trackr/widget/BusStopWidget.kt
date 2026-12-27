@@ -56,7 +56,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * 桌面「实时公交候车卡」（基于 Glance 实现，外观与 `widget_bus_stop.xml` 保持一致）。
@@ -211,7 +210,7 @@ private fun FavoriteContent(
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
-                text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updatedAtMillis)),
+                text = SimpleDateFormat("HH:mm", LocalContext.current.resources.configuration.locales[0]).format(Date(updatedAtMillis)),
                 style = TextStyle(color = TextTertiary, fontSize = 11.sp),
                 modifier = GlanceModifier.padding(end = 6.dp)
             )

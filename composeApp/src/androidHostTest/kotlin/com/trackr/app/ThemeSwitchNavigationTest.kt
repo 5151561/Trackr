@@ -4,6 +4,7 @@ import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -237,11 +238,11 @@ class ThemeSwitchNavigationTest {
                             )
                         }
                     },
-                ) { _ ->
+                ) { padding ->
                     NavDisplay(
                         entries = navState.toDecoratedEntries(startUnderneath = true, entryProvider = entries),
                         onBack = { navigator.back() },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                     )
                 }
             }

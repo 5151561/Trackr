@@ -72,21 +72,24 @@ class FontScalePromptTest {
     @Test
     fun dismissedBefore_neverShowsAgain() {
         val settings = FakeSettingsRepository().apply { dismissFontScalePrompt() }
-        composeTestRule.setContent { Shell(AppShellViewModel(settings), fontScale = 2.0f) }
+        val viewModel = AppShellViewModel(settings)
+        composeTestRule.setContent { Shell(viewModel, fontScale = 2.0f) }
         composeTestRule.onNodeWithText(title).assertDoesNotExist()
     }
 
     @Test
     fun normalFont_noPrompt() {
         val settings = FakeSettingsRepository()
-        composeTestRule.setContent { Shell(AppShellViewModel(settings), fontScale = 1.0f) }
+        val viewModel = AppShellViewModel(settings)
+        composeTestRule.setContent { Shell(viewModel, fontScale = 1.0f) }
         composeTestRule.onNodeWithText(title).assertDoesNotExist()
         assertFalse(settings.fontScalePromptDismissed.value)
     }
 
     @Test
     fun threshold_isInclusive() {
-        composeTestRule.setContent { Shell(AppShellViewModel(FakeSettingsRepository()), fontScale = FONT_SCALE_PROMPT_THRESHOLD) }
+        val viewModel = AppShellViewModel(FakeSettingsRepository())
+        composeTestRule.setContent { Shell(viewModel, fontScale = FONT_SCALE_PROMPT_THRESHOLD) }
         composeTestRule.onNodeWithText(title).assertExists()
     }
 

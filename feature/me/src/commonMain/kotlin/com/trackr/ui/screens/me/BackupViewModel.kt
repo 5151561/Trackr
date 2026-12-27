@@ -221,7 +221,14 @@ class BackupViewModel(
                     )
                 }
             }
-            is BackupEvent.FileFailed -> draft.update { it.copy(importFileError = event.message) }
+            is BackupEvent.FileFailed -> draft.update {
+                it.copy(
+                    importJson = "",
+                    importFileName = null,
+                    importFileError = event.message,
+                    parsedBackup = null,
+                )
+            }
             is BackupEvent.EditImportJson -> {
                 val parsed = if (event.text.isBlank()) null else TrackrBackupCodec.parse(event.text)
                 draft.update {

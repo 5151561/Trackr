@@ -340,6 +340,18 @@ class TrackrBackupServiceTest {
     }
 
     @Test
+    fun codecRejectsNonPrimitiveHeaderFields() {
+        for (value in listOf("{}", "[]")) {
+            assertIs<BackupParseResult.Error>(
+                TrackrBackupCodec.parse("""{"format":$value,"schemaVersion":1,"favorites":{}}""")
+            )
+            assertIs<BackupParseResult.Error>(
+                TrackrBackupCodec.parse("""{"format":"trackr-backup","schemaVersion":$value,"favorites":{}}""")
+            )
+        }
+    }
+
+    @Test
     fun codecRejectsInvalidOrFutureVersionBackups() {
         assertIs<BackupParseResult.Error>(TrackrBackupCodec.parse(""))
         assertIs<BackupParseResult.Error>(TrackrBackupCodec.parse("not json"))
