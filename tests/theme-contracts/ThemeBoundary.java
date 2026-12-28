@@ -22,6 +22,8 @@ class ThemeBoundary {
     static final Pattern visual = Pattern.compile(
         "\\b(colorScheme|cardCornerRadius|inverseAccent|presetName|heroStyle|useNativeMaterialSwitch)\\b"
     );
+    static final Set<String> genericChrome = Set.of("topBar", "actionBar", "settingsRows");
+    static final Set<String> renderMethods = Set.of("Render", "appendItems");
     static final Pattern page = Pattern.compile("^(?:Scaffold|NavDisplay|.*Screen|.*NavHost)$");
 
     static List<String> check(KtFile file, String path) {
@@ -35,10 +37,19 @@ class ThemeBoundary {
         var names = new ArrayList<KtSimpleNameExpression>();
         var conditions = new ArrayList<KtExpression>();
         var assignments = new HashMap<String, String>();
+        var qualifiedCalls = new ArrayList<KtQualifiedExpression>();
         file.accept(new KtTreeVisitorVoid() {
             @Override public void visitSimpleNameExpression(KtSimpleNameExpression expression) {
                 names.add(expression);
                 super.visitSimpleNameExpression(expression);
+            }
+            @Override public void visitDotQualifiedExpression(KtDotQualifiedExpression expression) {
+                qualifiedCalls.add(expression);
+                super.visitDotQualifiedExpression(expression);
+            }
+            @Override public void visitSafeQualifiedExpression(KtSafeQualifiedExpression expression) {
+                qualifiedCalls.add(expression);
+                super.visitSafeQualifiedExpression(expression);
             }
             @Override public void visitProperty(KtProperty p) {
                 var expr = p.getInitializer();
@@ -95,7 +106,34 @@ class ThemeBoundary {
             if (visual.matcher(text).find() || references(text, tainted))
                 errors.add("visual value controls branch: " + text);
         }
+        // Generic chrome slots must use single-API designsystem components, never Render/appendItems.
+        var chromeAliases = new HashSet<String>();
+        boolean chromeChanged;
+        do {
+            chromeChanged = false;
+            for (var binding : assignments.entrySet()) {
+                String tail = trailingIdentifier(binding.getValue());
+                if (genericChrome.contains(tail) || chromeAliases.contains(tail))
+                    chromeChanged |= chromeAliases.add(binding.getKey());
+            }
+        } while (chromeChanged);
+        for (var expr : qualifiedCalls) {
+            var selector = expr.getSelectorExpression();
+            if (!(selector instanceof KtCallExpression call) || call.getCalleeExpression() == null) continue;
+            var callee = call.getCalleeExpression().getText();
+            if (!renderMethods.contains(callee)) continue;
+            var receiverTail = trailingIdentifier(expr.getReceiverExpression().getText());
+            if (genericChrome.contains(receiverTail) || chromeAliases.contains(receiverTail)) {
+                errors.add("generic chrome slot must not call " + callee + ": " + expr.getText());
+            }
+        }
         return errors;
+    }
+
+    static String trailingIdentifier(String expr) {
+        String trimmed = expr.trim();
+        var matcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*$").matcher(trimmed);
+        return matcher.find() ? matcher.group(1) : "";
     }
 
     static boolean references(String text, Set<String> tokens) {
@@ -114,9 +152,23 @@ class ThemeBoundary {
                 "import a.VisualStyle as V\nfun choose(x: V) = x",
                 "val a get() = MaterialTheme.colorScheme.primary\nval b = a\nfun f() = if (b == red) A() else B()",
                 "fun f() = kit.hero.Render(classic = { A() }, bento = { HomeScreen() })",
-                "fun f() = when (TrackrTheme.specs.surface.cardCornerRadius) { else -> A() }"
+                "fun f() = when (TrackrTheme.specs.surface.cardCornerRadius) { else -> A() }",
+                "fun f() = TrackrTheme.kit.topBar.Render(classic = { A() }, bento = { B() })",
+                "fun f() = TrackrTheme.kit.actionBar.Render(classic = { A() }, bento = { B() })",
+                "fun f() = TrackrTheme.kit.settingsRows.Render(classic = { A() }, bento = { B() })",
+                "fun f() = TrackrTheme.kit.settingsRows.appendItems(classic = { A() }, bento = { B() })",
+                "fun f() = TrackrTheme.kit.settingsRows?.Render(classic = { A() }, bento = { B() })",
+                "val rows = TrackrTheme.kit.settingsRows\nfun f() = rows.Render(classic = { A() }, bento = { B() })",
+                "val bar get() = TrackrTheme.kit.topBar\nfun f() = bar.appendItems(classic = {}, bento = {})"
             )) if (check(psi.createFile("Fixture.kt", sample), "Fixture.kt").isEmpty())
                 throw new IllegalStateException("Expected violation: " + sample);
+            for (var good : List.of(
+                "val d = TrackrTheme.kit.settingsRows.dense",
+                "val fixed = TrackrTheme.kit.topBar.fixed",
+                "fun f() = TrackrTopBar(title = \"x\")",
+                "fun f() = TrackrTheme.kit.hero.Render(classic = { A() }, bento = { B() })"
+            )) if (!check(psi.createFile("Good.kt", good), "Good.kt").isEmpty())
+                throw new IllegalStateException("Rejected legitimate sample: " + good);
             var failures = new ArrayList<String>();
             for (var root : List.of("feature", "core/ui", "composeApp", "androidApp")) {
                 try (var files = Files.walk(Path.of(root))) {

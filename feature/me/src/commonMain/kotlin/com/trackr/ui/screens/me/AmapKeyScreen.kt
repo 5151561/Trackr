@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.Immutable
+import com.trackr.core.designsystem.component.TrackrSettingsTextField
 import com.trackr.core.designsystem.component.TrackrTopBar
 import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashButton
@@ -136,64 +138,34 @@ fun AmapKeyScreen(
             }
 
             item(key = "identity") {
-                val copyBoth = {
-                    val text = buildString {
-                        append("包名：${state.appId}")
-                        state.sha1?.takeIf { it.isNotBlank() }?.let { append("\nSHA-1：$it") }
-                    }
-                    copy(text, "包名和 SHA-1")
-                }
-                val openConsole: () -> Unit = {
-                    runCatching { uriHandler.openUri(AMAP_CONSOLE_URL) }
-                        .onFailure { onEvent(AmapKeyEvent.OpenConsoleFailed) }
-                }
-                val copyLabel = stringResource(MeRes.string.me_amap_copy_both)
-                val consoleLabel = stringResource(MeRes.string.me_amap_open_console)
-                val title = stringResource(MeRes.string.me_amap_bind_title)
-                val bindingInfo: @Composable () -> Unit = {
-                    IdentityRow(
-                        label = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_package) else "Bundle ID",
-                        value = state.appId,
-                        onCopy = { copy(state.appId, if (state.showAndroidSlot) "包名" else "Bundle ID") }
-                    )
-                    if (state.showAndroidSlot) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        IdentityRow(
-                            label = stringResource(MeRes.string.me_amap_sha1),
-                            value = state.sha1?.takeIf { it.isNotBlank() } ?: stringResource(MeRes.string.me_amap_unreadable),
-                            onCopy = state.sha1?.takeIf { it.isNotBlank() }?.let { sha1 ->
-                                { copy(sha1, "SHA-1") }
-                            }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                TrackrTheme.kit.hero.Render(classic = {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(title, style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.height(8.dp))
-                            bindingInfo()
-                            FlowRow {
-                                if (state.showAndroidSlot) {
-                                    TextButton(copyBoth, Modifier.testTag("btn_copy_pkg_sha1")) { Text(copyLabel) }
-                                }
-                                TextButton(openConsole, Modifier.testTag("btn_open_amap_console")) { Text(consoleLabel) }
-                            }
+                val sha1Text = state.sha1?.takeIf { it.isNotBlank() }
+                val identity = AmapIdentityUi(
+                    title = stringResource(MeRes.string.me_amap_bind_title),
+                    appIdLabel = if (state.showAndroidSlot) stringResource(MeRes.string.me_amap_package) else "Bundle ID",
+                    appIdValue = state.appId,
+                    showSha1Row = state.showAndroidSlot,
+                    sha1Label = stringResource(MeRes.string.me_amap_sha1),
+                    sha1Value = sha1Text ?: stringResource(MeRes.string.me_amap_unreadable),
+                    copyLabel = stringResource(MeRes.string.me_amap_copy_both),
+                    consoleLabel = stringResource(MeRes.string.me_amap_open_console),
+                    onCopyAppId = { copy(state.appId, if (state.showAndroidSlot) "包名" else "Bundle ID") },
+                    onCopySha1 = sha1Text?.let { value -> { copy(value, "SHA-1") } },
+                    onCopyBoth = {
+                        val text = buildString {
+                            append("包名：${state.appId}")
+                            sha1Text?.let { append("\nSHA-1：$it") }
                         }
-                    }
-                }, bento = {
-                    DashTile {
-                        InstrumentLabel(title, size = 11)
-                        bindingInfo()
-                        if (state.showAndroidSlot) {
-                            DashButton(copyLabel, Modifier.fillMaxWidth().testTag("btn_copy_pkg_sha1"),
-                                primary = false, height = 44, onClick = copyBoth)
-                        }
-                        DashButton(consoleLabel, Modifier.fillMaxWidth().testTag("btn_open_amap_console"),
-                            height = 44, onClick = openConsole)
-                    }
-                })
+                        copy(text, "包名和 SHA-1")
+                    },
+                    onOpenConsole = {
+                        runCatching { uriHandler.openUri(AMAP_CONSOLE_URL) }
+                            .onFailure { onEvent(AmapKeyEvent.OpenConsoleFailed) }
+                    },
+                )
+                TrackrTheme.kit.hero.Render(
+                    classic = { ClassicAmapIdentityCard(identity) },
+                    bento = { BentoAmapIdentityCard(identity) },
+                )
             }
 
             if (state.showAndroidSlot) {
@@ -283,6 +255,72 @@ private fun IdentityRow(
     }
 }
 
+@Immutable
+private data class AmapIdentityUi(
+    val title: String,
+    val appIdLabel: String,
+    val appIdValue: String,
+    val showSha1Row: Boolean,
+    val sha1Label: String,
+    val sha1Value: String,
+    val copyLabel: String,
+    val consoleLabel: String,
+    val onCopyAppId: () -> Unit,
+    val onCopySha1: (() -> Unit)?,
+    val onCopyBoth: () -> Unit,
+    val onOpenConsole: () -> Unit,
+)
+
+@Composable
+private fun AmapBindingInfo(ui: AmapIdentityUi) {
+    IdentityRow(label = ui.appIdLabel, value = ui.appIdValue, onCopy = ui.onCopyAppId)
+    if (ui.showSha1Row) {
+        Spacer(modifier = Modifier.height(8.dp))
+        IdentityRow(label = ui.sha1Label, value = ui.sha1Value, onCopy = ui.onCopySha1)
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+}
+
+@Composable
+private fun ClassicAmapIdentityCard(ui: AmapIdentityUi) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(ui.title, style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            AmapBindingInfo(ui)
+            FlowRow {
+                if (ui.showSha1Row) {
+                    TextButton(ui.onCopyBoth, Modifier.testTag("btn_copy_pkg_sha1")) { Text(ui.copyLabel) }
+                }
+                TextButton(ui.onOpenConsole, Modifier.testTag("btn_open_amap_console")) { Text(ui.consoleLabel) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoAmapIdentityCard(ui: AmapIdentityUi) {
+    DashTile {
+        InstrumentLabel(ui.title, size = 11)
+        AmapBindingInfo(ui)
+        if (ui.showSha1Row) {
+            DashButton(
+                ui.copyLabel,
+                Modifier.fillMaxWidth().testTag("btn_copy_pkg_sha1"),
+                primary = false,
+                height = 44,
+                onClick = ui.onCopyBoth,
+            )
+        }
+        DashButton(
+            ui.consoleLabel,
+            Modifier.fillMaxWidth().testTag("btn_open_amap_console"),
+            height = 44,
+            onClick = ui.onOpenConsole,
+        )
+    }
+}
+
 @Composable
 private fun KeyField(
     value: String,
@@ -293,36 +331,16 @@ private fun KeyField(
     tag: String,
     onChange: (String) -> Unit
 ) {
-    val clear: @Composable () -> Unit = {
-        if (value.isNotEmpty()) {
-            TextButton(onClick = { onChange("") }) {
-                Text(stringResource(Res.string.action_clear), style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-    TrackrTheme.kit.settingsRows.Render(classic = {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().testTag(tag),
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
-            isError = !valid,
-            supportingText = hint?.let { { Text(it) } },
-            trailingIcon = clear,
-            singleLine = true
-        )
-    }, bento = {
-        DashTile {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                InstrumentLabel(label, Modifier.weight(1f), size = 12)
-                clear()
-            }
-            TonalInputField(value, onChange, placeholder, testTag = tag, label = label, errorMessage = hint?.takeUnless { valid })
-            if (hint != null) {
-                Text(hint, style = MaterialTheme.typography.bodySmall,
-                    color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-            }
-        }
-    })
+    TrackrSettingsTextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = placeholder,
+        label = label,
+        isError = !valid,
+        supportingText = hint,
+        clearLabel = stringResource(Res.string.action_clear),
+        singleLine = true,
+        testTag = tag,
+        wrapBentoInCard = true,
+    )
 }

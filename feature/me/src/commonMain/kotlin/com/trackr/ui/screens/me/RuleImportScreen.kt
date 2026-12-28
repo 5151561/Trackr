@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrSettingsSegmentTab
 import com.trackr.core.designsystem.component.TrackrTopBar
 import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashChip
@@ -407,27 +408,13 @@ private fun SegmentedTabButton(
     modifier: Modifier = Modifier,
     height: Int = 38
 ) {
-    val colors = MaterialTheme.colorScheme
-    TrackrTheme.kit.settingsRows.Render(classic = {
-        Tab(selected, onClick, modifier) {
-            Text(label, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge)
-        }
-    }, bento = {
-        Box(
-            modifier = modifier
-                .height(height.dp)
-                .clip(CircleShape)
-                .background(if (selected) colors.inverseSurface else colors.surfaceVariant.copy(alpha = 0f))
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            InstrumentLabel(
-                text = label,
-                color = if (selected) colors.inverseOnSurface else colors.onSurfaceVariant,
-                size = 11
-            )
-        }
-    })
+    TrackrSettingsSegmentTab(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        height = height.dp,
+    )
 }
 
 @Composable

@@ -92,8 +92,14 @@ import com.trackr.feature.me.resources.reminders_none_active
 import com.trackr.feature.me.resources.reminders_notify_only_chip
 import com.trackr.feature.me.resources.reminders_picker_empty
 import com.trackr.feature.me.resources.reminders_picker_title
-import com.trackr.feature.me.resources.reminders_section_all
 import com.trackr.feature.me.resources.reminders_title
+import com.trackr.feature.me.resources.reminders_section_all
+import com.trackr.feature.me.resources.reminders_auto_track_end_short
+import com.trackr.feature.me.resources.reminders_auto_track_inline
+import com.trackr.feature.me.resources.reminders_route_badge
+import com.trackr.feature.me.resources.reminders_stop_board_suffix
+import com.trackr.feature.me.resources.reminders_stop_watch_suffix
+import com.trackr.feature.me.resources.me_reminder_towards
 import com.trackr.ui.bottombar.LocalBottomBarCollapseOffset
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.ui.components.ReminderDialogTarget
@@ -220,25 +226,30 @@ fun RemindersScreen(
             } else {
                 state.nextTrigger?.let { next ->
                     item(key = "hero_next", contentType = "hero") {
-                        TrackrTheme.kit.hero.Render(bento = {
-                            NextAlarm(next, state.supportsAutoStart) {
-                                onEvent(RemindersEvent.OpenReminder(next.reminder.id))
-                            }
-                        }, classic = {
-                            NextTriggerHeroCard(
-                                info = next,
-                                onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) }
-                            )
-                        })
+                        val nextUi = buildNextAlarmUi(next, state.supportsAutoStart)
+                        TrackrTheme.kit.hero.Render(
+                            bento = {
+                                NextAlarm(nextUi) {
+                                    onEvent(RemindersEvent.OpenReminder(next.reminder.id))
+                                }
+                            },
+                            classic = {
+                                NextTriggerHeroCard(
+                                    ui = nextUi,
+                                    onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) },
+                                )
+                            },
+                        )
                     }
                 }
 
                 item(key = "section_header", contentType = "section_header") {
+                    val sectionLabel = stringResource(MeRes.string.reminders_section_all)
                     schedule.Render(bento = {
                         InstrumentLabel("ALL SCHEDULES", Modifier.padding(top = 4.dp), size = 11)
                     }, classic = {
                         Text(
-                            text = stringResource(MeRes.string.reminders_section_all),
+                            text = sectionLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
@@ -251,9 +262,9 @@ fun RemindersScreen(
                     key = { it.id },
                     contentType = { "reminder_card" }
                 ) { reminder ->
+                    val itemUi = buildAlarmItemUi(reminder, state.supportsAutoStart)
                     ReminderCard(
-                        reminder = reminder,
-                        supportsAutoStart = state.supportsAutoStart,
+                        ui = itemUi,
                         onToggle = { enabled -> onEvent(RemindersEvent.ToggleReminder(reminder.id, enabled)) },
                         onClick = { onEvent(RemindersEvent.OpenReminder(reminder.id)) }
                     )
@@ -385,10 +396,9 @@ private fun ExactAlarmBanner(onOpenSettings: () -> Unit) {
 
 @Composable
 private fun NextTriggerHeroCard(
-    info: NextTriggerInfo,
+    ui: NextAlarmUi,
     onClick: () -> Unit
 ) {
-    val reminder = info.reminder
     val inverted = TrackrTheme.specs.surface.useInvertedHeroSurface
     val containerColor = if (inverted) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.primaryContainer
     val contentColor = if (inverted) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onPrimaryContainer
@@ -421,7 +431,7 @@ private fun NextTriggerHeroCard(
                         size = 16.dp
                     )
                     Text(
-                        text = stringResource(MeRes.string.reminders_next_label),
+                        text = ui.label,
                         style = MaterialTheme.typography.labelLarge,
                         color = contentColor.copy(alpha = 0.85f)
                     )
@@ -431,7 +441,7 @@ private fun NextTriggerHeroCard(
                     color = contentColor.copy(alpha = 0.12f)
                 ) {
                     Text(
-                        text = formatCountdown(info.minutesUntil),
+                        text = ui.countdown,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = contentColor,
@@ -441,14 +451,14 @@ private fun NextTriggerHeroCard(
             }
 
             Text(
-                text = formatNextDayAndTime(info),
+                text = ui.dayAndTimeText,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = contentColor
             )
 
             Text(
-                text = buildReminderTargetSummary(reminder),
+                text = ui.summaryText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentColor.copy(alpha = 0.85f),
                 maxLines = 2,
@@ -460,22 +470,21 @@ private fun NextTriggerHeroCard(
 
 @Composable
 private fun ReminderCard(
-    reminder: ScheduledReminder,
-    supportsAutoStart: Boolean,
+    ui: AlarmItemUi,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
     TrackrTheme.kit.schedule.Render(bento = {
-        AlarmTile(reminder, supportsAutoStart, onToggle, onClick)
+        AlarmTile(ui, onToggle, onClick)
     }, classic = {
-        val contentAlpha = if (reminder.enabled) 1f else 0.52f
+        val contentAlpha = if (ui.enabled) 1f else 0.52f
         TrackrSurfaceCard(
             onClick = onClick,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag(RemindersTags.card(reminder.id))
+                .testTag(RemindersTags.card(ui.id))
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -492,23 +501,23 @@ private fun ReminderCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = reminder.formatTime(),
+                            text = ui.timeText,
                             style = MaterialTheme.typography.eta.copy(fontSize = 28.sp, lineHeight = 32.sp),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (reminder.enabled) {
+                            color = if (ui.enabled) {
                                 MaterialTheme.colorScheme.secondaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             }
                         ) {
                             Text(
-                                text = shortRepeatText(reminder.daysOfWeek),
+                                text = ui.repeatLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                color = if (reminder.enabled) {
+                                color = if (ui.enabled) {
                                     MaterialTheme.colorScheme.onSecondaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -519,7 +528,7 @@ private fun ReminderCard(
                     }
 
                     Text(
-                        text = buildReminderLineTitle(reminder),
+                        text = ui.lineTitle,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -531,40 +540,28 @@ private fun ReminderCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (reminder.targetStopName.isNotBlank()) {
+                        if (ui.stopLabel != null) {
                             Text(
-                                text = if (reminder.isRouteReminder) {
-                                    "${reminder.targetStopName} 候车"
-                                } else {
-                                    "${reminder.targetStopName} 上车"
-                                },
+                                text = ui.stopLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (supportsAutoStart) {
-                            val chipText = when {
-                                reminder.autoStartLiveTracking && reminder.hasEndTime ->
-                                    stringResource(MeRes.string.reminders_auto_track_end_chip, reminder.formatEndTime().orEmpty())
-                                reminder.autoStartLiveTracking ->
-                                    stringResource(MeRes.string.reminders_auto_track_chip)
-                                else ->
-                                    stringResource(MeRes.string.reminders_notify_only_chip)
-                            }
+                        if (ui.modeChipText != null) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (reminder.autoStartLiveTracking) {
+                                color = if (ui.isAutoTrack) {
                                     TrackrTheme.colors.goContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 }
                             ) {
                                 Text(
-                                    text = chipText,
+                                    text = ui.modeChipText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (reminder.autoStartLiveTracking) {
+                                    color = if (ui.isAutoTrack) {
                                         TrackrTheme.colors.go
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -578,12 +575,126 @@ private fun ReminderCard(
 
                 Spacer(Modifier.width(12.dp))
                 TrackrSwitch(
-                    checked = reminder.enabled,
+                    checked = ui.enabled,
                     onCheckedChange = onToggle
                 )
             }
         }
     })
+}
+
+@Composable
+internal fun buildAlarmTargetUi(
+    reminder: ScheduledReminder,
+    inverse: Boolean,
+    classicStopTag: String = "",
+): AlarmTargetUi {
+    val route = reminder.isRouteReminder
+    val badge = if (route) stringResource(MeRes.string.reminders_route_badge) else reminder.lineName
+    val detail = if (route) {
+        listOf(reminder.targetStopName, reminder.endStopName).filter { it.isNotBlank() }.joinToString(" · ")
+    } else {
+        reminder.endStopName.takeIf { it.isNotBlank() }?.let {
+            stringResource(MeRes.string.me_reminder_towards, it)
+        }.orEmpty()
+    }
+    val classicDirection = if (route) {
+        reminder.endStopName.takeIf { it.isNotBlank() && !reminder.lineName.contains(it) }
+    } else {
+        reminder.endStopName.takeIf { it.isNotBlank() }?.let {
+            stringResource(MeRes.string.me_reminder_towards, it)
+        }
+    }
+    return AlarmTargetUi(
+        badge = badge,
+        badgeSelected = !route && !inverse,
+        title = if (route) reminder.lineName else reminder.targetStopName,
+        detail = detail,
+        isRoute = route,
+        classicLineName = reminder.lineName,
+        classicDirection = classicDirection,
+        classicStopName = reminder.targetStopName,
+        classicStopTag = classicStopTag,
+    )
+}
+
+@Composable
+private fun buildNextAlarmUi(info: NextTriggerInfo, supportsAutoStart: Boolean): NextAlarmUi {
+    val alarm = info.reminder
+    val repeatText = shortRepeatText(alarm.daysOfWeek)
+    val autoEndText = alarm.formatEndTime()
+    val stopLabel = if (alarm.targetStopName.isNotBlank()) {
+        stringResource(
+            if (alarm.isRouteReminder) MeRes.string.reminders_stop_watch_suffix
+            else MeRes.string.reminders_stop_board_suffix,
+            alarm.targetStopName,
+        )
+    } else null
+    val inlineAutoTrack = stringResource(MeRes.string.reminders_auto_track_inline)
+    val summary = buildString {
+        append(buildReminderLineTitle(alarm))
+        if (stopLabel != null) {
+            append(" · ")
+            append(stopLabel)
+        }
+        if (alarm.autoStartLiveTracking) {
+            append(" · ")
+            append(inlineAutoTrack)
+        }
+    }
+    return NextAlarmUi(
+        label = stringResource(MeRes.string.reminders_next_label),
+        countdown = formatCountdown(info.minutesUntil),
+        bentoCountdown = formatBentoCountdown(info.minutesUntil),
+        timeText = alarm.formatTime(),
+        dayAndTimeText = formatNextDayAndTime(info),
+        summaryText = summary,
+        target = buildAlarmTargetUi(alarm, inverse = true),
+        bentoModeLabel = when {
+            !supportsAutoStart || !alarm.autoStartLiveTracking -> "NOTIFY ONLY"
+            alarm.hasEndTime && autoEndText != null -> "AUTO-TRACK · END $autoEndText"
+            else -> "AUTO-TRACK"
+        },
+        repeatLabel = repeatText,
+        bentoRepeatLabel = if (alarm.daysOfWeek == (1..5).toSet()) "MON–FRI" else repeatText,
+    )
+}
+
+@Composable
+private fun buildAlarmItemUi(reminder: ScheduledReminder, supportsAutoStart: Boolean): AlarmItemUi {
+    val isAutoTrack = supportsAutoStart && reminder.autoStartLiveTracking
+    val endTimeText = reminder.formatEndTime()
+    val stopLabel = if (reminder.targetStopName.isNotBlank()) {
+        stringResource(
+            if (reminder.isRouteReminder) MeRes.string.reminders_stop_watch_suffix
+            else MeRes.string.reminders_stop_board_suffix,
+            reminder.targetStopName,
+        )
+    } else null
+    val modeChipText = if (supportsAutoStart) {
+        when {
+            reminder.autoStartLiveTracking && reminder.hasEndTime ->
+                stringResource(MeRes.string.reminders_auto_track_end_chip, endTimeText.orEmpty())
+            reminder.autoStartLiveTracking ->
+                stringResource(MeRes.string.reminders_auto_track_chip)
+            else ->
+                stringResource(MeRes.string.reminders_notify_only_chip)
+        }
+    } else null
+    return AlarmItemUi(
+        id = reminder.id,
+        timeText = reminder.formatTime(),
+        repeatLabel = shortRepeatText(reminder.daysOfWeek),
+        lineTitle = buildReminderLineTitle(reminder),
+        stopLabel = stopLabel,
+        modeChipText = modeChipText,
+        bentoEndChipText = if (isAutoTrack && reminder.hasEndTime && endTimeText != null) {
+            stringResource(MeRes.string.reminders_auto_track_end_short, endTimeText)
+        } else null,
+        isAutoTrack = isAutoTrack,
+        enabled = reminder.enabled,
+        target = buildAlarmTargetUi(reminder, inverse = false),
+    )
 }
 
 @Composable
@@ -805,14 +916,3 @@ private fun buildReminderLineTitle(reminder: ScheduledReminder): String =
     } else {
         reminder.lineName
     }
-
-private fun buildReminderTargetSummary(reminder: ScheduledReminder): String = buildString {
-    append(buildReminderLineTitle(reminder))
-    if (reminder.targetStopName.isNotBlank()) {
-        append(" · ")
-        append(if (reminder.isRouteReminder) "${reminder.targetStopName} 候车" else "${reminder.targetStopName} 上车")
-    }
-    if (reminder.autoStartLiveTracking) {
-        append(" · 到点自动追踪")
-    }
-}

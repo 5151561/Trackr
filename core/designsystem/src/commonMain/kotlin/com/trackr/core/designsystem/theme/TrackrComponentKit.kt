@@ -72,8 +72,11 @@ class FavoriteEditorRenderer internal constructor(
             else MaterialTheme.colorScheme.surfaceContainerHigh
 }
 
+/** 通用设置行配置：仅向设计系统内部暴露样式，禁止业务页调用 `Render(classic, bento)`。 */
 @Immutable
-class SettingsRowRenderer internal constructor(delegate: SlotRenderer, val dense: Boolean) : SlotRenderer by delegate
+class SettingsRowConfig internal constructor(internal val style: ComponentStyle) {
+    val dense: Boolean get() = style == ComponentStyle.Bento
+}
 
 @Immutable
 class SearchRenderer internal constructor(delegate: SlotRenderer, val filledInput: Boolean) : SlotRenderer by delegate
@@ -106,7 +109,7 @@ class TrackrComponentKit internal constructor(
         renderer(ComponentSlot.FavoriteEditor),
         style = get(ComponentSlot.FavoriteEditor),
     )
-    val settingsRows = SettingsRowRenderer(renderer(ComponentSlot.SettingsRows), get(ComponentSlot.SettingsRows) == ComponentStyle.Bento)
+    val settingsRows = SettingsRowConfig(get(ComponentSlot.SettingsRows))
     val routeSearch = SearchRenderer(renderer(ComponentSlot.RouteSearch), get(ComponentSlot.RouteSearch) == ComponentStyle.Bento)
     val showNearestShortcut = get(ComponentSlot.QuickActions) == ComponentStyle.Bento
     val inlineTransitCode = get(ComponentSlot.TransitCode) == ComponentStyle.Bento

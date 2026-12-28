@@ -47,9 +47,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrStatusBannerCard
 import com.trackr.core.designsystem.component.TrackrTopBar
 import com.trackr.core.designsystem.component.TrackrTopBarAction
 import com.trackr.core.designsystem.component.TrackrTopBarNavigation
+import com.trackr.feature.me.resources.Res as MeRes
+import com.trackr.feature.me.resources.me_ds_activate
+import com.trackr.feature.me.resources.me_ds_active_bento
+import com.trackr.feature.me.resources.me_ds_active_desc_bento
+import com.trackr.feature.me.resources.me_ds_active_single_classic
+import com.trackr.feature.me.resources.me_ds_disconnect
+import com.trackr.feature.me.resources.me_ds_inactive_bento
+import com.trackr.feature.me.resources.me_ds_inactive_classic
+import com.trackr.feature.me.resources.me_ds_inactive_desc_bento
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashIcon
 import com.trackr.core.designsystem.component.dashboard.DashRow
@@ -163,74 +173,27 @@ fun DataSourceDetailScreen(
                         else -> onEvent(DataSourceEvent.UseProtocol)
                     }
                 }
-                TrackrTheme.kit.hero.Render(classic = {
-                    ListItem(
-                        headlineContent = { Text(if (isActive) "使用中" else "未启用") },
-                        trailingContent = {
-                            TextButton(
-                                onClick = changeStatus,
-                                modifier = Modifier.testTag(if (isActive) "btn_disconnect_source" else "btn_activate_source")
-                            ) { Text(if (isActive) "停用" else "设为使用中") }
-                        }
-                    )
-                }, bento = {
-                    if (isActive) {
-                        val ink = colors.inverseOnSurface
-                        DashTile(inverse = true, padding = 18, gap = 0) {
-                            DashRow {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        SignalDot()
-                                        InstrumentLabel("ACTIVE · 使用中", color = ink, size = 11)
-                                    }
-                                    InstrumentLabel(
-                                        text = "当前正用于全部实时公交查询",
-                                        color = ink.copy(alpha = 0.68f),
-                                        size = 10
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ink.copy(alpha = 0.14f))
-                                        .clickable(onClick = changeStatus)
-                                        .testTag("btn_disconnect_source")
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                                ) {
-                                    InstrumentLabel("停用", color = ink, size = 11)
-                                }
-                            }
-                        }
-                    } else {
-                        DashTile(padding = 18, gap = 0) {
-                            DashRow {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        SignalDot(colors.outline)
-                                        InstrumentLabel("INACTIVE · 未启用", color = colors.onSurface, size = 11)
-                                    }
-                                    InstrumentLabel("点击右侧按钮切换为当前数据源", size = 10)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(colors.inverseSurface)
-                                        .clickable(onClick = changeStatus)
-                                        .testTag("btn_activate_source")
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                                ) {
-                                    InstrumentLabel("设为使用中", color = colors.inverseOnSurface, size = 11)
-                                }
-                            }
-                        }
-                    }
-                })
+                TrackrStatusBannerCard(
+                    active = isActive,
+                    classicStatusLabel = stringResource(
+                        if (isActive) MeRes.string.me_ds_active_single_classic
+                        else MeRes.string.me_ds_inactive_classic
+                    ),
+                    bentoStatusLabel = stringResource(
+                        if (isActive) MeRes.string.me_ds_active_bento
+                        else MeRes.string.me_ds_inactive_bento
+                    ),
+                    bentoDescription = stringResource(
+                        if (isActive) MeRes.string.me_ds_active_desc_bento
+                        else MeRes.string.me_ds_inactive_desc_bento
+                    ),
+                    actionLabel = stringResource(
+                        if (isActive) MeRes.string.me_ds_disconnect
+                        else MeRes.string.me_ds_activate
+                    ),
+                    actionTestTag = if (isActive) "btn_disconnect_source" else "btn_activate_source",
+                    onAction = changeStatus,
+                )
             }
 
             // 2. 规则详情 or 自建服务详情

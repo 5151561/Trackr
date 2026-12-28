@@ -56,8 +56,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrSelectableDetailRow
+import com.trackr.core.designsystem.component.TrackrSettingsListHeader
+import com.trackr.core.designsystem.component.TrackrStatusHeroCard
 import com.trackr.core.designsystem.component.TrackrTopBar
 import com.trackr.core.designsystem.component.TrackrTopBarNavigation
+import com.trackr.feature.me.resources.me_ds_active_bento
+import com.trackr.feature.me.resources.me_ds_active_classic
+import com.trackr.feature.me.resources.me_ds_detail
+import com.trackr.feature.me.resources.me_ds_disconnect
+import com.trackr.feature.me.resources.me_ds_other_bento_hint
+import com.trackr.feature.me.resources.me_ds_other_bento_none_active
+import com.trackr.feature.me.resources.me_ds_other_bento_with_active
+import com.trackr.feature.me.resources.me_ds_other_classic
+import com.trackr.feature.me.resources.me_ds_self_hosted
+import com.trackr.feature.me.resources.me_ds_type_protocol
+import com.trackr.feature.me.resources.me_ds_type_rule
+import com.trackr.feature.me.resources.me_ds_type_rule_short
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashRow
 import com.trackr.core.designsystem.component.dashboard.DashTile
@@ -97,6 +112,31 @@ fun DataSourceScreen(
     val activeRule = state.rules.firstOrNull { it.active }
     val inactiveRules = state.rules.filterNot { it.active }
     val showInactiveProtocol = state.protocolConfigured && !state.protocolInUse
+    val activeCard = when {
+        activeRule != null -> Triple(
+            activeRule.name,
+            if (activeRule.hostCount > 1) {
+                "${activeRule.hosts.substringBefore("、")} · ${activeRule.hostCount} HOSTS"
+            } else {
+                activeRule.hosts
+            },
+            Triple(
+                stringResource(MeRes.string.me_ds_type_rule),
+                "saved_rule_${activeRule.digest}",
+                { onEvent(DataSourceEvent.OpenRuleDetail(activeRule.digest)) },
+            ),
+        )
+        state.protocolInUse -> Triple(
+            state.protocolHost.ifBlank { stringResource(MeRes.string.me_ds_self_hosted) },
+            state.protocolBaseUrl,
+            Triple(
+                stringResource(MeRes.string.me_ds_type_protocol),
+                "saved_protocol",
+                { onEvent(DataSourceEvent.OpenProtocolDetail) },
+            ),
+        )
+        else -> null
+    }
 
     Scaffold(
         modifier = modifier,
@@ -136,30 +176,17 @@ fun DataSourceScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. 当前使用中的数据源
-            if (activeRule != null) {
-                item(key = "active_rule_${activeRule.digest}") {
+            if (activeCard != null) {
+                val (title, subtitle, meta) = activeCard
+                val (typeBadge, tag, openDetail) = meta
+                item(key = "active_$tag") {
                     ActiveSourceHeroTile(
-                        title = activeRule.name,
-                        subtitle = if (activeRule.hostCount > 1) {
-                            "${activeRule.hosts.substringBefore("、")} · ${activeRule.hostCount} HOSTS"
-                        } else {
-                            activeRule.hosts
-                        },
-                        typeBadge = "JSON 规则",
-                        testTag = "saved_rule_${activeRule.digest}",
+                        title = title,
+                        subtitle = subtitle,
+                        typeBadge = typeBadge,
+                        testTag = tag,
                         onDisconnect = { confirmDisconnect = true },
-                        onOpenDetail = { onEvent(DataSourceEvent.OpenRuleDetail(activeRule.digest)) }
-                    )
-                }
-            } else if (state.protocolInUse) {
-                item(key = "active_protocol") {
-                    ActiveSourceHeroTile(
-                        title = state.protocolHost.ifBlank { "自建服务" },
-                        subtitle = state.protocolBaseUrl,
-                        typeBadge = "PROTOCOL V1",
-                        testTag = "saved_protocol",
-                        onDisconnect = { confirmDisconnect = true },
-                        onOpenDetail = { onEvent(DataSourceEvent.OpenProtocolDetail) }
+                        onOpenDetail = openDetail,
                     )
                 }
             } else if (totalCount == 0) {
@@ -179,33 +206,21 @@ fun DataSourceScreen(
             // 2. 其他已添加的数据源（未启用规则 + 未启用自建服务）
             if (inactiveRules.isNotEmpty() || showInactiveProtocol) {
                 item(key = "other_header") {
-                    TrackrTheme.kit.settingsRows.Render(classic = {
-                        Text(
-                            "已添加 · 点圆点切换，点卡片看详情",
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.onSurfaceVariant
-                        )
-                    }, bento = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InstrumentLabel(
-                                text = if (state.active != null) "OTHER SOURCES · 已添加" else "SOURCES · 已添加",
-                                size = 11
-                            )
-                            InstrumentLabel("点圆点切换 · 点卡片看详情", size = 10)
-                        }
-                    })
+                    TrackrSettingsListHeader(
+                        classicLabel = stringResource(MeRes.string.me_ds_other_classic),
+                        bentoLabel = stringResource(
+                            if (state.active != null) MeRes.string.me_ds_other_bento_with_active
+                            else MeRes.string.me_ds_other_bento_none_active
+                        ),
+                        bentoHint = stringResource(MeRes.string.me_ds_other_bento_hint),
+                    )
                 }
 
                 items(items = inactiveRules, key = { "inactive_rule_${it.digest}" }) { rule ->
                     InactiveSourceTile(
                         title = rule.name,
                         subtitle = rule.hosts,
-                        typeBadge = "规则",
+                        typeBadge = stringResource(MeRes.string.me_ds_type_rule_short),
                         rowTag = "saved_rule_${rule.digest}",
                         switchTag = "switch_rule_${rule.digest}",
                         onSwitch = { onEvent(DataSourceEvent.UseRule(rule.digest)) },
@@ -216,9 +231,9 @@ fun DataSourceScreen(
                 if (showInactiveProtocol) {
                     item(key = "inactive_protocol") {
                         InactiveSourceTile(
-                            title = state.protocolHost.ifBlank { "自建服务" },
+                            title = state.protocolHost.ifBlank { stringResource(MeRes.string.me_ds_self_hosted) },
                             subtitle = state.protocolBaseUrl,
-                            typeBadge = "PROTOCOL V1",
+                            typeBadge = stringResource(MeRes.string.me_ds_type_protocol),
                             rowTag = "saved_protocol",
                             switchTag = "switch_protocol",
                             onSwitch = { onEvent(DataSourceEvent.UseProtocol) },
@@ -268,125 +283,22 @@ private fun ActiveSourceHeroTile(
     onDisconnect: () -> Unit,
     onOpenDetail: () -> Unit
 ) {
-    TrackrTheme.kit.hero.Render(classic = {
-        val colors = MaterialTheme.colorScheme
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag(testTag)
-                .selectable(selected = true, role = Role.RadioButton, onClick = onOpenDetail),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)
-        ) {
-            Column(
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.background(colors.primaryContainer, CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(vectorResource(Res.drawable.ic_check), null, Modifier.size(16.dp), tint = colors.onPrimaryContainer)
-                    Text(
-                        "使用中 · $typeBadge",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onPrimaryContainer
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onDisconnect, Modifier.testTag("btn_disconnect_source")) {
-                        Text("停用", color = colors.onSurfaceVariant)
-                    }
-                    FilledTonalButton(onOpenDetail) {
-                        Text("查看详情")
-                        Icon(vectorResource(Res.drawable.ic_chevron_right), null, Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-    }, bento = {
-        val ink = MaterialTheme.colorScheme.inverseOnSurface
-        val muted = ink.copy(alpha = 0.68f)
-        val chipBg = ink.copy(alpha = 0.12f)
-        val divider = ink.copy(alpha = 0.12f)
-
-        DashTile(
-            modifier = Modifier
-                .testTag(testTag)
-                .selectable(selected = true, role = Role.RadioButton, onClick = onOpenDetail),
-            inverse = true,
-            padding = 18,
-            gap = 12
-        ) {
-            DashRow {
-                SignalDot()
-                InstrumentLabel("ACTIVE · 使用中", Modifier.weight(1f), color = ink.copy(alpha = 0.85f), size = 10)
-                DashChip(label = typeBadge, background = chipBg, ink = ink, size = 10)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 19.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            HorizontalDivider(color = divider)
-            DashRow {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(chipBg)
-                        .clickable(onClick = onDisconnect)
-                        .testTag("btn_disconnect_source")
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    InstrumentLabel("停用", color = ink, size = 11)
-                }
-                Spacer(Modifier.weight(1f))
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenDetail)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    InstrumentLabel("查看详情", color = ink, size = 11)
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = ink,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    })
+    TrackrStatusHeroCard(
+        title = title,
+        subtitle = subtitle,
+        typeBadge = typeBadge,
+        classicStatusLabel = stringResource(MeRes.string.me_ds_active_classic, typeBadge),
+        bentoStatusLabel = stringResource(MeRes.string.me_ds_active_bento),
+        primaryActionLabel = stringResource(MeRes.string.me_ds_detail),
+        secondaryActionLabel = stringResource(MeRes.string.me_ds_disconnect),
+        onPrimaryAction = onOpenDetail,
+        onSecondaryAction = onDisconnect,
+        modifier = Modifier.testTag(testTag),
+        secondaryActionTestTag = "btn_disconnect_source",
+    )
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun InactiveSourceTile(
     title: String,
     subtitle: String,
@@ -396,91 +308,17 @@ private fun InactiveSourceTile(
     onSwitch: () -> Unit,
     onOpenDetail: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    TrackrTheme.kit.settingsRows.Render(classic = {
-        ListItem(
-            onClick = onOpenDetail,
-            modifier = Modifier.clip(MaterialTheme.shapes.large).testTag(rowTag),
-            colors = ListItemDefaults.colors(containerColor = colors.surfaceContainer),
-            supportingContent = { Text(subtitle) },
-            overlineContent = { Text(typeBadge) },
-            leadingContent = {
-                RadioButton(false, onSwitch, Modifier.testTag(switchTag))
-            },
-            trailingContent = { Icon(vectorResource(Res.drawable.ic_chevron_right), "查看详情") }
-        ) { Text(title) }
-    }, bento = {
-        DashTile(
-            modifier = Modifier.testTag(rowTag),
-            padding = 0,
-            gap = 0
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // 左侧圆点：一键切换启用（独立点击热区，不与右侧进详情合并语义）
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .selectable(selected = false, role = Role.RadioButton, onClick = onSwitch)
-                        .testTag(switchTag),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .border(1.5.dp, colors.outline, CircleShape)
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenDetail)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            DashChip(label = typeBadge, background = colors.background, ink = colors.onSurfaceVariant, size = 9)
-                        }
-                        Text(
-                            text = subtitle,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                        contentDescription = "查看详情",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    })
+    TrackrSelectableDetailRow(
+        title = title,
+        subtitle = subtitle,
+        badge = typeBadge,
+        selected = false,
+        onSelect = onSwitch,
+        onOpenDetail = onOpenDetail,
+        detailContentDescription = stringResource(MeRes.string.me_ds_detail),
+        modifier = Modifier.testTag(rowTag),
+        selectModifier = Modifier.testTag(switchTag),
+    )
 }
 
 @Composable

@@ -3,6 +3,7 @@ package com.trackr.ui.screens.me
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.backup.BackupExportOptions
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.data.backup.BackupParseResult
 import com.trackr.core.data.backup.BackupRestoreMode
 import com.trackr.core.data.backup.BackupRestoreOptions
@@ -272,15 +273,16 @@ class BackupViewModel(
         val options = draft.value.restoreOptions
         draft.update { it.copy(restoring = true) }
         viewModelScope.launch {
-            try {
-                val report = backupService.restore(parsed.backup, options)
+            suspendRunCatching {
+                backupService.restore(parsed.backup, options)
+            }.onSuccess { report ->
                 draft.update {
                     it.copy(
                         restoring = false,
                         messages = it.messages.plusMessage(report.formatMessage()),
                     )
                 }
-            } catch (e: Exception) {
+            }.onFailure { e ->
                 draft.update {
                     it.copy(
                         restoring = false,

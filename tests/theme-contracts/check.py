@@ -9,6 +9,8 @@ EDITOR = Path('feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me')
 GLOBAL = re.compile(r'\b(?:isDashboard|isBento|PageStyle|pageStyle|CardLayoutStyle|cardLayoutOverride|adaptiveTileItems)\b')
 IDENTITY = re.compile(r'\b(?:baseStyle|VisualStyle|ThemePackRegistry|\w+ThemePack|supportsDynamicColor|defaultHeroStyle|paletteOverride)\b|TrackrTheme\s*\.\s*resolved\b')
 INFER = re.compile(r'(?:colorScheme\.\w+|cardCornerRadius|inverseAccent|\.heroStyle)\s*(?:==|!=|>=|<=|>|<)')
+GENERIC_CHROME_RENDER = re.compile(r'\.\s*(?:topBar|actionBar|settingsRows)\s*\??\.\s*(?:Render|appendItems)\s*\(')
+GENERIC_CHROME_ALIAS = re.compile(r'\b(?:val|var)\s+(\w+)(?:\s*:\s*[^=\n]+)?\s*(?:=|get\(\)\s*=)\s*[^\n;]*\.\s*(?:topBar|actionBar|settingsRows)\b')
 CONTRACTS = {
     'StopDetailScreenTest': {'dashboard_promotesNearestLineAndKeepsBoardingActions'},
     'ThemeSwitchNavigationTest': {'switchingThemeAndTabBarStyle_withNavDisplay_preservesMultiTabStacksScrollAndInput'},
@@ -41,17 +43,32 @@ def violations(path, text):
         yield 'business VM reads component choices'
     if re.search(r'\b(?:dashboard|useDashboard)\s*(?::\s*Boolean|=\s*isDashboard)', code):
         yield 'page flag passed through component API'
+    if GENERIC_CHROME_RENDER.search(code):
+        yield 'generic chrome slot calls Render/appendItems'
+    for alias in GENERIC_CHROME_ALIAS.findall(code):
+        if re.search(rf'\b{re.escape(alias)}\s*\??\.\s*(?:Render|appendItems)\s*\(', code):
+            yield 'generic chrome alias calls Render/appendItems'
 
 def self_test():
     p = Path('feature/new/src/commonMain/NewScreen.kt')
     for bad in ('import a.isDashboard as special', 'val special = theme.baseStyle',
                 'fun compact() = TrackrTheme.resolved.iconPack', 'val ux = palette.supportsDynamicColor',
                 'when (x.pageStyle) {}', 'if (theme.cardCornerRadius >= 26.dp) foo()',
-                'adaptiveTileItems(rows)', 'fun Item(dashboard: Boolean)'):
+                'adaptiveTileItems(rows)', 'fun Item(dashboard: Boolean)',
+                'TrackrTheme.kit.topBar.Render(classic = {}, bento = {})',
+                'TrackrTheme.kit.actionBar.Render(classic = {}, bento = {})',
+                'TrackrTheme.kit.settingsRows.Render(classic = {}, bento = {})',
+                'TrackrTheme.kit.settingsRows.appendItems(classic = {}, bento = {})',
+                'TrackrTheme.kit.settingsRows?.Render(classic = {}, bento = {})',
+                'val rows = TrackrTheme.kit.settingsRows\nrows.Render(classic = {}, bento = {})',
+                'val bar get() = TrackrTheme.kit.topBar\nbar.appendItems(classic = {}, bento = {})'):
         if not list(violations(p, bad)):
             raise SystemExit('missed forbidden sample: ' + bad)
     for good in ('if (width < 320.dp) spanAll()', 'val ink = MaterialTheme.colorScheme.primary',
-                 'if (TrackrTheme.motion.reducedMotion) snap()'):
+                 'if (TrackrTheme.motion.reducedMotion) snap()',
+                 'val d = TrackrTheme.kit.settingsRows.dense',
+                 'TrackrTopBar(title = "Hi")',
+                 'TrackrActionBar(buttons = emptyList())'):
         if list(violations(p, good)):
             raise SystemExit('rejected legitimate sample: ' + good)
 
