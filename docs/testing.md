@@ -53,28 +53,29 @@ Release 包不包含该广播入口。只需检查映射且不想切换设备数
 
 ## 3. 测试目录与套件清单
 
-`./gradlew test` 共跑 156 个测试类（2026-11-16 按 `*Test.kt` 文件数统计；用例数以 Gradle 报告为准）：
+`./gradlew test` 共跑 201 个测试类（按 `*Test.kt` 文件数统计；用例数以 Gradle 报告为准）：
 
 | 模块 | 测试类 | 模块 | 测试类 |
 | :--- | :--- | :--- | :--- |
-| `:androidApp` | 34 | `:core:ui` | 6 |
-| `:composeApp` | 6 | `:feature:bus` | 10 |
-| `:core:data` | 18 | `:feature:favorites` | 4 |
-| `:core:database` | 1 | `:feature:line` | 16 |
-| `:core:datastore` | 1 | `:feature:me` | 7 |
-| `:core:designsystem` | 4 | `:feature:route` | 9 |
-| `:core:domain` | 7 | `:feature:search` | 4 |
-| `:core:navigation` | 6 | `:feature:stop` | 5 |
-| `:core:network` | 17 | `:core:testing` | 1 |
+| `:androidApp` | 40 | `:core:testing` | 1 |
+| `:composeApp` | 9 | `:core:ui` | 8 |
+| `:core:data` | 22 | `:feature:bus` | 11 |
+| `:core:database` | 2 | `:feature:favorites` | 4 |
+| `:core:datastore` | 1 | `:feature:line` | 19 |
+| `:core:designsystem` | 10 | `:feature:me` | 17 |
+| `:core:domain` | 9 | `:feature:route` | 11 |
+| `:core:model` | 4 | `:feature:search` | 4 |
+| `:core:navigation` | 7 | `:feature:stop` | 5 |
+| `:core:network` | 17 | | |
 
 另有只在 iOS 模拟器上跑的 `:core:datastore` `IosPrivateDirectoryTest`（`src/iosTest`：`private/` 目录的备份排除标记在原子替换和重开后还在），不算在上表里。
 
-`:core:model` 没有测试。KMP 模块的 `test` 由约定插件 `trackr.kmp.library` 补上，只跑 Android 主机测试（`testAndroidHostTest`）；iOS 另跑 `./gradlew :core:domain:iosSimulatorArm64Test`（`:core:network`、`:core:data` 同理，需要 Xcode 和 iOS 模拟器运行时），`:core:database` 的 DAO 测试同样在 iOS 模拟器上跑（`./gradlew :core:database:iosSimulatorArm64Test`，用 BundledSQLiteDriver），设计系统只做编译检查 `./gradlew :core:designsystem:compileKotlinIosSimulatorArm64`，导航做编译检查加测试链接 `./gradlew :core:navigation:linkDebugTestIosSimulatorArm64`。各 `:feature:*`、`:composeApp`、`:core:ui` 在 iOS 上也只做这两步：`./gradlew :feature:bus:compileKotlinIosSimulatorArm64`、`./gradlew :feature:bus:linkDebugTestIosSimulatorArm64`（其他模块换模块名）。
+KMP 模块的 `test` 由约定插件 `trackr.kmp.library` 补上，只跑 Android 主机测试（`testAndroidHostTest`）；iOS 另跑 `./gradlew :core:domain:iosSimulatorArm64Test`（`:core:network`、`:core:data` 同理，需要 Xcode 和 iOS 模拟器运行时），`:core:database` 的 DAO 测试同样在 iOS 模拟器上跑（`./gradlew :core:database:iosSimulatorArm64Test`，用 BundledSQLiteDriver），设计系统只做编译检查 `./gradlew :core:designsystem:compileKotlinIosSimulatorArm64`，导航做编译检查加测试链接 `./gradlew :core:navigation:linkDebugTestIosSimulatorArm64`。各 `:feature:*`、`:composeApp`、`:core:ui` 在 iOS 上也只做这两步：`./gradlew :feature:bus:compileKotlinIosSimulatorArm64`、`./gradlew :feature:bus:linkDebugTestIosSimulatorArm64`（其他模块换模块名）。
 
 页面和 ViewModel 位于 `:feature:*`、`:composeApp`、`:core:ui`，对应测试也在各模块内：
 
 - ViewModel 测试放各模块的 `src/commonTest`，用 `kotlin.test`。`commonTest` 里没有 JUnit 的 `MainDispatcherRule`，改用 `:core:testing` 的 `MainDispatcherHolder`：`@BeforeTest` 调 `install()`、`@AfterTest` 调 `reset()`，用例写 `runTest(main.dispatcher)`，`viewModelScope` 里的 `delay` 才受 `advanceTimeBy` 控制。
-- 这些测试看不到 `:androidApp`，Fake 都在 `:core:testing`：`FeatureTestSupport.kt`（`FakeUserLocationStore`、`MainDispatcherHolder`）、`RouteGroupFakes.kt`（`InMemoryFavoritesStore`、`InMemoryRouteGroupRepository`（转调真实的 `DefaultFavoritesRepository`）、`FakeAmapRouteGateway`、`FakeLocalMigrationFlags`）、`SearchFakes.kt`（`RecordingSearchRealtimeRepository`：记下每次搜索，可让搜索挂起）。`FakeScheduledReminderRepository` 也从 `:androidApp` 挪进了 `:core:testing`。
+- 这些测试看不到 `:androidApp`，Fake 都在 `:core:testing`：`FeatureTestSupport.kt`（`FakeUserLocationStore`、`MainDispatcherHolder`）、`RouteGroupFakes.kt`（`InMemoryFavoritesStore`、`InMemoryRouteGroupRepository`（转调真实的 `DefaultFavoritesRepository`）、`FakeAmapRouteGateway`、`FakeLocalMigrationFlags`）、`SearchFakes.kt`（`RecordingSearchRealtimeRepository`：记下每次搜索，可让搜索挂起）、`FakeScheduledReminderRepository`。
 - Compose UI 测试和高德 SDK 测试放 `src/androidHostTest`，跑 Robolectric。新模块的 Robolectric 配置在各自 `src/androidHostTest/resources/robolectric.properties`（`sdk=34`）。
 - 单跑某个模块：`./gradlew :feature:route:testAndroidHostTest`（其他模块同理）。
 
@@ -84,17 +85,20 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 
 `TrackrApp.onCreate` 会打开本地存储（`StorageBackend`：默认 Room + DataStore，并把旧 SharedPreferences 导入一次）。带 `TrackrApp` 的 Robolectric 用例因此用的是新存储；要测旧存储，直接 new 仓库的旧构造函数（`RouteGroupRepository(context)`、`ScheduledReminderRepository(context)`），要单独测存储本身，用 `@Config(application = Application::class)` 不启动 `TrackrApp`（同一进程里同一个 DataStore 文件只能开一个）。
 
-`:androidApp` 的测试位于 `androidApp/src/test/java/com/trackr/`，下表按子目录列出全部测试类（辅助类 `FakeTransitRepository`、`MainDispatcherRule` 不含测试；`FakeTransitRepository` 由 `:core:testing` 里按接口拆开的 Fake 合成）。功能模块、`:composeApp`、`:core:ui` 的测试见后面单独一张表。`:core:designsystem` 的测试位于 `core/designsystem/src/androidHostTest/kotlin/com/trackr/core/designsystem/`：`rail/RouteRailDrawUtilsTest`（走向条绘制工具常量与绘制不崩溃）、`theme/TrackrThemeTest`（v3 蓝浅 / 深两套且不用动态取色、`TrackrColors` 与旧名别名、`eta` / `item` 字号、圆角与尺寸、长辈版大字号与高对比配色、Compose 资源在 Android 上能读到）、`theme/ThemeColorSchemeTest`（每种配色风格都生成可读的浅 / 深两套、风格各不相同、跟随系统时原样用系统配色、长辈版不受配色偏好影响）、`component/ColorPickerDialogTest`（选色面板：RGB 与十六进制输入同步、点按 / 拖动取色、非法值不能应用、草稿跨重建保留），都是 Robolectric Compose UI。单跑：`./gradlew :core:designsystem:testAndroidHostTest`。
+`:androidApp` 的测试位于 `androidApp/src/test/java/com/trackr/`（含 `src/testDebug`），下表按子目录列出测试类（辅助类 `FakeTransitRepository`、`MainDispatcherRule` 不含测试）。功能模块、`:composeApp`、`:core:ui` 的测试见后面单独一张表。`:core:designsystem` 共 10 个测试类，位于 `core/designsystem/src/{commonTest,androidHostTest}/kotlin/com/trackr/core/designsystem/`：`rail/RouteRailDrawUtilsTest`、`theme/TrackrThemeTest`（浅/深色、Nothing 预设与反色卡对比度、长辈版覆盖、字体许可、动态/自定义色板变更不影响 Kit 与排版）、`theme/ThemeColorSchemeTest`、`theme/ThemeResolverTest`（主题包与正交组件混搭解析）、`theme/CustomColorSchemeTest`、`component/ColorPickerDialogTest`、`component/TrackrMotionContainersTest`、`component/TrackrSwitchTest`、`component/dashboard/DashTopMatrixTitleTest`、`component/dashboard/MatrixTitleSplitTest`。单跑：`./gradlew :core:designsystem:testAndroidHostTest`。
 
 `:core:domain` 的测试放 `core/domain/src/commonTest/kotlin/com/trackr/core/domain/`，用 `kotlin.test`，Android 主机和 iOS 模拟器各跑一遍：`arrival/ArrivalTextTest`、`arrival/StopOrderResolverTest`、`arrival/TemporaryDiversionTest`、`math/CoordTransformTest`、`tracking/AlertSpeechTest`、`tracking/TrackingEngineTest`（覆盖单线路、路线、上车检测与换乘状态机，见下表）。`src/androidHostTest` 里的 `JvmParityTest` 只在 JVM 上跑：逐个比对跨平台实现与 JVM API（`String.format(Locale.CHINA, "%.1f公里")`、`Math.toRadians`、`Math.round`、`"%02d:%02d".format`）的结果一致。`:core:testing` 放平台能力接口的 Fake（`FakeClock`、`FakeTrackingController`、`FakeAnnouncer`、`FakeLocationSource`、`FakeReminderAlarms` 等），`FakesTest` 测这些 Fake 本身。单跑：`./gradlew :core:domain:testAndroidHostTest`。
 
 | 目录 | 测试类 | 覆盖范围 | 运行方式 |
 | :--- | :--- | :--- | :--- |
 | 根目录 | `TransitUnitTest` | 核心算法（`RouteProjectionMath` 坐标插值与站名纠错、线路与城市模型、旧数据源名读出为自定义数据源） | 本地 JVM |
+|  | `LauncherIconSyncTest` / `OldFavoriteTrackingTest` / `DebugRuleReceiverTest` | 桌面图标别名仅在退后台切换且始终保留单个入口；旧版收藏追踪兼容；Debug 快速导入规则广播（`src/testDebug`） | Robolectric (JVM) |
 |  | `TrackrAppNavigationTest` | 用真实的 `TrackrRoot` 走一遍（首页 ViewModel 换成接 Fake 的）：首页根页在轮询；切到「我的」后停轮询，超过一个周期（3 秒）再回来立即补刷；进搜索后停轮询，一个周期内回来不补刷；编辑收藏页是首页栈的子页，返回回首页；进程重建后恢复到「我的」时新建的首页 ViewModel 不轮询、切回首页才开始；deep link（线路详情 ViewModel 也接 Fake）：冷启动带链接 → `[首页, 线路详情]`、首页停轮询、返回回首页根页；热启动在「我的」或首页子页（搜索）上收到链接 → 首页栈重置为 `[首页, 线路详情]`，返回直接回首页根页；同一条链接重放不叠第二页；「上了哪辆？」链接把弹层叠在当前页上（首页和底栏照常在）、点「还没上」弹层关掉并清掉待选、链接里的会话已经结束时弹层自己关；搜索页（entry 级 + `SavedStateHandle`）：输入的词进程重建后还在，离开再进来是空的 | Robolectric Compose UI |
 |  | `MainActivityDeepLinkTest` | 真实的 `MainActivity`：冷启动带 `trackr://line` 打开对应线路详情、Intent 里的链接被清掉、返回回首页根页；旧版 6 个 extra 仍能打开；热启动 `onNewIntent` 同样；带保存状态重建时不重放；`trackr://transit-code` 直接拉起支付宝乘车码、不动栈；坏链接忽略 | Robolectric Compose UI |
 |  | `ShortcutsXmlTest` | 静态快捷方式 `res/xml/shortcuts.xml`（issue #50）：`targetPackage` / `targetClass` 写的是字面量且指向本包的 `MainActivity`、两个快捷方式分别解析成支付宝和云闪付乘车码、debug 版除包名外和 main 一致 | Robolectric (JVM) |
 | `deeplink` | `DeepLinkIntentsTest` | Intent ↔ `trackr://` 链接：data 里的新链接；旧版 6 个 extra、两种拼法的旧 `OPEN_TRANSIT_CODE` action 兼容（只有 alipay 是支付宝）；`consume` 后同一个 Intent 不重放、不碰非 `trackr` 的 data；别的 App 传来的坏 Intent 忽略；动态快捷方式发的是 `ACTION_VIEW` + `trackr://line` | Robolectric (JVM) |
+|  | `RuleFileIntentsTest` | 本地 JSON 规则文件 Intent 解析与待导入交接 | Robolectric (JVM) |
+| `data/location` | `AndroidLocationSourceTest` | Android 定位源（多 provider 独立监听器与释放） | Robolectric (JVM) |
 | `data/remote/amap` | `AmapSdkManagerTest` | 高德 Key 本地持久化（`AmapKeyStorage`）：Android / Web 两槽分开存、读 Android Key 不回落到 Web 槽、旧 Key 从 `trackr_prefs` 挪出只做一次、新文件里已有的 Key 不被旧值覆盖（SDK 封装的用例在 `:feature:route`） | Robolectric (JVM) |
 |  | `AmapSdkKeySyncTest` | 改了 Android Key 才重新注入 SDK：跳过启动时的值、改 Web Key 不注入、重复 `start()` 不开第二个收集 | 本地 JVM |
 | `data/remote/update` | `GithubUpdateCheckerTest` | 更新检查并发多源择新（旧缓存 / 已最新响应不遮挡新版本）、部分源失败或无效时保留有效结果、强制更新判定、下载地址 https 与域名白名单校验、取消全部在途请求（Ktor `MockEngine`） | Robolectric (JVM) |
@@ -106,14 +110,15 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `RoomRouteGroupRepositoryTest` | 新存储（Room）上：读回逐字段一致（程、候选线、轨迹点）、清理假数据、删分组时路线一起改成不分组、排序和加候选线持久化、并发写入不丢更新 | Robolectric (JVM) |
 |  | `ScheduledReminderRepositoryTest` | 旧存储上：定时提醒增删改与持久化、编辑已有提醒是原位替换并按新时间重排闹钟、并发写入不丢更新、JSON 损坏备份、计划触发时间记录 | Robolectric (JVM) |
 |  | `RoomScheduledReminderRepositoryTest` | 新存储上：增删改与重开读回、并发保存 / 开关不丢更新、计划触发时刻存进 `reminder.lastScheduledTriggerAt` 并且改别的提醒时不被冲掉 | Robolectric (JVM) |
-| `di` | `KoinGraphVerifyTest` | Koin 依赖图：`appModule`、`platformBridgeModule`、`routeDataModule`、各 feature 的 `xxxModule` 和 `routeAndroidModule` 各自 `verify()`，静态检查构造参数都有绑定；`appModules` 就是这些模块按顺序拼起来；Robolectric 里把每个定义实际取一次（带参数的 ViewModel 用样例 key；`SearchViewModel` 给一个 `SavedStateHandle`） | Robolectric (JVM) |
+| `di` | `KoinGraphVerifyTest` | Koin 依赖图：`appModule`、`platformBridgeModule`、`appShellModule`、`platformUiModule`、`routeDataModule`、各 feature 的 `xxxModule` 和 `routeAndroidModule` 各自 `verify()`，静态检查构造参数都有绑定；`appModules` 就是这些模块按顺序拼起来；Robolectric 里把每个定义实际取一次（带参数的 ViewModel 用样例 key；`SearchViewModel` 给一个 `SavedStateHandle`） | Robolectric (JVM) |
 | `receiver` | `ScheduledReminderReceiverTest` | 定时提醒触发、自动跟车需精确闹钟、传给 `TrackingController` 的单线路目标；降级：非精确闹钟或启动被拒时改发通知并追加「系统限制未能自动开启跟车」提示，点「开启实时追踪」仍失败时保留通知、成功才关掉；点通知发 `trackr://line` 链接、解析出同一条线路详情 | Robolectric (JVM) |
 |  | `BootCompletedReceiverTest` | 开机禁用已错过的一次性提醒、时间变化重新调度、无关广播忽略 | Robolectric (JVM) |
 | `service` | `ArrivalAlertManagerTest` | 到站/临近提醒与实时通知并存时的去重、提醒自己过期（setTimeoutAfter）与结束追踪后按会话清场（#28） | Robolectric (JVM) |
 |  | `AndroidTrackingControllerTest` | 开始追踪时把「我的」里的到站前提醒写进目标、每次重读设置、后台不让启动前台服务时不留会话 | Robolectric (JVM) |
 |  | `LiveProgressNotificationHelperTest` | 实时进度通知进度计算与文案；一起等通知：标题写最先到的、正文只带第 2 条线、「我上车了 / 乘车码 / 结束」（乘车码发 `trackr://transit-code` 打开 App）、「上了哪辆？」和乘车中文字；有「上了哪辆？」待选时点通知发 `trackr://tracking/board?session=`、显式指向 `MainActivity`，没有待选照旧只拉起 App | Robolectric (JVM) |
-|  | `BusTrackingServiceTest` | 追踪服务：路线且有精确定位时前台服务带 `location` 类型、等车近站开定位；没有精确定位退回 `specialUse` 且不开定位；单线路不要 `location`；结束追踪时关定位、停服务并撤掉这一项的到站提醒（#28）；过时的启动请求先进前台再停；服务销毁时结束会话；一起等：3 条线每轮只 1 次站点请求、最先到的写进会话、带 `location` 类型，上车后只请求那一条线并以终点为目标 | Robolectric (JVM) |
-|  | `AndroidBoardingTraceLogTest` | 判上车判定记录的 Android 实现：一行一条写进 `cacheDir/diagnostics/`、写满换一份只留上一份、没有记录时导出返回 false、导出把旧的和当前的拼起来经 FileProvider 交给分享面板 | Robolectric (JVM) |
+| `service` | `BusTrackingServiceTest` | 追踪服务：路线且有精确定位时前台服务带 `location` 类型、等车近站开定位；没有精确定位退回 `specialUse` 且不开定位；单线路默认开启「上车后自动结束追踪」时带 `location` 类型，关闭时不用；结束追踪时关定位、停服务并撤掉这一项的到站提醒（#28）；过时的启动请求先进前台再停；服务销毁时结束会话；一起等：3 条线每轮只 1 次站点请求、最先到的写进会话、带 `location` 类型，上车后只请求那一条线并以终点为目标 | Robolectric (JVM) |
+|  | `NotificationThemeTest` | 追踪与提醒通知颜色/图标包跟随主题混搭（双向组合） | Robolectric (JVM) |
+| `data/diagnostics` | `AndroidBoardingTraceLogTest` | 判上车判定记录的 Android 实现：一行一条写进 `cacheDir/diagnostics/`、写满换一份只留上一份、没有记录时导出返回 false、导出把旧的和当前的拼起来经 FileProvider 交给分享面板 | Robolectric (JVM) |
 |  | `TrackingControllerTest` | `AndroidTrackingController` 冷启动接续：等仓库读盘完成后才启动服务、没有中断的会话不启动、已读完时立即启动 | Robolectric (JVM) |
 | `platform/speech` | `AndroidTtsAnnouncerTest` | 朗读的 Android 实现（`ShadowTextToSpeech`）：第一次朗读才建引擎、短暂压低别的声音再放开、第二次复用引擎并打断上一句、初始化失败 / 不支持中文 / 超时返回 false、空闲 5 分钟关引擎、`stop` 和 `shutdown` 释放 | Robolectric (JVM) |
 | `service/vendor` | `LiveUpdatePromotionTest` | Android 16 Live Update 推广通知构建与厂商识别 | Robolectric (JVM) |
@@ -125,7 +130,7 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 | `widget` | `FavoritesShortcutWidgetSyncTest` | 应用级收藏同步：启动时不刷新，收藏真变一次只刷新一次快捷方式与小组件，重复 `start()` 不开第二个收集 | Robolectric (JVM) |
 |  | `TrackrWidgetTest` | Glance 桌面小组件：两个实例共用一次请求、没有实例或没有收藏不请求、收藏带行政区划码、两辆车取近的、超时 / 失败显示「点击刷新」、内容（收藏与 ETA、别的收藏的 ETA 显示加载中、没有收藏的空态）、接收器沿用旧名字和配置 | Robolectric (JVM) |
 
-功能模块、`:composeApp`、`:core:ui` 的测试类（目录相对各模块的 `src/commonTest/kotlin/com/trackr/` 或 `src/androidHostTest/kotlin/com/trackr/`）。原 `FavoritesGroupViewModelTest` 删了，用例按新 ViewModel 拆进 `RoutePlanViewModelTest`、`RouteDetailViewModelTest`、`FavoritesEditViewModelTest`，缓存部分进 `:core:data` 的 `RoutePlanRepositoryTest`：
+功能模块、`:composeApp`、`:core:ui` 的测试类（目录相对各模块的 `src/commonTest/kotlin/com/trackr/` 或 `src/androidHostTest/kotlin/com/trackr/`）：
 
 | 模块 / 目录 | 测试类 | 覆盖范围 | 运行方式 |
 | :--- | :--- | :--- | :--- |
@@ -135,13 +140,15 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 | `:core:ui` `ui/components/elder` | `ElderComponentsTest` | 长辈版共用组件：按钮高度、「出示乘车码」一点就开、可点元素 ≥ 64dp、大字在 1.0 / 1.5 / 2.0 倍字体下不被裁（Robolectric 原生图形模式） | Robolectric Compose UI |
 | `:core:ui` `ui/components/message` | `UserMessageHostTest` | 提示条：标准版 Snackbar 到时自己消失、一条接一条、带操作按钮；长辈版 10 秒后还在，点「知道了」才消失 | Robolectric Compose UI |
 | `:core:ui` `ui/screens/favoritesgroup` | `LegTextsTest` | 规划页、路线详情还在用的纯函数：线路 id 是合成的算站数没对齐、跟车阶段标签、点线路进详情用上车站序号、到站分钟（先用 ETA，没有就按站数估） | commonTest（JVM） |
-| `:feature:bus` `feature/bus/home` | `BusHomeViewModelTest` | 公交首页：初始加载已选城市、切城市、城市汉字与拼音过滤、按数据源过滤城市、收藏监听；切数据源立即刷新附近站、附近站固定 6 个（「附近站数」设置不再影响首页）；启动定位（没存城市切到定位城市、存过就保留、离开已存城市回到城市中心）、下拉刷新保留城市、城市选择器里重新定位；结束追踪（追踪卡消失、路线状态清掉）；轮询暂停恢复，`setPollingActive` 恢复时离上次刷新 ≥15 秒立即补刷、不到不补；没可用定位时报错并保留位置；收藏合一（车和路线一个列表、分组 chips 筛选、分组删了回到「全部」）、没车时写下一班发车时间、数据没变沿用旧实例；乘车码（选了平台直接开、「每次询问」弹选择、勾「以后都用这个」才记成默认）；附近站请求失败发一次性消息 | commonTest（JVM；iOS 未验） |
+| `:core:ui` `ui/components/common` | `FavoriteStarIconTest` | 收藏星标微交互（首帧不播、切换时播放） | Robolectric Compose UI |
+| `:core:ui` `ui/motion` | `TrackrSharedElementsTest` | 按键隔离重组、预激活后同帧启动、取消与离开组合清理 | Robolectric Compose UI |
+| `:feature:bus` `feature/bus/home` | `BusHomeViewModelTest` | 公交首页：初始加载已选城市、切城市、城市汉字与拼音过滤、按数据源过滤城市、收藏监听；切数据源立即刷新附近站、附近站固定 6 个（「附近站数」设置不再影响首页）；启动定位（没存城市切到定位城市、存过就保留、离开已存城市回到城市中心）、下拉刷新保留城市、城市选择器里重新定位；结束追踪（追踪卡消失、路线状态清掉）；轮询暂停恢复，`setPollingActive` 恢复时离上次刷新 ≥3 秒（一个轮询周期）立即补刷、不到不补；没可用定位时报错并保留位置；收藏合一（车、站、路线一个列表、分组 chips 筛选、分组删了回到「全部」）、没车时写下一班发车时间、数据没变沿用旧实例；乘车码（选了平台直接开、「每次询问」弹选择、勾「以后都用这个」才记成默认）；附近站请求失败发一次性消息 | commonTest（JVM；iOS 未验） |
 | `:feature:bus` `feature/bus/home` | `BusHomeScreenTest` | 无状态 `BusHomeScreen`：标题是城市名、没有乘车码卡、悬浮按钮发事件；收藏行写上车站和「始发 → 终点」、点开线路页、「编辑」；有分组才显示 chips；没收藏一句话、没有「编辑」；一起等卡最先到的放大、多于 3 条折叠成「还有 N 条」点开展开、「结束」；附近站线路行进线路页、站名进站点页 | Robolectric Compose UI |
 | `:feature:bus` `feature/bus/home` | `BusHomeMapperFavoriteNameTest` | 收藏卡线路号兜底（issue #20）：收藏里没存名字时显示线路号、名字和线路号都空时用实时数据里的名字、有名字时保持不动 | commonTest（JVM；iOS 未验） |
 | `:feature:bus` `feature/bus/home` | `BusHomeMapperFavoriteArrivalTest` / `BusHomeMapperGroupColorTest` / `BusHomeMapperStationTest` | 收藏卡到站时间取离上车站最近的车而不是列表第一辆（issue #33）；收藏行带所在分组的颜色（issue #38）；收藏的站一行（issue #47：按到站先后取前 3 条、加载中、查不到、都没车时的顺序） | commonTest（JVM；iOS 未验） |
 | `:feature:bus` `feature/bus/elder` | `ArrivalAlertViewModelTest` | 长辈版到站整屏提醒：单线路车到站才弹、一起等不弹、车开走就收、关掉后同一辆车不再弹、「我上车了」结束追踪、乘车码 | commonTest（JVM；iOS 未验） |
 |  | `ElderArrivalAlertTest` / `ElderBusHomeScreenTest` | 长辈版到站整屏提醒和首页：内容与事件、没有底部页签 / 地图入口 / 分组 chips / 编辑、「出示乘车码」一直在、提示点「知道了」才关、结束追踪先确认；浅 / 深 × 字号 1.0 / 1.5 / 2.0 下可点元素 ≥ 64dp、文字不裁并截图 | Robolectric Compose UI |
-| `:feature:bus` `feature/bus/citypicker` | `CityPickerItemRowTest` | 城市选择列表项渲染与点击、没省份标签时不显示省份 | Robolectric Compose UI |
+| `:feature:bus` `feature/bus/citypicker` | `CityPickerItemRowTest` / `CityPickerRowsTest` | 城市选择列表项渲染与点击、没省份标签时不显示省份；城市列表行构建 | Robolectric Compose UI / commonTest |
 | `:feature:search` `ui/screens/search` | `SearchViewModelTest` | 搜索：搜索历史加入去重排序、删一条、清空、容量上限；输入防抖 300 ms 后只搜一次、关键字去首尾空格、防抖内换词取消旧的、新词取消进行中的请求、「搜索中」状态；空查询清结果并取消待发的搜索；换城市清结果保留查询词、换数据源有词才重搜；用选中城市和首页当前坐标搜（经 `HomeCoordinates` 传入），没有首页坐标时用 GPS、再没有用城市中心；输入写进 `SavedStateHandle`，带着词重建时显示并只搜一次 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 |  | `SearchRowsTest` | 搜索结果摊成列表行：每个方向一行「始发 → 终点」、小字只写已知的（地铁 · 运营时间 · 票价）、缺站名的退路、车站行途经线去重 / 退回地铁线名、距离、段内首中末位置、先线路后车站、重复线路 / 站 key 也唯一 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 |  | `SearchScreenTest` | 搜索页（无状态 `SearchScreen(state, onEvent)`）：没输入只显示最近搜过的词、没有推荐词和双引擎卡；点词 / 点字最右边都是搜这个词、点 × 才删；全清先确认；每个方向一行、点哪行进哪个方向；车站行显示途经线和距离、点了进站点；没结果的提示、搜索中不提示；输入 / 键盘搜索 / 清空 / 返回发对事件 | Robolectric Compose UI |
@@ -151,7 +158,8 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `ChooseBoardedBusTest` | 「上了哪辆？」弹层：标题、说明和每辆车都显示，点车发车 id，点「还没上」发 null | Robolectric Compose UI |
 |  | `ChooseBoardedBusViewModelTest` | 「上了哪辆？」导航弹层（`ScreenKey.ChooseBoardedBus`）：有待选时显示每辆车和终点、选了交给 `TrackingController`、「还没上」后关；没有待选、链接里是别的会话、追踪结束都关 | commonTest（JVM；iOS 未验） |
 | `:feature:stop` `feature/stop/elder` | `ElderStopDetailScreenTest` | 长辈版站点页：没有选线、一起等、收藏星标；点卡片去线路页、不可选的线点不开；加载 / 刷新失败有重试；浅 / 深 × 字号 1.0 / 1.5 / 2.0 下可点元素 ≥ 64dp、文字不裁并截图 | Robolectric Compose UI |
-| `:feature:line` `ui/screens/linedetail` | `LineDetailViewModelTest` | 线路详情：初次加载拆成静态 / 实时两半（带目标站序只请求一次、不带时为默认站补一次）；选站 / 手动刷新后下一轮从那一刻起再等 10 秒；下拉刷新只在下拉时画圈；站表先读磁盘缓存（网络没回来先显示、不挡请求、站表变了才写回、静态部分沿用旧实例、缓存上点过的站不被初次结果改掉）；跟车；收藏切换及提示条（有分组时带「换分组」、换分组后提示）；定时提醒保存并提示；换向找同名站；乘车码弹层与偏好；追踪当前站（提前 2 站）和「追踪本站」判断；车都过了用时刻表补下一班（快来的车不用）；上一轮没回来跳过；回到页面只在过时时刷新 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
+| `:feature:line` `ui/screens/linedetail` | `LineDetailViewModelTest` | 线路详情：初次加载拆成静态 / 实时两半（带目标站序只请求一次、不带时为默认站补一次）；选站 / 手动刷新后下一轮从那一刻起再等 3 秒；下拉刷新只在下拉时画圈；站表先读磁盘缓存（网络没回来先显示、不挡请求、站表变了才写回、静态部分沿用旧实例、缓存上点过的站不被初次结果改掉）；跟车；收藏切换及提示条（有分组时带「换分组」、换分组后提示）；定时提醒保存并提示；换向找同名站；乘车码弹层与偏好；追踪当前站（提前 2 站）和「追踪本站」判断；车都过了用时刻表补下一班（快来的车不用）；上一轮没回来跳过；回到页面只在过时时刷新 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
+|  | `LineLayoutIsolationTest` / `LinePanelTransitionTest` / `DashboardArrivalTest` | 主卡折叠时走向条高度不变与车辆列表限高滚动；线路面板切换过渡与退场快照保留；Bento 到站卡片数据映射 | Robolectric Compose UI / commonTest |
 |  | `BusFollowContentTest` | 跟车内容渲染与空车辆处理 | Robolectric Compose UI |
 |  | `LineDetailEntryScrollTest` | 从某个站点点进线路页：整页（含走向条）直接跳到那一站、主卡不被裁、收起 / 展开卡片、横排竖排两种走向条都跳到位；顶上「始发 → 终点」站名太长时滚动而不是打省略号 | Robolectric Compose UI |
 |  | `StationArrivalContentTest` | 线路页主卡：在路上（大字分钟、小字站数、车牌、预计到达、下一辆）、到站了、车都过了只给下一班始发时间（没有时用时刻表或提示）、首班、末班已过、实时没回来显示「正在查车…」、追踪中标记、预警 chips 已去掉、「全线 N 辆车在途 · 查看」与候车站胶囊（只写站名、长站名在胶囊里滚动不省略）点击；反向切换按钮不在主卡 | Robolectric Compose UI |
@@ -168,6 +176,7 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `SchemeTextsTest` | 规划页纯函数：方案标签选法（三个各不相同、同一方案占两项时合并、并列取更快更靠前）、方案摘要时间与分段文字、追踪状态条 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 | `:feature:route` `ui/screens/routeplan/map` | `RouteMapGeometryTest` | 地图画什么：公交段按形状点画线、缺点才退回站点连线、步行段优先用真实路径、缺坐标的那一程不画、城市中心转 GCJ-02、取景只看选中的方案（选中的没点才看全部） | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 | `:feature:route` `feature/route` | `LineDetailKeysTest` | 点线路进线路页的 Key 带上上下车站名 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
+| `:feature:route` `ui/screens/routeedit` | `RouteEditViewModelTest` / `RouteComponentTest` | 自定义多段路线创建/编辑、校验与保存；编辑页与底栏动作契约 | commonTest / Robolectric Compose UI |
 | `:feature:route` `ui/screens/routedetail` | `RouteDetailViewModelTest` | 路线详情：给某程加候选线、多线路 ETA 聚合并选最快的线、开始跟车用卡片上选的候选线、临时方案开始跟车不保存且收藏前显示为临时 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
 |  | `RouteDetailScreenTest` | 路线详情页：两程与候选线都显示、点候选线发出选中、开始追踪、临时方案「收藏」弹层（只问名字和分组）、给某程添加候选线 | Robolectric Compose UI |
 | `:feature:route` `data/remote/amap` | `AmapSdkManagerTest` | 高德 SDK 封装：Android / Web Key 都是用户填的优先、空了回落内置（去空格）；隐私合规不崩、注入 Key 安全返回、没 Key 返回 false；地图不可用原因（Key 和 ABI 都有时为空、模拟器 ABI 不支持、缺 Key）。内置 Key 由 `setBuiltInKeys` 设定，不受本机 `local.properties` 影响 | Robolectric (JVM) |
@@ -176,14 +185,20 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `FavoritesEditScreenTest` | 编辑收藏页：分组和路线都显示、新建分组、点路线进详情、删路线先确认 | Robolectric Compose UI |
 |  | `FavoritesEditDragTest` | 拖动排序的手势接线：长按把手往下拖一行交出新顺序、仓库写回后不再动、拖到底边列表自己滚 | Robolectric Compose UI |
 |  | `ReorderShiftTest` | 拖动排序的位移计算（纯函数）：被拖那行跟手、中间的行各让一格、松手后只有被拖那行补零头、靠近上下边自动滚 | commonTest（JVM；iOS 只编译和链接测试，不跑） |
-| `:feature:me` `ui/screens/me` | `MeViewModelTest` | 「我的」页：数据源为用户自行接入（保存地址与令牌、行内显示主机名）、乘车码偏好、到站前提醒全局设置（1–3 站）、定时提醒行显示最早一条开着的提醒和开关、实时通知 / 锁屏开关、状态栏胶囊（实时通知关着或 iOS 不显示、去设置、回前台重查）、高德 Key 状态文字跟着仓库、子页提示显示一次就删、提醒短文字；长辈版开关写界面模式 | commonTest（JVM） |
+| `:feature:me` `ui/screens/me` | `MeViewModelTest` | 「我的」页：乘车码偏好、到站前提醒全局设置（1–3 站）、实时通知 / 锁屏开关、实时活动通知（实时通知关着或 iOS 不显示、去设置、回前台重查）、高德 Key 状态文字跟着仓库、子页提示显示一次就删；长辈版开关写界面模式、走向条模式、主题模式、语音播报、上车自动结束与后台定位 | commonTest（JVM） |
 |  | `ReminderEditViewModelTest` | 定时提醒编辑：读出已有提醒、提醒已删、改时间 / 重复日后保存是原位替换并给「我的」发提示、预设重复日、开了「到点自动开始追踪」又没有精确闹钟权限时提示（回前台重查、去设置、打不开设置时给提示）、删除要确认、连点保存只存一次 | commonTest（JVM） |
 |  | `AmapKeyViewModelTest` | 高德 Key 页：包名 + SHA-1 来自 `AppSigningInfo`、iOS 没有 Android 槽和 SHA-1、只写改过的那一槽、清空一槽不动另一槽、长度不对不让存、提示文字跟输入和内置 Key、复制 / 打不开浏览器的提示 | commonTest（JVM） |
 |  | `AboutViewModelTest` | 关于页更新检查：初始空闲、有更新 / 已最新 / 出错、关弹窗回空闲、检查中不重复检查、没有 `UpdateChecker`（iOS）时不显示「检查更新」 | commonTest（JVM） |
 |  | `ThemeSettingsViewModelTest` | 主题设置：连续切换各项偏好互不覆盖、跟随系统和换取色来源时保留之前的选择、非法 RGB 不覆盖上一个颜色、长辈版下偏好保留 | commonTest（JVM） |
-|  | `ThemeSettingsScreenTest` / `MeLiveUpdateGuideTest` | 主题设置页（9 种配色风格都能直接选、跟随系统时隐藏风格选择、非法十六进制保留上一个颜色并报错）；「我的 → 实时活动通知」（没开时点这一行先说明再跳系统设置、已开或系统不支持直接跳，issue #29） | Robolectric Compose UI |
-| `:composeApp` `ui/navigation` | `NavigationFlowTest` | D2 底栏「路线规划」：有 / 无 Key、只有 Web Key、只有 Android Key、只有构建时 Key 时显示与否；停在该页签时 Key 被清空回首页并清栈；恢复到该页签但已无 Key 时回首页；后来填了 Key 页签出现但不切过去 | Robolectric Compose UI |
-| `:composeApp` `app` | `UiModeSwitchNavigationTest` | 切换界面模式时的导航：不论停在哪一页，新模式的栈都是 `[首页]`；切回标准版 3 条页签栈都在根页；旧模式的页面 ViewModel 清掉；长辈版的栈能跨重建恢复 | Robolectric Compose UI |
+|  | `RemindersViewModelTest` | 「定时」页签：列表展示、开关与入口 | commonTest（JVM） |
+|  | `BackupViewModelTest` | 数据备份与恢复导出/导入流程与状态 | commonTest（JVM） |
+|  | `CustomColorThemesViewModelTest` | 自定义配色主题库管理与颜色 Token 编辑 | commonTest（JVM） |
+|  | `DataSourceViewModelTest` / `DataSourceSaveTest` / `DataSourceSwitcherTest` / `RuleImportViewModelTest` | 数据源列表切换、配置保存、切源城市匹配、规则导入与校验 | commonTest（JVM） |
+|  | `AboutScreenTest` / `DataSourceScreenTest` / `SettingsFormThemeTest` | 关于页入口（无 Telegram 群组）；数据源页与导入规则页交互；设置表单多主题样式 | Robolectric Compose UI |
+|  | `ThemeSettingsScreenTest` / `MeLiveUpdateGuideTest` | 主题设置页（Nothing/Material 预设、Bento/Classic 混搭、独立组件样式页、动效开关、锚点保持、配色风格与非法十六进制校验）；「我的 → 实时活动通知」（没开时点这一行先说明再跳系统设置、已开或系统不支持直接跳，issue #29） | Robolectric Compose UI |
+| `:composeApp` `ui/navigation` | `NavigationFlowTest` | 底栏「路线规划」：有 / 无 Key、只有 Web Key、只有 Android Key、只有构建时 Key 时显示与否；停在该页签时 Key 被清空回首页并清栈；恢复到该页签但已无 Key 时回首页；后来填了 Key 页签出现但不切过去 | Robolectric Compose UI |
+| `:composeApp` `app` | `UiModeSwitchNavigationTest` | 切换界面模式时的导航：不论停在哪一页，新模式的栈都是 `[首页]`；切回标准版 4 条页签栈都在根页；旧模式的页面 ViewModel 清掉；长辈版的栈能跨重建恢复 | Robolectric Compose UI |
+|  | `TabBarInsetsTest` / `ThemeSwitchNavigationTest` / `ThemeTransitionHostTest` | 悬浮胶囊底栏与系统导航栏/16dp 边距/收起/乘车码按钮联动；切换主题与底栏样式保持多栈滚动与输入；根级快照切换与打断/降级 | Robolectric Compose UI |
 |  | `FontScalePromptTest` / `OnboardingDialogOrderTest` | 系统字体 ≥ 1.3 倍且没点过才弹「试试长辈版」、点「先不用」后不再弹、点「打开长辈版」切过去；字号提示等定位说明和系统权限申请都结束后才弹 | Robolectric Compose UI |
 |  | `ThemeModeTest` / `PlatformHostTest` | 设置里选主题 → 仓库 → 根主题和系统栏图标对比度；同意高德隐私说明时导航子树和返回栈不被重建 | Robolectric Compose UI |
 
@@ -196,12 +211,15 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 | `:core:domain` `math` | `CoordTransformTest` | WGS-84 / GCJ-02 坐标转换 | commonTest（JVM + iOS 模拟器） |
 | `:core:domain` `tracking` | `TrackingEngineTest` | 追踪状态机：单线路选车、换车重置提醒、车辆短暂消失保持原车；路线两阶段（候车锁车、乘车到站、信号丢失）；定位跟车检测（待确认、上车、没赶上、超时兜底、错锁纠正）与定位档位；自适应轮询间隔与失败退避；下车站判定（含 WGS-84 转 GCJ-02）；开始 / 换乘切程（代际号 +1、只发换乘提醒）/ 走完结束 / 手动下一程 / 我上车了 / 改提醒站数；服务定位过滤；一起等（`watch_*`）：多线取最快、先后变化、到站提醒每辆一次、没定位不自动判上车、只有一辆在站、两辆在站定位分得清不弹窗 / 分不清或没定位写 `boardChoice`、选车与「还没上」、`boardChoice` 5 分钟清掉或被定位分清、手动上车按 A..A+1 最近、锁不到后续补锁并以终点为目标、某线无数据、10 条线等车阶段只发 1 次站点请求、有定位自动判上车且待确认只请求在站的线、只有 1 程无下车站到终点结束、上车后旧结果丢弃；站点页存的 1 程无下车站路线存了能原样读回、开始时按一起等追，有下车站的路线照旧按路线追 | commonTest（JVM + iOS 模拟器） |
 |  | `AlertSpeechTest` | 「语音播报提醒」念的话（issue #52）：等车说上车、追指定的车带车牌并说下车、路线乘车中说下车、换乘和没赶上有话、结束不出声 | commonTest（JVM + iOS 模拟器） |
+| `:core:domain` `platform` / `tracking` | `ExternalMapUrisTest` / `ScheduledReminderEndTimeTest` | 外部地图导航 URI 构建；定时提醒结束时间（issue #82）计算与校验 | commonTest（JVM + iOS 模拟器） |
 | `:core:domain` 根目录 | `JvmParityTest` | 跨平台实现与 JVM API 逐个比对：公里数格式化、角度转弧度（逐位相同）、两种测距公式、分钟取整、提醒时刻格式化 | androidHostTest（只 JVM） |
-| `:core:navigation` | `NavigatorTest` | `Navigator` 纯逻辑：栈顶去重压栈、逐页返回、非首页页签根页返回回首页、首页根页返回交给系统；切页签保留各自的栈、再点当前页签回根并发 `reselect`；`applyDeepLink`（合成返回栈：冷 / 热启动都把目标页签栈重置为 `[根, 目标]`、别的页签不动、重放幂等、跳过根和相邻重复、未知页签落到首页）；`showInTab`（规划页去收藏：栈里已有就退到它、没有就回根再压，不叠重复页）；页签隐藏时清栈回首页；`isShowingRootOf`（首页轮询条件）；`stacksShown`（叠放起始页签 / 只显示当前页签）；`TopLevel.visibleTabs` 没 Key 时只去掉「路线规划」；3 个页签下「收藏」作为首页栈的子页打开，`popChildPage` 只在当前栈里退、根页不切页签；弹层 Key（`OverlayKey`）：叠在页签根页上仍算根页（底栏不收起）、叠在子页上不算，`open` 重放不叠第二个，`dismiss` 只拿掉那个弹层（不在栈里时什么都不做，页签根页不动） | commonTest（JVM + iOS 模拟器） |
+| `:core:model` | `CityRemapTest` / `CustomSourceConfigTest` / `LineCityTest` / `StandardCityCatalogTest` | 切换数据源城市匹配、数据源配置与规则库解析、线路城市归属、标准城市目录 | commonTest（JVM + iOS 模拟器） |
+| `:core:navigation` | `NavigatorTest` | `Navigator` 纯逻辑：栈顶去重压栈、逐页返回、非首页页签根页返回回首页、首页根页返回交给系统；切页签保留各自的栈、再点当前页签回根并发 `reselect`；`applyDeepLink`（合成返回栈：冷 / 热启动都把目标页签栈重置为 `[根, 目标]`、别的页签不动、重放幂等、跳过根和相邻重复、未知页签落到首页）；`showInTab`（规划页去收藏：栈里已有就退到它、没有就回根再压，不叠重复页）；页签隐藏时清栈回首页；`isShowingRootOf`（首页轮询条件）；`stacksShown`（叠放起始页签 / 只显示当前页签）；`TopLevel.visibleTabs` 没 Key 时只去掉「路线规划」；4 个页签下「编辑收藏」作为首页栈的子页打开，`popChildPage` 只在当前栈里退、根页不切页签；弹层 Key（`OverlayKey`）：叠在页签根页上仍算根页（底栏不收起）、叠在子页上不算，`open` 重放不叠第二个，`dismiss` 只拿掉那个弹层（不在栈里时什么都不做，页签根页不动） | commonTest（JVM + iOS 模拟器） |
+|  | `TrackrTransitionsTest` | 导航动作转场分类（前向/后退/淡入淡出/即时） | commonTest（JVM + iOS 模拟器） |
 |  | `ElderNavigatorTest` | 长辈版单栈导航：逐页返回、「我的」是子页不是页签、不支持的页面落首页并提示、deep link 落成 `[首页, …]` 且重放幂等、弹层只拿掉自己、坏栈重置回首页 | commonTest（JVM + iOS 模拟器） |
 |  | `DeepLinkParserTest` | `DeepLinkParser` / `DeepLinkUris`：line / route / stop / tracking/board / transit-code 五种链接；和拼链接的函数往返（含带中文和冒号的 id、线名里的 `& = # ? / +`）；scheme / host 不分大小写；外来 scheme、未知 host、段数不对、空白 / 控制字符 / 超长 id、坏的百分号编码忽略；可选参数坏了退回默认值 | commonTest（JVM + iOS 模拟器） |
 |  | `NavigationKeyTest` | `ScreenKey` 用 JSON 序列化与反序列化 | commonTest（JVM + iOS 模拟器） |
-|  | `NavigationStateRestorationTest` | `StateRestorationTester` 模拟进程重建后 3 条栈和当前页签、页内 `rememberSaveable` 都恢复；存档后页签少了一个（4 → 3）时每条栈仍归原页签、不按位置错给「更多」；切页签不丢另一条栈的页内状态和 ViewModel、弹出页面只清它自己的 ViewModel；`TrackrSavedStateConfiguration` 登记了全部 `ScreenKey`，默认配置存不了 | Robolectric Compose UI（只 JVM） |
+|  | `NavigationStateRestorationTest` | `StateRestorationTester` 模拟进程重建后 4 条栈和当前页签、页内 `rememberSaveable` 都恢复；旧存档 4 页签（含旧收藏页）迁回当前页签集合时各栈归原位；切页签不丢另一条栈的页内状态和 ViewModel、弹出页面只清它自己的 ViewModel；`TrackrSavedStateConfiguration` 登记了全部 `ScreenKey`，默认配置存不了 | Robolectric Compose UI（只 JVM） |
 |  | `NavigationSceneAndResultTest` | 导航基建：`BottomSheetSceneStrategy` 把带 `bottomSheet()` 的 entry 叠在上一页上显示、返回关掉，没带的照常单页；所有 entry 共用的 `ResultEventBus`：弹层 `sendResult`，下面那页 `ResultEffect` 收到 | Robolectric Compose UI（只 JVM） |
 | `:core:network` `json` | `JsonCompatTest` | 和 org.json 同规则的只读 JSON：optString / optInt / optDouble / optBoolean / opt 的取值与默认值 | commonTest（JVM + iOS 模拟器） |
 |  | `JsonCompatParityTest` | 同一段 JSON 每个字段分别用兼容层和真正的 org.json 取值，结果逐个相同 | androidHostTest（只 JVM） |
@@ -212,8 +230,9 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 |  | `AmapTransitApiClientTest` | 高德 Web API 换乘方案解析、6 位小数坐标与 URL 编码、`cityd` / `nightflag`、发出去的地址和拼好的串一字不差、输入提示解析 | commonTest（JVM + iOS 模拟器） |
 |  | `AmapFormatJvmTest` | 换德语 Locale 后坐标仍用 `.`；定点格式化逐个对比 `String.format(Locale.ROOT, "%.6f")`、表单编码逐个对比 `URLEncoder` | androidHostTest（只 JVM） |
 | `:core:network` `provider/custom` | `CustomTransitProviderTest` | Trackr 数据源协议客户端：未接入时不发请求并提示去接入、只接受 https 地址、POST JSON 带 Bearer 令牌、最小响应取默认值、未知数据源名按自定义处理、manifest 能力关掉可选接口、HTTP 错误不带令牌 | commonTest（JVM + iOS 模拟器） |
+| `:core:network` `provider/rule` | `RuleAddressPolicyTest` / `RuleBasedTransitProviderTest` / `RuleCodecTest` / `RuleMappingFeaturesTest` / `RuleSearchNearbyTest` / `RuleUrlFetcherTest` / `RuleValidatorTest` / `RuleGuardDnsTest` | 本地 JSON 规则引擎：私网/本机地址拦截与 DNS 护栏（`androidHostTest`）、规则校验与定位隐私审计、编解码与 AES/PKCS7、映射特征（`vars`/`join`/`req.*`）、搜索/附近/分组、HTTPS 规则链接获取 | commonTest（JVM + iOS 模拟器） / androidHostTest |
 | `:core:data` `provider` | `TransitProviderCoordinatorTest` | 协调器：没有 Provider 时城市为空、搜索报错；搜索去掉地铁并按线路名自然排序；城市补省份与上级地级市并去重；换数据源（`cacheKey` 变了）重拉城市；Provider 出错时附近站、城市等退回空结果 | commonTest（JVM + iOS 模拟器） |
-| `:core:data` `repository` | `AmapKeyRepositoryTest` | 高德 Key 两槽：各槽「用户填的 > 构建时的」、互不回落（含原 `customAmapApiKey_doesNotFallBackToLegacyWebSlot`）；`hasMapKey` / `canShowMap` 四种组合；setter 后立刻更新、只写自己的槽；没有 Android 地图 SDK 的平台不看 Android 槽 | commonTest（JVM + iOS 模拟器） |
+| `:core:data` `repository` | `AmapKeyRepositoryTest` | 高德 Key 三槽（Android / iOS / Web）：各槽「用户填的 > 构建时的」、互不回落；`hasMapKey` / `canShowMap` 组合与 iOS 独立槽重开；setter 后立刻更新、只写自己的槽；没有原生地图 SDK 的平台不启用对应槽 | commonTest（JVM + iOS 模拟器） |
 |  | `TrackingRepositoryTest` | 追踪会话：新实例读回（标成中断、服务接上后恢复且代际号 +1）、太旧的不读回、旧代际的结果被丢弃、停止后代际号不回退、update 在当前值上算、我上车了用最近一次轮询的车、切程和开始 / 停止清掉定位、换乘组视图；一起等「我上车了」两条线都在站写待选、选了上车代际号 +1、一条线在站直接上、会话带着几条线读回 | commonTest（JVM + iOS 模拟器） |
 |  | `ForegroundTrackingControllerTest` | iOS 前台追踪控制器（共用 `TrackingPoller`）：进后台停轮询、回前台代际号 +1、迟到的结果不写回、过期会话先清掉、重复回前台 / 开始不多开、失败退避后恢复、轮询跟着定位走并有兜底定时、上车后自动结束时同站在等的线一起停 | commonTest（JVM + iOS 模拟器） |
 |  | `FavoriteStationRealtimeTest` | 收藏的站（issue #47）：首页刷新时每个站查一次站点接口并找回默认站台；`StationPlatformMatcher` 先认站台 id、id 跳了按同名最近的认 | commonTest（JVM + iOS 模拟器） |
@@ -226,10 +245,11 @@ Koin 由 `TrackrApp.onCreate` 启动，Robolectric 用例里每个用例都会�
 | `:core:data` `route` | `RoutePlanRepositoryTest` | `DefaultRoutePlanRepository` 缓存：同城、同坐标、同一 15 分钟时间桶的算路命中缓存，跨时间桶重新算；输入提示按城市 + 关键字缓存，空结果不缓存 | commonTest（JVM + iOS 模拟器） |
 |  | `WebAmapRouteGatewayTest` | 只走 Web 的高德通道：没 Key 或没同意隐私说明不发请求、配好后把城市和坐标传给 Web 客户端 | androidHostTest（只 JVM） |
 | `:core:data` `repository` | `FavoritesRepositoryTest` | 收藏合一在 Room 内存库上：车和路线合并排序（新车在最前、新路线在最后）、拖动排序（跨类型、只给几条）、改分组、删分组后车和路线都变不分组、旧数据迁入后顺序和分组不变、启动对账（删孤儿行、补缺的）、默认分组（只在从没建过分组时写，删光后重开不再补回来）、清理假数据、并发写不丢 | Robolectric（只 JVM） |
-| `:core:data` | `TrackrDatabaseMigrationTest` | 库 1 -> 2：按 `schemas/.../1.json` 手工建版本 1 的库再用正式 builder 打开，`favorite_item` 按原顺序生成（车在前、路线按 sortOrder），分组按收藏页原来的规则补，旧表一行不变，仓库读出的顺序和分组和升级前一样；空库、重开 | Robolectric（只 JVM） |
-| `:core:data` `legacy` | `LegacyLibraryMigrationTest` | 旧 SharedPreferences -> Room / DataStore：每个旧 key 一条（收藏、搜索历史、路线、收藏分组、收藏合一索引 `favorite_items_json`、提醒 + 计划触发时刻、6 个设置（聚合优先级不导入）、两个 Key 槽，含 0a4fdab 之前存在 `trackr_prefs` 的 Key 与「Key 文件优先」）；旧文件前后一字不差；损坏 JSON 不崩、只跳过那一项、原文复制到 `legacy_backup/`；已有 `_corrupt_backup_` 原样复制；同一代只跑一次、换代只替换旧文件里有的项；库重建后重新导入 | Robolectric（只 JVM） |
-|  | `SettingsMigrationTest` | 设置和 Key 的只读 DataMigration：按类型搬、旧的聚合配置（`engine_mode = ALL` 或没存 + 优先级）落成主数据源（D1）、类型不对跳过、旧 key 不删、同一代不重跑、再导只覆盖旧文件里有的 key、空的旧 Key 不清掉新 Key、Key 不进设置文件 | Robolectric（只 JVM） |
-| `:core:database` | `DaoTest` | 各 DAO 在内存库上：收藏合一的组合写入（只换给了的部分、按行改索引、改分组和排序）、整份替换保序、路线连程和候选线读回、删路线不留孤儿行、路线和分组一个事务、提醒改列表时保留计划触发时刻、搜索历史、站表缓存过期清理、迁移标记 | commonTest（Robolectric + iOS 模拟器） |
+| `:core:data` `backup` / `local` / `theme` | `TrackrBackupServiceTest` / `UxProfileCodecTest` / `CustomColorThemeCodecTest` | 数据备份与恢复编解码/迁移；`UxProfile` 容错 JSON 编解码与忽略旧 `card_layout`；自定义配色主题编解码 | commonTest（JVM + iOS 模拟器） |
+| `:core:data` | `TrackrDatabaseMigrationTest` | 库 1 -> 6：按 `schemas/.../1.json`–`5.json` 建旧版库并用正式 builder 打开，验证 `1→2`（`favorite_item`）、`2→3`（分组 `color`）、`3→4`（`favorite_station`）、`4→5`（`reminder.routeGroupId`）、`5→6`（`reminder.endHour` / `endMinute`）全部迁移 | Robolectric（只 JVM） |
+| `:core:data` `legacy` | `LegacyLibraryMigrationTest` | 旧 SharedPreferences -> Room / DataStore：每个旧 key 一条（收藏、搜索历史、路线、收藏分组、收藏合一索引 `favorite_items_json`、提醒 + 计划触发时刻、6 个设置（聚合优先级不导入）、两个 Key 槽，含早期存在 `trackr_prefs` 的 Key 与「Key 文件优先」）；旧文件前后一字不差；损坏 JSON 不崩、只跳过那一项、原文复制到 `legacy_backup/`；已有 `_corrupt_backup_` 原样复制；同一代只跑一次、换代只替换旧文件里有的项；库重建后重新导入 | Robolectric（只 JVM） |
+|  | `SettingsMigrationTest` / `LegacySettingsUxProfileMigrationTest` | 设置和 Key 的只读 DataMigration：按类型搬、旧的聚合配置落成主数据源、类型不对跳过、旧 key 不删、同一代不重跑、再导只覆盖旧文件里有的 key、空的旧 Key 不清掉新 Key、Key 不进设置文件；`UxProfile` 迁移兼容 | Robolectric（只 JVM） |
+| `:core:database` | `DaoTest` / `PlatformDatabaseTest` | 各 DAO 在内存库上：收藏合一组合写入、整份替换保序、路线连程与候选线、删路线不留孤儿行、提醒保留计划触发时刻、搜索历史、站表缓存过期清理、迁移标记；平台建库校验 | commonTest（Robolectric + iOS 模拟器） |
 | `:core:datastore` | `TrackrDataStoresTest` | 设置文件读写重开、文件损坏换成空内容不崩、Key 和设置分两个文件、追踪会话（含路线目标、一起等目标和待选）JSON 读写清空、旧版写的会话（没有一起等字段）读回给默认值、会话文件损坏读成没有会话 | androidHostTest（只 JVM） |
 | `:core:testing` | `FakesTest` | `FakeClock` 墙钟和单调时钟一起走、改墙钟不动单调时钟；`FakeReminderAlarms`、`FakeTransitCodeLauncher`、`FakeLocationSource` 的行为 | commonTest（JVM + iOS 模拟器） |
 

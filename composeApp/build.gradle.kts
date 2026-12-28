@@ -1,5 +1,5 @@
 // 根 Composable：KMP + Compose Multiplatform（Android + iosArm64 + iosSimulatorArm64）。
-// TrackrRoot()：主题、底栏（3 个页签）、NavDisplay，把各 feature 的 entry 和 Koin 模块组装起来。不依赖 :androidApp。
+// TrackrRoot()：主题、底栏（4 个页签，无高德 Key 时为 3 个）、NavDisplay，把各 feature 的 entry 和 Koin 模块组装起来。不依赖 :androidApp。
 // androidMain / iosMain 只放平台壳：底栏（Material / UIKit）、权限申请、平台 Koin 模块；iosMain 另有 iOS 宿主入口和平台能力实现。
 plugins {
     alias(libs.plugins.trackr.kmp.library)

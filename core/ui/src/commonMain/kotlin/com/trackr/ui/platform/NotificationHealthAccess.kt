@@ -6,7 +6,7 @@ package com.trackr.ui.platform
  * 用户抱怨「我明明开了提醒却没响」，八成是系统那边把渠道降了、或者通知权限被拒，
  * App 里却看不出来。这个接口把三件能查的事查出来，查不到的那几件（锁屏通知开关、横幅子开关）不假装能查。
  *
- * Android 实现在 `:androidApp` 的 PlatformBridgeModule；iOS 不绑定，那一行不显示。
+ * Android 实现在 `:androidApp` 的 PlatformBridgeModule；iOS 实现在 `:composeApp` 的 IosNotifications。
  */
 interface NotificationHealthAccess {
     /** Native asynchronous permission changes, when available. */

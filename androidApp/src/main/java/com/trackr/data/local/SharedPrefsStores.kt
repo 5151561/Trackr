@@ -430,7 +430,7 @@ class SharedPrefsReminderStore(private val prefs: SharedPreferences) : ReminderS
 
 /**
  * 高德 Key 的旧存储：`trackr_amap_keys`（SharedPreferences）。读写走原来的 `AmapKeyStorage` 函数，
- * 打开时照旧把 0a4fdab 之前存在 `trackr_prefs` 里的 Key 搬过来（[LegacyAmapKeyStore.prefs]）。
+ * 打开时把早期版本存在 `trackr_prefs` 里的 Key 搬过来（[LegacyAmapKeyStore.prefs]）。
  */
 class SharedPrefsAmapKeyStore(private val prefs: SharedPreferences?) : AmapKeyStore {
 

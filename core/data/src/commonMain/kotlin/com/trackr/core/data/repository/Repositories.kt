@@ -149,7 +149,7 @@ interface SettingsRepository {
  *
  * - 新收藏的车加到最前，新路线加到最后；[move] 拖动排序，[setGroup] 改分组。
  * - 删分组（[deleteGroup]）不删收藏，组里的车和路线都变成不分组，一个事务。
- * - [favorites] / [routes] 是同一份数据按类型分开的视图，顺序和 [favoriteItems] 一致（旧页面用）。
+ * - [favorites] / [routes] 是同一份数据按类型分开的视图，顺序和 [favoriteItems] 一致。
  * - 路线的「场景」`GroupCategory` 不再给用户选，分组只看 groupId。
  */
 interface FavoritesRepository {
@@ -228,7 +228,7 @@ interface SearchHistoryRepository {
 
 /**
  * 实时查询：城市列表、定位城市、附近、站点、线路、时刻表、搜索；按当前数据源选 Provider。
- * 线路详情按 key 合并并发请求、缓存 6 秒；`getStopDetail` / `getLineDetail` 被取消时照常抛出取消，不包成失败结果。
+ * 线路详情按 key 合并并发请求、缓存 2 秒；`getStopDetail` / `getLineDetail` 被取消时照常抛出取消，不包成失败结果。
  */
 interface RealtimeRepository {
     suspend fun getSupportedCities(forceRefresh: Boolean = false): Result<List<TransitCity>>
@@ -286,7 +286,7 @@ interface RealtimeRepository {
     fun stopDetailIncludesBuses(source: DataSourceType): Boolean = true
 
     /**
-     * 收藏的每条线各查一次线路详情（命中 6 秒合并缓存），返回 收藏 id -> 站点。
+     * 收藏的每条线各查一次线路详情（命中 2 秒合并缓存），返回 收藏 id -> 站点。
      * 收藏的站（issue #47）每个站查一次站点接口，key 是 [com.trackr.core.model.FavoriteItem.stationKey]，值是默认站台
      * （找不到站台时是一个没有线路的站）。
      */

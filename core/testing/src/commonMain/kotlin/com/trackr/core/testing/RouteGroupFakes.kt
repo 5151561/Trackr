@@ -120,7 +120,7 @@ class InMemoryRouteGroupRepository(
     }
 }
 
-/** 高德通道替身：记录请求，不发真实 HTTP / SDK 调用（原 FavoritesGroupViewModelTest 的私有 FakeAmapGateway） */
+/** 高德通道替身：记录请求，不发真实 HTTP / SDK 调用 */
 class FakeAmapRouteGateway : AmapRouteGateway {
     data class PlanCall(
         val originLngLat: String,

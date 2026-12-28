@@ -27,7 +27,7 @@ enum class LocationIssue {
 }
 
 /**
- * 公交首页的状态（v3「公交」页）。
+ * 公交首页的状态。
  *
  * 上半部分是数据（ViewModel 自己用、测试断言用），下半部分 [trackingCards]、[favoriteRows]、[nearbyCards]
  * 是给页面画的扁平 UI 模型：每次数据变了由 [BusHomeMapper] 重新算，没变的行沿用旧实例。
@@ -54,7 +54,7 @@ data class BusHomeUiState(
     val favorites: List<FavoriteStationLine> = emptyList(),
     /** 收藏的车的实时到站，key 是 [FavoriteStationLine.id] */
     val favoritesRealtime: Map<String, NearbyStop> = emptyMap(),
-    /** 收藏合一列表（车和路线排在一起） */
+    /** 收藏合一列表（车、站、路线排在一起） */
     val favoriteItems: List<FavoriteItem> = emptyList(),
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
     /** 分组 chips 选中的分组；null =「全部」 */
@@ -160,7 +160,7 @@ data class StopTarget(
 /**
  * 首页顶上的一张追踪卡。同时追多项时每项一张（一起等的几条线也各一张），各自点进自己的线路页。
  *
- * @param key LazyColumn 的 key（一起等按线拆开，所以是「会话 + 线」）
+ * @param key 列表项 key（一起等按线拆开，所以是「会话 + 线」）
  * @param sessionId 这张卡属于哪一份追踪会话（点「结束」用）
  * @param title 第一行（「追踪 325 · 科技园站」「路线 家 → 公司 · 第 1 程，共 2 程」）
  * @param arrival 大字（这项最先到的那辆）

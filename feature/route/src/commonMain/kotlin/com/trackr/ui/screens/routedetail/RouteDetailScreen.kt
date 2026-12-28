@@ -1246,7 +1246,7 @@ private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 收藏临时方案：只问名字和分组（v3 收藏弹层） */
+/** 收藏临时方案：只问名字和分组 */
 @Composable
 private fun SaveRouteDialog(
     group: TransitGroup,

@@ -69,7 +69,7 @@ class BusHomeViewModel(
     private val enableAutoPolling: Boolean = true,
     /** 单调时钟（毫秒），用于判断恢复轮询时距上次刷新是否已超过一个周期；测试可替换 */
     private val elapsedRealtimeMillis: () -> Long = { ProcessMonotonicClock.elapsedMillis() },
-    /** 把首页当前坐标发给搜索用（拆分前搜索直接读首页的 currentLat / currentLng）；为 null 时不发 */
+    /** 把首页当前坐标同步给搜索页；为 null 时不发 */
     private val homeCoordinates: HomeCoordinates? = null,
     /** 长辈版卡片上的「读给我听」 */
     private val announcer: Announcer = NoAnnouncer
@@ -206,7 +206,7 @@ class BusHomeViewModel(
             }
         }
 
-        // 收藏合一列表（车和路线排在一起）
+        // 收藏合一列表（车、站、路线排在一起）
         viewModelScope.launch {
             favorites.favoriteItems.collect { items ->
                 edit { it.copy(favoriteItems = items) }
@@ -246,7 +246,7 @@ class BusHomeViewModel(
             }
         }
 
-        // 观察当前数据源模式（只剩用户自行接入一种，保留给页面显示）
+        // 观察当前数据源模式
         viewModelScope.launch {
             settings.engineMode.collect { mode -> edit { it.copy(engineMode = mode) } }
         }
@@ -747,7 +747,7 @@ class BusHomeViewModel(
         }
     }
 
-    /** 点「乘车码」：选了平台就直接打开；「每次询问」才弹选择（v3，不藏在长按里） */
+    /** 点「乘车码」：选了平台就直接打开；「每次询问」才弹选择 */
     fun onTransitCodeClicked() {
         when (val provider = settings.preferredTransitCodeProvider.value) {
             TransitCodeProvider.ASK_ALWAYS -> edit { it.copy(isTransitCodeSheetOpen = true) }
@@ -791,7 +791,7 @@ class BusHomeViewModel(
     companion object {
         private val ROUTE_NUMBER_PREFIX_REGEX = Regex("^(\\d+)路")
 
-        /** 附近站固定 6 个（v3：删掉「附近站数」设置） */
+        /** 附近站固定数量 */
         const val NEARBY_STOPS_LIMIT = 6
         const val POLLING_INTERVAL_MS = 3_000L
 

@@ -50,7 +50,7 @@ interface TrackingRepository {
     /** 主会话当前这一程的状态（还没按线路拆开的老地方读它）；没在追踪、或会话中断待恢复时 `isActive = false` */
     val legState: StateFlow<TrackingSessionState>
 
-    /** 主会话若是路线追踪，给收藏页、规划页的换乘组视图；否则为 null */
+    /** 主会话若是路线追踪，给路线详情页、规划页的换乘组视图；否则为 null */
     val groupSession: StateFlow<GroupTrackingSessionState?>
 
     /** 下车站辅助判定用的最近一次手机定位（服务定位和 App 前台定位里最后来的那个，所有会话共用） */

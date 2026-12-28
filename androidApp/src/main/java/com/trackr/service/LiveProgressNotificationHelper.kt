@@ -31,11 +31,11 @@ import com.trackr.service.vendor.XiaomiFocusAdapter
 /**
  * 负责构建常驻实时公交进度通知，深度适配 Android 16 / Core-KTX 1.19.0 的 NotificationCompat.ProgressStyle 实时活动
  *
- * 由 Koin 提供单例（原来的 object `LiveProgressNotificationHelper` 已删，只有文件名还沿用旧名）。
+ * 由 Koin 提供单例。
  *
  * @param liveNotificationSetting 读「实时通知」设置开关（Koin 里接仓库）
  * @param nextLegLineNameOf 第 N 程之后那一程的线路名（Koin 里接 `TrackingRepository` 的会话）
- * @param showOnLockScreenSetting 读「锁屏显示」开关（D3）；读不到按开
+ * @param showOnLockScreenSetting 读「锁屏显示」开关；读不到按开
  * @param transitCodeProviderSetting 读「乘车码」默认平台（一起等通知的「乘车码」按钮用）；读不到按「每次询问」
  */
 class LiveProgressNotifier(
@@ -247,7 +247,7 @@ class LiveProgressNotifier(
             .setProgress(maxProgress, currentProgress, false)
             .setContentIntent(contentPendingIntent)
 
-        // D3：默认锁屏显示全部内容；关了锁屏开关只显示「追客 · 追踪中」（系统设成隐藏敏感内容时生效）
+        // 默认锁屏显示全部内容；关了锁屏开关只显示「追客 · 追踪中」（系统设成隐藏敏感内容时生效）
         if (runCatching { showOnLockScreenSetting() }.getOrDefault(true)) {
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         } else {

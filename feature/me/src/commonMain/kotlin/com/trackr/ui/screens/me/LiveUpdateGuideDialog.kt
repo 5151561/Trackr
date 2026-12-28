@@ -31,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 「我的」→「状态栏胶囊」点「去开启」时的说明弹窗。
+ * 「我的」→「实时活动通知」点「去开启」时的说明弹窗。
  *
  * 只在用户自己走进设置、主动想开的时候出现——开始追踪时不再拦（issue #29）。
  * 各家系统的名字（小米焦点通知 / 超级岛、OPPO 流体云、Android 实时活动）在文案里统一叫「实时活动通知」，

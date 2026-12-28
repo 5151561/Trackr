@@ -24,7 +24,7 @@ data class RoutePlanUiState(
     /** 最多 3 个方案标签（[pickSchemeTabs]） */
     val schemeTabs: List<SchemeTabUi> = emptyList(),
     val selectedTab: Int = 0,
-    /** 画不画地图区：有 Android Key 且平台有地图实现（D2、Q18） */
+    /** 画不画地图区：已配置当前平台地图 Key、同意隐私且平台有地图实现 */
     val canShowMap: Boolean = false,
     val map: RouteMapState = RouteMapState(),
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
@@ -46,7 +46,7 @@ data class RoutePlanMessage(
 )
 
 enum class RoutePlanMessageAction(val label: String) {
-    /** 收藏后「去看看」：打开收藏页 */
+    /** 收藏后「去看看」：打开编辑收藏页 */
     GoToFavorites("去看看")
 }
 

@@ -1,7 +1,7 @@
 # Nothing OS Mobile Design System — Trackr Transit Edition
 
-> **Upstream Base**: Built directly on [`/Users/changlepan/Projects/myInk/Nothing`](file:///Users/changlepan/Projects/myInk/Nothing/tokens.json) (`tokens.json` v1 — monochrome `ink` / `canvas` reversal, three-voice typography, 8px spacing grid).  
-> **Mobile Transit Extension**: Adapts the web editorial system to **Nothing OS Bento Widgets** on mobile (Light + Dark themes, solid tonal tiles on a cool-ash ground, zero wireframe borders, and `#D71921` strictly reserved for live transit signals).
+> **Upstream Base**: Monochrome `ink` / `canvas` reversal, three-voice typography, and 8px spacing grid adapted from Nothing OS design tokens.  
+> **Mobile Transit Extension**: Adapts the editorial system to **Nothing OS Bento Widgets** on mobile (Light + Dark themes, solid tonal tiles on a cool-ash ground, zero wireframe borders, `#D71921` / `#FF4D55` for live transit signals, plus calibrated semantic transit tokens `go` / `warn` / `walk` / `inverseAccent` / `inverseWarn` in `NothingThemePack.kt`).
 
 ---
 
@@ -23,7 +23,7 @@ All colors map cleanly between `myInk/Nothing` base variables, HTML design draft
 | Semantic Token | `myInk/Nothing` Origin | Light Hex | Dark Hex | Compose Slot | Role & Usage |
 |---|---|---|---|---|---|
 | **`--ground`** | *(Mobile ext.)* | `#F0F1F3` | `#000000` | `background` | Main app canvas — cool light ash (or pure OLED black in dark) so tiles pop with zero borders. |
-| **`--tile-light`** | `--canvas` (`#ffffff`) | `#FFFFFF` | `#141518` | `surface` | Primary filled Bento tile (favorites, nearby stops, route timeline, top bar pills). |
+| **`--tile-light`** | `--canvas` (`#ffffff`) | `#FFFFFF` | `#17181C` | `surfaceContainer` | Primary filled Bento tile (favorites, nearby stops, route timeline, top bar pills). Keeps tiles distinct from `background` even under Material dynamic color. |
 | **`--tile-tonal`** | *(Mobile ext.)* | `#E4E6EA` | `#222328` | `surfaceVariant` | Recessed secondary tile (e.g., Nearest Stop shortcut) or inactive tonal container. |
 | **`--tile-inset`** | `--ground` (`#F0F1F3`) | `#F0F1F3` | `#000000` | `background` | Nested row surface inside a `--tile-light` card (e.g., nearby stop line rows). |
 | **`--tile-dark`** | `--ink` (`#000000`) | `#141416` | `#F2F2F4` | `inverseSurface` | High-priority Hero tile (Live Tracking, Live Arrival, Primary CTA, Floating Dock). Reverses in Dark mode. |
@@ -31,7 +31,7 @@ All colors map cleanly between `myInk/Nothing` base variables, HTML design draft
 | **`--ink-muted`** | `--ink-muted` (`#585a5a`) | `#6B6E73` | `#A0A4AD` | `onSurfaceVariant` | Secondary metadata, directions, distances, inactive labels. Never used over `--tile-dark`. |
 | **`--on-dark`** | `--canvas` (`#ffffff`) | `#FFFFFF` | `#0E0E10` | `inverseOnSurface` | Primary text & dot-matrix numerals on `--tile-dark`. Secondary on dark uses `68%` alpha (`#9A9DA3` on light-mode dark tile). |
 | **`--hairline`** | `--hairline` (`#e5e7eb`) | `#F0F1F3` / `rgba(255,255,255,0.1)` | `#24262B` | `outlineVariant` | Internal section dividers only (e.g., Hero footer divider, timeline metadata separator). Never an outer card border. |
-| **`--signal-red`** | *(Transit ext.)* | `#D71921` | `#FF4D55` | `secondary` | **Strict live-signal accent ONLY**: pulsing live dot, `NOW` dot, selected boarding stop core, ON toggle dot. |
+| **`--signal-red`** | *(Transit ext.)* | `#D71921` | `#FF4D55` | `secondary` | Primary live-signal accent (pulsing live dot, `NOW` dot, selected boarding stop core, ON toggle dot). `NothingThemePack.kt` also defines semantic transit tokens (`go`, `warn`, `walk`, `inverseAccent`, `inverseWarn`) for accessibility and contrast on inverted hero cards. |
 
 ---
 
@@ -84,15 +84,15 @@ To keep borderless Bento hierarchy crisp without accidental low-contrast stackin
 
 ## 4. Layer 3 — Typography, Spacing & Radius Tokens
 
-### 4.1 Typography (Three-Voice System from `myInk/Nothing/tokens.json`)
+### 4.1 Typography (Three-Voice System)
 
-Strictly zero overlap between the three font families:
+Actual bundled font assets in the app use open-source `ndot47_regular.ttf` alongside system sans-serif and monospace (`NothingThemePack.kt`):
 
-| Voice | CSS Variable | Typeface | Mobile Scale | Usage |
-|---|---|---|---|---|
-| **Dot Matrix** | `--font-dot` (`--font-dot-57` < 20px) | `Ndot 55` / `Ndot 57` | `display-lg` `44/44`, `display-md` `24/24`, `display-sm` `20/22` | Telemetry & numeric identity ONLY: hero ETA (`2 MIN`, `NOW`), line title (`325`), distances (`120M`), alarm clock (`07:45`). Never for prose or buttons. |
-| **Editorial** | `--font-editorial` | `NType 82` (+ CJK system sans) | `heading-lg` `30/34`, `heading-md` `18/24`, `body-md` `15/21`, `body-sm` `13/18` | Human-readable titles & places: city name (`上海`), station names (`科技园站`), route names (`家 → 公司`), directions. |
-| **Technical Mono** | `--font-mono` | `Lettera Mono LL` (**UPPERCASE**) | `label-md` `12/16`, `label-sm` `11/14`, `caption` `10/12`, `micro` `9/10` | Every label, badge, chip, button, metadata caption, and telemetry tag (`LIVE TRACKING`, `325`, `1 STOP AWAY`, `EDIT`, `06:30–22:30`). |
+| Voice | Typeface (Implemented) | Mobile Scale | Usage |
+|---|---|---|---|
+| **Dot Matrix** | `ndot47_regular.ttf` (`TrackrTypography.eta`) | `display-lg` `44/44`, `display-md` `24/24`, `display-sm` `20/22` | Telemetry & numeric identity ONLY: hero ETA (`2 MIN`, `NOW`), line title (`325`), distances (`120M`), alarm clock (`07:45`). Never for prose or buttons. |
+| **Editorial** | System sans-serif (CJK-safe) | `heading-lg` `30/34`, `heading-md` `18/24`, `body-md` `15/21`, `body-sm` `13/18` | Human-readable titles & places: city name (`上海`), station names (`科技园站`), route names (`家 → 公司`), directions. |
+| **Technical Mono** | `FontFamily.Monospace` (`TrackrTypography.monoLabel`, UPPERCASE) | `label-md` `12/16`, `label-sm` `11/14`, `caption` `10/12`, `micro` `9/10` | Labels, badges, chips, buttons, metadata captions, and telemetry tags (`LIVE TRACKING`, `325`, `1 STOP AWAY`, `EDIT`, `06:30–22:30`). |
 
 ### 4.2 Spacing & Radius
 

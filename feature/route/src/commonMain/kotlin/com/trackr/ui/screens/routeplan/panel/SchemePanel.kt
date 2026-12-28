@@ -71,7 +71,7 @@ internal fun SchemePanel(
     modifier: Modifier = Modifier,
     nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
-    // 出发时间按拿到方案的那一刻算（和原来一样，方案变了才重算）
+    // 出发时间按拿到方案的那一刻算（方案变了才重算）
     val planNowMillis = remember(tabs) { nowMillis() }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -110,7 +110,7 @@ internal fun SchemePanel(
             }
         }
 
-        // 分页点已删：上面那排页签本身就是选中指示器，同一件事不再放两个入口
+        // 上方页签本身就是选中指示器，不另放分页点
         Spacer(modifier = Modifier.height(14.dp))
 
         val current = tabs.getOrNull(pagerState.currentPage)?.scheme

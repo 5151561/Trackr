@@ -49,7 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 验证悬浮胶囊底栏与系统导航栏安全区、12dp 悬空间距、底栏收起以及「乘车码」悬浮按钮的联动约定。
+ * 验证悬浮胶囊底栏与系统导航栏安全区、16dp 悬空间距、底栏收起以及「乘车码」悬浮按钮的联动约定。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight")

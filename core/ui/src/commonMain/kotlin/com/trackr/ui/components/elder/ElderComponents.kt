@@ -214,7 +214,7 @@ fun ElderLineBadge(name: String, modifier: Modifier = Modifier) {
 
 /**
  * 到站大字（主题 eta：长辈版 56sp）+ 下面的小字。大字一行放不下时自动缩小（最小 24sp），
- * 系统字体放到 2 倍也不会被裁（R13）。
+ * 系统字体放到 2 倍也不会被裁。
  */
 @Composable
 fun ElderArrival(arrival: ArrivalUi, modifier: Modifier = Modifier, detail: String = arrival.small) {

@@ -6,7 +6,7 @@ import com.trackr.core.model.BusLineSummary
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.TransitSearchResult
 
-/** 行在所属卡片里的位置：决定圆角和分隔线（同一段的行画成一张卡，v3 稿） */
+/** 行在所属卡片里的位置：决定圆角和分隔线（同一段的行画成一张卡） */
 enum class RowPosition { Single, First, Middle, Last }
 
 /** 搜索结果列表里的一行（`LazyColumn` 的 item），[key] 在整张列表里唯一 */
@@ -122,7 +122,7 @@ internal fun directionDetail(summary: BusLineSummary, direction: BusLineDirectio
 internal fun stopLineNames(stop: NearbyStop): String {
     val busLines = stop.lines.map { it.line.name }.filter { it.isNotBlank() }
     val subwayLines = stop.subwayLineNames.filter { it.isNotBlank() }
-    // 公交线在前，地铁线名接在后面（旧卡片有地铁线时总会显示）
+    // 公交线在前，地铁线名接在后面
     return (busLines + subwayLines).distinct().joinToString(" · ")
 }
 

@@ -354,7 +354,7 @@ class BusTrackingServiceTest {
         val session = requireNotNull(trackingRepository.start(watchTarget()))
         val service = startService(session.sessionId).get()
 
-        // Q17：一起等也要 location 类型
+        // 一起等也要 location 类型
         assertEquals(
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
             service.lastForegroundServiceType

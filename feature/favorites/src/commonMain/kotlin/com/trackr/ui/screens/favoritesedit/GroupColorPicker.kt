@@ -49,7 +49,7 @@ internal fun groupColorOptionTag(color: GroupColor?) = "group_color_" + when (co
     is GroupColor.Custom -> "custom"
 }
 
-/** 自定义颜色第一次打开选色面板时的起始色（v3 蓝） */
+/** 自定义颜色第一次打开选色面板时的默认起始色 */
 private const val DEFAULT_CUSTOM_RGB = 0x1F5FD6
 
 /**

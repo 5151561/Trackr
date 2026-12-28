@@ -28,7 +28,7 @@ import com.trackr.ui.screens.routeplan.PlanSegment
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 分段条：步行段用 v3 的灰（`TrackrTheme.colors.walk`）+ 步行小图标，乘车段第 1 程 primary、第 2 程起 legSecondary，
+ * 分段条：步行段用步行灰（`TrackrTheme.colors.walk`）+ 步行小图标，乘车段第 1 程 primary、第 2 程起 legSecondary，
  * 宽度按时长比例。
  *
  * 步行段以前用 surfaceContainerHighest，深色主题下和面板底（surface）只差一点亮度，看着像空位；

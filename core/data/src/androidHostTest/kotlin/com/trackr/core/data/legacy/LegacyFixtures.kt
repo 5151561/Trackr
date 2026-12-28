@@ -34,7 +34,7 @@ object LegacyFixtures {
 
     fun prefs(context: Context, name: String): SharedPreferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
-    /** 写一套完整的旧数据（0a4fdab 之后的布局：Key 在 trackr_amap_keys） */
+    /** 写一套完整的旧数据（Key 位于 trackr_amap_keys） */
     fun writeAll(context: Context) {
         prefs(context, LegacyPrefs.TRANSIT).edit()
             .putString("selected_city_json", CITY_JSON)

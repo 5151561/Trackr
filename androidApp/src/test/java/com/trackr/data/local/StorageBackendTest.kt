@@ -234,7 +234,7 @@ class StorageBackendTest {
 
     @Test
     fun legacyAggregatedConfig_bothStoresPickSamePrimarySource() {
-        // D1：旧的「部分数据源优先」在新旧存储里都读成部分数据源，旧文件不改
+        // 旧的聚合引擎配置（engine_mode=ALL + 优先级）在新旧存储里都统一读成 EngineMode.CUSTOM，且不改动旧文件
         writeLegacy()
         context.getSharedPreferences("trackr_prefs", Context.MODE_PRIVATE).edit()
             .putString("engine_mode", "ALL")

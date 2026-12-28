@@ -203,7 +203,7 @@ class SerialWriter(private val scope: CoroutineScope) {
 }
 
 /**
- * 收藏页一次性数据修复（`FavoritesGroupDataFix`）记的版本号，存在设置里（旧 `trackr_prefs` / 新 `trackr_settings`）。
+ * 收藏分组一次性数据修复（`FavoritesGroupDataFix`）记的版本号，存在设置里（旧 `trackr_prefs` / 新 `trackr_settings`）。
  */
 interface LocalMigrationFlags {
     suspend fun favoritesGroupMigrationVersion(): Int

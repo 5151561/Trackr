@@ -23,7 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** 换数据源时把已选城市对到新数据源的城市表（原来在 MeViewModel 里） */
+/** 换数据源时把已选城市对到新数据源的城市表 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DataSourceSwitcherTest {
 

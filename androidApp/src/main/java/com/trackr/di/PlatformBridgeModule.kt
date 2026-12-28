@@ -60,17 +60,17 @@ val platformBridgeModule: Module = module {
         (it as? AndroidTtsAnnouncer)?.shutdown()
     }
     single<LiveUpdateSettings> { AndroidLiveUpdateSettings }
-    // 「我的」页「状态栏胶囊」入口
+    // 「我的」页「实时活动通知」入口
     single<LiveUpdateAccess> { AndroidLiveUpdateAccess(androidContext(), get()) }
     // 「我的」页的通知可靠性体检：通知权限 / 到站强提醒渠道 / 追踪进度渠道
     single<NotificationHealthAccess> { AndroidNotificationHealthAccess(androidContext()) }
     single<UserLocationStore> { TransitUserLocationStore(get()) }
     // 判上车的判定记录（issue #49）：追踪服务写、「我的」页导出
     single<BoardingTraceLog> { AndroidBoardingTraceLog(androidContext(), get(AppScopeQualifier)) }
-    // 收藏分组一次性数据修复的版本号（原来在 viewModelModule 里给 FavoritesGroupViewModel 现建）
+    // 收藏分组一次性数据修复的版本号
     single<LocalMigrationFlags> { StoreMigrationFlags(get()) }
     factory { androidAppVersion(androidContext()) }
-    // 构建时注入的高德 Key（和 StorageBackend 里给 AmapKeyRepository 的是同一组值）；「更多」页 Key 对话框判断「已配置」用
+    // 构建时注入的高德 Key（和 StorageBackend 里给 AmapKeyRepository 的是同一组值）；「高德 Key」页判断「已配置」用
     single { AmapKeyDefaults(androidKey = BuildConfig.AMAP_ANDROID_KEY, webKey = BuildConfig.AMAP_WEB_KEY, hasAndroidMapSdk = true) }
 }
 
@@ -141,7 +141,7 @@ object AndroidLiveUpdateSettings : LiveUpdateSettings {
 }
 
 /**
- * 「我的」页「实时活动通知」那一行（原来叫「状态栏胶囊」）：判断和跳转经 [LiveUpdateSettings]，用 applicationContext（
+ * 「我的」页「实时活动通知」那一行：判断和跳转经 [LiveUpdateSettings]，用 applicationContext（
  * 厂商适配对象打开设置页时都带 NEW_TASK）。
  *
  * 只判断「这台机器有没有 / 用户开没开」，不判断各家叫什么名字——界面上统一叫「实时活动通知」。
@@ -225,7 +225,7 @@ class TransitUserLocationStore(private val repository: ITransitRepository) : Use
     override fun updateUserLocation(lat: Double, lng: Double) = repository.updateUserLocation(lat, lng)
 }
 
-/** 当前安装包的版本号（原 `AboutViewModel.getDefaultAppVersion`，读不到时 1 / 0.0.1） */
+/** 当前安装包的版本号（读不到时回落 1 / 0.0.1） */
 fun androidAppVersion(context: Context): AppVersionInfo {
     val (code, name) = runCatching {
         val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

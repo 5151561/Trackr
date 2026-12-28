@@ -23,10 +23,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 「我的」页状态（v3 分组：出行、通知、地图、关于）。
+ * 「我的」页状态（分组：显示、出行、通知、地图、关于）。
  *
  * @param alertThresholdStops 到站前提醒：车离上车站还有几站时提醒（1–3）
- * @param remindersSubtitle 「定时提醒」那一行的副标题（最早一条开着的提醒）；没有提醒为 null
  * @param liveUpdate 实时活动通知支持没支持、开没开；平台没有这项（iOS）或实时通知关着时为 null，不显示那一行
  * @param notificationHealth 通知可靠性体检；全正常或平台没有这项（iOS）时为 null，不显示那一行
  * @param amapKeyStatus 「高德 Key」那一行的状态文字
@@ -230,7 +229,7 @@ class MeViewModel(
         elderMode = part.elderMode,
         railMode = part.railMode,
         themeMode = part.themeMode,
-        // 和原来一样：实时通知关着时不显示胶囊权限
+        // 实时通知关着时不显示实时活动通知权限
         liveUpdate = platform.liveUpdate?.takeIf { part.liveNotification },
         // 只在真有问题时出现，正常时那一行不该占地方
         notificationHealth = platform.notificationHealth?.takeIf { !it.healthy },

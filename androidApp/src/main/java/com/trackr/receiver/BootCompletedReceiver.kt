@@ -48,7 +48,7 @@ class BootCompletedReceiver : BroadcastReceiver(), KoinComponent {
         if (expiredIds.isNotEmpty()) {
             Log.i(TAG, "Disabling ${expiredIds.size} expired one-time reminder(s)")
             val pendingResult = goAsync()
-            // 应用级作用域（原来每次新建 CoroutineScope），仍在 IO 线程执行
+            // 使用应用级作用域在 IO 线程执行
             appScope.launch(Dispatchers.IO) {
                 try {
                     expiredIds.forEach { id ->

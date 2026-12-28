@@ -10,8 +10,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * M3 Typography 之外的两个 v3 字号（M3 的 Typography 不能加字段，所以单独一组，
- * 通过 `MaterialTheme.typography.eta` / `.item` 读取）。其余用 M3 默认。
+ * M3 Typography 之外的三个扩展字号（M3 的 Typography 不能加字段，所以单独一组，
+ * 通过 `MaterialTheme.typography.eta` / `.item` / `.monoLabel` 读取）。其余用 M3 默认。
  */
 @Immutable
 data class TrackrTypography(

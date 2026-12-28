@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 用户自己填的高德 Key，两槽严格分开、互不回落（0a4fdab / 8a3e570）：
+ * 用户自己填的高德 Key，三槽（Android / iOS / Web）严格分开、互不回落：
  * - [androidKey]：地图 / 搜索 / 定位 SDK 用，和包名 + 签名 SHA-1 绑定；
  * - [webKey]：restapi.amap.com 用，不绑定包名。
  *
@@ -18,7 +18,7 @@ interface AmapKeyRepository {
     val effectiveIosKey: StateFlow<String>
     fun setIosKey(key: String?)
 
-    /** 用户填的 Android 槽（没填为 null）；「更多」页的输入框编辑的就是它 */
+    /** 用户填的 Android 槽（没填为 null）；「高德 Key」页的输入框编辑的就是它 */
     val androidKey: StateFlow<String?>
 
     /** 用户填的 Web 槽（没填为 null） */
@@ -30,10 +30,10 @@ interface AmapKeyRepository {
     /** 生效的 Web Key：用户填的 > 构建时注入的；都没有为空串。不读 Android 槽 */
     val effectiveWebKey: StateFlow<String>
 
-    /** 底栏是否显示「路线」页签：Android Key 或 Web Key 有一个（只有 Web Key 也显示） */
+    /** 底栏是否显示「路线」页签：Android / iOS 可用地图 Key 或 Web Key 有一个（只有 Web Key 时不画地图） */
     val hasMapKey: StateFlow<Boolean>
 
-    /** 路线页是否画地图：要 Android Key（地图 SDK 只认它）；没有 Android 地图 SDK 的平台恒为 false */
+    /** 路线页是否画地图：需要当前平台可用的原生地图 SDK 及对应 Key（Android Key 或 iOS Key） */
     val canShowMap: StateFlow<Boolean>
 
     /** 高德隐私说明同意状态；null 表示尚未询问。 */
@@ -93,7 +93,7 @@ object AmapKeyRules {
     }
 }
 
-/** 读写都经 [AmapKeyStore]；用 [create] 建，建好时两个值已经读出来 */
+/** 读写都经 [AmapKeyStore]；用 [create] 建，建好时各槽 Key 与隐私同意状态已经读出来 */
 class DefaultAmapKeyRepository private constructor(
     private val store: AmapKeyStore,
     private val writer: SerialWriter,

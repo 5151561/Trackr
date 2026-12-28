@@ -5,7 +5,7 @@ package com.trackr.core.data.legacy
  * 旧文件一个都不删、一个 key 都不改，保留一个发版周期；回退旧版本仍能读到。
  */
 object LegacyPrefs {
-    /** 设置、收藏的车、搜索历史（0a4fdab 之前还有高德 Key） */
+    /** 设置、收藏的车、搜索历史（早期版本还有高德 Key） */
     const val TRANSIT = "trackr_prefs"
     const val ROUTE_GROUPS = "trackr_route_groups"
     const val REMINDERS = "trackr_scheduled_reminders"
@@ -50,12 +50,12 @@ object LegacyPrefs {
     // trackr_reminder_schedule_state
     const val KEY_PREFIX_NEXT_TRIGGER = "next_trigger_"
 
-    // trackr_amap_keys（trackr_prefs 里同名的两个 key 是 0a4fdab 之前的位置）
+    // trackr_amap_keys（trackr_prefs 里同名的两个 key 是早期版本的位置）
     const val KEY_AMAP_ANDROID = "custom_amap_android_key"
     const val KEY_AMAP_WEB = "custom_amap_web_key"
     const val KEY_AMAP_MIGRATED_FROM_TRACKR_PREFS = "migrated_from_trackr_prefs"
 
-    /** 148d67c 起 JSON 解析失败时的原文备份：`<key>_corrupt_backup_<时间戳>` */
+    /** 早期 JSON 解析失败时的原文备份：`<key>_corrupt_backup_<时间戳>` */
     const val CORRUPT_BACKUP_MARK = "_corrupt_backup_"
 
     /** 损坏原文的副本放在 `files/legacy_backup/<文件>_<key>.json` */

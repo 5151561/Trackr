@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 「数据源」页和「导入规则」页（原来是一个对话框）。
+ * 「数据源」页和「导入规则」页。
  *
  * 不要加 `qualifiers`（如 `w360dp-h800dp`）：Robolectric 里显式指定屏幕尺寸后，弹框里有输入框时 Compose 一直不空闲，
  * `setContent` 会空转到超时。默认窗口较小，列表里靠下的内容先 `performScrollTo()` 再断言。

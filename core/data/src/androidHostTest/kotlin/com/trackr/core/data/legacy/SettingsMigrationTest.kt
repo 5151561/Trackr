@@ -43,7 +43,7 @@ class SettingsMigrationTest {
         assertEquals(false, result[SettingsKeys.LIVE_NOTIFICATION_ENABLED])
         assertEquals(2, result[SettingsKeys.FAVORITES_GROUP_MIGRATION_VERSION])
         assertEquals(0, result[SettingsKeys.LEGACY_IMPORT_GEN])
-        // 6 个设置 + 导入代数（D1 起聚合优先级不导入）；收藏、历史这些列表进 Room，不进设置文件
+        // 6 个设置 + 导入代数（聚合优先级不导入）；收藏、历史这些列表进 Room，不进设置文件
         assertEquals(7, result.asMap().size)
         assertFalse(result.asMap().keys.any { it.name == LegacyPrefs.KEY_AGGREGATED_PRIORITY })
         assertEquals(before, LegacyFixtures.snapshot(context))

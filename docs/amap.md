@@ -6,8 +6,9 @@
 
 | 能力 | 实现 | 使用哪个 Key |
 | :--- | :--- | :--- |
-| 平面地图渲染：方案折线、起终点标记、定位蓝点、夜间样式 | `TextureMapView` + `AMap` | Android 平台 Key |
+| 平面地图渲染：方案折线、起终点与周边公交站标记、定位蓝点、夜间样式 | `TextureMapView` + `AMap` | Android 平台 Key |
 | 地点输入提示（起点 / 终点联想） | `Inputtips`（search SDK） | Android 平台 Key |
+| 周边公交站搜索 | `PoiSearchV2` / `searchNearbyBusStops`（search SDK） | Android 平台 Key |
 | 公交算路（换乘方案、步行段、票价） | `RouteSearch`（search SDK） | Android 平台 Key |
 | 算路兜底 | `restapi.amap.com` 的公交路径规划接口 | Web 服务 Key |
 | 定位 | 系统 `LocationManager`（不用高德定位取点） | 不需要 |
@@ -48,7 +49,10 @@ App 内「我的 → 高德 Key」填的  >  local.properties / 环境变量注�
 在 `local.properties`（已被 Git 忽略）里写：
 
 ```properties
-# Android 平台 Key，绑定包名 + SHA-1
+# Android 平台 Key，绑定包名 + SHA-1（debug / release 包名不同，推荐分开配置）
+AMAP_ANDROID_KEY_DEBUG=调试版 Android 平台 Key
+AMAP_ANDROID_KEY_RELEASE=发布版 Android 平台 Key
+# 或通用兜底
 AMAP_ANDROID_KEY=你的 Android 平台 Key
 # Web 服务 Key，只用于算路兜底，可选
 AMAP_WEB_KEY=你的 Web 服务 Key
@@ -60,12 +64,12 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 ./gradlew amapKeyStatus
 ```
 
-输出会列出两个 Key 是否已配置、最终包名，以及「一个 Key 可同时填发布版和调试版 SHA-1」的提示。
+输出会列出 `AMAP_ANDROID_KEY`、`AMAP_ANDROID_KEY_DEBUG`、`AMAP_ANDROID_KEY_RELEASE`、`AMAP_WEB_KEY` 的配置状态、debug 与 release 包名，并提示由于两者包名不同，需分别配置匹配包名和签名 SHA-1 的 Android Key。
 
 **注册 Key 时填什么**
 
-- 包名：`com.github.u5151561.trackr`（debug 和 release 相同）。
-- SHA-1：在路线规划页点「诊断信息」可以直接复制当前安装包的包名和签名 SHA-1。GitHub Release 分发的 APK 使用固定签名（自 `v0.2.1` 起新签名 SHA-1 为 `73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`），所有使用官方包的人共用同一组包名 + SHA-1；自行从源码编译时签名不同，需按自己构建的 SHA-1 注册对应的 Key。
+- 包名：release 为 `com.github.u5151561.trackr`，debug 为 `com.github.u5151561.trackr.debug`。
+- SHA-1：在「我的 → 高德 Key」可以直接复制当前安装包的包名和签名 SHA-1（地图加载失败或超时时，路线规划页的「诊断信息」弹窗也提供复制）。GitHub Release 分发的 APK 使用固定签名（自 `v0.2.1` 起新签名 SHA-1 为 `73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`），所有使用官方包的人共用同一组包名 + SHA-1；自行从源码编译时签名不同，需按自己构建的 SHA-1 注册对应的 Key。
 
 ## 初始化顺序
 
@@ -91,7 +95,7 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 取景和坐标：
 
 - 业务层统一存 WGS-84；交给高德前转成 GCJ-02（`CoordTransform`），否则会偏 300～600 米。
-- 有方案时取景包住所有方案点，并为底部面板留出内边距；只有一个点或所有点重合时用 16 级街道缩放。
+- 有方案时优先按当前选中方案取景（选中方案无可用点时退回全部方案），并为底部面板留出内边距；只有一个点或所有点重合时用 16 级街道缩放。
 - 没有定位时用当前城市中心兜底，城市中心同样先转 GCJ-02。
 
 ## 算路与兜底
@@ -118,5 +122,5 @@ AMAP_WEB_KEY=你的 Web 服务 Key
 
 - **地图一片空白**：先点「诊断信息」核对包名、SHA-1、Key 来源；再确认填的是 Android 平台 Key，不是 Web 服务 Key。
 - **算路提示额度不足**：Web 服务 Key 的个人开发者配额较低（约 3 QPS），把应用内配置换成自己的 Key。
-- **自己编译后地图不出图**：debug 签名和发布签名不同，需要把当前构建的 SHA-1 也加进同一个 Key，或单独注册。
+- **自己编译后地图不出图**：debug（`com.github.u5151561.trackr.debug`）与 release（`com.github.u5151561.trackr`）包名和签名都不同，需要为 debug 单独注册一个 Android Key，并配到 `AMAP_ANDROID_KEY_DEBUG` 或应用内填写。
 - **16 KB 页设备上地图加载失败**：确认依赖是 `11.2.100` 及以上。

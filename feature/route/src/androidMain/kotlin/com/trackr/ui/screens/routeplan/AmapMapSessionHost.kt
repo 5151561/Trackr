@@ -11,7 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-/** 根组合里那一个 [AmapMapSession]（不在 Activity 里时为 null，页面走矢量降级） */
+/** 根组合里那一个 [AmapMapSession]（不在 Activity 里时为 null，页面不画地图只留底色） */
 val LocalAmapMapSession = staticCompositionLocalOf<AmapMapSession?> { null }
 
 /**
@@ -21,7 +21,7 @@ val LocalAmapMapSession = staticCompositionLocalOf<AmapMapSession?> { null }
  * 由 `:composeApp` 包在 NavDisplay 外面；
  * 这里观察的 [LocalLifecycleOwner] 是 Activity 的，不是某个 entry 的（301c124：按 Home / 锁屏时暂停地图）。
  *
- * [enabled] 为 false（还没同意高德隐私说明）时不建会话，[LocalAmapMapSession] 提供 null，页面走矢量降级。
+ * [enabled] 为 false（还没同意高德隐私说明）时不建会话，[LocalAmapMapSession] 提供 null，页面不画地图只留底色。
  * 组合结构（CompositionLocalProvider + content）始终不变，consent 翻转只重建地图会话，
  * 不会把里面一整棵导航子树销毁重建——否则 `rememberSaveable` 的返回栈会丢，同意后跳不到路线页。
  */

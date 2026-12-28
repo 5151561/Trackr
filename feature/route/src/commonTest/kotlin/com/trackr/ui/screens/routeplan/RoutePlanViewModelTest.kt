@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePlanViewModelTest {
 
-    /** 高德 Key 两槽的内存存储（原测试用 SharedPreferences，断言改成看这两个槽） */
+    /** 高德 Key 内存存储 */
     private class MemoryAmapKeyStore(var android: String? = null, var web: String? = null) : AmapKeyStore {
         override suspend fun loadAndroidKey(): String? = android
         override suspend fun loadWebKey(): String? = web
@@ -85,7 +85,7 @@ class RoutePlanViewModelTest {
         main.reset()
     }
 
-    /** 原 createViewModelWithGateway：墙钟固定 1_000_000_000L，没有本地兜底（coordinator = null） */
+    /** 墙钟固定 1_000_000_000L，没有本地兜底（coordinator = null） */
     private fun createViewModelWithGateway(
         gateway: AmapRouteGateway,
         amapKeys: AmapKeyRepository? = null,
@@ -273,7 +273,7 @@ class RoutePlanViewModelTest {
     @Test
     fun amapKeys_followRepository_legacyWebSlotNotUsedAsAndroidKey() = runTest(main.dispatcher) {
         // Key 在「我的 → 高德 Key」页改，这个 VM 只读、跟着仓库走。
-        // 两槽规则本身（原 customAmapApiKey_doesNotFallBackToLegacyWebSlot）在 :core:data 的 AmapKeyRepositoryTest
+        // 各槽互不回落规则由 :core:data 的 AmapKeyRepositoryTest 覆盖
         val store = MemoryAmapKeyStore(web = "legacy_single_key")
         val amapKeys = DefaultAmapKeyRepository.create(store, SerialWriter(CoroutineScope(Dispatchers.Unconfined)))
 
@@ -284,7 +284,7 @@ class RoutePlanViewModelTest {
         assertEquals("legacy_single_key", viewModel.customAmapWebApiKey.value)
         assertFalse(viewModel.canShowMap.value)
 
-        // 别处（「更多」页）改了 Key，这里马上是新值，并且各写各的槽
+        // 别处（「我的 → 高德 Key」页）改了 Key，这里马上是新值，并且各写各的槽
         amapKeys.setAndroidKey("test_key_123456")
         assertEquals("test_key_123456", viewModel.customAmapApiKey.value)
         assertTrue(viewModel.canShowMap.value)
@@ -298,7 +298,7 @@ class RoutePlanViewModelTest {
         val viewModel = createViewModelWithGateway(FakeAmapRouteGateway())
         testScheduler.runCurrent()
 
-        // 收藏页选中了「上班通勤」（FavoritesEditViewModel.selectFavoriteGroup 写的就是这个共用的选择）
+        // 共享的 FavoriteGroupSelection 中选中了「上班通勤」
         selection.select("commute")
         viewModel.addPlannedSchemeAsFavorite(sampleScheme("B"))
         testScheduler.advanceUntilIdle()
@@ -396,7 +396,7 @@ class RoutePlanViewModelTest {
         assertEquals(TipsField.Dest, viewModel.uiState.value.tipsField)
         assertEquals(listOf("西湖站"), viewModel.uiState.value.tips.map { it.name })
 
-        // 起点空着：选终点不自动算（和原来一样）
+        // 起点空着：选终点不自动算
         val tip = viewModel.uiState.value.tips.first()
         viewModel.onEvent(RoutePlanEvent.PickTip(TipsField.Dest, tip))
         testScheduler.advanceUntilIdle()

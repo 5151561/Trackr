@@ -70,7 +70,7 @@ class RouteAlignmentService(
     /** 合成候选线路的对齐结果（有界 LRU 内存缓存，避免每次 groups 变化都重新 search + getLineDetail） */
     private val syntheticAlignmentCache = LinkedHashMap<String, AlignmentCacheEntry>(64)
 
-    // 原来是 ConcurrentHashMap；commonMain 里换成加锁的 HashMap，读写语义相同
+    // 加锁保护的 HashMap（commonMain 兼容并发读写）
     private val cacheLock = SynchronizedObject()
 
     /** 方案线路与实时源的匹配结果：[fromStop]/[toStop] 为空表示只对齐了线路，没对齐站序 */
@@ -293,7 +293,7 @@ class RouteAlignmentService(
             }
         }
 
-        // 匹配不到真实站序：返回 null，保持未对齐，绝不使用写死的假站序（原先的 1->5）
+        // 匹配不到真实站序：返回 null，保持未对齐，绝不使用写死的假站序
         return null
     }
 

@@ -23,7 +23,7 @@ internal fun isAmapKeyFormatAcceptable(key: String): Boolean =
 /**
  * 高德 Key 页状态。
  *
- * 高德的「Android 平台 Key」和「Web 服务 Key」不通用：两个输入框各写各的槽，互不回落。
+ * 高德的「Android 平台 Key」、「iOS 平台 Key」和「Web 服务 Key」不通用：各输入框各写各的槽，互不回落。
  *
  * @param showAndroidSlot 平台有高德 Android 地图 SDK 才显示 Android 槽
  * @param appId 包名（iOS 是 Bundle ID），高德控制台绑定 Key 用
@@ -99,7 +99,7 @@ class AmapKeyViewModel(
 
     fun onEvent(event: AmapKeyEvent) {
         when (event) {
-            // 粘贴时常带空格换行，去掉（和原来的对话框一样）
+            // 粘贴时常带空格换行，去掉
             is AmapKeyEvent.EditIosKey -> _uiState.update { derive(it.copy(iosInput = event.text.trim())) }
             is AmapKeyEvent.EditAndroidKey -> _uiState.update { derive(it.copy(androidInput = event.text.trim())) }
             is AmapKeyEvent.EditWebKey -> _uiState.update { derive(it.copy(webInput = event.text.trim())) }

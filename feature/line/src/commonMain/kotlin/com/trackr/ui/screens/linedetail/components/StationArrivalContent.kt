@@ -76,9 +76,9 @@ internal object StationArrivalTags {
 }
 
 /**
- * 主卡：站点到站（v3「线路详情」hero）。
+ * 主卡：站点到站 hero。
  *
- * 候车站胶囊（站名）→ 大字（[ArrivalText] 8 种状态）→ 小字 + 车牌 / 预计到达 / 车速 → 分隔线 →「下一辆 …」+「全线 N 辆车在途 · 查看」。
+ * 候车站胶囊（站名）→ 大字（[ArrivalText] 8 种状态）→ 小字 + 距离 / 车牌 / 车速 → 分隔线 →「下一辆 …」+「全线 N 辆车在途 · 查看」。
  * 全部车过站时只给下一班始发发车时间，不估到站；实时没给下一班就用时刻表补的 [LineLive.fallbackNextDeparture]。
  * 实时还没回来（[live] 为 null，站表来自缓存）时显示「正在查车…」。
  *
@@ -165,7 +165,7 @@ fun StationArrivalContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 站名太长时先省站名（省略号），别把右边的「追踪中 / 第 N 站」和收起按钮挤出卡片（#23）
+            // 站名太长时先压缩站名胶囊宽度（内部跑马灯滚动），别把右边的「追踪中 / 第 N 站」和收起按钮挤出卡片
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically

@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
  * 监听 Android 槽的高德 Key 变化并重新注入高德 SDK。
  *
  * 所有 Key 修改均经由 [AmapKeyRepository] 写入，因此在应用级统一收集一次。
- * 启动时的初始值已由 `TrackrApp` 里的 `AmapSdkManager.initialize` 注入，这里跳过当前值。
+ * 启动时（已同意隐私说明的情况下）由 `TrackrApp` 通过 `MapSdkInitializer.initialize` 注入初始值，这里跳过当前值。
  */
 class AmapSdkKeySync(
     private val amapKeys: AmapKeyRepository,

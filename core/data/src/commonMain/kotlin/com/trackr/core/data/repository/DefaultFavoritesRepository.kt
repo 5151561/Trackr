@@ -37,7 +37,7 @@ import kotlin.uuid.Uuid
  * 多步改动（删分组同时改路线和索引）交给 [FavoritesStore.write] 一次写完，新存储里是一个事务。
  *
  * 不变式：索引里每辆车、每条路线正好一行；内存里的车和路线都按索引的顺序排，路线的 `customGroupId` 和索引的分组一致
- * （旧页面靠它筛选）。路线自己的 `sortOrder` 保持旧仓库的含义（只在路线之间排，新路线 = 最大值 + 1，[reorderRoutes] 改成 0、1、2…），
+ * （保持与旧存储模型兼容）。路线自己的 `sortOrder` 保持旧仓库的含义（只在路线之间排，新路线 = 最大值 + 1，[reorderRoutes] 改成 0、1、2…），
  * 和索引里路线之间的先后一致，旧版本读旧存储的 JSON 时靠它排序。
  */
 class DefaultFavoritesRepository private constructor(
@@ -166,7 +166,7 @@ class DefaultFavoritesRepository private constructor(
         if (record.groupId == groupId) return@locked true
         val updated = record.copy(groupId = groupId)
         val next = rebuild(items = state.items.map { if (it.key == key) updated else it })
-        // 路线的分组在旧页面上看 customGroupId，镜像跟着写；车没有分组列，只改索引那一行
+        // 保持路线的 customGroupId 与索引镜像一致（兼容旧存储与模型）；车没有分组列，只改索引那一行
         commit(next, FavoritesWrite(routes = if (updated.type == FavoriteItemType.ROUTE) next.routes else null, itemUpdates = listOf(updated)))
         true
     }
@@ -216,7 +216,7 @@ class DefaultFavoritesRepository private constructor(
 
     fun getRoute(routeId: String): TransitGroup? = _routes.value.find { it.id == routeId }
 
-    /** 把地图导入的临时方案转成正式收藏（逻辑同旧 RouteGroupRepository.saveOrConvertTemporaryGroup） */
+    /** 把地图导入的临时方案转成正式收藏 */
     suspend fun saveOrConvertTemporaryRoute(
         routeId: String,
         newName: String?,

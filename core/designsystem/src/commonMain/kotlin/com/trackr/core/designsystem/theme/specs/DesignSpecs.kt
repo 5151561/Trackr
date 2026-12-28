@@ -55,7 +55,7 @@ enum class PageTransitionStyle {
     Instant,
 }
 
-/** 主题切换过渡方式（预留给阶段 4 根级过渡容器验证与消费） */
+/** 主题切换过渡方式（由根级 ThemeTransitionHost 消费） */
 enum class ThemeSwitchStyle {
     None,
     SnapshotCrossfade,

@@ -85,7 +85,7 @@ sealed interface ScreenKey : NavKey {
         val themeId: String? = null,
     ) : ScreenKey
 
-    /** 编辑一个定时提醒（「我的」页签子页） */
+    /** 编辑一个定时提醒（「定时」页签子页） */
     @Serializable
     data class ReminderEdit(val reminderId: String) : ScreenKey
 
@@ -93,7 +93,7 @@ sealed interface ScreenKey : NavKey {
     @Serializable
     data object AmapKey : ScreenKey
 
-    /** 数据源（「我的」页签子页；原来是「我的」里的对话框）：当前在用的、已导入的规则、自建服务 */
+    /** 数据源（「我的」页签子页）：当前在用的、已导入的规则、自建服务 */
     @Serializable
     data object DataSource : ScreenKey
 

@@ -74,8 +74,8 @@ const val TELEGRAM_CHANNEL_URL: String = "https://t.me/w5151561"
  * @param updateChecker 应用内更新检查；平台没有（iOS）时为 null，页面不显示「检查更新」
  * @param updateInstaller 应用内下载安装；平台没有（iOS）时为 null，更新弹窗只给「下载」按钮
  * @param versionProvider 当前安装包的版本号（code to name）；Koin 里由 `AppVersionInfo` 给出
- *   （Android：androidApp 的 `androidAppVersion(context)`，即原 `getDefaultAppVersion`）
- * @param settings 读写「接收测试版」；为 null 时（旧测试）按只收正式版
+ *   （Android：androidApp 的 `androidAppVersion(context)`）
+ * @param settings 读写「接收测试版」；为 null 时（测试默认）按只收正式版
  */
 class AboutViewModel(
     private val updateChecker: UpdateChecker?,

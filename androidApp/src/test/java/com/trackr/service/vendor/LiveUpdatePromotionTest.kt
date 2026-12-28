@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class LiveUpdatePromotionTest {
 
-    /** App 启动时 Koin 建好的实例（原来经 object 转发） */
+    /** App 启动时 Koin 建好的实例 */
     private val liveNotifier: LiveProgressNotifier get() = GlobalContext.get().get()
 
     private lateinit var context: Application
@@ -98,7 +98,7 @@ class LiveUpdatePromotionTest {
         )
 
         val notification = liveNotifier.buildNotification(context, state)
-        // Android 16 的 hasPromotableCharacteristics() 要求「不能染色」，setColorized(true) 会直接失去上岛资格
+        // 当前非 API 36 运行环境下默认不染色（详见 LiveProgressNotificationHelper 中关于 colorized 与 API 36 的说明）
         assertFalse(notification.extras.getBoolean(NotificationCompat.EXTRA_COLORIZED))
     }
 

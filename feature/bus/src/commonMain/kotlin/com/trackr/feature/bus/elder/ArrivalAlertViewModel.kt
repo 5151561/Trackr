@@ -60,7 +60,7 @@ sealed interface ArrivalAlertEvent {
     data object DismissTransitCodeSheet : ArrivalAlertEvent
     data class PickTransitCode(val provider: TransitCodeProvider, val saveAsDefault: Boolean) : ArrivalAlertEvent
 
-    /** 「我上车了」：长辈版上车就结束追踪（设计稿第 4 节，不追下车站） */
+    /** 「我上车了」：长辈版上车就结束追踪（不追下车站） */
     data object Boarded : ArrivalAlertEvent
 
     /** 系统返回：只关掉这一次，不结束追踪 */

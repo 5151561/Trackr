@@ -11,7 +11,7 @@ import androidx.sqlite.execSQL
  * sortOrder 从 0 连续编号。
  *
  * 分组：车原来没有分组，都是 null。路线用 `customGroupId`；它为 null 时，按收藏页原来的筛选规则补上
- * （`FavoritesGroupViewModel.isGroupInFavoriteGroup`：场景是上班通勤的算「commute」分组，名字里有「返程」的算「home」分组），
+ * （场景是上班通勤的算「commute」分组，名字里有「返程」的算「home」分组），
  * 只在那个分组还在时才补，用户看到的分组归属和升级前一样。`customGroupId` 指向已删分组的照原样保留。
  */
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {

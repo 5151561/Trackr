@@ -320,7 +320,7 @@ class MeViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(LiveUpdateStatus(supported = true, allowed = false), viewModel.uiState.value.liveUpdate)
 
-        // 和原来一样：实时通知关着时不显示胶囊权限
+        // 实时通知关着时不显示实时活动通知权限
         viewModel.onEvent(MeEvent.SetLiveNotificationEnabled(false))
         testScheduler.advanceUntilIdle()
         assertNull(viewModel.uiState.value.liveUpdate)
@@ -406,7 +406,7 @@ class MeViewModelTest {
     )
 }
 
-/** 状态栏胶囊的 Fake：默认小米、没开权限 */
+/** 实时活动通知的 Fake：默认小米、未开权限 */
 class FakeLiveUpdateAccess(
     var current: LiveUpdateStatus = LiveUpdateStatus(supported = true, allowed = false)
 ) : LiveUpdateAccess {

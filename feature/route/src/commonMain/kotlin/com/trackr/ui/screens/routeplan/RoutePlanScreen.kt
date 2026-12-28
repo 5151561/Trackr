@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 路线规划页（无状态）：全屏地图（没 Android Key / 平台没地图时只留底色）+ 顶部搜索岛 + 底部方案面板。
+ * 路线规划页（无状态）：全屏地图（没地图 Key / 平台没地图时只留底色）+ 顶部搜索岛 + 底部方案面板。
  * 状态全在 [state]，操作全走 [onEvent]；Snackbar 由 Route 管（[snackbarHostState]）。
  */
 @Composable
@@ -87,7 +87,7 @@ fun RoutePlanScreen(
     // 底部方案面板的实时高度：地图上的「回到定位」按钮贴着它的上沿一起上下移动
     val sheetHeight = remember { mutableStateOf(0.dp) }
 
-    // 返回键先收起提示：先终点、再起点（和原来一样）
+    // 返回键先收起提示：先终点、再起点
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = state.tipsField != null,

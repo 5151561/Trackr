@@ -156,7 +156,6 @@ class RouteDetailViewModel(
 
     /**
      * 正在追踪、但不在已保存列表里的路线（如规划页"开始追踪"的临时方案）。
-     * 收藏页在列表最上方显示为"临时追踪"卡片。
      */
     val temporaryTrackingGroup: StateFlow<TransitGroup?> = combine(
         trackingRepository.sessions,
@@ -755,7 +754,7 @@ class RouteDetailViewModel(
      * 1. 若候选线路为合成的（lineId 以 line_ 开头 / fromStopOrder>=toStopOrder / fromStopOrder<=0），
      *    先调用 [RouteAlignmentService.findRealtimeLineMatch] 对齐并把结果写回仓库（[IRouteGroupRepository.updateGroup]）；
      *    匹配不到则保持未对齐并通过 [trackingMessage] 提示，不使用假站序启动追踪。
-     * 2. 追踪使用用户在卡片上选中的候选线路（[selectedLineKeys]）。
+     * 2. 追踪使用用户在卡片上选中的候选线路（[selectedLineIdsByLeg]）。
      */
     fun startGroupTracking(group: TransitGroup, startingLegIndex: Int = 0): Job =
         viewModelScope.launch {

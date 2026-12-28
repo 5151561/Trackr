@@ -98,7 +98,7 @@ class NavigationFlowTest {
 
     @Test
     fun onlyWebKey_showsRoutePlanTab() {
-        // Q18：只有 Web Key 也显示（能搜能算，不画地图）
+        // 只有 Web Key 也显示（能搜能算，不画地图）
         val keys = FakeAmapKeyRepository(webKey = "web")
         render(keys)
         assertRouteTabShown(true)

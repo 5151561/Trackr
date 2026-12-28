@@ -69,8 +69,8 @@ object FavoriteItemOrder {
     }
 
     /**
-     * 路线第一次进索引时的分组：有 `customGroupId` 就用它（指向已删分组的也照原样）；没有时按收藏页原来的筛选规则补
-     * （`FavoritesGroupViewModel.isGroupInFavoriteGroup`：场景是上班通勤 -> commute，名字里有「返程」-> home），
+     * 路线第一次进索引时的分组：有 `customGroupId` 就用它（指向已删分组的也照原样）；没有时按兼容规则补
+     * （场景是上班通勤 -> commute，名字里有「返程」-> home），
      * 只在那个分组还在时才补。这样用户看到的分组归属和以前一样。
      */
     fun derivedRouteGroupId(route: TransitGroup, existingGroupIds: Set<String>): String? = when {

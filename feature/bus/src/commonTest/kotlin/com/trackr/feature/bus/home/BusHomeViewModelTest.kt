@@ -143,7 +143,7 @@ class BusHomeViewModelTest {
         }
     }
 
-    /** 原 Robolectric 的「授予权限 + GPS 新鲜缓存 3 m」：设备定位直接给出这个坐标 */
+    /** 模拟设备定位直接给出新鲜坐标（精度 3 m） */
     private fun grantFreshGpsLocation(lat: Double, lng: Double) {
         fakeRepository.location.bestFixResult = UserFix(lat = lat, lng = lng, accuracyMeters = 3.0f, elapsedMillis = 1_000_000L)
     }
@@ -293,7 +293,7 @@ class BusHomeViewModelTest {
 
     @Test
     fun testNearbyStops_alwaysRequestsSixStops_ignoringOldSetting() = runTest(main.dispatcher) {
-        // v3：附近站固定 6 个，「附近站数」设置不再影响首页，改了也不重新请求
+        // 附近站固定 6 个，「附近站数」设置不再影响首页，改了也不重新请求
         fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "stop_1", name = "站点1")))
 
         val viewModel = createViewModel()
@@ -348,7 +348,7 @@ class BusHomeViewModelTest {
         // 验证用户定位坐标被同步更新到 repository
         assertEquals(30.2741, fakeRepository.userLocation.value?.first ?: 0.0, absoluteTolerance = 0.0001)
         assertEquals(120.1551, fakeRepository.userLocation.value?.second ?: 0.0, absoluteTolerance = 0.0001)
-        // 启动 + 下拉刷新都按强制刷新取定位（原用例靠 Robolectric 定位缓存年龄间接覆盖）
+        // 启动 + 下拉刷新都按强制刷新取定位
         assertEquals(listOf(true, true), fakeRepository.location.bestFixCalls)
     }
 
@@ -586,7 +586,6 @@ class BusHomeViewModelTest {
 
     @Test
     fun testRefresh_whenNoUsableFix_showsLocationErrorAndKeepsPosition() = runTest(main.dispatcher) {
-        // 原 testRefresh_whenCachedLocationOlderThanTenMinutes_isRejected 的 VM 部分：
         // 「超 10 分钟的缓存不用」由 LocationRepositoryTest.staleLocationOlderThanTenMinutes_isRejected 覆盖，
         // 这里只验证定位仓库给不出定位时首页的表现
         fakeRepository.location.bestFixResult = null
@@ -926,7 +925,7 @@ class BusHomeViewModelTest {
         assertEquals("71路，正在查车", card.spoken)
         assertEquals("line_71", card.open.lineId)
         assertEquals(5, card.open.targetOrder)
-        // 点卡片按会话里的数据源打开线路页（旧首页写死 LEGACY_SOURCE）
+        // 点卡片按会话里的数据源打开线路页
         assertEquals(DataSourceType.CUSTOM, card.open.source)
 
         viewModel.onEvent(BusHomeEvent.StopTracking(card.sessionId))

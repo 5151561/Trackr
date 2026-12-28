@@ -37,13 +37,13 @@ internal fun platformLabels(stops: List<NearbyStop>): List<String> {
     return if (names.toSet().size == names.size) names else fallback
 }
 
-/** 列表 key（同一站台内唯一，和旧页面的组成一致） */
+/** 列表 key（同一站台内唯一） */
 internal fun rowKeyOf(status: NearbyStopLineStatus): String {
     val line = status.line
     return "${line.source.name}_${line.lineId.ifBlank { line.name }}_${status.targetOrder}_${line.direction}"
 }
 
-/** 收藏 id（和旧页面一样：城市_线路_站序） */
+/** 收藏 id：城市_线路_站序 */
 internal fun favoriteIdOf(cityId: String, status: NearbyStopLineStatus): String =
     "${cityId}_${status.line.lineId}_${status.targetOrder}"
 
@@ -52,7 +52,7 @@ internal fun hoursText(firstTime: String, lastTime: String): String =
     if (firstTime.isNotBlank() && lastTime.isNotBlank()) "$firstTime–$lastTime" else ""
 
 /**
- * 一行的到站文字。和旧页面 `computeArrivalStatus` 同一优先级：
+ * 一行的到站文字（与 `BusArrivalBadge.computeArrivalStatus` 同优先级）：
  * 数据源给了状态文字就用它；否则按最近一辆车；都没有时「暂无在途车辆」。
  */
 internal fun arrivalOf(status: NearbyStopLineStatus): ArrivalDisplay {

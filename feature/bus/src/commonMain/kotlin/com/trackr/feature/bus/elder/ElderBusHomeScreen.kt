@@ -513,7 +513,7 @@ private fun ElderFavoriteStationCard(row: FavoriteRowUi.Station, onClick: () -> 
     }
 }
 
-/** 收藏的路线：「家 → 公司」「325 › 19 · 换乘 1 次」，点了看路线详情（没有地图规划，Q10） */
+/** 收藏的路线：「家 → 公司」「325 › 19 · 换乘 1 次」，点了看路线详情（没有地图规划） */
 @Composable
 private fun ElderFavoriteRouteCard(row: FavoriteRowUi.Route, onClick: () -> Unit) {
     val dimens = TrackrTheme.dimens

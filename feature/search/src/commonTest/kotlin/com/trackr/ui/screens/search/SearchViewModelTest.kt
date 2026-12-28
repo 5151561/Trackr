@@ -72,7 +72,7 @@ class SearchViewModelTest {
         testScheduler.runCurrent()
     }
 
-    // ---- 从 HomeViewModelTest 搬来的 5 条 ----
+    // ---- 搜索历史与基础搜索 ----
 
     @Test
     fun testSearchQuery_triggersSearchInRepository() = runTest(main.dispatcher) {
@@ -310,7 +310,7 @@ class SearchViewModelTest {
         assertEquals(beijing, viewModel.uiState.value.currentCity)
         assertNull(viewModel.uiState.value.searchResult)
         assertEquals("49", viewModel.uiState.value.searchQuery)
-        // 和原来一样，换城市本身不触发重搜
+        // 换城市本身不触发重搜
         testScheduler.advanceTimeBy(1_000L)
         testScheduler.runCurrent()
         assertEquals(1, realtime.searchCalls.size)
@@ -374,7 +374,7 @@ class SearchViewModelTest {
 
     @Test
     fun search_prefersHomeCoordinatesOverGps() = runTest(main.dispatcher) {
-        // 拆分前搜索读首页的 currentLat/currentLng：人在上海、选了北京时首页用的是北京中心点，不是 GPS
+        // 搜索优先读首页的 currentLat/currentLng：人在上海、选了北京时首页用的是北京中心点，不是 GPS
         settings.selectCity(beijing)
         userLocation.updateUserLocation(31.2, 121.4)
         val homeCoordinates = HomeCoordinates().apply { update(39.9042, 116.4074) }

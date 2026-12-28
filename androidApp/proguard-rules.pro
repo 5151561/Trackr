@@ -9,7 +9,7 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # --- Kotlinx Serialization ---
-# 不再自己写宽规则（第 29 步）：kotlinx-serialization-core 1.11 自带 R8 规则
+# kotlinx-serialization-core 1.11+ 自带 R8 规则，无需再手写宽规则
 # （META-INF/com.android.tools/r8/kotlinx-serialization-*.pro），已保留 @Serializable 类的
 # Companion 字段、Companion / 具名 Companion / object 的 serializer()、以及运行时注解。
 # 本工程的序列化全部走插件生成的 serializer（Json.decodeFromString(X.serializer()) 或 reified
@@ -28,7 +28,7 @@
 
 # --- Android 组件 ---
 # Manifest 里声明的 Activity / Service / Receiver / Provider（含合并进来的库组件）由 AGP 生成的
-# aapt_rules.txt 保留类和无参构造，不用再按父类整类保留（第 29 步）。
+# aapt_rules.txt 保留类和无参构造，不用再按父类整类保留。
 
 # --- 高德地图 SDK（3dmap / location / search）---
 # SDK 内部大量使用 JNI 回调与反射查找类名，混淆后会直接导致地图白屏或崩溃
@@ -47,6 +47,6 @@
 -dontwarn com.amap.ams.**
 
 
-# --- Glance 小组件（第 26 步）---
+# --- Glance 小组件 ---
 # RunCallbackAction 用无参构造反射创建 ActionCallback
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { public <init>(); }

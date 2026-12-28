@@ -29,7 +29,7 @@ val routeDataModule: Module = module {
     single { RouteAlignmentService(settings = get(), realtime = get(), coordinator = get()) }
     single<RoutePlanRepository> { DefaultRoutePlanRepository(gateway = get(), alignment = get(), coordinator = get()) }
     single { FavoriteGroupSelection() }
-    // 首页当前坐标，给搜索用（拆分前搜索直接读首页状态）
+    // 首页当前坐标，供搜索使用
     single { HomeCoordinates() }
     single { RouteGroupSaver(groupRepository = get(), alignment = get(), selection = get()) }
     single { FavoritesGroupDataFix(groupRepository = get(), alignment = get(), migrationFlags = get()) }

@@ -56,7 +56,7 @@ internal actual fun PlatformHost(enabled: Boolean, content: @Composable () -> Un
 }
 
 /**
- * 申请定位与通知权限（原 MainActivity 里那段，原样搬来）。
+ * 申请定位与通知权限。
  * 说明对话框和系统权限弹窗都关掉后才组合 [afterOnboarding]（字号提示放这里，不和它们叠在一起）。
  */
 @Composable

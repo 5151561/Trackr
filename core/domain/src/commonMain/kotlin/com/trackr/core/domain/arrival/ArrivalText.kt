@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Instant
 
 /**
- * 到站文字的颜色（v3「到站数字怎么上色」）：
+ * 到站文字的颜色：
  * - [Go] 绿：已到站 / ≤ 1 站 / ≤ 3 分钟
  * - [Normal] 正文色：在路上
  * - [Mute] 灰：车都过了、还没发车、加载中、没网
@@ -20,7 +20,7 @@ import kotlin.time.Instant
 enum class ArrivalTone { Go, Normal, Mute, Warn }
 
 /**
- * 到站大字的 8 种状态（v3「到站大字的 8 种状态」）。
+ * 到站大字的 8 种状态。
  * 首页行、线路页、追踪卡、通知、小组件都用这一套。
  */
 sealed interface ArrivalState {

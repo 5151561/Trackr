@@ -32,7 +32,7 @@ class FavoritesEditViewModel(
     private val enableAutoMigration: Boolean = true
 ) : ViewModel() {
 
-    /** 收藏合一列表：车 + 路线，顺序就是首页「收藏」看到的顺序 */
+    /** 收藏合一列表：车 + 站 + 路线，顺序就是首页「收藏」看到的顺序 */
     val items: StateFlow<List<FavoriteItem>> = favorites.favoriteItems
 
     val favoriteGroups: StateFlow<List<FavoriteGroup>> = favorites.favoriteGroups
@@ -72,7 +72,7 @@ class FavoritesEditViewModel(
         }
     }
 
-    /** 删分组不删收藏：组里的车和路线都变成「不分组」（仓库一个事务里做完） */
+    /** 删分组不删收藏：组里的车、站和路线都变成「不分组」（仓库一个事务里做完） */
     fun deleteFavoriteGroup(groupId: String) {
         viewModelScope.launch {
             favorites.deleteGroup(groupId)
@@ -88,11 +88,11 @@ class FavoritesEditViewModel(
         }
     }
 
-    // ---- 收藏（车 + 路线） ----
+    // ---- 收藏（车 + 站 + 路线） ----
 
     /**
      * 拖动排序：只传这一页列表的 [FavoriteItem.key]，按新先后占回它们原来的位置。
-     * 车和路线在一列里，所以这一列排出来就是首页的顺序。
+     * 车、站和路线在一列里，所以这一列排出来就是首页的顺序。
      */
     fun moveItems(keys: List<String>) {
         if (keys.size < 2) return
@@ -126,8 +126,7 @@ class FavoritesEditViewModel(
     }
 
     /**
-     * 原来选中的分组是 `FavoritesGroupViewModel` 自己的状态，随 Activity 一起清掉；
-     * 拆开后放在进程级的 [FavoriteGroupSelection] 里，这里清一下，Activity 重建后不带上一次的选择。
+     * 离开时清空进程级 [FavoriteGroupSelection]，避免 Activity 重建后残留上一次选择。
      */
     override fun onCleared() {
         selection.select(null)

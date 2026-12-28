@@ -63,7 +63,7 @@ class RoutePlanViewModel(
     private val groupRepository: IRouteGroupRepository,
     private val groupSaver: RouteGroupSaver,
     /**
-     * 高德 Key 两槽；为 null 时两个 Key 都当没填（测试用）。
+     * 高德 Key 仓库；为 null 时均当未配置（测试用）。
      * 这里只读：Key 在「我的 → 高德 Key」页改，改完由 `AmapSdkKeySync` 注入 SDK。
      */
     private val amapKeys: AmapKeyRepository? = null,
@@ -138,14 +138,14 @@ class RoutePlanViewModel(
 
     /**
      * 用户填的高德 Android 平台 Key（地图渲染 / 搜索 / 定位 SDK），与包名 + SHA-1 绑定；严格分槽，不回落 Web 槽位。
-     * 直接跟着仓库走：在「更多」页改了，这里马上是新值。
+     * 直接跟着仓库走：在「我的 → 高德 Key」页改了，这里马上是新值。
      */
     val customAmapApiKey: StateFlow<String?> = amapKeys?.androidKey ?: MutableStateFlow(null)
 
     /** 用户填的高德 Web 服务 Key（restapi.amap.com 公交算路 / 输入提示），不绑定包名 */
     val customAmapWebApiKey: StateFlow<String?> = amapKeys?.webKey ?: MutableStateFlow(null)
 
-    /** 路线页是否画地图（需要 Android Key）；只有 Web Key 时只出搜索和方案 */
+    /** 路线页是否画地图（需要当前平台地图 Key 且同意隐私）；只有 Web Key 时只出搜索和方案 */
     val canShowMap: StateFlow<Boolean> = amapKeys?.canShowMap ?: MutableStateFlow(false)
 
     /**
@@ -157,7 +157,7 @@ class RoutePlanViewModel(
     var destText: String by mutableStateOf("")
         private set
 
-    /** 两个输入框选中的提示、提示是否被收起（原来是页面里的 remember） */
+    /** 两个输入框选中的提示、提示是否被收起 */
     private data class InputState(
         val selectedOrigin: AmapTipItem? = null,
         val selectedDest: AmapTipItem? = null,
@@ -237,7 +237,7 @@ class RoutePlanViewModel(
     }
 
     private val tipsPart = combine(input, _amapOriginTips, _amapDestTips) { inputState, originTips, destTips ->
-        // 和原来一样：终点提示优先；选中了某条提示、被收起或没结果时不显示
+        // 终点提示优先；选中了某条提示、被收起或没结果时不显示
         val destVisible = !inputState.dismissDestTips && inputState.selectedDest == null && destTips.isNotEmpty()
         val originVisible = !inputState.dismissOriginTips && inputState.selectedOrigin == null && originTips.isNotEmpty()
         val field = when {
@@ -283,7 +283,7 @@ class RoutePlanViewModel(
         observeTipsQuery(destTipsQuery, _amapDestTips)
         observeNearbyBusStopRequests()
         observeInitialMapLocationForBusStops()
-        // 新的提示到了就重新显示（原来页面里的 LaunchedEffect(originTips / destTips)）
+        // 新的提示到了就重新显示
         viewModelScope.launch {
             _amapOriginTips.collect { tips ->
                 if (tips.isNotEmpty()) input.update { it.copy(dismissOriginTips = false) }
@@ -449,7 +449,7 @@ class RoutePlanViewModel(
     /** 「我的位置」只带名字：算路时再换成实时定位坐标（[resolveMyLocationTip]） */
     private fun myLocationTip(): AmapTipItem = AmapTipItem(name = MY_LOCATION_NAME, location = "")
 
-    /** 点一条提示：填进输入框、收起提示；另一个框也填了就直接算（和原来一样，起点空着时选终点不自动算） */
+    /** 点一条提示：填进输入框、收起提示；另一个框也填了就直接算（起点空着时选终点不自动算） */
     private fun pickTip(field: TipsField, tip: AmapTipItem) {
         when (field) {
             TipsField.Dest -> {
@@ -500,7 +500,7 @@ class RoutePlanViewModel(
         }
     }
 
-    /** 存进收藏后留在本页，提示「已收藏 · 去看看」（v3：不再自动跳收藏页） */
+    /** 存进收藏后留在本页，提示「已收藏 · 去看看」 */
     private fun saveCurrentScheme(groupId: String?, name: String) {
         val scheme = currentScheme() ?: return
         showSaveDialog.value = false
@@ -680,7 +680,7 @@ class RoutePlanViewModel(
     }
 
     /**
-     * 将规划方案转存为正式收藏分组；没选分组时回落到收藏页当前选中的分组（和原来一样）
+     * 将规划方案存为收藏路线；未指定分组时回落到 [FavoriteGroupSelection] 当前选中的分组
      */
     fun addPlannedSchemeAsFavorite(
         scheme: AmapTransitSchemeResult,

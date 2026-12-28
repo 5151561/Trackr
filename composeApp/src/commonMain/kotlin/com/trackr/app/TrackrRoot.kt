@@ -161,7 +161,7 @@ fun TrackrRoot(
             reducedMotion = reducedMotion,
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                // 原来在 NavDisplay 外取、跨页共享的 ViewModel（首页、搜索、规划 / 收藏）仍挂在这一层
+                // 跨页共享的 Activity 级 ViewModel（首页、路线规划、路线详情）挂在这一层
                 val appViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) {
                     "TrackrRoot 要放在有 ViewModelStoreOwner 的地方（Activity / ComposeUIViewController）"
                 }
@@ -171,7 +171,7 @@ fun TrackrRoot(
                     val privacyConsent by amapKeys.privacyConsent.collectAsStateWithLifecycle()
                     // 长辈版没有地图规划，不建地图会话
                     PlatformHost(enabled = privacyConsent == true && displayed.uiMode == UiMode.Standard) {
-                        // 标准版 3 个页签各一条栈；长辈版一条栈、没有底栏。切换模式时新模式从首页开始
+                        // 标准版 4 个页签各一条栈；长辈版一条栈、没有底栏。切换模式时新模式从首页开始
                         UiModeNavHost(
                             uiMode = displayed.uiMode,
                             standard = {
@@ -227,23 +227,23 @@ private fun TrackrNavApp(
     onAmapPrivacyAccepted: () -> Unit,
     onAllowThemeSnapshotChanged: (Boolean) -> Unit = {},
 ) {
-    // 3 个页签各一条返回栈 + 当前页签，跨进程重建恢复（:core:navigation）
+    // 4 个页签各一条返回栈 + 当前页签，跨进程重建恢复（:core:navigation）
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
 
     // 跨页共享的 ViewModel：首页（首页 / 权限回调）、规划页和路线详情（规划页 / 路线详情页共用）。
-    // 在这里（NavDisplay 外）先取一次 Activity 级的实例，收藏的自动 ETA 刷新、一次性数据修复都从这时开始
+    // 在这里（NavDisplay 外）先取一次 Activity 级的实例，收藏的自动 ETA 刷新从这时开始
     val appViewModelStoreOwner = LocalAppViewModelStoreOwner.current
     val homeViewModel = koinViewModel<BusHomeViewModel>(viewModelStoreOwner = appViewModelStoreOwner)
     // 首页 ViewModel 建好就开着轮询；恢复到别的页签、或首页栈顶是子页时首页 Route 不组合，没人关它。
-    // 和原来 shouldPollHome 第一帧一样：首页根页没显示就先关掉，之后由首页 Route 的 LifecycleStartEffect 开关
+    // 首页根页未显示时先关掉轮询，之后由首页 Route 的 LifecycleStartEffect 开关
     LaunchedEffect(homeViewModel) {
         if (!navigationState.isShowingRootOf(ScreenKey.Home)) homeViewModel.setPollingActive(false)
     }
     koinViewModel<RoutePlanViewModel>(viewModelStoreOwner = appViewModelStoreOwner)
     koinViewModel<RouteDetailViewModel>(viewModelStoreOwner = appViewModelStoreOwner)
 
-    // D2：没有高德 Key 就不显示「路线规划」；Key 被清空且正停在那个页签时回首页、清掉它的栈
+    // 没有高德 Key 就不显示「路线规划」；Key 被清空且正停在那个页签时回首页、清掉它的栈
     val visibleTabs = rememberVisibleTabs(koinInject<AmapKeyRepository>(), navigator)
     val hasMapKey = ScreenKey.RoutePlan in visibleTabs
     val amapKeys = koinInject<AmapKeyRepository>()

@@ -17,14 +17,14 @@ import com.trackr.ui.screens.routeplan.map.isRouteMapSupported
 
 /**
  * 规划页的 Route：收两个 ViewModel 的状态拼成 [RoutePlanUiState]，把事件分给它们，显示一次性提示。
- * - 追踪（开始 / 我上车了 / 结束）和追踪提示在 [RouteDetailViewModel]（和收藏页共用一个实例）；
+ * - 追踪（开始 / 我上车了 / 结束）和追踪提示在 [RouteDetailViewModel]（和路线详情页共用一个实例）；
  * - 其余在 [RoutePlanViewModel]。
  */
 @Composable
 fun RoutePlanRoute(
     viewModel: RoutePlanViewModel,
     routeDetailViewModel: RouteDetailViewModel,
-    /** 「去看看」：打开收藏页 */
+    /** 「去看看」：打开编辑收藏页 */
     onNavigateToFavorites: () -> Unit,
     /** 点线路胶囊：线路详情定位到上车站 */
     onNavigateToLineDetail: (line: CandidateLine, targetOrder: Int) -> Unit,

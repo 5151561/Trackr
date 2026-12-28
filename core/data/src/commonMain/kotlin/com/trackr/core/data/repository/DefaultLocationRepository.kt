@@ -13,8 +13,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * [LocationRepository] 的实现，算法原样搬自 `AndroidDeviceLocationProvider.fetchCurrentLocation`
- * （301c124 首页「窗口内取最准」）和 `lastKnownWgsLocation`（0545e2e 规划页「我的位置」兜底）。
+ * [LocationRepository] 的实现：首页「窗口内取最准」与规划页「我的位置」兜底。
  *
  * 年龄一律用单调时钟算：[clock] 必须和 [source] 给出的 [UserFix.elapsedMillis] 同一时基
  * （Android：`SystemClock.elapsedRealtime`）。

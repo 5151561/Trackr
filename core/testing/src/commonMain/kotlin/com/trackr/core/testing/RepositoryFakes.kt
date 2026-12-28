@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.update
  * 都是内存实现，结果由测试设定；只在单线程测试（runTest）里用。
  */
 
-/** 默认城市：上海（和原 FakeTransitRepository 一致） */
+/** 默认城市：上海 */
 val FAKE_DEFAULT_CITY = TransitCity(cityId = "034", cityName = "上海", pinyin = "shanghai", isHot = true)
 
 class FakeSettingsRepository(
@@ -445,7 +445,7 @@ class FakeSearchHistoryRepository(
 
 /**
  * 实时查询 Fake：每个查询返回测试设定的结果。
- * @param currentCity 定位城市默认返回的「当前城市」（原 Fake 返回已选城市）
+ * @param currentCity 定位城市默认返回的「当前城市」
  */
 class FakeRealtimeRepository(
     private val currentCity: () -> TransitCity = { FAKE_DEFAULT_CITY }

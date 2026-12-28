@@ -22,7 +22,7 @@ import com.trackr.ui.components.arrival.ArrivalUi
 /**
  * 首页数据 → 扁平 UI 模型（纯函数，单测直接测）。
  *
- * 文案按 v3：路线方向「始发 → 终点」；首页卡片的方向只写「→ 终点」（始发站太长放不下）；
+ * 路线方向「始发 → 终点」；首页卡片的方向只写「→ 终点」（始发站太长放不下）；
  * 没车时有下一班发车时间就写「下一班 07:20 · 从 X 发车」，
  * 数据源给了状态字就照写，都没有才写「暂无在途车辆」。
  */
@@ -483,7 +483,7 @@ internal object BusHomeMapper {
         }
     }
 
-    /** 附近站的 Lazy key（和旧首页一样：数据源 + 站 id，没有 id 时用名字和坐标） */
+    /** 附近站的列表 key：数据源 + 站 id，没有 id 时用名字和坐标 */
     fun nearbyKey(stop: NearbyStop): String =
         "${stop.source.name}_${stop.stopId.ifBlank { "${stop.name}_${stop.wgsLat}_${stop.wgsLng}" }}"
 

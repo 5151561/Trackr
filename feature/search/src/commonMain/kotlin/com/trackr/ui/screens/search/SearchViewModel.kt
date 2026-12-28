@@ -47,7 +47,7 @@ class SearchViewModel(
     private val searchHistoryRepository: SearchHistoryRepository,
     /** 首页定位写入的最近 GPS 坐标，作为搜索结果的距离 / 排序参考 */
     private val userLocationStore: UserLocationStore,
-    /** 首页当前坐标（拆分前搜索读的就是它）；为 null（测试）时按 GPS → 城市中心点 */
+    /** 首页当前坐标；为 null（测试）时按 GPS → 城市中心点 */
     private val homeCoordinates: HomeCoordinates? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
@@ -66,7 +66,7 @@ class SearchViewModel(
         val restoredQuery = savedStateHandle.get<String>(KEY_QUERY).orEmpty()
         if (restoredQuery.isNotEmpty()) updateSearchQuery(restoredQuery)
 
-        // 观察已选城市：城市变了就清掉旧结果（原 HomeViewModel.selectCity 里清 searchResult）
+        // 观察已选城市：城市变了就清掉旧结果
         viewModelScope.launch {
             settings.selectedCity.collect { city ->
                 _uiState.update {
@@ -83,7 +83,7 @@ class SearchViewModel(
         }
 
         // 数据源接入配置变了：有关键词就按新数据源重搜。
-        // 跳过初值：它不是「变了」（原来建 VM 时词总是空的，初值本来就不搜；恢复的词上面已经搜了）。
+        // 跳过初值（恢复的词在上面已触发搜索，此处只响应后续变更）
         // 和上一次的值比，不用 drop(1)：测试调度器下若在收集开始前就切了，drop(1) 会把新值当初值丢掉
         var lastSource = settings.customSource.value
         viewModelScope.launch {
@@ -128,7 +128,7 @@ class SearchViewModel(
     }
 
     /**
-     * 搜索带的参考坐标：和拆分前一样用首页的 currentLat/currentLng（GPS，人在外地时是已选城市中心点），
+     * 搜索带的参考坐标：用首页的 currentLat/currentLng（GPS，人在外地时是已选城市中心点），
      * 由首页写进 [HomeCoordinates]。没有首页坐标时（测试）用 GPS，再没有就用已选城市中心点（未收录的城市回落上海）。
      */
     private fun searchCoordinates(city: TransitCity): Pair<Double, Double> =

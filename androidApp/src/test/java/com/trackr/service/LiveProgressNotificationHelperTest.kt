@@ -28,7 +28,7 @@ class LiveProgressNotificationHelperTest {
 
     private lateinit var context: Application
 
-    /** App 启动时 Koin 建好的实例（原来经 object 转发） */
+    /** App 启动时 Koin 建好的实例 */
     private val liveNotifier: LiveProgressNotifier get() = GlobalContext.get().get()
 
     @Before
@@ -471,7 +471,7 @@ class LiveProgressNotificationHelperTest {
         assertEquals("M194 暂无来车", liveNotifier.watchLineShort(watched("L2", "M194", busId = null)))
     }
 
-    // D3：锁屏可见性。直接建实例，不走 object 转发
+    // 锁屏可见性：直接建实例测试不同开关组合
     private fun notifierWithLockScreen(setting: () -> Boolean) = LiveProgressNotifier(
         liveNotificationSetting = { true },
         nextLegLineNameOf = { null },

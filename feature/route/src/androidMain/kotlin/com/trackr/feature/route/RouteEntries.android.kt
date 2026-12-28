@@ -28,7 +28,7 @@ import org.koin.dsl.module
 
 actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.RoutePlan> {
-        // 规划页和路线详情页共用这两个 ViewModel，取 Activity 级（TrackrRoot 里已经先取过一次）
+        // Activity 级实例：RoutePlanViewModel 跨页签保留状态，RouteDetailViewModel 由规划页与路线详情页共用
         val appOwner = LocalAppViewModelStoreOwner.current
         val routePlanViewModel: RoutePlanViewModel = koinViewModel(viewModelStoreOwner = appOwner)
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)
@@ -42,7 +42,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
                 navigator.showInTab(ScreenKey.Home, ScreenKey.FavoritesEdit)
             },
             onNavigateToLineDetail = { line, _ ->
-                // 只在 RESUMED 时跳，防连点重复入栈（同 dropUnlessResumed）
+                // 只在 RESUMED 时跳，防连点重复入栈
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     navigator.open(line.toLineDetailKey())
                 }
@@ -69,7 +69,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
 
 /** 高德 Android SDK 相关的绑定（SDK 封装在 :feature:route 的 androidMain） */
 val routeAndroidModule = module {
-    // SDK 优先、失败才走 Web 的高德通道（原 FavoritesGroupViewModel 的内部类）；SDK 建不出来时只走 Web
+    // SDK 优先、失败才走 Web 的高德通道；SDK 建不出来时只走 Web
     single<AmapRouteGateway> {
         AndroidAmapRouteGateway(
             amapSdkService = runCatching { AmapSdkTransitService(androidContext()) }.getOrNull(),

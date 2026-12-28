@@ -28,7 +28,7 @@ class DeepLinkParserTest {
 
     @Test
     fun line_minimalLink_usesSameDefaultsAsOldExtras() {
-        // 旧的 6 个 extra：站序缺省 0、站 id 空、数据源不认识就当数据源、线名空
+        // 旧的 6 个 extra：站序缺省 0、站 id 空、数据源不认识就当自定义数据源、线名空
         assertEquals(
             homeStack(ScreenKey.LineDetail(cityId = "021", lineId = "line_49")),
             DeepLinkParser.parse("trackr://line/021/line_49"),
@@ -43,7 +43,7 @@ class DeepLinkParserTest {
     fun line_roundTripsThroughBuilder_includingMygolbsChineseIds() {
         val keys = listOf(
             ScreenKey.LineDetail("021", "021-15232-0", 7, "021-1234", DataSourceType.CUSTOM, "49路"),
-            // 部分数据源：lineId = mg:城市编码:城市:线名:方向，stopId = mg:城市:站名
+            // 自定义 id 含中文与冒号（如 mg:城市编码:城市:线名:方向，stopId = mg:城市:站名）
             ScreenKey.LineDetail("0755", "mg:0755:深圳:M492路:0", 3, "mg:深圳:科技园(南)", DataSourceType.CUSTOM, "M492路"),
             // 线名里有空格、&、=、#、?、/、+ 也要原样回来
             ScreenKey.LineDetail("021", "a/b", 1, "s?x", DataSourceType.CUSTOM, "夜宵 1&2=3#?/+"),

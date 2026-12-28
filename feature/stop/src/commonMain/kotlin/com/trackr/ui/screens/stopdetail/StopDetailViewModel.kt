@@ -554,7 +554,7 @@ class StopDetailViewModel(
     private fun toggleLine(rowKey: String) {
         val row = _uiState.value.rows.firstOrNull { it.key == rowKey } ?: return
         if (!row.selectable) return
-        // 条数不设上限（Q8）
+        // 条数不设上限
         _uiState.update {
             val keys = if (rowKey in it.selectedLineKeys) it.selectedLineKeys - rowKey else it.selectedLineKeys + rowKey
             it.copy(selectedLineKeys = keys)

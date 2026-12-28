@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-/** 不画地图时只留底色（D2：不再有内置示意图），上面照常浮着搜索框和方案 */
+/** 不画地图时的纯色背景，上面照常浮着搜索框和方案 */
 @Composable
 fun NoMapBackground(modifier: Modifier = Modifier) {
     Box(

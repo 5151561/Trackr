@@ -302,7 +302,7 @@ interface ReminderScheduleState {
     fun remove(reminderId: String)
 }
 
-/** 旧存储：`trackr_reminder_schedule_state` 里的 `next_trigger_<提醒 id>`（8e0c41e），写法和原来一样 */
+/** 旧存储：`trackr_reminder_schedule_state` 里的 `next_trigger_<提醒 id>` */
 class SharedPrefsReminderScheduleState(context: Context) : ReminderScheduleState {
 
     private val prefs = context.getSharedPreferences(SCHEDULE_STATE_PREFS, Context.MODE_PRIVATE)

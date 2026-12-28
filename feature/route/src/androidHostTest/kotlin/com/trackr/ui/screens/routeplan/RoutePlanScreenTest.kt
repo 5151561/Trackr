@@ -311,7 +311,7 @@ class RoutePlanScreenTest {
         composeTestRule.onNodeWithText("输入起点站").assertIsDisplayed()
         composeTestRule.onNodeWithText("输入目的地、商圈或公交地铁站").assertIsDisplayed()
         composeTestRule.onNodeWithTag("btn_trigger_plan").assertIsDisplayed()
-        // 「配置Key」胶囊已删（D2：Key 在「更多」页配）
+        // 规划页不放「配置 Key」胶囊（Key 在「我的 → 高德 Key」页配）
         composeTestRule.onNodeWithTag("btn_key_config").assertDoesNotExist()
         composeTestRule.onNodeWithText("配置 Key").assertDoesNotExist()
 
@@ -359,7 +359,7 @@ class RoutePlanScreenTest {
 
     @Test
     fun cannotShowMap_onlyWebKey_noMapAreaNoRecenter() {
-        // Q18：只有 Web Key 时有路线页，能搜能算，但不画地图（也就没有回到定位按钮）
+        // 只有 Web Key 时有路线页，能搜能算，但不画地图（也就没有回到定位按钮）
         setScreen(RoutePlanUiState(canShowMap = false))
         composeTestRule.onNodeWithTag("top_search_console").assertIsDisplayed()
         composeTestRule.onNodeWithTag(ROUTE_PLAN_NO_MAP_TAG).assertExists()

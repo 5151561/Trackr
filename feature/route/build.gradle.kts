@@ -1,5 +1,5 @@
-// :feature:route：路线规划（地图）+ 路线详情。ViewModel、Koin 模块、规划页和 entry 声明在 commonMain；
-// 地图（expect RouteMap）的高德 Android SDK 实现放 androidMain。共用依赖由约定插件 trackr.kmp.feature 提供。
+// :feature:route：路线规划（地图）、路线详情与自定义多段路线编辑。ViewModel、Koin 模块、页面和 entry 声明在 commonMain；
+// 地图（expect RouteMap）的高德 Android SDK 实现放 androidMain，iOS 实现放 iosMain。共用依赖由约定插件 trackr.kmp.feature 提供。
 plugins {
     alias(libs.plugins.trackr.kmp.feature)
 }

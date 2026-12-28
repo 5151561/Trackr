@@ -12,7 +12,7 @@ import kotlinx.coroutines.CancellationException
  * 线路站表的磁盘缓存（Room `line_stops_cache`）。
  *
  * 只用来「先显示」：打开线路页时先画站序，实时数据回来再补；从不挡住网络请求，过期的照样显示，下次请求后覆盖。
- * 空站表不写（沿用 b4221c6「空站表不缓存」）。读写失败都当没有缓存，不抛异常（取消照常抛）。
+ * 空站表不缓存。读写失败都当没有缓存，不抛异常（取消照常抛）。
  */
 interface LineStopsCache {
     suspend fun read(key: String): CachedLineStops?

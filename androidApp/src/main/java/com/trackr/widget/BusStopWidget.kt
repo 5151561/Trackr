@@ -118,7 +118,7 @@ class BusStopWidget : GlanceAppWidget(), KoinComponent {
     }
 }
 
-/** 右上角刷新按钮：排一次刷新（Glance 的动作走不导出的内部 receiver，别的 App 触发不了，S2） */
+/** 右上角刷新按钮：排一次刷新（Glance 的动作走不导出的内部 receiver，别的 App 触发不了） */
 class RefreshBusStopWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         BusStopWidgetWorker.refreshNow(context)

@@ -37,9 +37,9 @@ actual val isRouteMapSupported: Boolean = true
 
 /**
  * Android：高德 3D 地图。实例由 Activity 级 [com.trackr.ui.screens.routeplan.AmapMapSession] 托管
- * （`ProvideAmapMapSession` 包在 NavDisplay 外面，随 Activity ON_PAUSE / ON_RESUME 暂停 / 恢复，301c124）。
+ * （`ProvideAmapMapSession` 包在 NavDisplay 外面，随 Activity ON_PAUSE / ON_RESUME 暂停 / 恢复）。
  *
- * 地图可用性（D2：不再有内置示意图）：
+ * 地图可用性：
  * - 没有地图会话（测试环境）、设备 ABI 不支持 → 只画底色；
  * - 地图实例创建失败 → 同样只画底色，浮层说明原因并可重试；
  * - 软失败（底图 15 秒没就绪）→ 保留真实地图，浮层提示，避免把「加载慢」当成「用不了」。

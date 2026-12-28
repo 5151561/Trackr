@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 /**
  * 兼容层和真正的 org.json（20240303，原来 Android 上用的同一套规则）逐个字段对比：
- * 同一段 JSON，每个 key 分别用 optString / optInt / optLong / optDouble / optBoolean 取值，结果必须一样（R17）。
+ * 同一段 JSON，每个 key 分别用 optString / optInt / optLong / optDouble / optBoolean 取值，结果必须一样。
  * 已知差异：指数写法的数字（`1e3`，org.json 给 `1E+3`）和 `-0`（org.json 给 `-0.0`）的 optString 不同，三个数据源都不发这种数字。
  */
 class JsonCompatParityTest {

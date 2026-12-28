@@ -13,7 +13,7 @@ import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 规划页纯函数：方案标签选法、文案、分段条、追踪状态条（原 RoutePlanScreenTest 里的纯函数用例搬来） */
+/** 规划页纯函数：方案标签选法、文案、分段条、追踪状态条 */
 class SchemeTextsTest {
 
     private fun scheme(

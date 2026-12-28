@@ -82,7 +82,7 @@ internal fun StopDetailRoute(
         }
     }
 
-    // 只在 RESUMED 时导航：防连点重复入栈、防转场中再点（同 dropUnlessResumed）
+    // 只在 RESUMED 时导航：防连点重复入栈、防转场中再点
     val lifecycleOwner = LocalLifecycleOwner.current
     val originRegistry = LocalSharedOriginRegistry.current
     val launchShared = rememberOnDemandSharedLauncher()

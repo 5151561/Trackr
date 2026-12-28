@@ -20,7 +20,7 @@ import com.trackr.core.model.UserFix
  *
  * 合并了原来分散的逻辑：单线选车与提醒（[SingleLegTracker]）、路线两阶段与提醒编排（[GroupLegTracker]）、
  * 定位判上车（[BoardingDetector]）、定位档位（[LocationCadence]）、到站口径（[ArrivalRules]），
- * 以及原 `TransferAutoSwitchManager` 里的下车站判定、自适应轮询间隔、选候选线和切程。
+ * 以及下车站判定、自适应轮询间隔、选候选线和切程。
  *
  * 不读时钟：墙钟毫秒（`nowMillis`，写进 `updatedAtMillis`、待确认超时）和单调毫秒（`nowElapsedMillis`，
  * 定位年龄）都由调用方传入。会话怎么存、什么时候轮询、提醒怎么发由调用方（`TrackingRepository`、追踪服务）负责。
@@ -313,7 +313,7 @@ object TrackingEngine {
         }
     }
 
-    /** 这次追踪要不要用定位（判上车、下车站辅助）：路线和一起等要（Q17），单线路在开着「上车后自动结束追踪」或衔接下一段需要定位时要 */
+    /** 这次追踪要不要用定位（判上车、下车站辅助）：路线和一起等要，单线路在开着「上车后自动结束追踪」或衔接下一段需要定位时要 */
     fun wantsLocation(target: TrackingTarget, stopAfterBoarding: Boolean = false): Boolean =
         target is TrackingTarget.Route || target is TrackingTarget.WatchTogether ||
             (target is TrackingTarget.SingleLine && (

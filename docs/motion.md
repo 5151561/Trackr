@@ -75,10 +75,10 @@ TrackrPanelTransition(
 
 [LineDetailScreen](../feature/line/src/commonMain/kotlin/com/trackr/ui/screens/linedetail/LineDetailScreen.kt) 和 [LinePanelTransition](../feature/line/src/commonMain/kotlin/com/trackr/ui/screens/linedetail/LinePanelTransition.kt) 展示了两种布局如何共用同一组业务状态。
 
-| 布局 | 切换范围 | 退场时要保留什么 |
+| 面板形态 | 切换范围 | 退场时要保留什么 |
 |---|---|---|
-| Standard | 主卡内切换到站卡、全部车辆、单车跟随 | 用 `LinePanelKey(mode, collapsed, followedBusId)` 渲染各自的内容 |
-| Dashboard | 顶卡切换到站卡与全部车辆，外层切换普通内容区与单车跟随 | 进入跟随时，退场顶卡保持 `followBackTo`，避免车辆列表退场时再闪出到站卡 |
+| Classic（`kit.linePanel`） | 主卡内切换到站卡、全部车辆、单车跟随 | 用 `LinePanelKey(mode, collapsed, followedBusId)` 渲染各自的内容 |
+| Bento（`kit.linePanel`） | 顶卡切换到站卡与全部车辆，外层切换普通内容区与单车跟随 | 进入跟随时，退场顶卡保持 `followBackTo`，避免车辆列表退场时再闪出到站卡 |
 
 从列表进入跟随，返回列表。从走向条直接选车，返回到站卡。层级深度只决定动画方向，返回目标由 ViewModel 决定。
 
@@ -89,11 +89,11 @@ TrackrPanelTransition(
 ### 主题切换与微交互约束
 
 - **根级快照安全边界**：[ThemeTransitionHost](../composeApp/src/commonMain/kotlin/com/trackr/app/ThemeTransitionHost.kt) 切换期间按需录制旧主题的一帧，平时不录制全屏图层。仅在 `ThemeSwitchStyle.SnapshotCrossfade`、`allowSnapshot == true` 且非弱动效时执行快照淡出；捕获阶段显式重抛 `CancellationException`、带超时与低内存降级，动画结束或离组合立即释放 `ImageBitmap`。路线规划页（原生地图）与 iOS 可见原生底栏（`UIKitAppTabBar.supportsThemeSnapshot == false`）自动降级为直接切换。
-- **跨布局锚点保持**：[ThemeSettingsScreen](../feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/ThemeSettingsScreen.kt) 为标准与 Dashboard 布局各持独立 `LazyListState`，按语义分区锚点（预览 / 视觉主题 / 组件组合 / 深浅色 / 配色）对齐滚动位置，且不再叠加页面级 `TrackrPanelTransition`。
+- **单列表稳定锚点**：[ThemeSettingsScreen](../feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/ThemeSettingsScreen.kt) 使用单个 `LazyColumn` 与 `rememberLazyListState()`，通过稳定分区 key（预览 / 视觉主题 / 组件样式入口 / 深浅色 / 配色等）保持切换预设或样式时的滚动位置，组件混搭独立在 `ThemeComponentsScreen`，不叠加页面级 `TrackrPanelTransition`。
 - **微交互一致性**：列表项重排统一经 `trackrAnimateItemPlacement()` 仅开位置动画；收藏星标统一走 `FavoriteStarIcon`（首帧不播）；主动下拉刷新走 `TrackrPullToRefreshBox` 提供主题色指示器与轻量触觉反馈。
 - **共享元素过渡**：[TrackrRoot](../composeApp/src/commonMain/kotlin/com/trackr/app/TrackrRoot.kt) 仅在 Scaffold 内容区包裹 NavDisplay，底栏不参与共享测量。以 `SharedTransitionLayout` 提供 `LocalSharedTransitionScope`，并通过 `NavEntryDecorator` 桥接 Navigation 3 的 `LocalNavAnimatedContentScope` 至 `LocalSharedAnimatedVisibilityScope`；页内 `TrackrPanelTransition` 默认覆盖提供局部动画作用域。所有锚点均走 [TrackrSharedElements.kt](../core/ui/src/commonMain/kotlin/com/trackr/ui/motion/TrackrSharedElements.kt) 的 `trackrSharedBounds`（默认 `RemeasureToBounds` 防字体拉伸）与强类型消歧 `TrackrSharedKey`：
   - 页内试点：`BusListContent` / `BusListDashboard` ↔ `BusFollowContent` / `BusFollowDashboard`（`TrackrSharedKey.BusItem`）。经 `BusSharedOriginState` + `trackrBusOriginSharedBounds` 按需激活，列表静止时 0 挂载，仅被点击或返回中的 1 辆车挂载 `sharedBounds`，且只共享车牌文字。行程流使用有限高度的 LazyColumn，第一次直接定位，正常前进才滚动。
-  - 跨页锚点：首页收藏、首页附近站点（含 Dashboard）与站点详情的线路徽标 ↔ 线路详情顶栏标题。经 `SharedOriginRegistry` + `trackrLineOriginSharedBounds`（`derivedStateOf` 按键隔离）实现静止/滚动 0 挂载，仅在导航被生命周期放行时登记 1 个来源节点；详情 entry 记住来源后清理待交接记录，退出销毁时释放活跃锚点。
+  - 跨页锚点：首页收藏、首页附近站点（含 Bento 组合）与站点详情的线路徽标 ↔ 线路详情顶栏标题。经 `SharedOriginRegistry` + `trackrLineOriginSharedBounds`（`derivedStateOf` 按键隔离）实现静止/滚动 0 挂载，仅在导航被生命周期放行时登记 1 个来源节点；详情 entry 记住来源后清理待交接记录，退出销毁时释放活跃锚点。
   - 动效偏好与导航宿主稳定：修改 `sharedElementsOverride` / `microMotionOverride` 不触发整屏主题快照，也不销毁重建 `NavDisplay`。
 
 ### 无损优化约束

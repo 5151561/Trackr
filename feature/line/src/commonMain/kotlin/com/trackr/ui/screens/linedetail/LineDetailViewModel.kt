@@ -279,7 +279,7 @@ class LineDetailViewModel(
     /** 时刻表拉取失败退避时间（lineId -> 上次失败时间），避免 3 秒轮询持续撞击失败接口 */
     private val timetableFailureAtMillis = mutableMapOf<String, Long>()
 
-    // C1：不再每秒倒计时，固定 3 秒一轮；手动刷新 / 选站后用 restart() 从现在起重新计时（e683286）
+    // 固定 3 秒轮询一次；手动刷新 / 选站后用 restart() 重新计时
     internal val pollingCoordinator = PollingCoordinator(
         scope = viewModelScope,
         strategy = FixedDelayPollingStrategy(delayMs = POLL_INTERVAL_SECONDS * 1000L),
@@ -440,7 +440,7 @@ class LineDetailViewModel(
     }
 
     /**
-     * 开始追踪 [line] 上的 [targetStop]（替换掉正在进行的追踪）。
+     * 开始追踪 [line] 上的 [targetStop]（同一目标存在时替换，不影响其他并行追踪）。
      * @return 是否启动成功（后台不允许启动前台服务时为 false）
      */
     fun startTracking(

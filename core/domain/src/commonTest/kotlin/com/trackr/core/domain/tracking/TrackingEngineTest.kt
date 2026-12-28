@@ -34,28 +34,28 @@ private const val NOW_MILLIS = 1_000_000L
 /**
  * 追踪状态机 [TrackingEngine]，以及它内部用的 [GroupLegTracker]、[SingleLegTracker]、[BoardingDetector]、[LocationCadence]。
  *
- * - `group_*`：原 GroupLegTrackerTest（路线语义：上车站 A = order 3，下车站 B = order 8）
- * - `single_*`：原 SingleLegTrackerTest（目标候车站 = order 10，提前 2 站提醒）
- * - `boarding_*`：原 BoardingDetectionTest（上车站 A = order 3，坐标 STOP_LAT/STOP_LNG；“A 以北 N 米”，纬度每 0.001° ≈ 111 米）
+ * - `group_*`：路线语义（上车站 A = order 3，下车站 B = order 8）
+ * - `single_*`：单线路语义（目标候车站 = order 10，提前 2 站提醒）
+ * - `boarding_*`：上车检测（上车站 A = order 3，坐标 STOP_LAT/STOP_LNG；“A 以北 N 米”，纬度每 0.001° ≈ 111 米）
  * - `transfer_*`：原 androidApp TransferAutoSwitchManagerTest 的纯逻辑部分（轮询间隔、下车站判定）
  * - `engine_*`：引擎对外行为（开始 / 轮询 / 切程 / 用户操作 / 定位取舍）
  */
 class TrackingEngineTest {
 
     private companion object {
-        // 原 BoardingDetectionTest
+        // 上车检测
         const val STOP_LAT = 31.2300
         const val STOP_LNG = 121.4700
         const val T0 = 1_000_000L
 
-        // 原 TransferAutoSwitchManagerTest
+        // 换乘自动切换
         const val TRANSFER_NOW = 1_000_000_000L
 
         // 引擎用例：单调时钟“现在”
         const val ELAPSED_NOW = 5_000_000L
     }
 
-    // ================================================================ 原 GroupLegTrackerTest
+    // ================================================================ 路线追踪
 
     private fun groupBus(id: String, order: Int, arrived: Boolean = false, progress: Float = 0.5f, eta: Int = 300) =
         LiveBus(
@@ -368,7 +368,7 @@ class TrackingEngineTest {
         assertNull(GroupLegTracker.planAlerts(onBoard, update).alert)
     }
 
-    // ================================================================ 原 SingleLegTrackerTest
+    // ================================================================ 单线路追踪
 
     private fun singleBus(id: String, order: Int, arrived: Boolean = false, progress: Float = 0.5f, eta: Int = 300) =
         LiveBus(
@@ -1521,7 +1521,7 @@ class TrackingEngineTest {
         assertEquals(LocationCadence.Tier.OFF, expired.tier())
     }
 
-    // ================================================================ 原 BoardingDetectionTest
+    // ================================================================ 上车检测
 
     private fun northOfStop(meters: Int): Double = STOP_LAT + meters / 111_000.0
 
@@ -1865,7 +1865,7 @@ class TrackingEngineTest {
         assertEquals(LocationCadence.Tier.OFF, LocationCadence.tierFor(waiting.copy(isActive = false)))
     }
 
-    // ================================================================ 原 TransferAutoSwitchManagerTest（纯逻辑部分）
+    // ================================================================ 换乘自动切换（纯逻辑部分）
 
     private fun transferFix(lat: Double, lng: Double, accuracy: Float? = 10f, ageSeconds: Long = 5) =
         UserFix(lat, lng, accuracy, TRANSFER_NOW - ageSeconds * 1_000L)
@@ -2924,7 +2924,7 @@ class TrackingEngineTest {
         val choice = assertNotNull(noFix.boardChoice)
         assertEquals(setOf("a", "b"), choice.options.map { it.busId }.toSet())
         assertEquals(LegPhase.WAITING_BOARD, noFix.state.legPhase)
-        // Q16：等用户选的时候只请求这两条线的线路接口
+        // 等用户选的时候只请求这两条线的线路接口
         val plan = assertIs<WatchPollPlan.Lines>(TrackingEngine.watchPollPlan(noFix))
         assertEquals(setOf("L1", "L2"), plan.lines.map { it.lineId }.toSet())
 
@@ -3077,7 +3077,7 @@ class TrackingEngineTest {
     @Test
     fun watch_withLocation_autoBoards_onlyRequestingLinesAtStop() {
         val session = watchBegin(l325, lM194)
-        // 325 到站、人在站台：进待确认（Q17），只请求在站这条线的线路接口（Q16）
+        // 325 到站、人在站台：进待确认，只请求在站这条线的线路接口
         val pending = reduceWatch(
             session,
             stopPoll("L1" to listOf(stopBus("a", order = 5, arrived = true)), "L2" to listOf(stopBus("b", order = 2, eta = 600))),

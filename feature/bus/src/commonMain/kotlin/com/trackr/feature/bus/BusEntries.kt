@@ -19,7 +19,7 @@ import org.koin.dsl.module
  */
 fun EntryProviderScope<NavKey>.busEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.Home> {
-        // Activity 级的首页 ViewModel（权限回调、TrackrRoot 首帧关轮询也用它），和原来一样
+        // Activity 级的首页 ViewModel（权限回调、TrackrRoot 首帧关轮询也用它）
         val viewModel: BusHomeViewModel = koinViewModel(viewModelStoreOwner = LocalAppViewModelStoreOwner.current)
         BusHomeRoute(viewModel = viewModel, navigator = navigator)
     }
@@ -38,10 +38,10 @@ fun EntryProviderScope<NavKey>.elderBusEntries(navigator: TrackrNavigator) {
     }
 }
 
-/** 首页的 Koin 定义；仍取 Activity 级的一个实例 */
+/** 首页的 Koin 定义（应用级共享实例） */
 val busModule = module {
     viewModel {
-        // 补刷判断用的单调时钟：原来直接读 SystemClock.elapsedRealtime()，Android 上注入的就是它
+        // 补刷判断用的单调时钟（Android 上由 SystemClock.elapsedRealtime 提供）
         val clock = get<MonotonicClock>()
         BusHomeViewModel(
             settings = get(),

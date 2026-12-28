@@ -81,7 +81,7 @@ data class StopLineRowUi(
 )
 
 /**
- * 一起等进行中视图（v3「一起等 · 进行中」）。
+ * 一起等进行中视图。
  *
  * @param lines 等车时按到站先后排，第一条放大；上车后为空
  * @param isOnBoard 已经上车（只追坐上的那辆）

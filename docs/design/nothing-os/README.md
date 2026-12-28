@@ -5,12 +5,10 @@
 ## 快速浏览
 
 - **交互式画板（推荐浏览器打开，支持缩放 / 分组筛选 / 点击放大 / PNG 与实时 HTML 切换）**：[board.html](board.html)
-- **4×3 总览画板图**：[artboard_overview.png](artboard_overview.png)
-- **设计需求文档（PRD）**：[PRD.md](PRD.md)
+- **早期 12 页总览画板图**：[artboard_overview.png](artboard_overview.png)
 - **Nothing OS 设计系统规范**：[DESIGN.md](DESIGN.md)
-- **Compose UX Profile（`UxProfile` + `TrackrComponentKit`）落地计划**：[UX_PROFILE_PLAN.md](UX_PROFILE_PLAN.md)
 
-![Trackr × Nothing OS 12-Screen Artboard](artboard_overview.png)
+![Trackr × Nothing OS 早期 12 页总览](artboard_overview.png)
 
 ## 21 页清单
 

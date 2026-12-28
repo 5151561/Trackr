@@ -16,7 +16,7 @@ import kotlin.test.assertSame
 
 /**
  * [DefaultLocationRepository]：首页「窗口内取最准」和规划页「我的位置」兜底的规则（接 FakeLocationSource）。
- * 迁入原 HomeViewModelTest 的两条：窗口内取最准、旧定位超过 10 分钟不用。
+ * 覆盖窗口内取最准、旧定位超过 10 分钟不用。
  */
 class LocationRepositoryTest {
 
@@ -88,7 +88,7 @@ class LocationRepositoryTest {
 
     @Test
     fun freshButInaccurate_opensWindow_andPicksMostAccurateInWindow() = runTest {
-        // 原 HomeViewModelTest：窗口内先后来了 800 m 和 300 m 的定位，取 300 m 的
+        // 窗口内先后来了 800 m 和 300 m 的定位，取 300 m 的
         source.lastKnownFixList = listOf(fix(30.0, 1_500f, 2_000))
         source.currentFixScript = listOf(fix(30.1, 800f, 0), fix(30.2, 300f, 0))
 
@@ -125,7 +125,7 @@ class LocationRepositoryTest {
 
     @Test
     fun staleLocationOlderThanTenMinutes_isRejected() = runTest {
-        // 原 HomeViewModelTest.testRefresh_whenCachedLocationOlderThanTenMinutes_isRejected
+        // 超过 10 分钟的旧缓存定位会被拒绝
         source.lastKnownFixList = listOf(fix(30.0, 30f, DefaultLocationRepository.MAX_STALE_LOCATION_AGE_MS + 1))
         source.currentFixScript = emptyList()
 

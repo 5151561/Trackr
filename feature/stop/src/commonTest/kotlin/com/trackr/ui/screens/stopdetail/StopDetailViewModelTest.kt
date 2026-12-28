@@ -204,7 +204,7 @@ class StopDetailViewModelTest {
 
     private fun TestScope.createViewModel(): StopDetailViewModel = newViewModel(enableAutoPolling = false)
 
-    // ================================================================ 原有用例
+    // ================================================================ 基础加载与收藏
 
     @Test
     fun testInitialLoad_populatesStopsAndResolvesName() = runTest(main.dispatcher) {
@@ -623,7 +623,7 @@ class StopDetailViewModelTest {
         val rows = rowsOf("034", stop, setOf("034_L6_5"), sortByArrival = true)
         assertEquals(listOf("6路", "3路", "5路", "1路", "4路", "2路"), rows.map { it.lineName })
 
-        // 默认（关着）：和以前一样，运营中的在前、收藏的在前，其余按数据源顺序
+        // 默认（关着）：运营中的在前、收藏的在前，其余按数据源顺序
         val defaultRows = rowsOf("034", stop, setOf("034_L6_5"))
         assertEquals(listOf("6路", "1路", "3路", "4路", "5路", "2路"), defaultRows.map { it.lineName })
     }

@@ -22,7 +22,7 @@ import okio.Path.Companion.toPath
  * | 文件 | 内容 | 备份 |
  * | --- | --- | --- |
  * | `trackr_settings.preferences_pb` | 城市、数据源、乘车码、开关、迁移标记 | 参与 |
- * | `trackr_amap_keys.preferences_pb` | 高德 Key（Android 槽、Web 槽） | 排除 |
+ * | `trackr_amap_keys.preferences_pb` | 高德 Key（Android / iOS / Web 槽）与隐私同意状态 | 排除 |
  * | `tracking_session.json` | 追踪会话（`TrackingRepository`） | 排除 |
  */
 object TrackrDataStoreFiles {
@@ -43,7 +43,7 @@ object SettingsKeys {
     val CUSTOM_SOURCE_JSON = stringPreferencesKey("custom_source_json")
     val PREFERRED_TRANSIT_CODE_PROVIDER = stringPreferencesKey("preferred_transit_code_provider")
 
-    /** 首页右下角的「乘车码」悬浮按钮（用 NFC 刷卡的关掉，免得挡住列表）；没有 = 显示 */
+    /** 「乘车码」按钮开关（首页悬浮按钮、线路/站点页底栏圆钮及长辈版底部按钮）；没有 = 显示 */
     val SHOW_TRANSIT_CODE_BUTTON = booleanPreferencesKey("show_transit_code_button")
     val NEARBY_STOPS_COUNT = intPreferencesKey("nearby_stops_count")
     val LIVE_NOTIFICATION_ENABLED = booleanPreferencesKey("is_live_notification_enabled")

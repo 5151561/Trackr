@@ -108,7 +108,7 @@ class FavoritesEditViewModelTest {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
 
-        // 这次修的就是这行：收藏的车原来根本不在编辑页的数据里
+        // 收藏的车与路线必须在同一个合一列表里
         assertEquals(listOf("stop_a", "route_r1"), viewModel.items.value.map { it.key })
 
         val stop = viewModel.items.value.first() as FavoriteItem.Stop

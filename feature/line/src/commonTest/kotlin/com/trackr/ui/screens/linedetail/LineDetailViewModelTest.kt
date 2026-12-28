@@ -663,7 +663,7 @@ class LineDetailViewModelTest {
         val target = trackingController.started.single() as TrackingTarget.SingleLine
         assertEquals(2, target.targetOrder)
         assertEquals(3, target.totalStops)
-        // 线路页的预警 chips 删了：提前站数固定为原来的默认 2 站
+        // 提前站数默认使用 2 站
         assertEquals(LineDetailViewModel.DEFAULT_ALERT_THRESHOLD_STOPS, target.alertThresholdStops)
         assertEquals(2, target.alertThresholdStops)
         assertTrue(viewModel.uiState.value.isTrackingThisStop)
@@ -940,7 +940,7 @@ class LineDetailViewModelTest {
 
     @Test
     fun testSelectStop_resetsCountdown() = runTest(main.dispatcher) {
-        // C1 后没有每秒倒计时：断言选站后下一轮轮询从选站时刻起再等一个周期（3 秒，e683286）
+        // 断言选站后下一轮轮询从选站时刻起再等一个周期（3 秒）
         val repo = CountingLineRepository(fakeRepository.realtime)
         val viewModel = LineDetailViewModel(
             cityId = "034",

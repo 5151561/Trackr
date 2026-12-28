@@ -37,7 +37,7 @@ import java.io.File
  * 3. 设置和高德 Key 由 [LegacySettingsMigration]、[LegacyAmapKeyMigration] 在 DataStore 第一次读时导入；
  *    这里先读一次两个 DataStore，确保它们已经导完。
  * 4. 某个 JSON 坏了：跳过这一项（那张表不动），其他照迁；原文复制到 `files/legacy_backup/<文件>_<key>.json`，
- *    记进设置的 `legacy_corrupt_keys`。148d67c 留下的 `<key>_corrupt_backup_<时间戳>` 也原样复制过去。
+ *    记进设置的 `legacy_corrupt_keys`。早期版本留下的 `<key>_corrupt_backup_<时间戳>` 也原样复制过去。
  * 5. 全部成功后在设置里记 `legacy_migrated = 1`。
  *
  * 什么时候跑：库里的导入标记（store_meta `legacy_import_gen`）和当前代数（[generation]）不同时。
@@ -132,7 +132,7 @@ class LegacyLibraryMigration(
             }
         }.toMap()
 
-        // 148d67c 留下的损坏备份：不解析，原文复制
+        // 早期版本留下的损坏备份：不解析，原文复制
         for (file in LegacyPrefs.ALL_FILES) {
             prefs(file).all.forEach { (key, value) ->
                 if (key.contains(LegacyPrefs.CORRUPT_BACKUP_MARK) && value != null) {

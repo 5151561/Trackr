@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withPermit
  *   或数据源的站点接口不带来车。单独请求最多同时 [maxConcurrent] 个，用户看不到这个限制。
  * - 待确认 / 「上了哪辆？」：只请求计划里那几条线的线路接口。
  *
- * Provider 接口不变；线路详情照样走 [RealtimeRepository] 的 6 秒合并缓存。
+ * Provider 接口不变；线路详情照样走 [RealtimeRepository] 的 2 秒合并缓存。
  *
  * 每轮最多补查 [MAX_LINES_PER_POLL] 条线（[maxConcurrent] 条同时）；超过这个数的线按轮转取，
  * 见 [takeRotating]：列表顺序稳定不变，若每轮都取前几条，第 5 条起的线永远拿不到数据。

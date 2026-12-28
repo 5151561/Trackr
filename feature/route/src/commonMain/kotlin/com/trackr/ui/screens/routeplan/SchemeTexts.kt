@@ -12,7 +12,7 @@ import kotlin.time.Instant
 
 // 规划页的纯文案 / 选法函数（不依赖 Compose，commonTest 直接测）。
 
-/** 方案标签的名字（v3：固定 最快 / 少换乘 / 少走路） */
+/** 方案标签的名字（固定 最快 / 少换乘 / 少走路） */
 const val TAG_FASTEST = "最快"
 const val TAG_FEWEST_TRANSFERS = "少换乘"
 const val TAG_LEAST_WALK = "少走路"
@@ -23,7 +23,7 @@ const val TAG_OTHER = "备选"
 /** 只有一个方案时 */
 const val TAG_ONLY = "唯一方案"
 
-/** 方案标签最多几个（v3） */
+/** 方案标签最多几个 */
 const val MAX_SCHEME_TABS = 3
 
 /** 一个方案标签：名字 + 对应的方案 */
@@ -33,7 +33,7 @@ data class SchemeTabUi(
 )
 
 /**
- * 从候选方案里选出最多 3 个标签（v3「方案页签固定 3 个，名字写清楚」）：
+ * 从候选方案里选出最多 3 个标签：
  * 1. 最快 = 时长最短；少换乘 = 换乘最少（平手取更快）；少走路 = 步行最短（平手取更快）；再平手取靠前的。
  * 2. 一个方案拿到几个名字就并成一个标签（「最快 · 少换乘」），名字不说假话。
  * 3. 不够 3 个时按原顺序补剩下的方案，写「备选」。

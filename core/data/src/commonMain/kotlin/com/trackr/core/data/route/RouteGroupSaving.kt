@@ -22,8 +22,7 @@ fun isGroupInFavoriteGroup(group: TransitGroup, favGroupId: String): Boolean {
 }
 
 /**
- * 收藏页当前选中的分组 chip。原来是 `FavoritesGroupViewModel` 的一个字段，规划页「存入收藏」选「全部」时
- * 也回落到它；拆成两个 ViewModel 后放这里共用（Koin `single`），行为不变。
+ * 编辑收藏页当前选中的分组 chip，规划页「存入收藏」选「全部」时也回落到它（Koin `single`）。
  */
 class FavoriteGroupSelection {
     private val _selectedFavoriteGroupId = MutableStateFlow<String?>(null)
@@ -36,7 +35,7 @@ class FavoriteGroupSelection {
 
 /**
  * 存路线：回落到选中的分组 → 对齐实时源 → 写仓库 → 存进「上班通勤」时自动补一条返程到「回家」。
- * 原来 `addPlannedSchemeAsFavorite` 和 `saveGroup` 各有一份，原样搬到这里（两份的差别保留）。
+ * 路线保存逻辑（保留规划转存与新建/更新分组两套入口）。
  */
 class RouteGroupSaver(
     private val groupRepository: IRouteGroupRepository,
@@ -44,7 +43,7 @@ class RouteGroupSaver(
     private val selection: FavoriteGroupSelection
 ) {
 
-    /** 规划方案 / 临时追踪的路线转存为正式收藏（原 `addPlannedSchemeAsFavorite(group, …)`） */
+    /** 规划方案 / 临时追踪的路线转存为正式收藏 */
     suspend fun saveAsFavorite(
         group: TransitGroup,
         customGroupId: String?,
@@ -96,8 +95,8 @@ class RouteGroupSaver(
 }
 
 /**
- * 收藏分组的一次性数据修复（原 `FavoritesGroupViewModel.runDataMigrationIfNeeded`），版本号存在设置里，只跑一次。
- * 仍由收藏页的 ViewModel 创建时触发，时机和原来一样。
+ * 收藏分组的一次性数据修复，版本号存在设置里，只跑一次；
+ * 在进入编辑收藏页（FavoritesEditViewModel）时触发。
  */
 class FavoritesGroupDataFix(
     private val groupRepository: IRouteGroupRepository,

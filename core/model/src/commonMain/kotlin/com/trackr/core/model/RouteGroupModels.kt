@@ -52,7 +52,7 @@ sealed interface GroupColor {
 }
 
 /**
- * 收藏中心自定义分组实体
+ * 收藏自定义分组实体
  *
  * @param colorKey 分组颜色存的字符串（[GroupColor.key]），null = 不设颜色（老分组、新建的分组默认都是 null）。
  *   JSON 里叫 `color`；存字符串而不是对象，认不出的值（以后加的颜色）读进来也不会让整份分组解析失败。用 [color] 读。

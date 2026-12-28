@@ -8,7 +8,7 @@
 - `components` 按组件名保存显式变体。例如 `{"base_style":"material","components":{"favorites":"bento","nearby":"classic"}}`。旧 `card_layout` 曾经只切列数，忽略它，不将它迁移成组件选择。未知槽和无效单项各自忽略。原有独立的 tab_bar、route_rail、icon_pack 和动效字段继续生效。
 - 预设只提供默认值。禁止以预设名、页面类型、色值、字体、圆角、Hero、图标、能力布尔值、别名、VM、DI 或整页委托推断另一套页面。组件槽不得包含 Scaffold、导航宿主或另一个业务 Screen。组件可以改变自己的布局、样式、交互反馈和动作位置，不能吞掉动作、改变业务结果或决定兄弟组件实现。
 - 首页收藏选择磁贴时必须用真实的车、路线、整站模板。列数随空间改变。用双列经典行、改标签或只改设置预览都不合格。站点首车和首页沿用领域层排序，禁止从格式化文案倒推业务顺序。
-- [原始需求和反例](design/theme-architecture-audit.md) 是审计时的记录。后续修改要给出正反组合的证据，不得自行放宽 CI、删除有效断言或仅以默认预设截图验收。
+- 后续修改要给出正反组合的证据，不得自行放宽 CI、删除有效断言或仅以默认预设截图验收。禁止通过别名、布尔值、扩展属性、VM、DI、注册表或整页委托绕过边界约束。
 
 ---
 
@@ -32,13 +32,13 @@ Trackr 采用**「配置层 `UxProfile` + 主题包注册层 `ThemePack` + 纯�
 ```mermaid
 flowchart TD
     A["DataStore: UxProfile\n(预设 + 配色 + 字体形状 + 组件 + 动效)"]
-    B["AppShellViewModel\n根级收集 uiMode + themeMode + themeColors + uxProfile"]
+    B["AppShellViewModel\n根级收集 uiMode + themeMode + themeColors + customColorThemes + uxProfile"]
     C["ThemeResolver.resolve(uiMode, profile, reducedMotion)\n唯一裁决点，产出 ResolvedTheme"]
     R["系统弱动效设置"] --> C
     D["ThemePackRegistry\nMaterialThemePack / NothingThemePack / 新主题包..."]
     E["TrackrTheme 根装配\nCompositionLocalProvider + MaterialExpressiveTheme"]
     F["MaterialTheme.* & TrackrTheme.*\nColorScheme / TrackrColors / Typography / Dimens / Specs / Icons"]
-    G["多态设计系统组件\nTrackrSurfaceCard / TrackrSwitch / TrackrHeroTile / AdaptiveTileCollection / AppTabBar"]
+    G["多态设计系统组件\nTrackrSurfaceCard / TrackrSwitch / TrackrHeroTile / TrackrTheme.kit / AppTabBar"]
     H["业务页面 (:feature:*)\n零 VisualStyle 判断"]
 
     A --> B --> C
@@ -52,8 +52,8 @@ flowchart TD
 | 层级 | 位置 | 职责 |
 |---|---|---|
 | **配置层** | `core/model/.../UxProfile.kt`<br>`core/data/.../UxProfileCodec.kt` | 定义预设、独立配色、字体形状、组件选择及专用枚举（`TabBarStyle`、`RouteRailStyle`、`IconPackStyle`）及动效开关；`null` 表示跟随当前主题包默认值。`UxProfileCodec` 负责字段级容错 JSON 编解码（未知 `base_style` 回退 `Material`，未知覆写或旧字段回退 `null`/忽略）。 |
-| **主题包 & 解析层** | `core/designsystem/.../theme/ThemePack.kt`<br>`core/designsystem/.../theme/ThemeResolver.kt`<br>`core/designsystem/.../theme/specs/DesignSpecs.kt`<br>`core/designsystem/.../theme/packs/<name>/` | `ThemePack` 声明一套主题完整的 `ThemeTokens`（色彩、字体、圆角、尺寸、M3 动效）、语义规格（`SurfaceSpec`、`ControlSpec`、`TrackrMotionSpec`、`HeroStyle`）、`supportsDynamicColor` 以及组件默认值。`ThemeResolver.resolve()` 统一产出 `ResolvedTheme`。 |
-| **语义消费层** | `core/designsystem/.../component/`<br>`core/designsystem/.../icon/TrackrIconPack.kt`<br>`core/ui/.../layout/AdaptiveTileCollection.kt`<br>`composeApp/.../TrackrRoot.kt` | 组件只读取 `TrackrTheme.*` 决定渲染方式，与具体主题包名彻底解耦。 |
+| **主题包 & 解析层** | `core/designsystem/.../theme/ThemePack.kt`<br>`core/designsystem/.../theme/ThemeResolver.kt`<br>`core/designsystem/.../theme/specs/DesignSpecs.kt`<br>`core/designsystem/.../theme/packs/<name>/` | `ThemePack` 声明一套主题完整的 `ThemeTokens`（色彩、字体、圆角、尺寸、M3 动效）、语义规格（`SurfaceSpec`、`TrackrMotionSpec`）、`supportsDynamicColor` 以及 `componentDefaults`（`ControlSpec` 与 `HeroStyle` 在 `ThemePack.resolveWith()` 中由 `componentDefaults` / `kit` 派生）。`ThemeResolver.resolve()` 统一产出 `ResolvedTheme`。 |
+| **语义消费层** | `core/designsystem/.../component/`<br>`core/designsystem/.../theme/TrackrComponentKit.kt`<br>`core/designsystem/.../icon/TrackrIconPack.kt`<br>`composeApp/.../TrackrRoot.kt` | 组件只读取 `TrackrTheme.*` 决定渲染方式，与具体主题包名彻底解耦。 |
 
 ### 现有语义组件与读取入口
 
@@ -172,8 +172,8 @@ val all: List<ThemePack> = listOf(MaterialThemePack, NothingThemePack, EInkTheme
 
 适用场景：例如新主题需要特定的卡片边框、特殊的开关外观、新的 Hero 渲染变体或局部容器的尺寸。
 
-1. 在 `core/designsystem/.../theme/specs/DesignSpecs.kt` 中扩展 `SurfaceSpec`、`ControlSpec`、`TrackrMotionSpec` 字段，或在 `HeroStyle` 中新增语义枚举值（默认值必须保持向后兼容，不破坏已有主题）。
-2. 在新主题包的 `ThemePack` 中配置该字段/枚举值。
+1. 在 `core/designsystem/.../theme/specs/DesignSpecs.kt` 中扩展 `SurfaceSpec`、`TrackrMotionSpec` 字段（由主题包直接配置），或扩展由组件槽位派生的 `ControlSpec`、`HeroStyle`（默认值必须保持向后兼容，不破坏已有主题）。
+2. 若为 `SurfaceSpec` / `TrackrMotionSpec`，在新主题包的 `ThemePack` 中配置该字段；若为 `ControlSpec` / `HeroStyle`，在 `ThemePack.resolveWith()` 中由对应 `ComponentSlot`（`Switch` / `Hero`）派生。
 3. 在对应的**设计系统组件**（如 `TrackrSurfaceCard`、`TrackrSwitch`、`TrackrHeroTile`）中按该语义字段/枚举分发渲染。
 
 ### 路径 B：在已有正交槽位新增枚举变体（用户可混搭）
@@ -192,7 +192,7 @@ val all: List<ThemePack> = listOf(MaterialThemePack, NothingThemePack, EInkTheme
 
 1. 在 `ComponentSlot` 添加稳定序列化名，指定语义职责。两种实现共用现有 `components` 映射。需要第三种形态时为该类组件设计自己的类型与渲染器，不能迫使所有其他槽也实现第三种形态。
 2. 在 [TrackrComponentKit](../core/designsystem/src/commonMain/kotlin/com/trackr/core/designsystem/theme/TrackrComponentKit.kt) 提供局部接口。普通组件调用 `Render`，惰性列表通过 `appendItems` 声明条目。在组合阶段取得渲染器，业务数据、回调、滚动和实时状态均由宿主持有，不能放进 Kit。
-3. 在 `ComponentPicker` 加中英名称和选项。当前设置页按枚举生成，`SetComponent(slot, null)` 恢复单项跟随。确认预览和真实页面共用相同的内容组件。
+3. 在 `ComponentPicker` 加中英名称和选项。当前设置页按枚举生成，`SetComponent(slot, null)` 恢复单项跟随（单槽位不放独立预览卡，预览统一在顶层 `ThemeSettingsScreen` 展示）。
 4. 加双向混搭、深浅色、大字号和真实事件测试。在 `tests/theme-contracts/check.py` 登记不可丢失的场景，并让 PR 工作流执行相应模块。
 
 ---
@@ -214,7 +214,7 @@ val all: List<ThemePack> = listOf(MaterialThemePack, NothingThemePack, EInkTheme
 
 | ❌ 反模式（禁止） | ✅ 正确做法 |
 |---|---|
-| 在页面里写 `if (TrackrTheme.resolved.baseStyle == VisualStyle.Nothing)` | 读取具体语义：`TrackrTheme.specs.surface.*`、`TrackrTheme.layout.*`、`TrackrTheme.colors.*` |
+| 在页面里写 `if (TrackrTheme.resolved.baseStyle == VisualStyle.Nothing)`（`TrackrTheme.resolved` 已移除并由 `checkThemeContracts` 拦截） | 读取具体语义：`TrackrTheme.specs.surface.*`、`TrackrTheme.layout.*`、`TrackrTheme.colors.*` |
 | 在 `:feature:*` 里硬编码圆角 `26.dp` 或颜色 `Color(0xFFD71921)` | 使用 `TrackrSurfaceCard`、`TrackrTheme.specs.surface.cardCornerRadius`、`MaterialTheme.colorScheme.*`、`TrackrTheme.colors.*` |
 | 在反色 Hero 卡上直接用 `MaterialTheme.colorScheme.error` | 根据 `TrackrTheme.specs.surface.useInvertedHeroSurface` 选用 `TrackrTheme.colors.inverseAccent` / `inverseWarn` |
 | 在设置页手动罗列 `listOf(VisualStyle.Material, VisualStyle.Nothing)` | 遍历 `ThemePackRegistry.all`，展示名读 `pack.displayName` |
@@ -232,6 +232,10 @@ python3 tests/theme-contracts/check.py --results
 ./gradlew :composeApp:compileKotlinIosSimulatorArm64 :core:designsystem:linkDebugTestIosSimulatorArm64 :feature:bus:linkDebugTestIosSimulatorArm64 :feature:me:linkDebugTestIosSimulatorArm64
 ```
 
-`checkThemeContracts` 在 Android Host Test 前执行，包含 Kotlin PSI 语法树检查、文件内引用传播、违规样例和契约清单。结果检查读取 Gradle XML，跳过、缺失或失败的用例不能通过。新增预设同步扩展 ThemeResolverTest 的组合；不得用生产代码反算所有期望。真实组件、动作可达性、返回栈、共享锚点和无障碍仍要按[性能指南](performance.md)验证。
+`checkThemeContracts` 在 Android Host Test 前执行，包含 Kotlin PSI 语法树检查、文件内引用传播、坏例 / 正例自测与契约清单。结果检查读取 Gradle XML，跳过、缺失或失败的用例不能通过。
 
-检查器不能证明任意跨模块数据流或 UI 语义。门禁源码、工作流、受保护用例和行为契约变化需独立复核。仓库维护者应将 Theme contracts 设为合并必需检查并启用独立审查。仓库文件本身不能开启服务端分支保护。
+防绕过原则：
+- 限制覆盖别名导入、局部赋值、布尔值、扩展属性、VM、DI、注册表和整页委托；禁止用颜色/圆角/Hero/图标或 `supportsDynamicColor` 推断页面结构。
+- `tests/theme-contracts/check.py` 内置违规样例自测（拒绝假实现、放行弱动效/窄屏跨列等合法对照），防止检测器空跑。
+- 新增预设同步扩展 `ThemeResolverTest` 的组合；不得用生产代码反算期望，也不得通过删减场景、扩大豁免或改写期望让检查变绿。
+- 检查器不能证明任意跨模块数据流或 UI 语义。门禁源码、工作流、受保护用例和行为契约变化需独立复核。仓库维护者应将 Theme contracts 设为合并必需检查并启用独立审查。仓库文件本身不能开启服务端分支保护。

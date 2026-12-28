@@ -14,7 +14,7 @@ import com.trackr.core.navigation.TopLevel
  * 底栏要显示的页签：按 [AmapKeyRepository.hasMapKey] 决定有没有「路线规划」，
  * 页签集合一变就交给 [Navigator.onTabsChanged]（正停在被去掉的页签上时清栈回首页）。
  *
- * 规则：Android Key 或 Web Key 有一个就显示（只有 Web Key 也显示，只是不画地图），见 `AmapKeyRules`。
+ * 规则：任一可用平台 Key（Android / iOS）或 Web Key 存在即显示（只有 Web Key 时不画地图），见 `AmapKeyRules`。
  */
 @Composable
 fun rememberVisibleTabs(amapKeys: AmapKeyRepository, navigator: Navigator): List<ScreenKey> {

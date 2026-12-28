@@ -19,7 +19,7 @@ import org.koin.core.parameter.parametersOf
 
 actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.RoutePlan> {
-        // 规划页和路线详情页共用这两个 ViewModel，取根组合级（TrackrRoot 里已经先取过一次）
+        // 根组合级实例：RoutePlanViewModel 跨页签保留状态，RouteDetailViewModel 由规划页与路线详情页共用
         val appOwner = LocalAppViewModelStoreOwner.current
         val routePlanViewModel: RoutePlanViewModel = koinViewModel(viewModelStoreOwner = appOwner)
         val routeDetailViewModel: RouteDetailViewModel = koinViewModel(viewModelStoreOwner = appOwner)
@@ -33,7 +33,7 @@ actual fun EntryProviderScope<NavKey>.routeEntries(navigator: TrackrNavigator) {
                 navigator.showInTab(ScreenKey.Home, ScreenKey.FavoritesEdit)
             },
             onNavigateToLineDetail = { line, _ ->
-                // 只在 RESUMED 时跳，防连点重复入栈（同 dropUnlessResumed）
+                // 只在 RESUMED 时跳，防连点重复入栈
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     navigator.open(line.toLineDetailKey())
                 }

@@ -91,7 +91,7 @@ val searchModule = module {
 
 /**
  * 搜索页 Route：取 entry 级的 [SearchViewModel]，把 [SearchEvent] 翻成 VM 调用和导航。
- * 跳转只在页面 RESUMED 时做，防连点重复入栈（和原来的 dropUnlessResumed 一样）。
+ * 跳转只在页面 RESUMED 时做，防连点重复入栈。
  */
 @Composable
 fun SearchRoute(
@@ -107,7 +107,7 @@ fun SearchRoute(
     fun whenResumed(block: () -> Unit) {
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) block()
     }
-    /** 点进结果前把当前词记进最近搜过（原来就是这样） */
+    /** 点进结果前把当前词记进最近搜过 */
     fun rememberQuery() {
         val query = viewModel.uiState.value.searchQuery
         if (query.isNotBlank()) viewModel.addSearchHistory(query.trim())

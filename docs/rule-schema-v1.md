@@ -1,6 +1,6 @@
 # Trackr 本地 JSON 规则规范（Schema v1）
 
-除「标准协议模式（v1）」（需自行部署服务端，见 [provider-api.md](provider-api.md)）外，Trackr 还支持「**本地 JSON 规则模式**」：直接在「我的 → 数据源 → 本地规则」中导入 `.json` 文件或粘贴 JSON，无需自建中转服务器即可对接你自己的公开/授权 HTTPS 接口。可以导入多份规则（最多 10 份），在「已导入的规则」里选一份保存就切过去；每份规则的访问令牌分开保存，切换规则时首页已选城市会按新规则的城市表自动换成同一个城市（按区划码，再按名字），对不上时提示重新选城市。
+除「标准协议模式（v1）」（需自行部署服务端，见 [provider-api.md](provider-api.md)）外，Trackr 还支持「**本地 JSON 规则模式**」：在「我的 → 数据来源 → 添加数据源」中通过 HTTPS 链接、导入 `.json` 文件或粘贴 JSON 添加，无需自建中转服务器即可对接你自己的公开/授权 HTTPS 接口。可以导入多份规则（最多 10 份），在「已添加」列表中轻点左侧圆点即可切换；每份规则的访问令牌分开保存，切换规则时首页已选城市会按新规则的城市表自动换成同一个城市（按区划码，再按名字），对不上时提示重新选城市。
 
 解释器以纯 Kotlin 实现于 `:core:network` 的 `commonMain` 中，Android 与 iOS 共用同一套规则引擎，**不执行任何脚本或动态代码**。
 
@@ -406,6 +406,6 @@ JSONPath 仅支持确定性线性子集：`$`、`.field`、`['field.name']`、`[
 | AES 平台实现（无填充解密） | `core/network/src/androidMain/.../rule/RuleAes.android.kt`（javax.crypto）、`core/network/src/iosMain/.../rule/RuleAes.ios.kt`（CommonCrypto） |
 | 双模式路由包装器 | `core/network/src/commonMain/kotlin/com/trackr/core/network/provider/rule/DelegatingCustomTransitProvider.kt` |
 | 规则专用禁重定向客户端 | `core/network/src/commonMain/kotlin/com/trackr/core/network/remote/common/TrackrHttpClient.kt` |
-| 数据源页、导入规则页与隐私确认弹窗 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceScreen.kt`、`RuleImportScreen.kt` |
+| 数据源页、详情页、导入规则页与隐私确认弹窗 | `feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/DataSourceScreen.kt`、`DataSourceDetailScreen.kt`、`RuleImportScreen.kt`、`RuleUrlFetcher.kt` |
 | 规则检查（`ruleCheck` 任务） | `core/network/build.gradle.kts`、`core/network/src/androidHostTest/.../rule/RuleCheckRunner.kt` |
 | 跨平台 `.json` 文件选择器 | `feature/me/src/{commonMain,androidMain,iosMain}/.../JsonFilePicker*.kt` |

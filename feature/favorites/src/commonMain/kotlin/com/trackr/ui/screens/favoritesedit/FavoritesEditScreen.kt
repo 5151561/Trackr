@@ -141,7 +141,7 @@ sealed interface FavoritesEditEvent {
     data class DeleteGroup(val groupId: String) : FavoritesEditEvent
     data class ReorderGroups(val ids: List<String>) : FavoritesEditEvent
 
-    /** 把一条收藏（车或路线）移到 [groupId]；null = 不分组 */
+    /** 把一条收藏（车、站或路线）移到 [groupId]；null = 不分组 */
     data class SetGroup(val key: String, val groupId: String?) : FavoritesEditEvent
 
     /** 删掉一条收藏，[key] 是 [FavoriteItem.key] */
@@ -154,7 +154,7 @@ sealed interface FavoritesEditEvent {
 /**
  * 编辑收藏：分组和收藏都在这一页管，拖动排序、改名、删除、改分组。
  *
- * 收藏区是首页「收藏」的同一份合一列表：车（线路 + 候车站）和路线排在一起，顺序也一致。
+ * 收藏区是首页「收藏」的同一份合一列表：车（线路 + 候车站）、站和路线排在一起，顺序也一致。
  * 删分组时里面的收藏变成「不分组」；点一条收藏改分组。
  */
 @Composable

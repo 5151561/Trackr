@@ -167,7 +167,7 @@ data class BoardOption(
 )
 
 /**
- * 当前这一程的轮询参数（原 `TrackingStartParams` 里和请求有关的部分）。
+ * 当前这一程的轮询参数。
  * 单线路就是目标本身；路线是当前程选中的候选线。
  */
 @Serializable
@@ -190,7 +190,7 @@ data class TrackingLegParams(
  * @param sessionId 这次会话的标识，服务只收它
  * @param generation 代际号：开始 / 切程 / 停止都 +1；轮询结果回来先比对，旧的直接丢
  * @param leg 当前这一程的轮询参数
- * @param state 当前这一程的状态（通知、首页追踪卡、收藏页都读它）
+ * @param state 当前这一程的状态（通知、首页追踪卡、路线详情页都读它）
  * @param interrupted 进程被杀后读回的会话，追踪服务还没接上（接上后清掉）
  * @param watchedLines 一起等等车时每条线的情况，按到站先后排；单线路、路线、一起等上车后为空。
  *   一起等时 [leg] 和 [state] 写的是排第一的那条线
@@ -222,7 +222,7 @@ data class TrackingSession(
     val isMultiLineWaiting: Boolean
         get() = state.legPhase == LegPhase.WAITING_BOARD && watchedLines.isNotEmpty()
 
-    /** 收藏页 / 规划页用的换乘组视图；单线路为 null */
+    /** 路线详情页 / 规划页用的换乘组视图；单线路为 null */
     fun toGroupSessionState(): GroupTrackingSessionState? {
         val group = group ?: return null
         val legIndex = state.currentLegIndex

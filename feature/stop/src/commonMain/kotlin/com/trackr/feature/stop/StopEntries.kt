@@ -51,7 +51,7 @@ fun EntryProviderScope<NavKey>.elderStopEntries(navigator: TrackrNavigator) {
     }
 }
 
-/** 站点详情的 Koin 定义（原 `:androidApp` 的 viewModelModule 里那条） */
+/** 站点详情与「上了哪辆？」弹层的 Koin 定义 */
 val stopModule = module {
     viewModel { (key: ScreenKey.ChooseBoardedBus) ->
         ChooseBoardedBusViewModel(

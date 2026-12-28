@@ -190,7 +190,7 @@ class TrackrAppNavigationTest {
         runCatching { GlobalContext.get().get<TrackingRepository>().stop() }
     }
 
-    /** 点底栏页签（公交 / 路线 / 我的；「我的」页标题也叫「我的」，所以只认带 Selected 语义的页签） */
+    /** 点底栏页签（公交 / 路线 / 定时 / 我的；「我的」页标题也叫「我的」，所以只认带 Selected 语义的页签） */
     private fun clickTab(label: String) {
         composeTestRule.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
     }
@@ -344,7 +344,7 @@ class TrackrAppNavigationTest {
         composeTestRule.waitForIdle()
         assertOnLineDetail()
 
-        // 合成返回栈：[首页, 线路详情]，返回直接回首页根页（main 上会先回到搜索页）
+        // 合成返回栈：[首页, 线路详情]，返回直接回首页根页
         pressBack()
         assertOnHomeRoot()
     }

@@ -242,7 +242,7 @@ class TrackrWidgetTest {
         onNode(hasText("暂无收藏的候车站，点击打开 App 添加")).assertExists()
     }
 
-    /** 升级不丢小组件（R9）：receiver 还是旧类名、旧配置文件，只是换成了 Glance 的 receiver */
+    /** 升级不丢小组件：receiver 还是旧类名、旧配置文件，只是换成了 Glance 的 receiver */
     @Test
     fun receiver_keepsOldNameAndConfig() {
         val component = ComponentName(context, BusStopWidgetProvider::class.java)

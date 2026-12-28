@@ -62,8 +62,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 /**
- * 「我的」页签的导航 entry（页面都在 commonMain，Android 和 iOS 同一份）：
- * 我的（根页）、定时提醒编辑、高德 Key、数据源（和它下面的导入规则）、关于。
+ * 「我的」与「定时」页签的导航 entry（页面都在 commonMain，Android 和 iOS 同一份）：
+ * 我的、定时提醒列表与编辑、高德 Key、数据来源（列表 / 详情 / 导入规则）、主题设置（组件样式 / 自定义配色 / Token 编辑 / JSON 导入导出）、数据备份与恢复、关于。
  */
 fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.Reminders> {
@@ -159,7 +159,7 @@ fun EntryProviderScope<NavKey>.meEntries(navigator: TrackrNavigator) {
 private fun MeRoute(viewModel: MeViewModel, navigator: TrackrNavigator) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // 从系统设置回来时重查状态栏胶囊权限（和原来的「更多」页一样）
+    // 从系统设置回来时重查实时活动通知、通知体检与后台定位权限
     LifecycleResumeEffect(viewModel) {
         viewModel.onScreenResumed()
         onPauseOrDispose { }
@@ -167,7 +167,7 @@ private fun MeRoute(viewModel: MeViewModel, navigator: TrackrNavigator) {
 
     val bgLocationRequester = rememberBackgroundLocationRequester { viewModel.onScreenResumed() }
 
-    // 跳转只在 RESUMED 时做（防连点压两层，和 dropUnlessResumed 一样）
+    // 跳转只在 RESUMED 时做（防连点压两层）
     val lifecycleOwner = LocalLifecycleOwner.current
     val whenResumed: (() -> Unit) -> Unit = { block ->
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) block()
@@ -226,7 +226,7 @@ private fun ReminderEditRoute(viewModel: ReminderEditViewModel, navigator: Track
     }
 
     val back = dropUnlessResumed { navigator.popChildPage() }
-    // 原来提醒列表点一条去线路页；编辑页顶部那一行保留这个入口（在「我的」栈上打开，和原来一样）
+    // 编辑页顶部卡片跳往对应线路详情或路线详情
     val openLine = dropUnlessResumed {
         // 线路、站这几项编辑页不改，用草稿里的就行
         val reminder = state.draft ?: return@dropUnlessResumed
@@ -247,7 +247,7 @@ private fun ReminderEditRoute(viewModel: ReminderEditViewModel, navigator: Track
         }
     }
 
-    // 保存 / 删除完返回「我的」（提示在「我的」页显示）
+    // 保存 / 删除完返回上一页（提示通过 MeNotices 在调用页显示）
     LaunchedEffect(state.closed) {
         if (state.closed) navigator.popChildPage()
     }

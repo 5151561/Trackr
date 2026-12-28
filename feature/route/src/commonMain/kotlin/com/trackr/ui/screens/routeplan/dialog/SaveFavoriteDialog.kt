@@ -46,7 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 存进收藏：路线名 + 分组（「全部」= 不指定，回落到收藏页当前选中的分组）+ 新建分组。
+ * 存进收藏：路线名 + 分组（「全部」= 不指定，回落到默认选中分组）+ 新建分组。
  */
 @Composable
 internal fun SaveFavoriteDialog(

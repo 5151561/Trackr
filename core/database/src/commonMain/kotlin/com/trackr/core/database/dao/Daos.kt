@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.Flow
 
 /*
  * 写入策略：仓库在内存里算好整份列表，DAO 在一个事务里整份替换（与旧版整份写 JSON 的语义一致）。
- * 收藏（车 + 路线 + 分组 + 合一索引）由 [FavoritesDao] 读写，按行修改（拖动排序、改分组）也在那里。
+ * 收藏（车 + 站 + 路线 + 分组 + 合一索引）由 [FavoritesDao] 读写，按行修改（拖动排序、改分组）也在那里。
  */
 
 @Dao
@@ -146,7 +146,7 @@ interface RouteDao {
     }
 }
 
-/** 收藏合一要的全部行：车、路线（连同程和候选线）、收藏分组、合一索引。一个事务里读出 */
+/** 收藏合一要的全部行：车、站、路线（连同程和候选线）、收藏分组、合一索引。一个事务里读出 */
 data class FavoritesRows(
     val stops: List<FavoriteLineEntity>,
     /** 收藏的站（issue #47） */
@@ -159,7 +159,7 @@ data class FavoritesRows(
 )
 
 /**
- * 收藏合一：`favorite_item` 索引 + 车 / 路线 / 分组的组合写入。
+ * 收藏合一：`favorite_item` 索引 + 车 / 站 / 路线 / 分组的组合写入。
  *
  * [write] 里为 null 的部分不动；给了的整份替换，[FavoritesDao.write] 的 `itemUpdates` 只改那几行（拖动排序、改分组）。
  * 所有部分在**一个**事务里写，删分组（分组 + 路线 + 索引）要么全成、要么全不变。

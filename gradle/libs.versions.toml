@@ -2,8 +2,6 @@
 agp = "9.5.0"
 kotlinPlugin = "2.4.21"
 ksp = "2.3.13"
-hilt = "2.60.1"
-hiltNavigationCompose = "1.3.0"
 composeBom = "2026.09.00"
 material3Expressive = "1.5.0-alpha27"
 graphicsShapes = "1.1.0"
@@ -19,10 +17,10 @@ junit = "4.13.2"
 orgJson = "20240303"
 coroutines = "1.10.2"
 robolectric = "4.14.1"
-# 桌面小组件（第 26 步迁 Glance）；周期刷新用 WorkManager
+# 桌面小组件（Glance）；周期刷新用 WorkManager
 glance = "1.2.0"
 work = "2.12.0"
-# 第 27 步：Baseline Profile + Macrobenchmark（benchmark 1.5 起插件支持 AGP 9 新 DSL，Macrobenchmark 用 UiAutomator 2.4）
+# Baseline Profile + Macrobenchmark（benchmark 1.5 起插件支持 AGP 9 新 DSL，Macrobenchmark 用 UiAutomator 2.4）
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.0"
@@ -32,12 +30,11 @@ jacoco = "0.8.12"
 # 高德 3dmap 一体化包：11.2.100 起其 .so 的 PT_LOAD 段才按 16 KB 对齐（0x4000），
 # 10.0.x / 11.1.x 均为 4 KB（0x1000），在 16 KB 页大小的 Android 设备上会加载失败。
 amap3dBundle = "11.3.100_loc11.3.101_sea9.8.1"
-# 以下为重构计划（docs/design/refactor_plan_mad.md）后续步骤预留，第 1 步只登记、暂不应用。
 # Compose Multiplatform 1.12.2 对应 Jetpack Compose 1.12.1（= composeBom 2026.09.00）。
 composeMultiplatform = "1.12.2"
 # CMP 1.12.2 配套的 Material3（基于 Jetpack Material3 1.5.0-alpha22，含 MaterialExpressiveTheme）。
 composeMultiplatformMaterial3 = "1.12.0-alpha03"
-# CMP 版 Navigation 3 与 lifecycle-viewmodel-navigation3（第 16 步 :core:navigation 用）；
+# CMP 版 Navigation 3 与 lifecycle-viewmodel-navigation3；
 # Android 上分别解析成 androidx navigation3-ui 1.2.0（= nav3）、lifecycle-viewmodel-navigation3 2.11.0（= lifecycle）。
 navigation3Multiplatform = "1.2.0"
 lifecycleMultiplatform = "2.11.0"
@@ -100,7 +97,7 @@ android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", ver
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlinPlugin" }
 compose-compiler-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlinPlugin" }
 
-# ---- Compose Multiplatform（第 5 步起，KMP 模块的 commonMain 用；Android 上解析成对应的 androidx 库）----
+# ---- Compose Multiplatform（KMP 模块的 commonMain 用；Android 上解析成对应的 androidx 库）----
 compose-mp-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "composeMultiplatform" }
 compose-mp-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
 compose-mp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
@@ -111,29 +108,29 @@ compose-mp-runtime-saveable = { group = "org.jetbrains.compose.runtime", name = 
 compose-mp-animation = { group = "org.jetbrains.compose.animation", name = "animation", version.ref = "composeMultiplatform" }
 jetbrains-navigation3-ui = { group = "org.jetbrains.androidx.navigation3", name = "navigation3-ui", version.ref = "navigation3Multiplatform" }
 jetbrains-lifecycle-viewmodel-navigation3 = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel-navigation3", version.ref = "lifecycleMultiplatform" }
-# 第 17 步：feature 的 ViewModel 进 commonMain（KMP 版 lifecycle；Android 上解析成同版本的 androidx 库）
+# KMP 版 lifecycle（Android 上解析成同版本的 androidx 库）
 jetbrains-lifecycle-viewmodel = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "lifecycleMultiplatform" }
 jetbrains-lifecycle-viewmodel-compose = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleMultiplatform" }
 jetbrains-lifecycle-runtime-compose = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleMultiplatform" }
-# 第 23 步：页内输入存 SavedStateHandle（重构计划 §3.8）
+# 页内输入存 SavedStateHandle
 jetbrains-lifecycle-viewmodel-savedstate = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel-savedstate", version.ref = "lifecycleMultiplatform" }
 
-# ---- 预留：重构计划后续步骤使用，暂不应用 ----
-# Koin（第 3 步起）
+# ---- KMP 基础依赖 ----
+# Koin
 koin-bom = { group = "io.insert-koin", name = "koin-bom", version.ref = "koin" }
 koin-core = { group = "io.insert-koin", name = "koin-core" }
 koin-android = { group = "io.insert-koin", name = "koin-android" }
 koin-compose = { group = "io.insert-koin", name = "koin-compose" }
 koin-compose-viewmodel = { group = "io.insert-koin", name = "koin-compose-viewmodel" }
 koin-test = { group = "io.insert-koin", name = "koin-test" }
-# Ktor（第 8 步起应用）
+# Ktor
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-darwin = { group = "io.ktor", name = "ktor-client-darwin", version.ref = "ktor" }
 ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
-# Room KMP + DataStore KMP（第 9 步）
+# Room KMP + DataStore KMP
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
@@ -141,9 +138,9 @@ androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", 
 androidx-datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastore" }
 androidx-datastore-core-okio = { group = "androidx.datastore", name = "datastore-core-okio", version.ref = "datastore" }
 okio = { group = "com.squareup.okio", name = "okio", version.ref = "okio" }
-# kotlinx-datetime（第 6、7 步）
+# kotlinx-datetime
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
-# atomicfu（第 8 步）
+# atomicfu
 atomicfu = { group = "org.jetbrains.kotlinx", name = "atomicfu", version.ref = "atomicfu" }
 
 [plugins]
@@ -158,7 +155,7 @@ trackr-android-test = { id = "trackr.android.test" }
 trackr-kmp-library = { id = "trackr.kmp.library" }
 trackr-kmp-compose = { id = "trackr.kmp.compose" }
 trackr-kmp-feature = { id = "trackr.kmp.feature" }
-# ---- 预留：KMP / CMP 插件由约定插件应用（第 5 步起），根工程只 apply false 放进类路径 ----
+# ---- KMP / CMP 插件由约定插件应用，根工程只 apply false 放进类路径 ----
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlinPlugin" }
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }

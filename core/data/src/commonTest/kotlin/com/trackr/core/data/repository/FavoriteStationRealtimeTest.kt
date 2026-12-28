@@ -41,7 +41,7 @@ class FavoriteStationRealtimeTest {
         val requests = mutableListOf<StopDetailRequest>()
 
         override fun supportsLine(lineId: String): Boolean = true
-        // 只认数据源的站，免得协调器把请求路由给部分数据源那个空 Provider
+        // 仅处理 CUSTOM 数据源的站点请求
         override fun supportsStop(request: StopDetailRequest): Boolean = sourceType == DataSourceType.CUSTOM
         override fun supportsLocationRadar(): Boolean = false
         override suspend fun getSupportedCities(): List<TransitCity> = emptyList()

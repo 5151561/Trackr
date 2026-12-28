@@ -107,7 +107,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 「我的」页（v3）：分组「显示」（长辈版开关）「出行」「通知」「地图」「关于」。
+ * 「我的」页：分组「显示」「出行」「通知」「地图」「关于」。
  * 无状态，只有哪个对话框 / Sheet 开着是本地状态。
  */
 @Composable
@@ -119,7 +119,7 @@ fun MeScreen(
     var showTransitCodeDialog by rememberSaveable { mutableStateOf(false) }
     var showAlertThresholdDialog by rememberSaveable { mutableStateOf(false) }
     var showRailModeDialog by rememberSaveable { mutableStateOf(false) }
-    // 状态栏胶囊「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
+    // 实时活动通知「去开启」的说明弹窗：只有用户自己点进来时才出现，开始追踪时不弹（issue #29）
     var showLiveUpdateGuide by rememberSaveable { mutableStateOf(false) }
 
 
@@ -165,7 +165,7 @@ fun MeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(if (rows.dense) 16.dp else 20.dp)
         ) {
-            // 长辈版开关（SettingsRepository.uiMode）
+            // 「显示」分组：长辈版、走向条样式、主题外观
             display.appendItems(bento = {
                 item("group_display") { DisplayTiles(state, onEvent) }
             }, classic = {

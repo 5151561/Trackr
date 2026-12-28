@@ -37,7 +37,7 @@ class ScheduledReminderReceiverTest {
 
     private lateinit var app: TrackrApp
 
-    /** App 启动时 Koin 构建的真实仓库（原来是 app.reminderRepository） */
+    /** App 启动时 Koin 构建的真实仓库 */
     private val reminderRepository: IScheduledReminderRepository
         get() = GlobalContext.get().get()
     private lateinit var receiver: ScheduledReminderReceiver
@@ -194,7 +194,7 @@ class ScheduledReminderReceiverTest {
         assertEquals("350300", single.mygolbsCityCode)
     }
 
-    // ---------------------------------------------------------------- 降级（8e0c41e）
+    // ---------------------------------------------------------------- 降级
 
     private fun installFakes(startResult: Boolean): FakeTrackingController {
         val controller = FakeTrackingController().apply { this.startResult = startResult }

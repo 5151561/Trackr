@@ -150,7 +150,6 @@ class RouteDetailViewModelTest {
                 )
             )
         )
-        // 原来是 viewModel.saveGroup(group)，现在由 RouteGroupSaver 存（同一份逻辑）
         groupSaver.saveGroup(group)
         testScheduler.runCurrent()
 
@@ -279,7 +278,7 @@ class RouteDetailViewModelTest {
     @Test
     fun startGroupTracking_temporaryScheme_isNotSaved_andShowsAsTemporaryUntilFavorited() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
-        // 原来同一个 FavoritesGroupViewModel 上的「收藏」，现在是规划页的（共用一个仓库）
+        // 规划页与路线详情页共用同一个仓库
         val planViewModel = createPlanViewModel()
         testScheduler.runCurrent()
 
@@ -301,7 +300,7 @@ class RouteDetailViewModelTest {
         viewModel.startGroupTracking(plannedGroup)
         testScheduler.runCurrent()
 
-        // 只做临时追踪：仓库里没有这条路线，收藏页显示为"临时追踪"
+        // 只做临时追踪：仓库里没有这条路线，temporaryTrackingGroup 暴露该临时路线
         assertTrue(viewModel.groups.value.none { it.id == "planned_temp" })
         assertEquals("planned_temp", viewModel.activeGroupSession.value?.groupId)
         assertEquals("planned_temp", viewModel.temporaryTrackingGroup.value?.id)

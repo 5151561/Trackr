@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 
 /**
  * 一起等这一轮要请求什么（[TrackingEngine.watchPollPlan]）。
- * 等车阶段条数不影响请求数（Q8）；车到站、正在确认上了哪辆时只请求在站车所在的线（Q16）。
+ * 等车阶段条数不影响请求数；车到站、正在确认上了哪辆时只请求在站车所在的线。
  */
 sealed interface WatchPollPlan {
 
@@ -92,13 +92,13 @@ internal object BoardingRule {
  * 等车时每条线各自选「离上车站最近、还没开过」的车（和路线等车同一口径），按到站先后排，排第一的写进
  * `session.leg` / `session.state`（通知、首页卡、轮询间隔、定位档位都读它）。
  *
- * 判上车（Q17）：有定位时车到站、人在站附近，这条线进「待确认」，每条线自己用 [BoardingDetector] 计数；
+ * 判上车：有定位时车到站、人在站附近，这条线进「待确认」，每条线自己用 [BoardingDetector] 计数；
  * 只有一条判成上车就上那辆，两条以上看定位分不分得清（[BoardingRule]），分不清写 `boardChoice`。
  * 没有定位不自动判上车（多条线会认错），只提醒到站，等用户点「我上车了」。
  */
 internal object WatchTogetherTracker {
 
-    /** 「上了哪辆？」没人选，过这么久清掉、回到等车（Q16：待确认期间最长 5 分钟） */
+    /** 「上了哪辆？」没人选，过这么久清掉、回到等车（待确认期间最长 5 分钟） */
     const val BOARD_CHOICE_TIMEOUT_MILLIS = BoardingDetector.CANDIDATE_TIMEOUT_MILLIS
 
     /** 没有 ETA 的车按每站这么多秒估，用来和有 ETA 的线排先后 */

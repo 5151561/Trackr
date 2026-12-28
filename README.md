@@ -48,10 +48,10 @@
 
 - **首页与收藏**：首屏展示追踪倒计时、附近站点和统一收藏列表（线路、站点、换乘路线混排，支持分组与颜色）；附带乘车码悬浮按钮与城市切换。
 - **线路与站点**：横/竖排走向条展示途经车辆，支持换向、时刻表、追单车（下车提醒）与站台切换；混合线路列表的本地源可配置[按上下行分组](docs/rule-schema-v1.md#41-站点双向切换)。
-- **一起等与定时提醒**：在站点页勾选多条线路一起等，到站确认「上了哪辆」，支持定时提醒、上车自动结束和下车衔接下一程。
-- **路线规划**：基于高德公交算路展示换乘方案与地图折线，可收藏为路线或直接追踪其中一程；无地图 Key 时仅隐藏地图区域。
-- **搜索与通知**：支持拼音与汉字模糊搜索、常驻进度与到站提醒通知、Glance 桌面微件，并适配小米焦点通知。
-- **长辈版与主题**：提供单列大字号长辈版（适配 2× 字体放大），支持浅色/深色、多种配色风格与主题色切换。
+- **一起等与定时提醒**：在站点页勾选多条线路一起等，到站确认「上了哪辆」；提供独立的「定时」页签管理定时提醒，支持上车自动结束与下车衔接下一程。
+- **路线规划与自定义路线**：基于高德公交算路展示换乘方案与地图折线（无地图 Key 时仅隐藏地图区域），并支持手动创建 / 编辑多段路线、从站点页跳转外部地图导航及直接追踪其中一程。
+- **搜索与通知**：支持拼音与汉字模糊搜索、常驻进度与到站提醒通知、Glance 桌面微件，并适配 Android 16 实时更新通知、小米焦点通知与 OPPO 流体云。
+- **长辈版、主题与备份**：提供单列大字号长辈版（适配 2× 字体放大），支持浅色 / 深色、多套视觉主题与组件混搭（`UxProfile`）、自定义配色库与 JSON 导入导出，以及完整的数据备份与恢复。
 
 ---
 
@@ -71,7 +71,7 @@ Trackr **不内置、不提供任何实时公交数据源**。首次使用请在
 路线规划与地图需自备高德 Key（**Android 平台 Key** 与可选的 **Web 服务 Key** 严格分开、互不通用；两者都未配置时仅隐藏底栏「路线」页签）：
 
 - **应用内填写**：在「我的 → 高德 Key」中填写，保存即生效。
-- **构建时注入**：在 `local.properties`（或同名环境变量）中配置 `AMAP_ANDROID_KEY` / `AMAP_WEB_KEY`。
+- **构建时注入**：在 `local.properties`（或同名环境变量）中配置 `AMAP_ANDROID_KEY`（或分包名的 `AMAP_ANDROID_KEY_DEBUG` / `AMAP_ANDROID_KEY_RELEASE`）与 `AMAP_WEB_KEY`。
 - **官方包信息**：包名 `com.github.u5151561.trackr`，`v0.2.1+` 签名 SHA-1 为 `73:75:16:08:9B:D4:5A:4A:14:A6:87:35:0B:A3:21:FD:D7:75:89:6A`（自编译请按自身签名注册）。
 
 初始化顺序、生命周期、降级规则与常见问题见 [高德 SDK 接入与排障](docs/amap.md)；iOS 配置见 [iOS 启动工程](docs/ios.md#本机-key-与签名)。
@@ -93,14 +93,14 @@ Trackr **不内置、不提供任何实时公交数据源**。首次使用请在
 ./gradlew :androidApp:assembleRelease
 ```
 
-Release 发布通过 `.github/workflows/release-apk.yml` 自动构建签名并上传。iOS 端打开 `iosApp/Trackr.xcodeproj` 选择 `Trackr` scheme 构建，详见 [docs/ios.md](docs/ios.md)。
+Release 发布通过 `.github/workflows/release-apk.yml` 自动构建签名并上传。iOS 端先执行 `pod install --project-directory=iosApp`，再打开 `iosApp/Trackr.xcworkspace` 选择 `Trackr` scheme 构建，详见 [docs/ios.md](docs/ios.md)。
 
 ---
 
 ## 📚 架构与文档
 
 - **技术栈**：Kotlin 2.4、Coroutines/Flow、Compose Multiplatform 1.12、Material 3 Expressive、Navigation 3、Koin 4.2、Ktor 3.6、Room 2.8、DataStore、Glance 1.2、AGP 9.5 / Gradle 9.8。
-- **模块划分**：`:androidApp`（Android 壳与追踪服务）、`:composeApp`（根页面与 iOS 宿主桥接）、`:core:*`（设计系统、模型、领域、网络、数据、存储、导航、通用组件、测试工具）、`:feature:*`（bus / search / stop / line / route / favorites / me）、`iosApp/`（Xcode 宿主）。工程约定见 [AGENTS.md](AGENTS.md)。
+- **模块划分**：`:androidApp`（Android 壳与追踪服务）、`:composeApp`（根页面与 iOS 宿主桥接）、`:core:*`（设计系统、模型、领域、网络、数据、存储、导航、通用组件、测试工具）、`:feature:*`（bus / search / stop / line / route / favorites / me）、`:baselineprofile`（Baseline Profile 生成器与 Macrobenchmark）、`iosApp/`（Xcode 宿主）。工程约定见 [AGENTS.md](AGENTS.md)。
 
 | 文档 | 内容 |
 | :--- | :--- |

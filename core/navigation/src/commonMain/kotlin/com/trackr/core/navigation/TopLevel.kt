@@ -22,7 +22,7 @@ object TopLevel {
     fun isTopLevel(key: NavKey?): Boolean = key != null && key in tabs
 
     /**
-     * 底栏实际显示的页签（D2）：没有高德 Key（`AmapKeyRepository.hasMapKey` 为 false）时去掉「路线规划」。
+     * 底栏实际显示的页签：没有高德 Key（`AmapKeyRepository.hasMapKey` 为 false）时去掉「路线规划」。
      * 顺序同 [tabs]。页签集合变了交给 [Navigator.onTabsChanged]（在被去掉的页签上就清栈回起始页签）。
      */
     fun visibleTabs(hasMapKey: Boolean): List<ScreenKey> =

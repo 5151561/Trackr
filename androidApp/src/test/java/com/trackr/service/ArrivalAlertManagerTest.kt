@@ -26,7 +26,7 @@ class ArrivalAlertManagerTest {
     private lateinit var notificationManager: NotificationManager
     private var liveEnabled = true
 
-    /** App 启动时 Koin 建好的实例（原来经 object 转发） */
+    /** App 启动时 Koin 建好的实例 */
     private val alertNotifier: ArrivalAlertNotifier get() = GlobalContext.get().get()
     private val liveNotifier: LiveProgressNotifier get() = GlobalContext.get().get()
 
@@ -328,7 +328,7 @@ class ArrivalAlertManagerTest {
     }
 
     /**
-     * D3：强提醒的锁屏可见性跟「我的 → 锁屏显示」走。
+     * 强提醒的锁屏可见性跟「我的 → 锁屏显示」走。
      * 不设的话 `Notification.visibility` 默认 PRIVATE，用户把系统锁屏设成「隐藏敏感内容」时，
      * 到站提醒在锁屏上只剩「内容已隐藏」，震动照响但看不到是哪条线哪个站。
      */

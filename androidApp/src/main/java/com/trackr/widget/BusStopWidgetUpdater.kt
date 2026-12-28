@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 小组件一次刷新的结果，所有实例共用一份（0353590 ①）。
+ * 小组件一次刷新的结果，所有实例共用一份。
  *
  * @param favoriteId 这份结果对应的收藏；收藏换了以后旧结果不再显示
  * @param etaText 倒计时大字
@@ -35,7 +35,7 @@ data class BusStopWidgetEta(
  * - 请求限时 [timeoutMillis]，超时或失败显示「点击刷新同步数据」；
  * - 先推一版「查询中…」的基础布局，再推结果。
  *
- * 取数走 [RealtimeRepository]，和首页、详情页同时刷新时命中它的 6 秒合并缓存。
+ * 取数走 [RealtimeRepository]，和首页、详情页同时刷新时命中它的 2 秒合并缓存。
  */
 class BusStopWidgetUpdater(
     private val favoritesRepository: FavoritesRepository,
@@ -94,7 +94,7 @@ class BusStopWidgetUpdater(
         BusStopWidgetEta(favorite.id, ETA_LOADING, 0, nowMillis())
 
     companion object {
-        /** 实时请求超时（0353590：原来要在广播 10 秒限制内 finish；迁 Glance 后照旧 7 秒，超时文案不变） */
+        /** 实时请求超时（7 秒，超时后显示点击刷新提示） */
         const val FETCH_TIMEOUT_MS = 7_000L
 
         const val ETA_LOADING = "查询中…"

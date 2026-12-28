@@ -20,7 +20,7 @@ object ElderRoutes {
     val root: ScreenKey = ScreenKey.Home
 
     /**
-     * 长辈版不支持的页面：地图规划、编辑收藏、编辑提醒，外加早已删掉页面、只剩 Key 的旧收藏页。
+     * 长辈版不支持的页面：地图规划、编辑收藏、编辑提醒及仅保留 Key 的兼容页面。
      * 打开它们一律落到首页。
      */
     fun isSupported(key: ScreenKey): Boolean = when (key) {

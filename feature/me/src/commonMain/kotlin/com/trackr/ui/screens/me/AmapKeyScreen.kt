@@ -75,8 +75,8 @@ import org.jetbrains.compose.resources.vectorResource
 /**
  * 高德 Key 子页。
  *
- * 两个槽各写各的、互不回落：Android 平台 Key 决定地图出不出图，Web 服务 Key 只给云端算路用。
- * 页面只显示平台确实有的槽（`showAndroidSlot`）；包名和签名 SHA-1 由 ViewModel 从平台能力读出来，方便复制去控制台绑定。
+ * 三槽各写各的、互不回落：Android / iOS 平台 Key 决定对应平台地图出不出图，Web 服务 Key 只给云端算路用。
+ * 页面只显示平台确实有的地图槽（`showAndroidSlot` / `showIosSlot`）；包名 / Bundle ID 和签名信息由 ViewModel 从平台能力读出来，方便复制去控制台绑定。
  */
 @Composable
 fun AmapKeyScreen(

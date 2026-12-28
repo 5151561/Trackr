@@ -16,7 +16,7 @@ class AndroidAmapSdkKeyApplier(context: Context) : AmapSdkKeyApplier {
     }
 }
 
-/** [MapSdkInitializer] 的 Android 实现：记下构建时 Key，再做隐私合规 + 注入 Key（原 `TrackrApp` 里直接调） */
+/** [MapSdkInitializer] 的 Android 实现：记下构建时 Key，再做隐私合规 + 注入 Key */
 class AndroidMapSdkInitializer(context: Context) : MapSdkInitializer {
 
     private val appContext: Context = context.applicationContext ?: context

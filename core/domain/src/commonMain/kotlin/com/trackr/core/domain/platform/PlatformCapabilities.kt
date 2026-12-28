@@ -15,7 +15,7 @@ import kotlin.time.TimeSource
  * 平台能力接口。
  *
  * commonMain 里的 ViewModel / 引擎只认这些接口；实现放平台层：
- * Android 在 :androidApp（以后是各模块的 androidMain），iOS 在 iosMain。
+ * 实现位于平台层（Android 在 :androidApp / 各模块 androidMain，iOS 在 iosMain）。
  * 测试用 :core:testing 里的 Fake。
  *
  * 墙钟直接用标准库的 `kotlin.time.Clock`（它本身就是接口，有 `Clock.System`），这里不再重复定义；
@@ -101,7 +101,7 @@ interface Announcer {
     fun stop()
 }
 
-/** 没有朗读能力（iOS 还没做、测试里不关心朗读时的默认值）：什么都不读，[speak] 总是 false */
+/** 空朗读实现（测试里不关心朗读时的默认值）：什么都不读，[speak] 总是 false */
 object NoAnnouncer : Announcer {
     override suspend fun speak(text: String): Boolean = false
     override fun stop() = Unit
@@ -130,7 +130,7 @@ interface SystemSettingsLauncher {
     fun openAppSettings(): Boolean
 }
 
-/** 没有跳转能力（iOS 还没做、测试里不关心跳转时的默认值）：都不打开 */
+/** 空跳转实现（测试里不关心跳转时的默认值）：都不打开 */
 object NoSystemSettingsLauncher : SystemSettingsLauncher {
     override fun openLocationSettings(): Boolean = false
     override fun openAppSettings(): Boolean = false

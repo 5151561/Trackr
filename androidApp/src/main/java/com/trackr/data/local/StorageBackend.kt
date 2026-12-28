@@ -52,7 +52,7 @@ import kotlinx.coroutines.runBlocking
  *   下次启动再试。
  * - 旧：原来的 SharedPreferences（`SharedPrefs*Store`）。
  *
- * 读盘都在 IO 线程上做，调用线程（Application.onCreate，主线程）等它做完，和旧版构造仓库时同步读 SharedPreferences 一样。
+ * `TrackrApp.onCreate` 在后台 IO 协程异步打开并预热核心存储；若业务线程在预热完成前首次访问，则共享等待同一预热任务。
  */
 class StorageBackend private constructor(
     /** true = 新存储 */

@@ -119,7 +119,7 @@ class FavoritesEditScreenTest {
         composeTestRule.onNodeWithText("分组").assertIsDisplayed()
         // 「上班」出现两次：分组那一行 + 收藏的车那行的分组名
         composeTestRule.onAllNodesWithText("上班").assertCountEquals(2)
-        // 分组计数按「条收藏」算，车也算进去（原来只数路线，永远是「还没有路线」）
+        // 分组计数按「条收藏」算，车也算进去
         composeTestRule.onNodeWithText("1 条收藏").assertIsDisplayed()
 
         // 收藏的车：线路号 + 上车站（在列表下方，可能滚出可视区，只要求已渲染）

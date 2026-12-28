@@ -47,7 +47,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * 统一实时公交数据仓库实现（过渡用）。
+ * 统一实时公交数据仓库实现。
  *
  * 设置、搜索历史经 [TransitLocalStore] 存取：USE_NEW_STORE 开时是 DataStore `trackr_settings` + Room，
  * 关时是 SharedPreferences `trackr_prefs`；这里的逻辑两边共用一份。
@@ -423,12 +423,12 @@ class TransitRepository(
         private const val TAG = "TransitRepository"
         const val MAX_SEARCH_HISTORY = 20
 
-        /** 线路详情短缓存时长（实现搬到了 [DefaultRealtimeRepository]） */
+        /** 线路详情短缓存时长（转发自 [DefaultRealtimeRepository]） */
         const val LINE_DETAIL_CACHE_TTL_MS = DefaultRealtimeRepository.LINE_DETAIL_CACHE_TTL_MS
     }
 }
 
-/** 系统 Geocoder 兜底（原来写在 `resolveCityByLocation` 里） */
+/** 系统 Geocoder 逆地理兜底 */
 private class AndroidGeocoder(context: Context) : PlatformGeocoder {
     private val appContext: Context = context.applicationContext ?: context
 

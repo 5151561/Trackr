@@ -27,7 +27,7 @@ fun BusHomeRoute(
     }
 ) {
     // 首页轮询只在 App 前台、首页显示着时进行：首页 entry 在组合里就是「首页页签 + 在栈顶」，
-    // 进详情 / 切页签时 entry 离开组合即停；STARTED 这一档沿用原来 shouldPollHome 的口径
+    // 进详情 / 切页签时 entry 离开组合即停；在 STARTED 生命周期内轮询
     LifecycleStartEffect(viewModel) {
         viewModel.setPollingActive(true)
         onStopOrDispose { viewModel.setPollingActive(false) }
@@ -43,7 +43,7 @@ fun BusHomeRoute(
 
     val onEvent: (BusHomeEvent) -> Unit = remember(viewModel, navigator, lifecycleOwner, originRegistry, launchShared) {
         { event ->
-            // 导航只在 RESUMED 时执行：防快速连点压两个页面（原 dropUnlessResumed）
+            // 导航只在 RESUMED 时执行：防快速连点压两个页面
             fun canNavigate() = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             when (event) {
                 BusHomeEvent.OpenSearch -> if (canNavigate()) {

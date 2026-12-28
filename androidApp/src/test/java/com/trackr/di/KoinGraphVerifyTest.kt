@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 import kotlin.reflect.KClass
 
 /**
- * Koin 没有编译期检查，缺绑定只会在运行时崩（计划 R4）。这里两层把关：
+ * Koin 没有编译期检查，缺绑定只会在运行时崩。这里两层把关：
  * 1. 静态：对 [appModules] 里每个模块跑 `verify()`，检查每个定义的构造参数都有绑定；
  * 2. 运行时：在 Robolectric 里用 App 启动时装好的真实 Koin 图，把每个模块的每个定义都实际取一次。
  */
@@ -61,10 +61,10 @@ class KoinGraphVerifyTest {
         HttpClientEngine::class,
         HttpClientConfig::class,
         // verify 会检查所有公开构造函数：TransitProviderCoordinator 主构造函数收 Map，次构造函数收一个 ITransitProvider；
-        // Koin 里用次构造函数，传的是 CustomTransitProvider（它收一个读配置的 lambda，见 Function0）
+        // Koin 里用次构造函数，传的是 DelegatingCustomTransitProvider（Custom / Rule Provider 收读配置的 lambda，见 Function0）
         Map::class,
         ITransitProvider::class,
-        // LiveProgressNotifier 收两个 lambda（读设置开关、取下一程线路名），在模块里现写
+        // LiveProgressNotifier 收四个 lambda（读实时通知开关、取下一程线路名、读锁屏开关、读乘车码平台），在模块里现写
         Function0::class,
         Function1::class,
         // AndroidTrackingController 收一个启动前台服务的 lambda（测试替换用，Koin 里用默认值）

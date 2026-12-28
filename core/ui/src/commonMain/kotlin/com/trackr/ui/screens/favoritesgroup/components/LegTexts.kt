@@ -4,7 +4,7 @@ import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.LegPhase
 
-// 规划页（:feature:route commonMain）和收藏页共用的路线分段文案与估算工具。
+// 路线规划与路线详情共用的路线分段文案与估算工具。
 
 /** 估算时每坐一站大约用时（分钟） */
 const val MINUTES_PER_STOP = 2

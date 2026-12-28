@@ -20,7 +20,7 @@ class BootCompletedReceiverTest {
 
     private lateinit var app: TrackrApp
 
-    /** App 启动时 Koin 构建的真实仓库（原来是 app.reminderRepository） */
+    /** App 启动时 Koin 构建的真实仓库 */
     private val reminderRepository: IScheduledReminderRepository
         get() = GlobalContext.get().get()
     private lateinit var receiver: BootCompletedReceiver

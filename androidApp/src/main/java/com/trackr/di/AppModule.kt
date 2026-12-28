@@ -71,8 +71,8 @@ val RuleHttpClientQualifier = named("rule_http")
 /**
  * 应用级依赖。
  *
- * 网络客户端、数据源和三个仓库原来在 TrackrApp.onCreate 里直接 new，现在由 Koin 构建。
- * TrackrApp.onCreate 先取 [StorageBackend]（打开存储、导入旧数据），再按原顺序取三个仓库。
+ * 网络客户端、数据源与仓库由 Koin 统一构建。
+ * TrackrApp.onCreate 在后台 IO 协程预热 [StorageBackend]、收藏与设置仓库，其余按首次访问惰性创建。
  */
 val appModule: Module = module {
     // Ktor（OkHttp 引擎）：总超时 20 秒，连接 12 秒、读 15 秒、写 12 秒，和原来的 OkHttpClient 一样
@@ -133,12 +133,12 @@ val appModule: Module = module {
     // 应用级作用域：SupervisorJob，一个任务失败不影响别的；Koin 关闭时取消
     single<CoroutineScope>(AppScopeQualifier) { CoroutineScope(SupervisorJob() + Dispatchers.Default) } onClose { it?.cancel() }
 
-    // 收藏真变了才同步桌面快捷方式和小组件（原来挂在 MainActivity 的组合里）
+    // 收藏真变了才同步桌面快捷方式和小组件
     single { FavoritesShortcutWidgetSync(androidContext(), get(), get(AppScopeQualifier)) }
     // 桌面小组件取数：所有实例共用一次请求，走 RealtimeRepository 的合并缓存
     single { BusStopWidgetUpdater(favoritesRepository = get(), realtime = get()) }
 
-    // 原来是 object 的有状态组件，改成类后由 Koin 提供唯一实例
+    // 追踪通知与强提醒组件（单例）
     single {
         LiveProgressNotifier(
             settings = get<SettingsRepository>(),
@@ -191,7 +191,7 @@ val appModule: Module = module {
     // 用户修改 Android Key 后重新注入 SDK
     single { AmapSdkKeySync(get(), get(), get(AppScopeQualifier)) }
 
-    // 原来每个 AboutViewModel 都新建一个检查器，这里保持 factory
+    // 每次检查更新按需创建（factory）
     factory<UpdateChecker> { GithubUpdateChecker(get()) }
     // 应用内更新：下载安装包并调系统安装器，用自己的 HttpClient（不限下载总时长）
     single<AppUpdateInstaller> { AndroidAppUpdateInstaller(androidContext()) } onClose {
