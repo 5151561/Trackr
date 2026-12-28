@@ -42,6 +42,8 @@ import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.transit_code
 import com.trackr.core.designsystem.theme.*
 import com.trackr.core.model.*
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.feature.me.resources.*
 import com.trackr.ui.components.arrival.ArrivalTrailing
 import com.trackr.ui.components.arrival.ArrivalUi
@@ -722,16 +724,13 @@ private fun routeRailStyleLabel(style: RouteRailStyle): StringResource = when (s
 
 @Composable
 private fun ThemeEditorBar(title: String, subtitle: String, onEvent: (ThemeSettingsEvent) -> Unit) {
-    val back = { onEvent(ThemeSettingsEvent.Back) }
-    TrackrTheme.kit.topBar.Render(
-        bento = { DashTop(title, subtitle, back) },
-        classic = {
-            TopAppBar(title = { Text(title) }, navigationIcon = {
-                IconButton(onClick = back) {
-                    Icon(vectorResource(DsRes.drawable.ic_back), stringResource(DsRes.string.action_back))
-                }
-            })
-        },
+    TrackrTopBar(
+        title = title,
+        bentoSubtitle = subtitle,
+        navigation = TrackrTopBarNavigation(
+            contentDescription = stringResource(DsRes.string.action_back),
+            onClick = { onEvent(ThemeSettingsEvent.Back) },
+        ),
     )
 }
 

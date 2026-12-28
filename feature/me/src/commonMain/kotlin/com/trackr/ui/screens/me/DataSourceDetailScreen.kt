@@ -47,14 +47,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashIcon
 import com.trackr.core.designsystem.component.dashboard.DashRow
 import com.trackr.core.designsystem.component.dashboard.DashTile
-import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.resources.action_delete
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_delete
@@ -107,60 +110,28 @@ fun DataSourceDetailScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(DataSourceEvent.MessageShown(it)) } },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(
-                    title = pageTitle,
-                    subtitle = pageSubtitle,
-                    back = { onEvent(DataSourceEvent.Back) },
-                    actions = {
-                        if (canDelete) {
-                            DashIcon(
-                                icon = Res.drawable.ic_delete,
-                                label = "删除",
-                                modifier = Modifier.testTag("btn_delete_source"),
-                                tint = colors.error,
-                                onClick = { confirmDelete = true }
-                            )
-                        } else {
-                            Spacer(Modifier.size(44.dp))
-                        }
-                    }
+            val topActions = if (canDelete) {
+                listOf(
+                    TrackrTopBarAction(
+                        icon = Res.drawable.ic_delete,
+                        contentDescription = stringResource(Res.string.action_delete),
+                        tint = colors.error,
+                        modifier = Modifier.testTag("btn_delete_source"),
+                        onClick = { confirmDelete = true },
+                    )
                 )
-            }, classic = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = pageTitle,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(DataSourceEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    actions = {
-                        if (canDelete) {
-                            IconButton(
-                                onClick = { confirmDelete = true },
-                                modifier = Modifier.testTag("btn_delete_source")
-                            ) {
-                                Icon(
-                                    imageVector = vectorResource(Res.drawable.ic_delete),
-                                    contentDescription = "删除",
-                                    tint = colors.error
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
-                )
-            })
+            } else emptyList()
+            TrackrTopBar(
+                title = pageTitle,
+                bentoSubtitle = pageSubtitle,
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(DataSourceEvent.Back) },
+                ),
+                actions = topActions,
+                reserveBentoActionSlots = 1,
+                containerColor = colors.background,
+            )
         }
     ) { innerPadding ->
         LazyColumn(

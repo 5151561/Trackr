@@ -56,8 +56,21 @@ import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.trackr.core.designsystem.component.TrackrActionBar
+import com.trackr.core.designsystem.component.TrackrActionButton
+import com.trackr.core.designsystem.component.TrackrActionIcon
+import com.trackr.core.designsystem.component.TrackrActionVariant
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.core.designsystem.resources.action_end_tracking
+import com.trackr.core.designsystem.resources.ic_back
+import com.trackr.core.designsystem.resources.ic_check
+import com.trackr.core.designsystem.resources.ic_close
+import com.trackr.core.designsystem.resources.ic_play
+import com.trackr.core.designsystem.resources.ic_star
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_boarded
 import com.trackr.core.designsystem.resources.action_end
@@ -124,8 +137,170 @@ fun StopDetailScreen(
     val stopBoard = TrackrTheme.kit.stopBoard
     Scaffold(
         modifier = modifier,
-        topBar = { TrackrTheme.kit.topBar.Render(bento = { StopTop(state, onEvent) }, classic = { StopDetailTopBar(state, watch, onEvent) }) },
-        bottomBar = { TrackrTheme.kit.actionBar.Render(bento = { StopFooter(state, watch, onEvent) }, classic = { StopDetailBottomBar(state, watch, onEvent) }) },
+        topBar = {
+            val stop = state.stops.getOrNull(state.selectedStopIndex)
+            val (topTitle, classicSubtitle) = when {
+                state.selecting -> stringResource(StopRes.string.stop_selected_count, state.selectedLineKeys.size) to
+                    listOf(state.stopName, state.selectedPlatformLabel).filter { it.isNotBlank() }.joinToString(" · ")
+                watch != null -> state.stopName to stringResource(StopRes.string.stop_watch_count, watch.lineCount)
+                else -> state.stopName to state.subtitle
+            }
+            val bentoSubtitle = if (state.selecting) {
+                classicSubtitle
+            } else {
+                listOfNotNull(
+                    stop?.distanceMeters?.takeIf { it >= 0 }?.let { "${it}M" },
+                    stop?.lines?.let { "${it.size} LINES" },
+                    stop?.subwayLineNames?.firstOrNull()
+                ).joinToString(" · ")
+            }
+            val navigation = if (state.selecting) {
+                TrackrTopBarNavigation(
+                    icon = Res.drawable.ic_close,
+                    contentDescription = stringResource(StopRes.string.stop_exit_select),
+                    onClick = { onEvent(StopDetailEvent.CancelSelecting) },
+                )
+            } else {
+                TrackrTopBarNavigation(
+                    icon = Res.drawable.ic_back,
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(StopDetailEvent.Back) },
+                )
+            }
+            // 顶栏 ☆ = 收藏整个站（issue #47）；每一行的 ☆ 仍是收藏那条线。选线模式里不放，免得和底部「收藏」混
+            val topActions = if (!state.selecting && stop != null) {
+                val favLabel = stringResource(
+                    if (state.isStationFavorite) StopRes.string.stop_unfavorite_station else StopRes.string.stop_favorite_station
+                )
+                val navLabel = stringResource(StopRes.string.stop_navigate_to_station)
+                listOf(
+                    TrackrTopBarAction(
+                        contentDescription = favLabel,
+                        modifier = Modifier.testTag(StopDetailTags.STATION_FAVORITE),
+                        iconContent = { size ->
+                            FavoriteStarIcon(
+                                isFavorite = state.isStationFavorite,
+                                contentDescription = favLabel,
+                                activeTint = MaterialTheme.colorScheme.primary,
+                                inactiveTint = LocalContentColor.current,
+                                size = size,
+                            )
+                        },
+                        onClick = { onEvent(StopDetailEvent.ToggleStationFavorite) },
+                    ),
+                    TrackrTopBarAction(
+                        contentDescription = navLabel,
+                        modifier = Modifier.testTag(StopDetailTags.NAVIGATE),
+                        iconContent = { size ->
+                            Icon(TrackrIcons.Navigation, contentDescription = navLabel, modifier = Modifier.size(size))
+                        },
+                        onClick = { onEvent(StopDetailEvent.OpenExternalMap) },
+                    ),
+                )
+            } else emptyList()
+            TrackrTopBar(
+                title = topTitle,
+                subtitle = classicSubtitle,
+                bentoSubtitle = bentoSubtitle,
+                navigation = navigation,
+                actions = topActions,
+                // 加载期间预留与右侧按钮相同的占位宽，避免数据返回后站点标题向左跳动
+                reserveBentoActionSlots = if (state.selecting) 1 else 2,
+                showClassicSubtitle = true,
+                classicTitleWeight = FontWeight.SemiBold,
+            )
+        },
+        bottomBar = {
+            if (state.stops.isNotEmpty() || watch != null) {
+                val transitCodeLabel = stringResource(Res.string.transit_code)
+                val qrIcon = TrackrActionIcon(
+                    contentDescription = transitCodeLabel,
+                    iconContent = { size -> TrackrTheme.icons.Qr(contentDescription = null, size = size) },
+                    onClick = { onEvent(StopDetailEvent.OpenTransitCode) },
+                )
+                when {
+                    state.selecting -> {
+                        val count = state.selectedLineKeys.size
+                        TrackrActionBar(
+                            buttons = listOf(
+                                TrackrActionButton(
+                                    label = stringResource(Res.string.action_favorite),
+                                    leadingIcon = Res.drawable.ic_star,
+                                    variant = TrackrActionVariant.Secondary,
+                                    enabled = count > 0,
+                                    showBentoDot = false,
+                                    onClick = { onEvent(StopDetailEvent.SaveSelectionAsRoute) },
+                                ),
+                                TrackrActionButton(
+                                    label = stringResource(StopRes.string.stop_watch_these, count),
+                                    bentoLabel = stringResource(StopRes.string.stop_watch_count, count),
+                                    leadingIcon = Res.drawable.ic_play,
+                                    enabled = count > 0,
+                                    fillWidth = true,
+                                    onClick = { onEvent(StopDetailEvent.StartWatching) },
+                                ),
+                            ),
+                            classicUseNavigationBarsOnly = true,
+                            classicContentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+
+                    watch != null -> {
+                        val buttons = if (!watch.isOnBoard) {
+                            listOf(
+                                TrackrActionButton(
+                                    label = stringResource(Res.string.action_boarded),
+                                    bentoPrefix = "I BOARDED",
+                                    leadingIcon = Res.drawable.ic_check,
+                                    fillWidth = true,
+                                    showBentoDot = false,
+                                    onClick = { onEvent(StopDetailEvent.ConfirmBoarded) },
+                                ),
+                                TrackrActionButton(
+                                    label = stringResource(Res.string.action_end),
+                                    variant = TrackrActionVariant.DestructiveText,
+                                    minWidthDp = 72,
+                                    onClick = { onEvent(StopDetailEvent.StopWatching) },
+                                ),
+                            )
+                        } else {
+                            listOf(
+                                TrackrActionButton(
+                                    label = stringResource(Res.string.action_end),
+                                    bentoLabel = stringResource(Res.string.action_end_tracking),
+                                    variant = TrackrActionVariant.DestructiveText,
+                                    fillWidth = true,
+                                    onClick = { onEvent(StopDetailEvent.StopWatching) },
+                                ),
+                            )
+                        }
+                        TrackrActionBar(
+                            buttons = buttons,
+                            trailingIcons = if (state.showTransitCodeButton && watch.isOnBoard) listOf(qrIcon) else emptyList(),
+                            classicUseNavigationBarsOnly = true,
+                            classicContentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+
+                    else -> {
+                        TrackrActionBar(
+                            buttons = listOf(
+                                TrackrActionButton(
+                                    label = stringResource(StopRes.string.stop_pick_lines),
+                                    leadingIcon = Res.drawable.ic_check,
+                                    variant = TrackrActionVariant.Secondary,
+                                    fillWidth = true,
+                                    onClick = { onEvent(StopDetailEvent.StartSelecting) },
+                                ),
+                            ),
+                            trailingIcons = if (state.showTransitCodeButton) listOf(qrIcon) else emptyList(),
+                            classicUseNavigationBarsOnly = true,
+                            classicContentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        },
         snackbarHost = messageHost
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
@@ -193,169 +368,10 @@ fun StopDetailScreen(
     }
 }
 
-// ------------------------------------------------------------------ 顶栏 / 底栏
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StopDetailTopBar(state: StopDetailUiState, watch: WatchTogetherUi?, onEvent: (StopDetailEvent) -> Unit) {
-    val (title, subtitle) = when {
-        state.selecting -> stringResource(StopRes.string.stop_selected_count, state.selectedLineKeys.size) to
-            listOf(state.stopName, state.selectedPlatformLabel).filter { it.isNotBlank() }.joinToString(" · ")
-        watch != null -> state.stopName to stringResource(StopRes.string.stop_watch_count, watch.lineCount)
-        else -> state.stopName to state.subtitle
-    }
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        },
-        navigationIcon = {
-            if (state.selecting) {
-                IconButton(onClick = { onEvent(StopDetailEvent.CancelSelecting) }) {
-                    Icon(TrackrIcons.Close, contentDescription = stringResource(StopRes.string.stop_exit_select))
-                }
-            } else {
-                IconButton(onClick = { onEvent(StopDetailEvent.Back) }) {
-                    Icon(TrackrIcons.Back, contentDescription = stringResource(Res.string.action_back))
-                }
-            }
-        },
-        actions = {
-            // 顶栏 ☆ = 收藏整个站（issue #47）；每一行的 ☆ 仍是收藏那条线。选线模式里不放，免得和底部「收藏」混
-            if (!state.selecting && state.stops.isNotEmpty()) {
-                StationFavoriteButton(isFavorite = state.isStationFavorite, onClick = { onEvent(StopDetailEvent.ToggleStationFavorite) })
-            }
-            // 「导航到此站」：跳外部地图 App；选线模式里不放（和收藏星标同一条规则）
-            if (!state.selecting && state.stops.isNotEmpty()) {
-                IconButton(
-                    onClick = { onEvent(StopDetailEvent.OpenExternalMap) },
-                    modifier = Modifier.testTag(StopDetailTags.NAVIGATE)
-                ) {
-                    Icon(TrackrIcons.Navigation, contentDescription = stringResource(StopRes.string.stop_navigate_to_station))
-                }
-            }
-        }
-    )
-}
-
-/** 顶栏 ☆：收藏 / 取消收藏整个站（长辈版站点页按它的设计不放收藏星标） */
-@Composable
-internal fun StationFavoriteButton(isFavorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier.testTag(StopDetailTags.STATION_FAVORITE)) {
-        FavoriteStarIcon(
-            isFavorite = isFavorite,
-            contentDescription = stringResource(
-                if (isFavorite) StopRes.string.stop_unfavorite_station else StopRes.string.stop_favorite_station
-            ),
-            inactiveTint = LocalContentColor.current,
-        )
-    }
-}
-
 /** 站点页的测试 tag */
 object StopDetailTags {
     const val STATION_FAVORITE = "stop_station_favorite"
     const val NAVIGATE = "stop_navigate"
-}
-
-@Composable
-private fun StopDetailBottomBar(state: StopDetailUiState, watch: WatchTogetherUi?, onEvent: (StopDetailEvent) -> Unit) {
-    // 没有站点数据时不放按钮（选线、一起等都没得选）
-    if (state.stops.isEmpty() && watch == null) return
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            when {
-                state.selecting -> {
-                    val count = state.selectedLineKeys.size
-                    OutlinedButton(
-                        onClick = { onEvent(StopDetailEvent.SaveSelectionAsRoute) },
-                        enabled = count > 0,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(TrackrIcons.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.action_favorite))
-                    }
-                    Button(
-                        onClick = { onEvent(StopDetailEvent.StartWatching) },
-                        enabled = count > 0,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Icon(TrackrIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(StopRes.string.stop_watch_these, count))
-                    }
-                }
-
-                watch != null -> {
-                    if (!watch.isOnBoard) {
-                        Button(
-                            onClick = { onEvent(StopDetailEvent.ConfirmBoarded) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Icon(TrackrIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(Res.string.action_boarded))
-                        }
-                    }
-                    TextButton(
-                        onClick = { onEvent(StopDetailEvent.StopWatching) },
-                        modifier = Modifier
-                            .then(if (watch.isOnBoard) Modifier.weight(1f) else Modifier)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Text(stringResource(Res.string.action_end), color = MaterialTheme.colorScheme.error)
-                    }
-                    if (state.showTransitCodeButton) TransitCodeButton(onEvent)
-                }
-
-                else -> {
-                    OutlinedButton(
-                        onClick = { onEvent(StopDetailEvent.StartSelecting) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    ) {
-                        Icon(TrackrIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(StopRes.string.stop_pick_lines))
-                    }
-                    if (state.showTransitCodeButton) TransitCodeButton(onEvent)
-                }
-            }
-        }
-    }
-}
-
-/** 乘车码：一点就开（默认平台直接打开，「每次询问」才弹选择），不藏、不用长按 */
-@Composable
-private fun TransitCodeButton(onEvent: (StopDetailEvent) -> Unit) {
-    FilledTonalIconButton(
-        onClick = { onEvent(StopDetailEvent.OpenTransitCode) },
-        modifier = Modifier.size(48.dp)
-    ) {
-        TrackrTheme.icons.Qr(contentDescription = stringResource(Res.string.transit_code))
-    }
 }
 
 // ------------------------------------------------------------------ 普通 / 选线：线路列表

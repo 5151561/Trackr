@@ -56,13 +56,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashRow
 import com.trackr.core.designsystem.component.dashboard.DashTile
-import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.feature.me.resources.me_data_source_add
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_back
@@ -102,32 +104,23 @@ fun DataSourceScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(DataSourceEvent.MessageShown(it)) } },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(
-                    title = stringResource(MeRes.string.me_data_source),
-                    subtitle = if (totalCount > 0) "DATA SOURCES · $totalCount" else "DATA SOURCES",
-                    back = { onEvent(DataSourceEvent.Back) },
-                    actions = { Spacer(Modifier.size(44.dp)) }
-                )
-            }, classic = {
-                TopAppBar(
-                    title = { Text(text = stringResource(MeRes.string.me_data_source), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(DataSourceEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
-                )
-            })
+            TrackrTopBar(
+                title = stringResource(MeRes.string.me_data_source),
+                bentoSubtitle = if (totalCount > 0) "DATA SOURCES · $totalCount" else "DATA SOURCES",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(DataSourceEvent.Back) },
+                ),
+                reserveBentoActionSlots = 1,
+                containerColor = colors.background,
+            )
         },
         bottomBar = {
-            SettingsActionBar("添加数据源", "btn_add_rule", leadingIcon = {
-                Icon(vectorResource(Res.drawable.ic_plus), null, Modifier.size(20.dp))
-            }) { onEvent(DataSourceEvent.AddRule) }
+            SettingsActionBar(
+                label = stringResource(MeRes.string.me_data_source_add),
+                tag = "btn_add_rule",
+                leadingIcon = { Icon(vectorResource(Res.drawable.ic_plus), null, Modifier.size(20.dp)) },
+            ) { onEvent(DataSourceEvent.AddRule) }
         }
     ) { innerPadding ->
         LazyColumn(

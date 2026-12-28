@@ -7,6 +7,11 @@
     <string name="route_map_skip">先不用</string>
     <string name="route_map_recenter">居中重置</string>
     <string name="route_detail_title">路线详情</string>
+    <string name="route_detail_edit">编辑路线</string>
+    <string name="route_edit_create_title">新建路线</string>
+    <string name="route_edit_add_leg">添加下一程</string>
+    <string name="route_edit_saving">保存中…</string>
+    <string name="route_edit_save">保存路线</string>
     <string name="route_detail_reminder">定时提醒</string>
     <string name="route_detail_rename">改名</string>
     <string name="route_detail_change_group">改分组</string>

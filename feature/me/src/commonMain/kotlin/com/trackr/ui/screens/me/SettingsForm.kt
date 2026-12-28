@@ -37,9 +37,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trackr.core.designsystem.component.TrackrBottomActionBar
-import com.trackr.core.designsystem.component.dashboard.DashButton
-import com.trackr.core.designsystem.component.dashboard.DashFooter
+import com.trackr.core.designsystem.component.TrackrActionBar
+import com.trackr.core.designsystem.component.TrackrActionButton
 import com.trackr.core.designsystem.component.dashboard.DashTile
 import com.trackr.core.designsystem.theme.TrackrTheme
 
@@ -51,23 +50,17 @@ internal fun SettingsActionBar(
     leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    TrackrTheme.kit.actionBar.Render(
-        classic = {
-            TrackrBottomActionBar {
-                Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag), enabled = enabled) {
-                    if (leadingIcon != null) {
-                        leadingIcon()
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(label)
-                }
-            }
-        },
-        bento = {
-            DashFooter {
-                DashButton(label, Modifier.weight(1f).testTag(tag), enabled = enabled, onClick = onClick)
-            }
-        }
+    TrackrActionBar(
+        buttons = listOf(
+            TrackrActionButton(
+                label = label,
+                modifier = Modifier.testTag(tag),
+                enabled = enabled,
+                fillWidth = true,
+                leadingIconContent = leadingIcon,
+                onClick = onClick,
+            )
+        ),
     )
 }
 

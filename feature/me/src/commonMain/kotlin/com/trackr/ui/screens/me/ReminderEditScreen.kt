@@ -49,9 +49,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TrackrActionBar
+import com.trackr.core.designsystem.component.TrackrActionButton
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.component.TrackrSwitch
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
+import com.trackr.feature.me.resources.me_reminder_save_short
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.eta
@@ -109,63 +114,44 @@ fun ReminderEditScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(ReminderEditEvent.MessageShown(it)) } },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop("编辑定时提醒", "SCHEDULE EDITOR", { onEvent(ReminderEditEvent.Back) }) {
-                    if (draft != null) DashIcon(Res.drawable.ic_delete, "删除提醒", Modifier.testTag("btn_delete_reminder"),
-                        tint = MaterialTheme.colorScheme.error) { onEvent(ReminderEditEvent.AskDelete) }
-                }
-            }, classic = {
-                TopAppBar(
-                    title = { Text(text = stringResource(MeRes.string.me_reminder_edit_title), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(ReminderEditEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    actions = {
-                        if (draft != null) {
-                            IconButton(
-                                onClick = { onEvent(ReminderEditEvent.AskDelete) },
-                                modifier = Modifier.testTag("btn_delete_reminder")
-                            ) {
-                                Icon(
-                                    imageVector = vectorResource(Res.drawable.ic_delete),
-                                    contentDescription = stringResource(MeRes.string.me_reminder_delete),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+            val deleteLabel = stringResource(MeRes.string.me_reminder_delete)
+            val topActions = if (draft != null) {
+                listOf(
+                    TrackrTopBarAction(
+                        icon = Res.drawable.ic_delete,
+                        contentDescription = deleteLabel,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("btn_delete_reminder"),
+                        onClick = { onEvent(ReminderEditEvent.AskDelete) },
                     )
                 )
-            })
+            } else emptyList()
+            TrackrTopBar(
+                title = stringResource(MeRes.string.me_reminder_edit_title),
+                bentoSubtitle = "SCHEDULE EDITOR",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(ReminderEditEvent.Back) },
+                ),
+                actions = topActions,
+                containerColor = MaterialTheme.colorScheme.surface,
+            )
         },
         bottomBar = {
             if (draft != null) {
-                TrackrTheme.kit.actionBar.Render(bento = {
-                    DashFooter {
-                        DashButton("SAVE SCHEDULE · 保存定时", Modifier.weight(1f).testTag("btn_save_reminder"),
-                            enabled = state.changed && !state.saving) { onEvent(ReminderEditEvent.Save) }
-                    }
-                }, classic = {
-                    TrackrBottomActionBar {
-                        Button(
-                            onClick = { onEvent(ReminderEditEvent.Save) },
+                TrackrActionBar(
+                    buttons = listOf(
+                        TrackrActionButton(
+                            label = stringResource(Res.string.action_save),
+                            bentoPrefix = "SAVE SCHEDULE",
+                            bentoLabel = stringResource(MeRes.string.me_reminder_save_short),
                             enabled = state.changed && !state.saving,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("btn_save_reminder")
-                        ) {
-                            Text(stringResource(Res.string.action_save))
-                        }
-                    }
-                })
+                            fillWidth = true,
+                            modifier = Modifier.testTag("btn_save_reminder"),
+                            onClick = { onEvent(ReminderEditEvent.Save) },
+                        )
+                    ),
+                )
             }
         }
     ) { innerPadding ->

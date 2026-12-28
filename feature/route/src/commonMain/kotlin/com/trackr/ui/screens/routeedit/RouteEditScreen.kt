@@ -62,8 +62,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.trackr.core.designsystem.component.TrackrBottomActionBar
+import com.trackr.core.designsystem.component.TrackrActionBar
+import com.trackr.core.designsystem.component.TrackrActionButton
+import com.trackr.core.designsystem.component.TrackrActionVariant
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.feature.route.resources.Res as RouteRes
+import com.trackr.feature.route.resources.route_detail_edit
+import com.trackr.feature.route.resources.route_edit_add_leg
+import com.trackr.feature.route.resources.route_edit_create_title
+import com.trackr.feature.route.resources.route_edit_save
+import com.trackr.feature.route.resources.route_edit_saving
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_save
 import com.trackr.core.designsystem.resources.group_none
@@ -136,66 +146,45 @@ fun RouteEditScreen(
             )
         },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(if (state.isEditing) "编辑路线" else "新建路线", "CUSTOM MULTI-LEG ROUTE",
-                    { onEvent(RouteEditEvent.Back) }) { Spacer(Modifier.width(44.dp)) }
-            }, classic = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = if (state.isEditing) "编辑路线" else "新建多段路线",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(RouteEditEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                )
-            })
+            TrackrTopBar(
+                title = stringResource(
+                    if (state.isEditing) RouteRes.string.route_detail_edit else RouteRes.string.route_edit_create_title
+                ),
+                bentoSubtitle = "CUSTOM MULTI-LEG ROUTE",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(RouteEditEvent.Back) },
+                ),
+                reserveBentoActionSlots = 1,
+                containerColor = MaterialTheme.colorScheme.surface,
+            )
         },
         bottomBar = {
-            TrackrTheme.kit.actionBar.Render(bento = {
-                DashFooter {
-                    DashButton(if (state.isSaving) "保存中…" else "SAVE ROUTE · 保存路线",
-                        Modifier.weight(1f).testTag("btn_save_route"), enabled = !state.isSaving) { onEvent(RouteEditEvent.Save) }
-                }
-            }, classic = {
-                TrackrBottomActionBar {
-                    OutlinedButton(
-                        onClick = { onEvent(RouteEditEvent.AddLeg) },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("btn_add_leg")
-                    ) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_plus),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+            val buttons = buildList {
+                if (!inlineAdd) {
+                    add(
+                        TrackrActionButton(
+                            label = stringResource(RouteRes.string.route_edit_add_leg),
+                            leadingIcon = Res.drawable.ic_plus,
+                            variant = TrackrActionVariant.Secondary,
+                            modifier = Modifier.testTag("btn_add_leg"),
+                            onClick = { onEvent(RouteEditEvent.AddLeg) },
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("添加下一程")
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { onEvent(RouteEditEvent.Save) },
-                        enabled = !state.isSaving,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("btn_save_route")
-                    ) {
-                        Text(if (state.isSaving) "保存中…" else stringResource(Res.string.action_save))
-                    }
+                    )
                 }
-            })
+                add(
+                    TrackrActionButton(
+                        label = stringResource(if (state.isSaving) RouteRes.string.route_edit_saving else Res.string.action_save),
+                        bentoPrefix = if (state.isSaving) null else "SAVE ROUTE",
+                        bentoLabel = if (state.isSaving) null else stringResource(RouteRes.string.route_edit_save),
+                        enabled = !state.isSaving,
+                        fillWidth = true,
+                        modifier = Modifier.testTag("btn_save_route"),
+                        onClick = { onEvent(RouteEditEvent.Save) },
+                    )
+                )
+            }
+            TrackrActionBar(buttons = buttons)
         }
     ) { innerPadding ->
         TrackrTheme.kit.routeEditor.Render(bento = {

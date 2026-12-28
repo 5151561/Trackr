@@ -33,8 +33,17 @@ private object BentoRenderer : SlotRenderer {
 @Immutable
 class HeaderRenderer internal constructor(delegate: SlotRenderer, val fixed: Boolean) : SlotRenderer by delegate
 
+/** 通用顶栏配置：仅向设计系统内部暴露样式，禁止业务页调用 `Render(classic, bento)`。 */
 @Immutable
-class ActionBarRenderer internal constructor(delegate: SlotRenderer, val addLegInForm: Boolean) : SlotRenderer by delegate
+class TopBarConfig internal constructor(internal val style: ComponentStyle) {
+    val fixed: Boolean get() = style == ComponentStyle.Bento
+}
+
+/** 通用底栏配置：仅向设计系统内部暴露样式，禁止业务页调用 `Render(classic, bento)`。 */
+@Immutable
+class ActionBarConfig internal constructor(internal val style: ComponentStyle) {
+    val addLegInForm: Boolean get() = style == ComponentStyle.Bento
+}
 
 @Immutable
 class CollectionRenderer internal constructor(
@@ -86,8 +95,8 @@ class TrackrComponentKit internal constructor(
     private fun header(slot: ComponentSlot) = HeaderRenderer(renderer(slot), get(slot) == ComponentStyle.Bento)
 
     val homeHeader = header(ComponentSlot.HomeHeader)
-    val topBar = header(ComponentSlot.TopBar)
-    val actionBar = ActionBarRenderer(renderer(ComponentSlot.ActionBar), get(ComponentSlot.ActionBar) == ComponentStyle.Bento)
+    val topBar = TopBarConfig(get(ComponentSlot.TopBar))
+    val actionBar = ActionBarConfig(get(ComponentSlot.ActionBar))
     val favorites = CollectionRenderer(
         renderer(ComponentSlot.Favorites),
         supportsHalfWidth = get(ComponentSlot.Favorites) == ComponentStyle.Bento,

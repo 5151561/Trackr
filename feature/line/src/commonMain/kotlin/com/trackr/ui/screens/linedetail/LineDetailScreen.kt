@@ -72,7 +72,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.trackr.core.designsystem.component.FullscreenErrorView
 import com.trackr.core.designsystem.component.FullscreenLoadingView
+import com.trackr.core.designsystem.component.TrackrActionBar
+import com.trackr.core.designsystem.component.TrackrActionButton
+import com.trackr.core.designsystem.component.TrackrActionIcon
+import com.trackr.core.designsystem.component.TrackrActionVariant
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
@@ -109,6 +116,9 @@ import com.trackr.feature.line.resources.line_detail_stop_count
 import com.trackr.feature.line.resources.line_detail_switching
 import com.trackr.feature.line.resources.line_detail_timetable
 import com.trackr.feature.line.resources.line_detail_track_this
+import com.trackr.feature.line.resources.line_detail_track_short
+import com.trackr.feature.line.resources.line_follow_heading
+import androidx.compose.material3.LocalContentColor
 import com.trackr.feature.line.resources.line_follow_next_none
 import com.trackr.feature.line.resources.line_follow_next_picker_desc
 import com.trackr.feature.line.resources.line_follow_next_picker_title
@@ -293,45 +303,47 @@ fun LineDetailScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(
-                    title = static?.line?.displayLineNameWithoutDiversion ?: state.lineNameHint,
-                    subtitle = static?.line?.endStop?.let { "开往  $it" }.orEmpty(),
-                    back = onBackClick,
-                    matrix = true,
-                    titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey).trackrLayoutTrace("shared_line_title"),
-                ) {
-                    if (static != null && state.selectedStop != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleFavorite),
-                            contentAlignment = Alignment.Center,
-                        ) {
+            val actionsEnabled = static != null && state.selectedStop != null
+            val favoriteLabel = stringResource(if (state.isFavorite) Res.string.action_unfavorite else Res.string.action_favorite)
+            val reminderLabel = stringResource(LineRes.string.line_detail_reminder)
+            val topActions = if (actionsEnabled || !compactTitle) {
+                listOf(
+                    TrackrTopBarAction(
+                        contentDescription = reminderLabel,
+                        enabled = actionsEnabled,
+                        iconContent = { size -> TrackrTheme.icons.Timer(contentDescription = reminderLabel, size = size) },
+                        onClick = onOpenReminder,
+                    ),
+                    TrackrTopBarAction(
+                        contentDescription = favoriteLabel,
+                        enabled = actionsEnabled,
+                        iconContent = { size ->
                             FavoriteStarIcon(
                                 isFavorite = state.isFavorite,
-                                contentDescription = if (state.isFavorite) "取消收藏" else "收藏",
+                                contentDescription = favoriteLabel,
                                 activeTint = MaterialTheme.colorScheme.primary,
-                                inactiveTint = MaterialTheme.colorScheme.onSurface,
-                                size = 20.dp,
+                                inactiveTint = LocalContentColor.current,
+                                size = size,
                             )
-                        }
-                        DashIcon(Res.drawable.ic_clock, "定时提醒", onClick = onOpenReminder)
-                    }
-                }
-            }, classic = {
-                LineTopBar(
-                    title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
-                    isFavorite = state.isFavorite,
-                    actionsEnabled = static != null && state.selectedStop != null,
-                    sharedLineKey = sharedLineKey,
-                    onBack = onBackClick,
-                    onReminder = onOpenReminder,
-                    onToggleFavorite = onToggleFavorite
+                        },
+                        onClick = onToggleFavorite,
+                    ),
                 )
-            })
+            } else emptyList()
+            TrackrTopBar(
+                title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
+                bentoSubtitle = static?.line?.endStop?.let { stringResource(LineRes.string.line_follow_heading, it) }.orEmpty(),
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = onBackClick,
+                ),
+                actions = topActions,
+                matrixTitle = true,
+                titleModifier = Modifier.trackrSharedBounds(key = sharedLineKey).trackrLayoutTrace("shared_line_title"),
+                classicTitleWeight = FontWeight.Black,
+                classicTitleFontSize = 22.sp,
+                containerColor = MaterialTheme.colorScheme.background,
+            )
         },
         bottomBar = {
             if (static != null) {
@@ -813,50 +825,6 @@ private fun FollowUpPickerRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LineTopBar(
-    title: String,
-    isFavorite: Boolean,
-    actionsEnabled: Boolean,
-    sharedLineKey: TrackrSharedKey.LineBadge? = null,
-    onBack: () -> Unit,
-    onReminder: () -> Unit,
-    onToggleFavorite: () -> Unit
-) {
-    TopAppBar(
-        title = {
-            Text(
-                text = title,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.trackrSharedBounds(key = sharedLineKey).trackrLayoutTrace("shared_line_title")
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.action_back))
-            }
-        },
-        actions = {
-            IconButton(onClick = onReminder, enabled = actionsEnabled) {
-                TrackrTheme.icons.Timer(
-                    contentDescription = stringResource(LineRes.string.line_detail_reminder),
-                )
-            }
-            IconButton(onClick = onToggleFavorite, enabled = actionsEnabled) {
-                FavoriteStarIcon(
-                    isFavorite = isFavorite,
-                    contentDescription = if (isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-    )
-}
-
 /** 「始发 → 终点」+「运营 05:30–23:30 · 票价 2元 · 共 24 站 · 时刻表 ›」。只读静态部分，轮询时不重组 */
 @Composable
 private fun DirectionHeader(
@@ -1116,124 +1084,60 @@ private fun LineBottomBar(
     onSwitchDirection: () -> Unit,
     onOpenTransitCode: () -> Unit
 ) {
-    TrackrTheme.kit.actionBar.Render(bento = {
-        DashFooter {
-            DashButton(if (isTracking) "结束追踪" else "追踪",
-                Modifier.weight(1f), enabled = isTracking || canTrack, onClick = onToggleTracking)
-            if (canSwitchDirection) {
-                if (isSwitchingDirection) CircularProgressIndicator(Modifier.size(36.dp))
-                else DashIcon(Res.drawable.ic_swap, "换向", size = 56, onClick = onSwitchDirection)
-            }
-            if (showTransitCode) {
-                Surface(onClick = onOpenTransitCode, shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
-                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                        TrackrTheme.icons.Qr("乘车码", size = 22.dp)
-                    }
-                }
-            }
+    val primaryButton = if (isTracking) {
+        TrackrActionButton(
+            label = stringResource(Res.string.action_end_tracking),
+            variant = TrackrActionVariant.DestructiveOutlined,
+            enabled = true,
+            fillWidth = true,
+            onClick = onToggleTracking,
+        )
+    } else {
+        TrackrActionButton(
+            label = stringResource(LineRes.string.line_detail_track_this),
+            bentoLabel = stringResource(LineRes.string.line_detail_track_short),
+            leadingIcon = Res.drawable.ic_play,
+            variant = TrackrActionVariant.Primary,
+            enabled = canTrack,
+            fillWidth = true,
+            onClick = onToggleTracking,
+        )
+    }
+    val switchLabel = stringResource(LineRes.string.line_detail_reverse)
+    val switchingLabel = stringResource(LineRes.string.line_detail_switching)
+    val transitCodeLabel = stringResource(Res.string.transit_code)
+    val trailingIcons = buildList {
+        if (canSwitchDirection) {
+            add(
+                TrackrActionIcon(
+                    contentDescription = switchLabel,
+                    icon = Res.drawable.ic_swap,
+                    enabled = !isSwitchingDirection,
+                    loading = isSwitchingDirection,
+                    stateDescription = if (isSwitchingDirection) switchingLabel else null,
+                    onClick = onSwitchDirection,
+                )
+            )
         }
-    }, classic = {
-        val switchDirectionLabel = stringResource(LineRes.string.line_detail_reverse)
-        val switchingDirectionLabel = stringResource(LineRes.string.line_detail_switching)
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                // 三钮并排时缝隙收窄，320dp 小屏也放得下「追踪这班车」
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isTracking) {
-                    OutlinedButton(
-                        onClick = onToggleTracking,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.action_end_tracking),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = onToggleTracking,
-                        enabled = canTrack,
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                    ) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_play),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(LineRes.string.line_detail_track_this),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
-                if (canSwitchDirection) {
-                    FilledTonalIconButton(
-                        onClick = onSwitchDirection,
-                        enabled = !isSwitchingDirection,
-                        shape = CircleShape,
-                        // 语义挂在按钮上：转圈时图标没了，读屏也还能读出「换向 · 换向中」
-                        modifier = Modifier
-                            .size(52.dp)
-                            .semantics {
-                                contentDescription = switchDirectionLabel
-                                if (isSwitchingDirection) stateDescription = switchingDirectionLabel
-                            }
-                    ) {
-                        if (isSwitchingDirection) {
-                            // 换向要重新拉反向线路：转圈 + 禁用，挡住连点（否则会连改两次线路）
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clearAndSetSemantics { }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_swap),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
-                if (showTransitCode) {
-                    FilledTonalIconButton(
-                        onClick = onOpenTransitCode,
-                        shape = CircleShape,
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        TrackrTheme.icons.Qr(
-                            contentDescription = stringResource(Res.string.transit_code),
-                            size = 24.dp,
-                        )
-                    }
-                }
-            }
+        if (showTransitCode) {
+            add(
+                TrackrActionIcon(
+                    contentDescription = transitCodeLabel,
+                    iconContent = { size -> TrackrTheme.icons.Qr(contentDescription = null, size = size) },
+                    onClick = onOpenTransitCode,
+                )
+            )
         }
-    })
+    }
+    TrackrActionBar(
+        buttons = listOf(primaryButton),
+        trailingIcons = trailingIcons,
+        classicElevated = true,
+        classicUseNavigationBarsOnly = true,
+        classicButtonHeight = 52.dp,
+        classicButtonBold = true,
+        // 三钮并排时缝隙收窄，320dp 小屏也放得下「追踪这班车」
+        classicHorizontalSpacing = 8.dp,
+        classicContentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    )
 }

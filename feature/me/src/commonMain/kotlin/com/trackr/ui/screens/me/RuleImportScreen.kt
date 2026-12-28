@@ -51,12 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashChip
 import com.trackr.core.designsystem.component.dashboard.DashRow
-import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.component.dashboard.SignalDot
 import com.trackr.core.designsystem.resources.Res
+import com.trackr.feature.me.resources.Res as MeRes
+import com.trackr.feature.me.resources.me_data_source_add
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_place
@@ -101,27 +104,16 @@ fun RuleImportScreen(
         containerColor = colors.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(
-                    title = "添加数据源",
-                    subtitle = "ADD DATA SOURCE",
-                    back = { onEvent(RuleImportEvent.Back) },
-                    actions = { Spacer(Modifier.size(44.dp)) }
-                )
-            }, classic = {
-                TopAppBar(
-                    title = { Text(text = "添加数据源", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(RuleImportEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
-                )
-            })
+            TrackrTopBar(
+                title = stringResource(MeRes.string.me_data_source_add),
+                bentoSubtitle = "ADD DATA SOURCE",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(RuleImportEvent.Back) },
+                ),
+                reserveBentoActionSlots = 1,
+                containerColor = colors.background,
+            )
         },
         bottomBar = {
             if (selectedTab == AddSourceTab.RULE) {

@@ -231,16 +231,24 @@ fun DashTile(
 @Composable
 fun DashIcon(
     icon: DrawableResource, label: String, modifier: Modifier = Modifier,
-    inverse: Boolean = false, size: Int = 44,
+    inverse: Boolean = false, size: Int = 44, enabled: Boolean = true,
     color: Color = if (inverse) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surface,
     tint: Color = if (inverse) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
-    Box(modifier.size(size.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick),
+    val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.38f)
+    Box(modifier.size(size.dp).clip(CircleShape).background(color)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Icon(vectorResource(icon), label, Modifier.size(if (size < 40) 16.dp else 20.dp), tint = tint)
+        Icon(vectorResource(icon), label, Modifier.size(if (size < 40) 16.dp else 20.dp), tint = effectiveTint)
     }
 }
+
+@Composable
+internal fun Modifier.dashTopBarChrome(): Modifier = this
+    .fillMaxWidth()
+    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
 
 @Composable
 fun DashTop(
@@ -248,9 +256,7 @@ fun DashTop(
     badge: String = "", titleModifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
-    DashRow(Modifier.fillMaxWidth().background(colors.background)
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
+    DashRow(Modifier.background(colors.background).dashTopBarChrome()) {
         if (back == null) {
             DashTitle(title, titleModifier, size = 26)
             if (badge.isNotBlank()) DashChip(badge, selected = true)

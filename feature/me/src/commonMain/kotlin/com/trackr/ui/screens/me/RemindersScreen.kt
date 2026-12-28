@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.component.TrackrSwitch
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.resources.ic_plus
@@ -137,57 +139,35 @@ fun RemindersScreen(
             ) { onEvent(RemindersEvent.MessageShown(it)) }
         },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop("定时", badge = "${state.enabledCount} ACTIVE") {
-                    DashIcon(Res.drawable.ic_plus, "新建定时", Modifier.testTag(RemindersTags.FAB_ADD), inverse = true) {
-                        showTargetPicker = true
-                    }
+            val badgeText = if (state.reminders.isNotEmpty()) {
+                if (state.enabledCount > 0) {
+                    stringResource(MeRes.string.reminders_active_count, state.enabledCount)
+                } else {
+                    stringResource(MeRes.string.reminders_none_active)
                 }
-            }, classic = {
-                LargeTopAppBar(
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = stringResource(MeRes.string.reminders_title),
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (state.reminders.isNotEmpty()) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (state.enabledCount > 0) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    }
-                                ) {
-                                    Text(
-                                        text = if (state.enabledCount > 0) {
-                                            stringResource(MeRes.string.reminders_active_count, state.enabledCount)
-                                        } else {
-                                            stringResource(MeRes.string.reminders_none_active)
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (state.enabledCount > 0) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            } else ""
+            val addLabel = stringResource(MeRes.string.reminders_fab_add)
+            TrackrTopBar(
+                title = stringResource(MeRes.string.reminders_title),
+                badge = badgeText,
+                bentoBadge = "${state.enabledCount} ACTIVE",
+                classicBadgeActive = state.enabledCount > 0,
+                actions = if (compactTitle) {
+                    listOf(
+                        TrackrTopBarAction(
+                            icon = Res.drawable.ic_plus,
+                            contentDescription = addLabel,
+                            inverse = true,
+                            modifier = Modifier.testTag(RemindersTags.FAB_ADD),
+                            onClick = { showTargetPicker = true },
+                        )
                     )
-                )
-            })
+                } else emptyList(),
+                large = true,
+                scrollBehavior = scrollBehavior,
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
         },
         floatingActionButton = {
             if (!compactTitle) ExtendedFloatingActionButton(

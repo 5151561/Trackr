@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.TrackrTopBar
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_cancel
 import com.trackr.core.designsystem.resources.ic_chevron_right
@@ -139,18 +140,14 @@ fun MeScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages, Modifier.padding(bottom = LocalBottomBarHeight.current)) { onEvent(MeEvent.MessageShown(it)) } },
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop("我的", badge = state.versionName?.let { "V$it" }.orEmpty())
-            }, classic = {
-                LargeTopAppBar(
-                    title = { Text(text = stringResource(MeRes.string.me_title), fontWeight = FontWeight.Bold) },
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                    )
-                )
-            })
+            TrackrTopBar(
+                title = stringResource(MeRes.string.me_title),
+                bentoBadge = state.versionName?.let { "V$it" }.orEmpty(),
+                large = true,
+                scrollBehavior = scrollBehavior,
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
         }
     ) { innerPadding ->
         LazyColumn(

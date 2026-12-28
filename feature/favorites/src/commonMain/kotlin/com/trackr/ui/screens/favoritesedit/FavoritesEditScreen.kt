@@ -80,6 +80,9 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarAction
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
 import com.trackr.core.designsystem.resources.action_cancel
@@ -188,31 +191,25 @@ fun FavoritesEditScreen(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop("编辑收藏", "GROUPS · LONG-PRESS TO REORDER", { onEvent(FavoritesEditEvent.Back) }) {
-                    DashIcon(Res.drawable.ic_check, "完成", inverse = true) { onEvent(FavoritesEditEvent.Done) }
-                }
-            }, classic = {
-                TopAppBar(
-                    title = { Text(text = stringResource(FavoritesRes.string.fav_edit_title), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { onEvent(FavoritesEditEvent.Back) }) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    actions = {
-                        TextButton(onClick = { onEvent(FavoritesEditEvent.Done) }) {
-                            Text(stringResource(Res.string.action_done))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+            val doneLabel = stringResource(Res.string.action_done)
+            TrackrTopBar(
+                title = stringResource(FavoritesRes.string.fav_edit_title),
+                bentoSubtitle = "GROUPS · LONG-PRESS TO REORDER",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(FavoritesEditEvent.Back) },
+                ),
+                actions = listOf(
+                    TrackrTopBarAction(
+                        icon = Res.drawable.ic_check,
+                        contentDescription = doneLabel,
+                        label = doneLabel,
+                        inverse = true,
+                        onClick = { onEvent(FavoritesEditEvent.Done) },
                     )
-                )
-            })
+                ),
+                containerColor = MaterialTheme.colorScheme.surface,
+            )
         }
     ) { innerPadding ->
         LazyColumn(

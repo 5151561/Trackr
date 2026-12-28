@@ -40,9 +40,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackr.core.designsystem.component.TrackrTopBar
+import com.trackr.core.designsystem.component.TrackrTopBarNavigation
 import com.trackr.core.designsystem.component.dashboard.DashButton
 import com.trackr.core.designsystem.component.dashboard.DashTile
-import com.trackr.core.designsystem.component.dashboard.DashTop
 import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
@@ -98,26 +99,16 @@ fun AmapKeyScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { MeMessageHost(state.userMessages) { onEvent(AmapKeyEvent.MessageShown(it)) } },
         topBar = {
-            val title = stringResource(MeRes.string.me_amap_title)
-            val back = { onEvent(AmapKeyEvent.Back) }
-            TrackrTheme.kit.topBar.Render(bento = {
-                DashTop(title, subtitle = "AMAP KEY", back = back) { Spacer(Modifier.size(44.dp)) }
-            }, classic = {
-                TopAppBar(
-                    title = { Text(text = title, fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = back) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_back),
-                                contentDescription = stringResource(Res.string.action_back)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                )
-            })
+            TrackrTopBar(
+                title = stringResource(MeRes.string.me_amap_title),
+                bentoSubtitle = "AMAP KEY",
+                navigation = TrackrTopBarNavigation(
+                    contentDescription = stringResource(Res.string.action_back),
+                    onClick = { onEvent(AmapKeyEvent.Back) },
+                ),
+                reserveBentoActionSlots = 1,
+                containerColor = MaterialTheme.colorScheme.surface,
+            )
         },
         bottomBar = {
             SettingsActionBar(stringResource(MeRes.string.me_amap_save), "btn_amap_key_save", state.canSave) {
