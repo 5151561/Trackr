@@ -16,13 +16,16 @@ import com.trackr.ui.screens.search.SearchViewModel
 import com.trackr.ui.screens.stopdetail.ChooseBoardedBusViewModel
 import com.trackr.ui.screens.stopdetail.StopDetailViewModel
 import com.trackr.feature.bus.busModule
+import com.trackr.feature.datasource.dataSourceModule
 import com.trackr.feature.favorites.favoritesModule
 import com.trackr.feature.line.lineModule
 import com.trackr.feature.me.meModule
+import com.trackr.feature.reminders.remindersModule
 import com.trackr.feature.route.routeAndroidModule
 import com.trackr.feature.route.routeModule
 import com.trackr.feature.search.searchModule
 import com.trackr.feature.stop.stopModule
+import com.trackr.feature.theme.themeModule
 import kotlinx.coroutines.CoroutineDispatcher
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -120,6 +123,15 @@ class KoinGraphVerifyTest {
     fun meModule_verify() = verifyModule(meModule)
 
     @Test
+    fun remindersModule_verify() = verifyModule(remindersModule)
+
+    @Test
+    fun dataSourceModule_verify() = verifyModule(dataSourceModule)
+
+    @Test
+    fun themeModule_verify() = verifyModule(themeModule)
+
+    @Test
     fun platformUiModule_verify() = verifyModule(platformUiModule)
 
     @Test
@@ -128,7 +140,8 @@ class KoinGraphVerifyTest {
         assertEquals(
             listOf(
                 appModule, platformBridgeModule, routeDataModule, appShellModule, busModule, searchModule, stopModule,
-                lineModule, routeModule, favoritesModule, meModule, routeAndroidModule, platformUiModule
+                lineModule, routeModule, favoritesModule, meModule, remindersModule, dataSourceModule, themeModule,
+                routeAndroidModule, platformUiModule
             ),
             appModules
         )

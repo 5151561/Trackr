@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/theme 的页面文案。 -->
+<resources>
+    <string name="me_theme_system">跟随系统</string>
+    <string name="me_theme_light">浅色</string>
+    <string name="me_theme_dark">深色</string>
+</resources>

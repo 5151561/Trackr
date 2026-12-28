@@ -9,12 +9,16 @@ import com.trackr.core.data.route.FavoritesGroupDataFix
 import com.trackr.core.data.route.RouteAlignmentService
 import com.trackr.core.data.route.RouteGroupSaver
 import com.trackr.feature.bus.busModule
+import com.trackr.feature.datasource.dataSourceModule
 import com.trackr.feature.favorites.favoritesModule
 import com.trackr.feature.line.lineModule
 import com.trackr.feature.me.meModule
+import com.trackr.feature.reminders.remindersModule
 import com.trackr.feature.route.routeModule
 import com.trackr.feature.search.searchModule
 import com.trackr.feature.stop.stopModule
+import com.trackr.feature.theme.themeModule
+import com.trackr.ui.screens.me.MeNotices
 import com.trackr.app.AppShellViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -35,9 +39,11 @@ val routeDataModule: Module = module {
     single { FavoritesGroupDataFix(groupRepository = get(), alignment = get(), migrationFlags = get()) }
 }
 
-/** 根级壳状态（界面模式、字号提示）；TrackrRoot 在 Activity 级取 */
+/** 根级壳状态（界面模式、字号提示、跨页一次性提示）；TrackrRoot 在 Activity 级取 */
 val appShellModule: Module = module {
     viewModel { AppShellViewModel(settings = get()) }
+    // 编辑页保存 / 删除后的提示交给「我的」/「定时」/「数据源」/「主题」等页显示
+    single { MeNotices() }
 }
 
 /** 平台 UI 注入：Android Material 底栏、iOS UIKit 底栏。 */
@@ -58,4 +64,7 @@ val trackrModules: List<Module>
         routeModule,
         favoritesModule,
         meModule,
+        remindersModule,
+        dataSourceModule,
+        themeModule,
     ) + platformFeatureModules

@@ -28,7 +28,7 @@ class ThemeBoundary {
 
     static List<String> check(KtFile file, String path) {
         var errors = new ArrayList<String>();
-        boolean editor = path.matches("feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me/(ThemeSettingsScreen|ThemeSettingsViewModel|DashboardPreview|ComponentPicker)\\.kt");
+        boolean editor = path.matches("feature/theme/src/commonMain/kotlin/com/trackr/ui/screens/me/(ThemeSettingsScreen|ThemeSettingsViewModel|DashboardPreview|ComponentPicker)\\.kt");
         var aliases = new HashMap<String, String>();
         for (var directive : file.getImportDirectives()) {
             if (directive.getAliasName() != null && directive.getImportedFqName() != null)

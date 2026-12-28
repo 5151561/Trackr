@@ -27,7 +27,10 @@ import com.trackr.feature.bus.elder.ElderArrivalAlertHost
 import com.trackr.feature.bus.elderBusEntries
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.feature.line.elderLineEntries
+import com.trackr.feature.datasource.dataSourceEntries
 import com.trackr.feature.me.meEntries
+import com.trackr.feature.reminders.remindersEntries
+import com.trackr.feature.theme.themeEntries
 import com.trackr.feature.route.routeEntries
 import com.trackr.feature.search.elderSearchEntries
 import com.trackr.feature.stop.elderStopEntries
@@ -129,4 +132,7 @@ private fun EntryProviderScope<NavKey>.elderEntries(navigator: ElderNavigator) {
     elderStopEntries(navigator)
     routeEntries(navigator)
     meEntries(navigator)
+    remindersEntries(navigator)
+    dataSourceEntries(navigator)
+    themeEntries(navigator)
 }

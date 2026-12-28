@@ -7,7 +7,6 @@ import com.trackr.core.model.CustomSourceMode
 import com.trackr.core.model.EngineMode
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.UiMode
 import com.trackr.core.testing.FakeAmapKeyRepository
@@ -374,36 +373,11 @@ class MeViewModelTest {
     }
 
     @Test
-    fun reminderTexts_shortForms() {
-        assertEquals("仅一次", shortRepeatText(emptySet()))
-        assertEquals("工作日", shortRepeatText(setOf(1, 2, 3, 4, 5)))
-        assertEquals("每天", shortRepeatText((1..7).toSet()))
-        assertEquals("周末", shortRepeatText(setOf(6, 7)))
-        assertEquals("周一、三", shortRepeatText(setOf(3, 1)))
-        assertEquals("工作日 07:05 · 325", reminderSummary(reminder("a", hour = 7, minute = 5, lineName = "325")))
-    }
-
-    @Test
     fun amapKeyStatusText_coversThreeStates() {
         assertEquals("未配置", amapKeyStatusText(hasMapKey = false, canShowMap = false))
         assertEquals("仅路线规划", amapKeyStatusText(hasMapKey = true, canShowMap = false))
         assertEquals("地图与规划可用", amapKeyStatusText(hasMapKey = true, canShowMap = true))
     }
-
-    private fun reminder(id: String, hour: Int, minute: Int, lineName: String) = ScheduledReminder(
-        id = id,
-        hour = hour,
-        minute = minute,
-        cityId = "034",
-        cityName = "上海",
-        lineId = "line_$id",
-        lineName = lineName,
-        direction = 0,
-        endStopName = "人民广场",
-        targetStopId = "stop_05",
-        targetStopName = "南京东路",
-        targetOrder = 5
-    )
 }
 
 /** 实时活动通知的 Fake：默认小米、未开权限 */

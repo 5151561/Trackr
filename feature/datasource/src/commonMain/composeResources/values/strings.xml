@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- feature/datasource 的页面文案。 -->
+<resources>
+    <string name="me_data_source">数据来源</string>
+    <string name="me_data_source_add">添加数据源</string>
+    <string name="me_ds_active_classic">使用中 · %1$s</string>
+    <string name="me_ds_active_single_classic">使用中</string>
+    <string name="me_ds_active_bento">ACTIVE · 使用中</string>
+    <string name="me_ds_inactive_classic">未启用</string>
+    <string name="me_ds_inactive_bento">INACTIVE · 未启用</string>
+    <string name="me_ds_active_desc_bento">当前正用于全部实时公交查询</string>
+    <string name="me_ds_inactive_desc_bento">点击右侧按钮切换为当前数据源</string>
+    <string name="me_ds_disconnect">停用</string>
+    <string name="me_ds_activate">设为使用中</string>
+    <string name="me_ds_detail">查看详情</string>
+    <string name="me_ds_type_rule">JSON 规则</string>
+    <string name="me_ds_type_rule_short">规则</string>
+    <string name="me_ds_type_protocol">PROTOCOL V1</string>
+    <string name="me_ds_self_hosted">自建服务</string>
+    <string name="me_ds_other_classic">已添加 · 点圆点切换，点卡片看详情</string>
+    <string name="me_ds_other_bento_with_active">OTHER SOURCES · 已添加</string>
+    <string name="me_ds_other_bento_none_active">SOURCES · 已添加</string>
+    <string name="me_ds_other_bento_hint">点圆点切换 · 点卡片看详情</string>
+</resources>

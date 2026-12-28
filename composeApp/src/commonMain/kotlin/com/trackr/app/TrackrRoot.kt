@@ -72,7 +72,10 @@ import com.trackr.core.navigation.rememberNavigationState
 import com.trackr.feature.bus.busEntries
 import com.trackr.feature.favorites.favoritesEntries
 import com.trackr.feature.line.lineEntries
+import com.trackr.feature.datasource.dataSourceEntries
 import com.trackr.feature.me.meEntries
+import com.trackr.feature.reminders.remindersEntries
+import com.trackr.feature.theme.themeEntries
 import com.trackr.feature.route.routeEntries
 import com.trackr.feature.search.searchEntries
 import com.trackr.feature.stop.stopEntries
@@ -410,6 +413,9 @@ private fun TrackrNavApp(
             lineEntries(navigator)
             stopEntries(navigator)
             meEntries(navigator)
+            remindersEntries(navigator)
+            dataSourceEntries(navigator)
+            themeEntries(navigator)
             favoritesEntries(navigator)
         }
     }

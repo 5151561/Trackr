@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from xml.etree import ElementTree
 
-EDITOR = Path('feature/me/src/commonMain/kotlin/com/trackr/ui/screens/me')
+EDITOR = Path('feature/theme/src/commonMain/kotlin/com/trackr/ui/screens/me')
 GLOBAL = re.compile(r'\b(?:isDashboard|isBento|PageStyle|pageStyle|CardLayoutStyle|cardLayoutOverride|adaptiveTileItems)\b')
 IDENTITY = re.compile(r'\b(?:baseStyle|VisualStyle|ThemePackRegistry|\w+ThemePack|supportsDynamicColor|defaultHeroStyle|paletteOverride)\b|TrackrTheme\s*\.\s*resolved\b')
 INFER = re.compile(r'(?:colorScheme\.\w+|cardCornerRadius|inverseAccent|\.heroStyle)\s*(?:==|!=|>=|<=|>|<)')
