@@ -73,6 +73,28 @@ import com.trackr.feature.route.resources.route_plan_to_hint
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
+private data class RouteSearchFieldModel(
+    val value: String,
+    val placeholder: String,
+    val clearDescription: String,
+    val highlightValue: String,
+    val inputTag: String,
+    val imeAction: ImeAction,
+    val onValueChange: (String) -> Unit,
+    val onClear: () -> Unit,
+    val onSearch: () -> Unit,
+    val onFocusChanged: (Boolean) -> Unit,
+)
+
+private data class RouteSearchConsoleModel(
+    val origin: RouteSearchFieldModel,
+    val dest: RouteSearchFieldModel,
+    val swapDescription: String,
+    val submitDescription: String,
+    val onSwap: () -> Unit,
+    val onSubmit: () -> Unit,
+)
+
 /** 顶部悬浮搜索岛：起点 / 终点两行 + 互换 + 规划，下面是输入提示 */
 @Composable
 internal fun SearchConsole(
@@ -100,132 +122,44 @@ internal fun SearchConsole(
     // 已经弹出「我的位置」时不再叠别的提示；提示只给正在编辑的那个框，避免旧结果串台
     val visibleTips = if (myLocationField == null && tipsField == focusedField) tips else emptyList()
 
+    val myLocationLabel = stringResource(RouteRes.string.route_plan_my_location)
+    val consoleModel = RouteSearchConsoleModel(
+        origin = RouteSearchFieldModel(
+            value = originText,
+            placeholder = stringResource(RouteRes.string.route_plan_from_hint),
+            clearDescription = stringResource(RouteRes.string.route_plan_clear_from),
+            highlightValue = myLocationLabel,
+            inputTag = "input_origin",
+            imeAction = ImeAction.Default,
+            onValueChange = { onEvent(RoutePlanEvent.OriginChanged(it)) },
+            onClear = { onEvent(RoutePlanEvent.ClearOrigin) },
+            onSearch = {},
+            onFocusChanged = { originFocused = it },
+        ),
+        dest = RouteSearchFieldModel(
+            value = destText,
+            placeholder = stringResource(RouteRes.string.route_plan_to_hint),
+            clearDescription = stringResource(RouteRes.string.route_plan_clear_to),
+            highlightValue = myLocationLabel,
+            inputTag = "input_dest",
+            imeAction = ImeAction.Search,
+            onValueChange = { onEvent(RoutePlanEvent.DestChanged(it)) },
+            onClear = { onEvent(RoutePlanEvent.ClearDest) },
+            onSearch = { onEvent(RoutePlanEvent.Submit) },
+            onFocusChanged = { destFocused = it },
+        ),
+        swapDescription = stringResource(RouteRes.string.route_plan_swap),
+        submitDescription = stringResource(RouteRes.string.route_plan_go),
+        onSwap = { onEvent(RoutePlanEvent.SwapOriginDest) },
+        onSubmit = { onEvent(RoutePlanEvent.Submit) },
+    )
+
     val consoleShape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
     Column(modifier = modifier) {
         TrackrTheme.kit.routeSearch.Render(bento = {
-            DashTile(Modifier.testTag("top_search_console"), gap = 12) {
-                DashRow(gap = 12) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlaceInputRow(originText, "起点", MaterialTheme.colorScheme.onSurface, "input_origin", "清空起点",
-                            ImeAction.Default, { onEvent(RoutePlanEvent.OriginChanged(it)) },
-                            { onEvent(RoutePlanEvent.ClearOrigin) }, {}, { originFocused = it })
-                        PlaceInputRow(destText, "终点", MaterialTheme.colorScheme.secondary, "input_dest", "清空终点",
-                            ImeAction.Search, { onEvent(RoutePlanEvent.DestChanged(it)) },
-                            { onEvent(RoutePlanEvent.ClearDest) }, { onEvent(RoutePlanEvent.Submit) }, { destFocused = it })
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DashIcon(
-                            Res.drawable.ic_swap_vertical, stringResource(RouteRes.string.route_plan_swap),
-                            Modifier.testTag("btn_swap_origin_dest"), color = MaterialTheme.colorScheme.background
-                        ) { onEvent(RoutePlanEvent.SwapOriginDest) }
-                        DashIcon(
-                            Res.drawable.ic_search, stringResource(RouteRes.string.route_plan_go),
-                            Modifier.testTag("btn_trigger_plan"), inverse = true
-                        ) { onEvent(RoutePlanEvent.Submit) }
-                    }
-                }
-            }
+            RouteSearchBento(consoleModel)
         }, classic = {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(elevation = 8.dp, shape = consoleShape)
-                    .testTag("top_search_console"),
-                shape = consoleShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PlaceInputRow(
-                            value = originText,
-                            placeholder = stringResource(RouteRes.string.route_plan_from_hint),
-                            dotColor = MaterialTheme.extendedColors.success,
-                            inputTag = "input_origin",
-                            clearDescription = stringResource(RouteRes.string.route_plan_clear_from),
-                            imeAction = ImeAction.Default,
-                            onValueChange = { onEvent(RoutePlanEvent.OriginChanged(it)) },
-                            onClear = { onEvent(RoutePlanEvent.ClearOrigin) },
-                            onSearch = {},
-                            onFocusChanged = { originFocused = it },
-                            // 选中的「我的位置」用主色写，让用户看见它真的在生效
-                            highlightValue = stringResource(RouteRes.string.route_plan_my_location)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 20.dp)
-                                .height(0.8.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                        )
-
-                        PlaceInputRow(
-                            value = destText,
-                            placeholder = stringResource(RouteRes.string.route_plan_to_hint),
-                            dotColor = MaterialTheme.colorScheme.error,
-                            inputTag = "input_dest",
-                            clearDescription = stringResource(RouteRes.string.route_plan_clear_to),
-                            imeAction = ImeAction.Search,
-                            onValueChange = { onEvent(RoutePlanEvent.DestChanged(it)) },
-                            onClear = { onEvent(RoutePlanEvent.ClearDest) },
-                            onSearch = { onEvent(RoutePlanEvent.Submit) },
-                            onFocusChanged = { destFocused = it },
-                            highlightValue = stringResource(RouteRes.string.route_plan_my_location)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    // 互换 / 规划上下叠放，和两行输入对齐（7d1cc92 压成横排后用户要求恢复原高度）
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(
-                            onClick = { onEvent(RoutePlanEvent.SwapOriginDest) },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                .testTag("btn_swap_origin_dest")
-                        ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_swap_vertical),
-                                contentDescription = stringResource(RouteRes.string.route_plan_swap),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { onEvent(RoutePlanEvent.Submit) },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .testTag("btn_trigger_plan")
-                        ) {
-                            Icon(
-                                imageVector = vectorResource(Res.drawable.ic_search),
-                                contentDescription = stringResource(RouteRes.string.route_plan_go),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            RouteSearchClassic(consoleModel, consoleShape)
         })
 
         AnimatedVisibility(
@@ -244,19 +178,116 @@ internal fun SearchConsole(
 }
 
 @Composable
+private fun RouteSearchBento(model: RouteSearchConsoleModel) {
+    DashTile(Modifier.testTag("top_search_console"), gap = 12) {
+        DashRow(gap = 12) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlaceInputRow(model.origin, MaterialTheme.colorScheme.onSurface)
+                PlaceInputRow(model.dest, MaterialTheme.colorScheme.secondary)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DashIcon(
+                    Res.drawable.ic_swap_vertical,
+                    model.swapDescription,
+                    Modifier.testTag("btn_swap_origin_dest"),
+                    color = MaterialTheme.colorScheme.background,
+                    onClick = model.onSwap,
+                )
+                DashIcon(
+                    Res.drawable.ic_search,
+                    model.submitDescription,
+                    Modifier.testTag("btn_trigger_plan"),
+                    inverse = true,
+                    onClick = model.onSubmit,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouteSearchClassic(model: RouteSearchConsoleModel, consoleShape: RoundedCornerShape) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 8.dp, shape = consoleShape)
+            .testTag("top_search_console"),
+        shape = consoleShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PlaceInputRow(model.origin, MaterialTheme.extendedColors.success)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp)
+                        .height(0.8.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                )
+
+                PlaceInputRow(model.dest, MaterialTheme.colorScheme.error)
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // 互换 / 规划上下叠放，和两行输入对齐（7d1cc92 压成横排后用户要求恢复原高度）
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = model.onSwap,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .testTag("btn_swap_origin_dest")
+                ) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_swap_vertical),
+                        contentDescription = model.swapDescription,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = model.onSubmit,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .testTag("btn_trigger_plan")
+                ) {
+                    Icon(
+                        imageVector = vectorResource(Res.drawable.ic_search),
+                        contentDescription = model.submitDescription,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlaceInputRow(
-    value: String,
-    placeholder: String,
+    field: RouteSearchFieldModel,
     dotColor: Color,
-    inputTag: String,
-    clearDescription: String,
-    imeAction: ImeAction,
-    onValueChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSearch: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
-    /** 这段文字用主色写（选中的「我的位置」）；其他文字用常规色 */
-    highlightValue: String? = null
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Row(
@@ -270,20 +301,23 @@ private fun PlaceInputRow(
         )
         Spacer(modifier = Modifier.width(10.dp))
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = field.value,
+            onValueChange = field.onValueChange,
             modifier = Modifier
                 .weight(1f)
-                .then(if (TrackrTheme.kit.routeSearch.filledInput) Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 11.dp) else Modifier)
-                .onFocusChanged { onFocusChanged(it.isFocused) }
-                .testTag(inputTag),
-            keyboardOptions = KeyboardOptions(imeAction = imeAction),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                .then(
+                    if (TrackrTheme.kit.routeSearch.filledInput) Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 11.dp)
+                    else Modifier
+                )
+                .onFocusChanged { field.onFocusChanged(it.isFocused) }
+                .testTag(field.inputTag),
+            keyboardOptions = KeyboardOptions(imeAction = field.imeAction),
+            keyboardActions = KeyboardActions(onSearch = { field.onSearch() }),
             textStyle = TextStyle(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (highlightValue != null && value == highlightValue) {
+                color = if (field.value == field.highlightValue) {
                     primary
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -292,9 +326,9 @@ private fun PlaceInputRow(
             singleLine = true,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { innerTextField ->
-                if (value.isEmpty()) {
+                if (field.value.isEmpty()) {
                     Text(
-                        text = placeholder,
+                        text = field.placeholder,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -303,11 +337,11 @@ private fun PlaceInputRow(
                 innerTextField()
             }
         )
-        if (value.isNotEmpty()) {
-            IconButton(onClick = onClear, modifier = Modifier.size(24.dp)) {
+        if (field.value.isNotEmpty()) {
+            IconButton(onClick = field.onClear, modifier = Modifier.size(24.dp)) {
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_close),
-                    contentDescription = clearDescription,
+                    contentDescription = field.clearDescription,
                     tint = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.size(16.dp)
                 )

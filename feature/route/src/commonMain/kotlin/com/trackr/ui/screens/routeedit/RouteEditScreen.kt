@@ -187,77 +187,15 @@ fun RouteEditScreen(
             TrackrActionBar(buttons = buttons)
         }
     ) { innerPadding ->
+        val editorModel = rememberRouteEditorModel(
+            state = state,
+            inlineAdd = inlineAdd,
+            onEvent = onEvent,
+        )
         TrackrTheme.kit.routeEditor.Render(bento = {
-            RouteDraft(state, innerPadding, inlineAdd, onEvent)
+            RouteDraft(editorModel, innerPadding)
         }, classic = {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    end = 16.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = state.routeName,
-                            onValueChange = { onEvent(RouteEditEvent.UpdateName(it)) },
-                            label = { Text("路线名称（可选）") },
-                            placeholder = { Text("留空自动命名") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_route_name")
-                        )
-
-                        if (state.favoriteGroups.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = state.selectedFavoriteGroupId == null,
-                                    onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(null)) },
-                                    label = { Text(stringResource(Res.string.group_none)) }
-                                )
-                                state.favoriteGroups.forEach { fg ->
-                                    FilterChip(
-                                        selected = state.selectedFavoriteGroupId == fg.id,
-                                        onClick = { onEvent(RouteEditEvent.SelectFavoriteGroup(fg.id)) },
-                                        label = { Text(fg.name) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                itemsIndexed(
-                    items = state.legs,
-                    key = { _, leg -> leg.key }
-                ) { index, leg ->
-                    DraftLegCard(
-                        index = index,
-                        total = state.legs.size,
-                        leg = leg,
-                        isReversing = state.reversingLegIndex == index,
-                        onPickBoardStop = { onEvent(RouteEditEvent.OpenStopPicker(index)) },
-                        onPickLines = { onEvent(RouteEditEvent.OpenLinePicker(index)) },
-                        onRemoveLine = { lineId -> onEvent(RouteEditEvent.RemoveCandidateLine(index, lineId)) },
-                        onReverseDirection = { onEvent(RouteEditEvent.ReverseLegDirection(index)) },
-                        onPickAlightStop = { onEvent(RouteEditEvent.OpenAlightPicker(index)) },
-                        onMoveUp = { onEvent(RouteEditEvent.MoveLegUp(index)) },
-                        onMoveDown = { onEvent(RouteEditEvent.MoveLegDown(index)) },
-                        onRemove = { onEvent(RouteEditEvent.RemoveLeg(index)) }
-                    )
-                }
-                if (inlineAdd) addTransferLeg(onEvent)
-            }
+            RouteEditorClassicList(editorModel, innerPadding)
         })
     }
 
@@ -288,25 +226,70 @@ fun RouteEditScreen(
 }
 
 @Composable
-private fun DraftLegCard(
-    index: Int,
-    total: Int,
-    leg: DraftLeg,
-    isReversing: Boolean,
-    onPickBoardStop: () -> Unit,
-    onPickLines: () -> Unit,
-    onRemoveLine: (String) -> Unit,
-    onReverseDirection: () -> Unit,
-    onPickAlightStop: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onRemove: () -> Unit
+private fun RouteEditorClassicList(
+    model: RouteEditorModel,
+    padding: PaddingValues,
 ) {
-    val isLast = index == total - 1
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            end = 16.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = model.routeName,
+                    onValueChange = model.onUpdateName,
+                    label = { Text(model.routeNameLabel) },
+                    placeholder = { Text(model.routeNamePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_route_name")
+                )
+
+                if (model.hasCustomGroups) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        model.groups.forEach { group ->
+                            FilterChip(
+                                selected = group.selected,
+                                onClick = group.onClick,
+                                label = { Text(group.name) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        itemsIndexed(
+            items = model.legs,
+            key = { _, leg -> leg.key }
+        ) { _, leg ->
+            DraftLegCard(leg = leg)
+        }
+        model.inlineAddLeg?.let { addTransferLeg(it) }
+    }
+}
+
+@Composable
+private fun DraftLegCard(
+    leg: RouteEditLegModel,
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("draft_leg_$index"),
+            .testTag("draft_leg_${leg.index}"),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -326,33 +309,33 @@ private fun DraftLegCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${index + 1}",
+                        text = "${leg.legNumber}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "第 ${index + 1} 程",
+                    text = leg.classicHeaderTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                if (index > 0) {
+                leg.onMoveUp?.let { onMoveUp ->
                     TextButton(onClick = onMoveUp, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text("上移", style = MaterialTheme.typography.labelMedium)
+                        Text(leg.moveUpLabel, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (!isLast) {
+                leg.onMoveDown?.let { onMoveDown ->
                     TextButton(onClick = onMoveDown, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text("下移", style = MaterialTheme.typography.labelMedium)
+                        Text(leg.moveDownLabel, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (total > 1) {
+                leg.onRemoveLeg?.let { onRemove ->
                     IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = vectorResource(Res.drawable.ic_delete),
-                            contentDescription = "删除本程",
+                            contentDescription = leg.removeLegDescription,
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
@@ -361,14 +344,7 @@ private fun DraftLegCard(
             }
 
             // 1. 上车站
-            StepRow(
-                label = "上车站",
-                value = leg.fromStop?.name ?: "未选上车站",
-                placeholder = leg.fromStop == null,
-                actionLabel = if (leg.fromStop == null) "选择" else "更换",
-                onClick = onPickBoardStop,
-                tag = "btn_pick_board_$index"
-            )
+            StepRow(field = leg.boardStop)
 
             // 2. 候选线路（支持多选）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -377,21 +353,17 @@ private fun DraftLegCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (leg.candidateLines.size > 1) {
-                            "候选线路（${leg.candidateLines.size} 条）"
-                        } else {
-                            "候选线路"
-                        },
+                        text = leg.candidatesTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    if (leg.candidateLines.isNotEmpty()) {
+                    leg.onReverseDirection?.let { onReverse ->
                         TextButton(
-                            onClick = onReverseDirection,
-                            enabled = !isReversing,
+                            onClick = onReverse,
+                            enabled = leg.reverseEnabled,
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.testTag("btn_reverse_direction_$index")
+                            modifier = Modifier.testTag("btn_reverse_direction_${leg.index}")
                         ) {
                             Icon(
                                 imageVector = vectorResource(Res.drawable.ic_swap),
@@ -399,21 +371,21 @@ private fun DraftLegCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isReversing) "换向中…" else "换向")
+                            Text(leg.reverseLabel)
                         }
                     }
                     TextButton(
-                        onClick = onPickLines,
-                        enabled = leg.fromStop != null && !isReversing,
+                        onClick = leg.onPickLines,
+                        enabled = leg.pickLinesEnabled,
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.testTag("btn_pick_lines_$index")
+                        modifier = Modifier.testTag("btn_pick_lines_${leg.index}")
                     ) {
-                        Text(if (leg.candidateLines.isEmpty()) "选线路" else "调整")
+                        Text(leg.pickLinesLabel)
                     }
                 }
                 if (leg.candidateLines.isEmpty()) {
                     Text(
-                        text = if (leg.fromStop == null) "请先选上车站" else "未选线路",
+                        text = leg.linesEmptyHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -423,17 +395,12 @@ private fun DraftLegCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         leg.candidateLines.forEach { candidate ->
-                            val chipLabel = if (candidate.endStopName.isNotBlank()) {
-                                "${candidate.lineName} · 往 ${candidate.endStopName}"
-                            } else {
-                                candidate.lineName
-                            }
                             InputChip(
                                 selected = true,
-                                onClick = onPickLines,
+                                onClick = leg.onPickLines,
                                 label = {
                                     Text(
-                                        text = chipLabel,
+                                        text = candidate.chipLabel,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -442,10 +409,10 @@ private fun DraftLegCard(
                                 trailingIcon = {
                                     Icon(
                                         imageVector = vectorResource(Res.drawable.ic_close),
-                                        contentDescription = "移除 ${candidate.lineName}",
+                                        contentDescription = candidate.removeDescription,
                                         modifier = Modifier
                                             .size(16.dp)
-                                            .clickable { onRemoveLine(candidate.lineId) }
+                                            .clickable(onClick = candidate.onRemove)
                                     )
                                 }
                             )
@@ -455,40 +422,20 @@ private fun DraftLegCard(
             }
 
             // 3. 下车站
-            StepRow(
-                label = if (isLast) "下车站" else "换乘下车站",
-                value = when {
-                    leg.toStop != null -> leg.toStop.name
-                    isLast -> "未设"
-                    else -> "选择下车站"
-                },
-                placeholder = leg.toStop == null,
-                actionLabel = if (leg.toStop == null) "选择" else "修改",
-                enabled = leg.candidateLines.isNotEmpty(),
-                onClick = onPickAlightStop,
-                tag = "btn_pick_alight_$index"
-            )
+            StepRow(field = leg.alightStop)
         }
     }
 }
 
 @Composable
-private fun StepRow(
-    label: String,
-    value: String,
-    placeholder: Boolean,
-    actionLabel: String,
-    onClick: () -> Unit,
-    tag: String,
-    enabled: Boolean = true
-) {
+private fun StepRow(field: RouteEditFieldModel) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .testTag(tag)
+            .clickable(enabled = field.enabled, onClick = field.onClick)
+            .testTag(field.tag)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -496,16 +443,16 @@ private fun StepRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = label,
+                    text = field.label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = value,
+                    text = field.value,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (placeholder) FontWeight.Normal else FontWeight.SemiBold,
-                    color = if (placeholder) {
+                    fontWeight = if (field.isPlaceholder) FontWeight.Normal else FontWeight.SemiBold,
+                    color = if (field.isPlaceholder) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -515,9 +462,9 @@ private fun StepRow(
                 )
             }
             Text(
-                text = actionLabel,
+                text = field.actionLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                color = if (field.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             )
         }
     }

@@ -69,6 +69,7 @@ import com.trackr.ui.screens.routeplan.dialog.SaveFavoriteDialog
 import com.trackr.ui.screens.routeplan.map.NoMapBackground
 import com.trackr.ui.screens.routeplan.map.RouteMap
 import com.trackr.ui.screens.routeplan.panel.SchemePanel
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -110,9 +111,11 @@ fun RoutePlanScreen(
     }
 
     val select: (Int) -> Unit = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+    val planNowMillis = remember(state.schemeTabs) { Clock.System.now().toEpochMilliseconds() }
+    val resultsModel = rememberRouteResultsModel(state, planNowMillis, onEvent)
     val density = LocalDensity.current
     val bottom = LocalBottomBarHeight.current
-    val hasPanel = state.isPlanning || state.planError != null || state.schemeTabs.isNotEmpty()
+    val hasPanel = resultsModel != null
     val selectedStop = state.selectedBusStop.takeIf { !hasPanel }
     val hasBottomOverlay = hasPanel || selectedStop != null
     val idleInset = bottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -135,15 +138,15 @@ fun RoutePlanScreen(
                 NoMapBackground()
             }
 
-            if (hasPanel) {
+            if (resultsModel != null) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .onSizeChanged { sheetHeight.value = with(density) { it.height.toDp() } }
                 ) {
                     TrackrTheme.kit.routeResults.Render(
-                        bento = { RouteResultTiles(state, pagerState, onEvent, select) },
-                        classic = { BottomSheetCard(state, pagerState, onEvent, select) }
+                        bento = { RouteResultTiles(resultsModel, pagerState, select) },
+                        classic = { BottomSheetCard(resultsModel, pagerState, select) }
                     )
                 }
             } else if (selectedStop != null) {
@@ -186,9 +189,8 @@ fun RoutePlanScreen(
 /** 底部方案面板：规划中 / 出错 / 方案 */
 @Composable
 private fun BottomSheetCard(
-    state: RoutePlanUiState,
+    model: RouteResultsModel,
     pagerState: PagerState,
-    onEvent: (RoutePlanEvent) -> Unit,
     onSelectTab: (Int) -> Unit
 ) {
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -216,8 +218,8 @@ private fun BottomSheetCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            when {
-                state.isPlanning -> {
+            when (model) {
+                is RouteResultsModel.Loading -> {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -232,14 +234,14 @@ private fun BottomSheetCard(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(RouteRes.string.route_plan_loading),
+                            text = model.label,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                state.planError != null -> {
+                is RouteResultsModel.Error -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -247,29 +249,23 @@ private fun BottomSheetCard(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = state.planError,
+                            text = model.message,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("route_plan_error")
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(onClick = { onEvent(RoutePlanEvent.Retry) }) {
-                            Text(stringResource(RouteRes.string.route_plan_retry))
+                        OutlinedButton(onClick = model.onRetry) {
+                            Text(model.retryLabel)
                         }
                     }
                 }
 
-                state.schemeTabs.isNotEmpty() -> {
+                is RouteResultsModel.Schemes -> {
                     SchemePanel(
-                        tabs = state.schemeTabs,
+                        model = model,
                         pagerState = pagerState,
-                        trackingSession = state.trackingSession,
                         onSelectScheme = onSelectTab,
-                        onLineClick = { onEvent(RoutePlanEvent.OpenLine(it)) },
-                        onSaveFavorite = { onEvent(RoutePlanEvent.OpenSaveDialog) },
-                        onStartTracking = { onEvent(RoutePlanEvent.StartTracking(it)) },
-                        onConfirmBoarded = { onEvent(RoutePlanEvent.ConfirmBoarded) },
-                        onStopTracking = { onEvent(RoutePlanEvent.StopTracking) }
                     )
                 }
             }

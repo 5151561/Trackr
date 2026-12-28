@@ -173,12 +173,32 @@ fun FavoritesEditScreen(
     var deletingKey by remember { mutableStateOf<String?>(null) }
     var groupingKey by remember { mutableStateOf<String?>(null) }
 
-    val groupNames = remember(favoriteGroups) { favoriteGroups.associate { it.id to it.name } }
     val groupIds = remember(favoriteGroups) { favoriteGroups.map { it.id } }
     val groupById = remember(favoriteGroups) { favoriteGroups.associateBy { it.id } }
-    val itemByKey = remember(items) { items.associateBy { it.key } }
     val itemKeys = remember(items) { items.map { it.key } }
     val itemCountByGroupId = remember(items) { items.groupingBy { it.groupId }.eachCount() }
+
+    val groupsHeader = rememberGroupsHeaderModel(onCreateGroup = { showCreateGroup = true })
+    val favoritesHeader = rememberFavoritesHeaderModel(itemCount = items.size)
+    val groupModels = rememberFavoriteGroupRowModels(
+        groups = favoriteGroups,
+        itemCountByGroupId = itemCountByGroupId,
+        onEditGroup = { group ->
+            deleteGroup = false
+            editingGroup = group
+        },
+        onDeleteGroup = { group ->
+            deleteGroup = true
+            editingGroup = group
+        },
+    )
+    val itemModels = rememberFavoriteItemRowModels(
+        items = items,
+        groupById = groupById,
+        onClickItem = { key -> groupingKey = key },
+        onDeleteItem = { key -> deletingKey = key },
+    )
+    val itemByKey = remember(items) { items.associateBy { it.key } }
 
     // 拖动到屏幕上下边缘时自动翻页（收藏多的时候能一路拖下去）
     val listState = rememberLazyListState()
@@ -228,14 +248,9 @@ fun FavoritesEditScreen(
         ) {
             item(key = "groups_title") {
                 favoriteEditor.Render(bento = {
-                    DashRow {
-                        InstrumentLabel("GROUPS · 收藏分组", Modifier.weight(1f), size = 11)
-                        DashChip("+ 新建分组", Modifier.testTag("btn_create_favorite_group"), selected = true) {
-                            showCreateGroup = true
-                        }
-                    }
+                    DashboardSectionHeader(groupsHeader)
                 }, classic = {
-                    SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_groups))
+                    SectionTitle(groupsHeader.title)
                 })
             }
 
@@ -251,38 +266,11 @@ fun FavoritesEditScreen(
                         autoScroll = autoScroll,
                         viewportProvider = { viewportRef.value }
                     ) { id, handle, _ ->
-                        val group = groupById[id] ?: return@ReorderableColumn
+                        val groupModel = groupModels[id] ?: return@ReorderableColumn
                         favoriteEditor.Render(bento = {
-                            DashRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
-                                Box(handle.width(24.dp).height(44.dp).semantics { contentDescription = "拖动排序" },
-                                    contentAlignment = Alignment.Center) {
-                                    SignalDot(group.color?.let { groupAccentColor(it) } ?: MaterialTheme.colorScheme.onSurface)
-                                }
-                                DashRow(Modifier.weight(1f)) {
-                                    DashTitle(group.name, Modifier.weight(1f, fill = false))
-                                    InstrumentLabel("${itemCountByGroupId[id] ?: 0} ITEMS")
-                                }
-                                DashIcon(Res.drawable.ic_edit, "编辑分组", Modifier.testTag("btn_edit_group_$id"),
-                                    size = 34, color = MaterialTheme.colorScheme.background,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant) {
-                                    deleteGroup = false
-                                    editingGroup = group
-                                }
-                                DashIcon(Res.drawable.ic_delete, "删除分组", Modifier.testTag("btn_delete_group_$id"), size = 34,
-                                    color = MaterialTheme.colorScheme.background, tint = MaterialTheme.colorScheme.onSurfaceVariant) {
-                                    deleteGroup = true
-                                    editingGroup = group
-                                }
-                            }
-                            if (id != groupIds.last()) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.background)
+                            DashboardGroupRow(model = groupModel, handle = handle)
                         }, classic = {
-                            GroupRow(
-                                group = group,
-                                count = itemCountByGroupId[group.id] ?: 0,
-                                handle = handle,
-                                onEdit = { editingGroup = group }
-                            )
+                            GroupRow(model = groupModel, handle = handle)
                         })
                     }
 
@@ -320,12 +308,9 @@ fun FavoritesEditScreen(
 
             item(key = "favorites_title") {
                 favoriteEditor.Render(bento = {
-                    DashRow(Modifier.padding(top = 10.dp)) {
-                        InstrumentLabel("ALL ITEMS · 长按拖拽排序", Modifier.weight(1f), size = 11)
-                        InstrumentLabel("${items.size} TOTAL")
-                    }
+                    DashboardSectionHeader(favoritesHeader, Modifier.padding(top = 10.dp))
                 }, classic = {
-                    SectionTitle(stringResource(FavoritesRes.string.fav_edit_section_favorites))
+                    SectionTitle(favoritesHeader.title)
                 })
             }
 
@@ -351,20 +336,11 @@ fun FavoritesEditScreen(
                             autoScroll = autoScroll,
                             viewportProvider = { viewportRef.value }
                         ) { key, handle, lifted ->
-                            val item = itemByKey[key] ?: return@ReorderableColumn
+                            val itemModel = itemModels[key] ?: return@ReorderableColumn
                             favoriteEditor.Render(bento = {
-                                DashboardFavoriteRow(
-                                    item, groupById[item.groupId], handle, lifted,
-                                    onClick = { groupingKey = key }, onDelete = { deletingKey = key }
-                                )
+                                DashboardFavoriteRow(model = itemModel, handle = handle, lifted = lifted)
                             }, classic = {
-                                FavoriteRow(
-                                    item = item,
-                                    groupName = groupNames[item.groupId],
-                                    handle = handle,
-                                    onClick = { groupingKey = key },
-                                    onDelete = { deletingKey = key }
-                                )
+                                FavoriteRow(model = itemModel, handle = handle)
                             })
                         }
                     }
@@ -420,16 +396,16 @@ fun FavoritesEditScreen(
         )
     }
 
-    val deletingItem = deletingKey?.let(itemByKey::get)
-    if (deletingItem != null) {
+    val deletingModel = deletingKey?.let(itemModels::get)
+    if (deletingModel != null) {
         AlertDialog(
             onDismissRequest = { deletingKey = null },
             title = { Text(stringResource(FavoritesRes.string.fav_edit_delete_route_title)) },
-            text = { Text(stringResource(FavoritesRes.string.fav_edit_delete_route_body, deletingItem.title())) },
+            text = { Text(stringResource(FavoritesRes.string.fav_edit_delete_route_body, deletingModel.classicTitle)) },
             confirmButton = {
                 TextButton(onClick = {
                     deletingKey = null
-                    onEvent(FavoritesEditEvent.DeleteItem(deletingItem.key))
+                    onEvent(FavoritesEditEvent.DeleteItem(deletingModel.key))
                 }) {
                     Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
@@ -441,15 +417,26 @@ fun FavoritesEditScreen(
     }
 }
 
-/** 一条收藏在列表里的主文案：车是「科技园站上车」，路线是名字（没名字时用起终点），站是站名 */
-private fun FavoriteItem.title(): String = when (this) {
-    is FavoriteItem.Stop -> "${stop.targetStopName}上车"
-    is FavoriteItem.Route -> route.title()
-    is FavoriteItem.Station -> station.stopName
+@Composable
+private fun DashboardSectionHeader(
+    model: FavoritesEditSectionHeaderModel,
+    modifier: Modifier = Modifier,
+) {
+    DashRow(modifier) {
+        InstrumentLabel(model.bentoLabel, Modifier.weight(1f), size = 11)
+        model.bentoCountText?.let { InstrumentLabel(it) }
+        val actionLabel = model.actionLabel
+        val onAction = model.onAction
+        if (actionLabel != null && onAction != null) {
+            DashChip(
+                actionLabel,
+                model.actionTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                selected = true,
+                onClick = onAction,
+            )
+        }
+    }
 }
-
-private fun TransitGroup.title(): String =
-    name.trim().ifBlank { "$originStopName → $destinationStopName" }
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -463,11 +450,52 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun GroupRow(
-    group: FavoriteGroup,
-    count: Int,
+private fun DashboardGroupRow(
+    model: FavoriteGroupRowModel,
     handle: Modifier,
-    onEdit: () -> Unit
+) {
+    DashRow(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
+        Box(
+            handle.width(24.dp).height(44.dp).semantics { contentDescription = model.dragDescription },
+            contentAlignment = Alignment.Center
+        ) {
+            SignalDot(model.color?.let { groupAccentColor(it) } ?: MaterialTheme.colorScheme.onSurface)
+        }
+        DashRow(Modifier.weight(1f)) {
+            DashTitle(model.name, Modifier.weight(1f, fill = false))
+            InstrumentLabel(model.bentoCountText)
+        }
+        DashIcon(
+            Res.drawable.ic_edit,
+            model.editDescription,
+            Modifier.testTag("btn_edit_group_${model.id}"),
+            size = 34,
+            color = MaterialTheme.colorScheme.background,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = model.onEdit,
+        )
+        DashIcon(
+            Res.drawable.ic_delete,
+            model.deleteDescription,
+            Modifier.testTag("btn_delete_group_${model.id}"),
+            size = 34,
+            color = MaterialTheme.colorScheme.background,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = model.onDelete,
+        )
+    }
+    if (!model.isLast) {
+        HorizontalDivider(
+            Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.background
+        )
+    }
+}
+
+@Composable
+private fun GroupRow(
+    model: FavoriteGroupRowModel,
+    handle: Modifier,
 ) {
     Row(
         modifier = Modifier
@@ -476,15 +504,15 @@ private fun GroupRow(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DragHandle(handle)
+        DragHandle(handle, model.dragDescription)
         Spacer(modifier = Modifier.width(8.dp))
-        if (group.color != null) {
-            GroupColorDot(group.color, modifier = Modifier.testTag("group_color_dot_${group.id}"))
+        if (model.color != null) {
+            GroupColorDot(model.color, modifier = Modifier.testTag("group_color_dot_${model.id}"))
             Spacer(modifier = Modifier.width(8.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = group.name,
+                text = model.name,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 // 名字长也不换行：拖动排序按「第一行高度」算，行高得一致
@@ -492,15 +520,15 @@ private fun GroupRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (count == 0) stringResource(FavoritesRes.string.fav_edit_no_routes) else stringResource(FavoritesRes.string.fav_edit_route_count, count),
+                text = model.classicCountText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = onEdit, modifier = Modifier.testTag("btn_edit_group_${group.id}")) {
+        IconButton(onClick = model.onEdit, modifier = Modifier.testTag("btn_edit_group_${model.id}")) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_edit),
-                contentDescription = stringResource(FavoritesRes.string.fav_edit_group_actions),
+                contentDescription = model.editDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -511,33 +539,30 @@ private fun GroupRow(
 /** 一行收藏：把手 | 线路号（车）、路线图标或站图钉 | 主副文案 | 删除 */
 @Composable
 private fun FavoriteRow(
-    item: FavoriteItem,
-    groupName: String?,
+    model: FavoriteItemRowModel,
     handle: Modifier,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = model.onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag("favorite_row_${item.key}"),
+            .testTag("favorite_row_${model.key}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         DragHandle(handle)
         Spacer(modifier = Modifier.width(8.dp))
-        when (item) {
+        when (model.kind) {
             // 老收藏里可能没存到名字：退回线路号，避免只剩一个空徽标（issue #20）
-            is FavoriteItem.Stop -> LineBadge(name = item.stop.displayLineName)
-            is FavoriteItem.Route -> TrackrTheme.icons.Route(
+            FavoriteRowKind.Stop -> LineBadge(name = model.badgeText)
+            FavoriteRowKind.Route -> TrackrTheme.icons.Route(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 size = 20.dp
             )
             // 收藏的站（issue #47）：绿色图钉，和首页一样
-            is FavoriteItem.Station -> Icon(
+            FavoriteRowKind.Station -> Icon(
                 imageVector = vectorResource(Res.drawable.ic_place),
                 contentDescription = null,
                 tint = TrackrTheme.colors.go,
@@ -547,35 +572,24 @@ private fun FavoriteRow(
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = item.title(),
+                text = model.classicTitle,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = buildString {
-                    if (item is FavoriteItem.Route) {
-                        append("${item.route.originStopName} → ${item.route.destinationStopName}")
-                        append(" · ")
-                    }
-                    // 站：默认方向（只有一个站台时没有）
-                    if (item is FavoriteItem.Station && item.station.platformLabel.isNotBlank()) {
-                        append(item.station.platformLabel)
-                        append(" · ")
-                    }
-                    append(groupName ?: stringResource(Res.string.group_none))
-                },
+                text = model.classicSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onDelete, modifier = Modifier.testTag("btn_delete_favorite_${item.key}")) {
+        IconButton(onClick = model.onDelete, modifier = Modifier.testTag("btn_delete_favorite_${model.key}")) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_delete),
-                contentDescription = stringResource(FavoritesRes.string.fav_edit_delete_favorite),
+                contentDescription = model.deleteDescription,
                 tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                 modifier = Modifier.size(18.dp)
             )
@@ -585,44 +599,56 @@ private fun FavoriteRow(
 
 @Composable
 private fun DashboardFavoriteRow(
-    item: FavoriteItem, group: FavoriteGroup?, handle: Modifier, lifted: Boolean,
-    onClick: () -> Unit, onDelete: () -> Unit
+    model: FavoriteItemRowModel,
+    handle: Modifier,
+    lifted: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = if (lifted) colors.inverseOnSurface else colors.onSurface
-    val (badge, title, detail) = when (item) {
-        is FavoriteItem.Stop -> Triple(item.stop.displayLineName, item.stop.targetStopName, "→ ${item.stop.endStop}")
-        is FavoriteItem.Station -> Triple("站台", listOf(item.station.stopName, item.station.platformLabel)
-            .filter { it.isNotBlank() }.joinToString(" · "), "整站实时来车")
-        is FavoriteItem.Route -> Triple("路线", item.title(), item.route.legs
-            .mapNotNull { it.primaryLine?.lineName }.joinToString(" › ") +
-            if (item.route.legs.size > 1) " · 换乘 ${item.route.legs.size - 1} 次" else "")
-    }
-    DashRow(Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .background(if (lifted) colors.inverseSurface else colors.surfaceContainer)
-        .clickable(onClick = onClick).testTag("favorite_row_${item.key}")
-        .heightIn(min = 66.dp).padding(horizontal = 6.dp), 3) {
+    DashRow(
+        Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(if (lifted) colors.inverseSurface else colors.surfaceContainer)
+            .clickable(onClick = model.onClick).testTag("favorite_row_${model.key}")
+            .heightIn(min = 66.dp).padding(horizontal = 6.dp),
+        3
+    ) {
         DragHandle(handle)
         Column(Modifier.weight(1f)) {
             DashRow {
-                DashChip(badge, Modifier.widthIn(max = 86.dp), selected = !lifted && item is FavoriteItem.Stop)
-                DashTitle(title, Modifier.weight(1f), 14, ink)
+                DashChip(model.badgeText, Modifier.widthIn(max = 86.dp), selected = !lifted && model.kind == FavoriteRowKind.Stop)
+                DashTitle(model.bentoTitle, Modifier.weight(1f), 14, ink)
             }
-            InstrumentLabel(detail, Modifier.padding(top = 4.dp), ink.copy(alpha = .65f))
+            InstrumentLabel(model.bentoDetail, Modifier.padding(top = 4.dp), ink.copy(alpha = .65f))
         }
-        DashChip(group?.name ?: "不分组", Modifier.widthIn(max = 78.dp), size = 10,
-            dot = group?.color?.let { groupAccentColor(it) }, background = ink.copy(alpha = .07f), ink = ink)
-        DashIcon(Res.drawable.ic_delete, "删除收藏", Modifier.testTag("btn_delete_favorite_${item.key}"),
-            size = 36, color = Color.Transparent, tint = ink.copy(alpha = .55f), onClick = onDelete)
+        DashChip(
+            model.groupName,
+            Modifier.widthIn(max = 78.dp),
+            size = 10,
+            dot = model.groupColor?.let { groupAccentColor(it) },
+            background = ink.copy(alpha = .07f),
+            ink = ink
+        )
+        DashIcon(
+            Res.drawable.ic_delete,
+            model.deleteDescription,
+            Modifier.testTag("btn_delete_favorite_${model.key}"),
+            size = 36,
+            color = Color.Transparent,
+            tint = ink.copy(alpha = .55f),
+            onClick = model.onDelete,
+        )
     }
 }
 
 /** 拖动把手：长按后上下拖。热区 36dp，比图标本身宽一点，好按 */
 @Composable
-private fun DragHandle(modifier: Modifier) {
+private fun DragHandle(
+    modifier: Modifier,
+    description: String = stringResource(FavoritesRes.string.fav_edit_drag),
+) {
     Box(modifier = modifier.size(36.dp), contentAlignment = Alignment.Center) {
         TrackrTheme.icons.DragGrip(
-            contentDescription = stringResource(FavoritesRes.string.fav_edit_drag),
+            contentDescription = description,
             // 拖拽是这一页唯一的排序入口，别用 outlineVariant（浅到看不见）
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.alpha(0.9f),

@@ -24,4 +24,13 @@
     <string name="fav_edit_change_group">改分组</string>
     <string name="fav_edit_group_picker_title">放到哪个分组</string>
     <string name="fav_edit_group_color">颜色</string>
+    <string name="fav_edit_groups_kicker_label">收藏分组</string>
+    <string name="fav_edit_items_kicker_label">长按拖拽排序</string>
+    <string name="fav_edit_edit_group">编辑分组</string>
+    <string name="fav_edit_delete_group_action">删除分组</string>
+    <string name="fav_edit_stop_title">%1$s上车</string>
+    <string name="fav_edit_kind_station">站台</string>
+    <string name="fav_edit_kind_route">路线</string>
+    <string name="fav_edit_station_detail">整站实时来车</string>
+    <string name="fav_edit_route_transfers">换乘 %1$s 次</string>
 </resources>

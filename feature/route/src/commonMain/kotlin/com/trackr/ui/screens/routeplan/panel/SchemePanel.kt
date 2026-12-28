@@ -22,35 +22,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.action_favorite
-import com.trackr.core.designsystem.resources.action_start_tracking
 import com.trackr.core.designsystem.resources.ic_play
 import com.trackr.core.designsystem.resources.ic_star
-import com.trackr.core.model.AmapTransitSchemeResult
-import com.trackr.core.model.CandidateLine
-import com.trackr.core.model.GroupTrackingSessionState
-import com.trackr.feature.route.resources.Res as RouteRes
-import com.trackr.feature.route.resources.route_leg_n
-import com.trackr.feature.route.resources.route_minutes
-import com.trackr.feature.route.resources.route_scheme_or
 import com.trackr.ui.screens.favoritesgroup.components.legLineColor
-import com.trackr.ui.screens.routeplan.SchemeTabUi
-import com.trackr.ui.screens.routeplan.departArriveText
-import com.trackr.ui.screens.routeplan.planSegments
-import com.trackr.ui.screens.routeplan.schemeSummaryText
-import com.trackr.ui.screens.routeplan.schemeTransferText
-import kotlin.time.Clock
-import org.jetbrains.compose.resources.stringResource
+import com.trackr.ui.screens.routeplan.RouteResultsModel
+import com.trackr.ui.screens.routeplan.RouteSchemeTabModel
 import org.jetbrains.compose.resources.vectorResource
 
 /**
@@ -59,26 +43,17 @@ import org.jetbrains.compose.resources.vectorResource
  */
 @Composable
 internal fun SchemePanel(
-    tabs: List<SchemeTabUi>,
+    model: RouteResultsModel.Schemes,
     pagerState: PagerState,
-    trackingSession: GroupTrackingSessionState?,
     onSelectScheme: (Int) -> Unit,
-    onLineClick: (CandidateLine) -> Unit,
-    onSaveFavorite: () -> Unit,
-    onStartTracking: (AmapTransitSchemeResult) -> Unit,
-    onConfirmBoarded: () -> Unit,
-    onStopTracking: () -> Unit,
     modifier: Modifier = Modifier,
-    nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
-    // 出发时间按拿到方案的那一刻算（方案变了才重算）
-    val planNowMillis = remember(tabs) { nowMillis() }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            tabs.forEachIndexed { index, tab ->
+            model.tabs.forEachIndexed { index, tab ->
                 SchemeTab(
                     tab = tab,
                     selected = pagerState.currentPage == index,
@@ -100,35 +75,25 @@ internal fun SchemePanel(
             verticalAlignment = Alignment.Top,
             pageSpacing = 16.dp
         ) { page ->
-            tabs.getOrNull(page)?.let { tab ->
-                SchemeDetail(
-                    page = page,
-                    scheme = tab.scheme,
-                    nowMillis = planNowMillis,
-                    onLineClick = onLineClick
-                )
+            model.tabs.getOrNull(page)?.let { tab ->
+                SchemeDetail(tab = tab)
             }
         }
 
         // 上方页签本身就是选中指示器，不另放分页点
         Spacer(modifier = Modifier.height(14.dp))
 
-        val current = tabs.getOrNull(pagerState.currentPage)?.scheme
-        val isTrackingCurrent = trackingSession != null && !trackingSession.isCompleted &&
-            current != null && trackingSession.groupId == current.group.id
-        if (isTrackingCurrent) {
-            TrackingStatusBar(
-                session = trackingSession,
-                onConfirmBoarded = onConfirmBoarded,
-                onStopTracking = onStopTracking
-            )
+        val current = model.tabs.getOrNull(pagerState.currentPage)
+        val tracking = current?.tracking
+        if (tracking != null) {
+            TrackingStatusBar(model = tracking)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = onSaveFavorite,
+                    onClick = model.onSaveFavorite,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -136,11 +101,11 @@ internal fun SchemePanel(
                 ) {
                     Icon(vectorResource(Res.drawable.ic_star), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(Res.string.action_favorite), fontWeight = FontWeight.Bold)
+                    Text(model.saveLabel, fontWeight = FontWeight.Bold)
                 }
                 // 只追踪这一次，不收藏（规划出来的多半是临时走一趟）
                 Button(
-                    onClick = { current?.let(onStartTracking) },
+                    onClick = { current?.onStartTracking?.invoke() },
                     enabled = current != null,
                     modifier = Modifier
                         .weight(2f)
@@ -149,7 +114,7 @@ internal fun SchemePanel(
                 ) {
                     Icon(vectorResource(Res.drawable.ic_play), contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(Res.string.action_start_tracking), fontWeight = FontWeight.Bold)
+                    Text(model.startTrackingLabel, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -159,12 +124,11 @@ internal fun SchemePanel(
 /** 一个方案标签：名字（最快 / 少换乘 / 少走路）+ 分钟 + 换乘 */
 @Composable
 private fun SchemeTab(
-    tab: SchemeTabUi,
+    tab: RouteSchemeTabModel,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scheme = tab.scheme
     val subColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = onClick,
@@ -181,7 +145,7 @@ private fun SchemeTab(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = tab.label,
+                text = tab.classicLabel,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                 maxLines = 2,
@@ -190,13 +154,13 @@ private fun SchemeTab(
                 modifier = Modifier.testTag("scheme_tab_label")
             )
             Text(
-                text = stringResource(RouteRes.string.route_minutes, scheme.durationMinutes),
+                text = tab.classicDurationText,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
             Text(
-                text = schemeTransferText(scheme),
+                text = tab.classicTransferText,
                 style = MaterialTheme.typography.labelSmall,
                 color = subColor,
                 maxLines = 1
@@ -208,10 +172,7 @@ private fun SchemeTab(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SchemeDetail(
-    page: Int,
-    scheme: AmapTransitSchemeResult,
-    nowMillis: Long,
-    onLineClick: (CandidateLine) -> Unit
+    tab: RouteSchemeTabModel,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -219,48 +180,47 @@ private fun SchemeDetail(
     ) {
         // 分钟只在上面那排页签写一次，这里只写页签里没有的「出发 · 到」
         Text(
-            text = departArriveText(nowMillis, scheme.durationMinutes),
+            text = tab.departArriveText,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("scheme_depart_arrive_$page")
+            modifier = Modifier.testTag("scheme_depart_arrive_${tab.index}")
         )
 
-        SegmentBar(segments = remember(scheme) { planSegments(scheme) })
+        SegmentBar(segments = tab.segments)
 
         Text(
-            text = schemeSummaryText(scheme),
+            text = tab.summaryText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("scheme_summary_$page")
+            modifier = Modifier.testTag("scheme_summary_${tab.index}")
         )
 
-        scheme.group.legs.forEachIndexed { legIndex, leg ->
+        tab.legs.forEach { leg ->
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(RouteRes.string.route_leg_n, legIndex + 1),
+                    text = leg.legNumberLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                leg.candidateLines.forEachIndexed { lineIndex, line ->
-                    val isMain = lineIndex == 0
+                leg.allLines.forEach { line ->
                     Surface(
-                        onClick = { onLineClick(line) },
+                        onClick = line.onClick,
                         shape = MaterialTheme.shapes.small,
-                        color = if (isMain) legLineColor(legIndex) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        color = if (line.isMain) legLineColor(leg.legIndex) else MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.testTag("scheme_line_chip_${line.lineName}")
                     ) {
                         Text(
-                            text = if (isMain) line.lineName else stringResource(RouteRes.string.route_scheme_or, line.lineName),
+                            text = line.chipLabel,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = when {
-                                !isMain -> MaterialTheme.colorScheme.onSurfaceVariant
-                                legIndex == 0 -> MaterialTheme.colorScheme.onPrimary
+                                !line.isMain -> MaterialTheme.colorScheme.onSurfaceVariant
+                                leg.legIndex == 0 -> MaterialTheme.colorScheme.onPrimary
                                 else -> MaterialTheme.colorScheme.surface
                             },
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)

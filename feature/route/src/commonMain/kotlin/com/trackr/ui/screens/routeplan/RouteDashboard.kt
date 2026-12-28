@@ -1,28 +1,47 @@
 package com.trackr.ui.screens.routeplan
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.trackr.core.designsystem.component.dashboard.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
+import com.trackr.core.designsystem.component.dashboard.DashButton
+import com.trackr.core.designsystem.component.dashboard.DashChip
+import com.trackr.core.designsystem.component.dashboard.DashRow
+import com.trackr.core.designsystem.component.dashboard.DashTile
+import com.trackr.core.designsystem.component.dashboard.DashTitle
+import com.trackr.core.designsystem.component.dashboard.InstrumentLabel
+import com.trackr.core.designsystem.component.dashboard.MatrixMetric
+import com.trackr.core.designsystem.component.dashboard.SignalDot
 import com.trackr.ui.bottombar.LocalBottomBarHeight
 import com.trackr.ui.screens.routeplan.panel.TrackingStatusBar
-import com.trackr.ui.screens.favoritesgroup.components.reliableRideStops
 
 @Composable
 internal fun RouteResultTiles(
-    state: RoutePlanUiState,
+    model: RouteResultsModel,
     pager: PagerState,
-    send: (RoutePlanEvent) -> Unit,
     select: (Int) -> Unit,
 ) {
     val bottom = LocalBottomBarHeight.current
@@ -36,85 +55,105 @@ internal fun RouteResultTiles(
             modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.55f).testTag("route_result_tiles"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when {
-                state.isPlanning -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                state.planError != null -> item {
+            when (model) {
+                is RouteResultsModel.Loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                is RouteResultsModel.Error -> item {
                     DashTile {
-                        Text(state.planError, Modifier.testTag("route_plan_error"))
-                        DashChip("重新规划", selected = true) { send(RoutePlanEvent.Retry) }
+                        Text(model.message, Modifier.testTag("route_plan_error"))
+                        DashChip(model.retryLabel, selected = true, onClick = model.onRetry)
                     }
                 }
-                else -> {
+                is RouteResultsModel.Schemes -> {
                     item("tabs") {
                         DashRow(gap = 10) {
-                            state.schemeTabs.forEachIndexed { i, tab ->
-                                val s = tab.scheme
-                                val label = when (tab.label) {
-                                    TAG_FASTEST -> "FASTEST"
-                                    TAG_FEWEST_TRANSFERS -> if (s.transferCount == 0) "DIRECT" else "FEW CHANGES"
-                                    TAG_LEAST_WALK -> "LESS WALK"
-                                    else -> tab.label
-                                }
-                                DashTile(Modifier.weight(1f).testTag("scheme_tab_$i"), inverse = pager.currentPage == i,
-                                    padding = 12, gap = 6, onClick = { select(i) }) {
+                            model.tabs.forEach { tab ->
+                                DashTile(
+                                    Modifier.weight(1f).testTag("scheme_tab_${tab.index}"),
+                                    inverse = pager.currentPage == tab.index,
+                                    padding = 12,
+                                    gap = 6,
+                                    onClick = { select(tab.index) },
+                                ) {
                                     val muted = LocalContentColor.current.copy(alpha = .72f)
-                                    InstrumentLabel(label, color = muted)
-                                    MatrixMetric("${s.durationMinutes}M", 24)
-                                    val changes = if (s.transferCount == 0) "直达" else "${s.transferCount} 换乘"
-                                    InstrumentLabel("$changes · ${s.walkingMeters}M", color = muted)
+                                    InstrumentLabel(tab.bentoLabel, color = muted)
+                                    MatrixMetric(tab.bentoDurationText, 24)
+                                    InstrumentLabel(tab.bentoMetaText, color = muted)
                                 }
                             }
                         }
                     }
                     item("panel") {
                         HorizontalPager(pager, Modifier.fillMaxWidth().testTag("bottom_route_sheet"), pageSpacing = 12.dp) { page ->
-                            val scheme = state.schemeTabs.getOrNull(page)?.scheme ?: return@HorizontalPager
-                            val session = state.trackingSession?.takeIf { !it.isCompleted && it.groupId == scheme.group.id }
+                            val tab = model.tabs.getOrNull(page) ?: return@HorizontalPager
                             DashTile(gap = 14) {
-                                val legs = scheme.group.legs
+                                val legs = tab.legs
                                 val colors = MaterialTheme.colorScheme
                                 DashRow(if (legs.size > 3) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-                                    legs.forEachIndexed { i, leg ->
-                                        if (i > 0) InstrumentLabel("••")
+                                    legs.forEach { leg ->
+                                        if (leg.legIndex > 0) InstrumentLabel("••")
                                         val width = if (legs.size > 3) Modifier.width(90.dp) else Modifier.weight(1f)
-                                        Box(width.background(if (i == 0) colors.inverseSurface else colors.surfaceVariant, CircleShape)
-                                            .padding(6.dp), contentAlignment = Alignment.Center) {
-                                            InstrumentLabel(leg.primaryLine?.lineName ?: "第 ${i + 1} 程",
-                                                color = if (i == 0) colors.inverseOnSurface else colors.onSurface, size = 12)
+                                        Box(
+                                            width.background(
+                                                if (leg.legIndex == 0) colors.inverseSurface else colors.surfaceVariant,
+                                                CircleShape
+                                            ).padding(6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            InstrumentLabel(
+                                                leg.primaryBadgeText,
+                                                color = if (leg.legIndex == 0) colors.inverseOnSurface else colors.onSurface,
+                                                size = 12
+                                            )
                                         }
                                     }
                                 }
-                                scheme.group.legs.forEachIndexed { i, leg ->
-                                    val line = leg.primaryLine
-                                    DashRow(Modifier.fillMaxWidth().clickable(enabled = line != null) {
-                                        if (line != null) send(RoutePlanEvent.OpenLine(line))
-                                    }) {
-                                        SignalDot(if (i == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                legs.forEach { leg ->
+                                    val primary = leg.primaryLine
+                                    DashRow(
+                                        Modifier.fillMaxWidth().clickable(enabled = primary != null) {
+                                            primary?.onClick?.invoke()
+                                        }
+                                    ) {
+                                        SignalDot(
+                                            if (leg.legIndex == 0) MaterialTheme.colorScheme.secondary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                         Column(Modifier.weight(1f)) {
-                                            DashTitle((if (i == 0) "乘 " else "换乘 ") + (line?.lineName ?: "第 ${i + 1} 程"), size = 14)
-                                            InstrumentLabel("${leg.fromStopName} → ${leg.toStopName}", size = 11)
+                                            DashTitle(leg.primaryLineTitle, size = 14)
+                                            InstrumentLabel(leg.stopsSubtitle, size = 11)
                                         }
-                                        reliableRideStops(line)?.let {
-                                            MatrixMetric("$it", 18)
-                                            InstrumentLabel("站")
+                                        leg.rideStops?.let { stops ->
+                                            MatrixMetric("$stops", 18)
+                                            InstrumentLabel(leg.rideStopsUnit)
                                         }
                                     }
-                                    if (leg.candidateLines.size > 1) DashRow(Modifier.horizontalScroll(rememberScrollState())) {
-                                        leg.candidateLines.drop(1).forEach { other ->
-                                            DashChip(other.lineName) { send(RoutePlanEvent.OpenLine(other)) }
+                                    if (leg.otherLines.isNotEmpty()) {
+                                        DashRow(Modifier.horizontalScroll(rememberScrollState())) {
+                                            leg.otherLines.forEach { other ->
+                                                DashChip(other.lineName, onClick = other.onClick)
+                                            }
                                         }
                                     }
                                 }
-                                if (session != null) TrackingStatusBar(session, { send(RoutePlanEvent.ConfirmBoarded) },
-                                    { send(RoutePlanEvent.StopTracking) })
+                                tab.tracking?.let { tracking -> TrackingStatusBar(model = tracking) }
                                 DashRow {
-                                    Box(Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.background)
-                                        .testTag("btn_save_favorite").clickable { send(RoutePlanEvent.OpenSaveDialog) }
-                                        .heightIn(min = 44.dp), Alignment.Center) {
-                                        DashTitle("收藏路线", size = 13)
+                                    Box(
+                                        Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                                            .testTag("btn_save_favorite").clickable(onClick = model.onSaveFavorite)
+                                            .heightIn(min = 44.dp),
+                                        Alignment.Center
+                                    ) {
+                                        DashTitle(model.saveBentoLabel, size = 13)
                                     }
-                                    if (session == null) DashButton("开始追踪", Modifier.weight(1f).testTag("btn_start_tracking"),
-                                        height = 44, dot = false) { send(RoutePlanEvent.StartTracking(scheme)) }
+                                    if (tab.tracking == null) {
+                                        DashButton(
+                                            model.startTrackingLabel,
+                                            Modifier.weight(1f).testTag("btn_start_tracking"),
+                                            height = 44,
+                                            dot = false,
+                                            onClick = tab.onStartTracking
+                                        )
+                                    }
                                 }
                             }
                         }

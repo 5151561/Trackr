@@ -16,23 +16,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
-import com.trackr.core.designsystem.resources.Res
-import com.trackr.core.designsystem.resources.action_end
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.GroupTrackingSessionState
-import com.trackr.core.model.LegPhase
-import com.trackr.feature.route.resources.Res as RouteRes
-import com.trackr.feature.route.resources.route_status_boarded
-import com.trackr.ui.screens.routeplan.trackingPhaseOf
-import com.trackr.ui.screens.routeplan.trackingStatusText
-import org.jetbrains.compose.resources.stringResource
+import com.trackr.ui.screens.routeplan.RouteSchemeTrackingModel
 
 /** 规划页追踪状态条："第 1/2 程 · 等车 · 4 分钟" + 我已上车 / 结束 */
 @Composable
 internal fun TrackingStatusBar(
-    session: GroupTrackingSessionState,
-    onConfirmBoarded: () -> Unit,
-    onStopTracking: () -> Unit,
+    model: RouteSchemeTrackingModel,
     modifier: Modifier = Modifier
 ) {
     val inverted = TrackrTheme.specs.surface.useInvertedHeroSurface
@@ -52,30 +42,30 @@ internal fun TrackingStatusBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = trackingStatusText(session),
+                text = model.statusText,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("tracking_status_text")
             )
-            if (trackingPhaseOf(session) == LegPhase.WAITING_BOARD) {
+            if (model.canConfirmBoarded) {
                 FilledTonalButton(
-                    onClick = onConfirmBoarded,
+                    onClick = model.onConfirmBoarded,
                     modifier = Modifier.testTag("btn_plan_confirm_boarded")
                 ) {
-                    Text(stringResource(RouteRes.string.route_status_boarded))
+                    Text(model.boardedLabel)
                 }
             }
             Button(
-                onClick = onStopTracking,
+                onClick = model.onStopTracking,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                 ),
                 modifier = Modifier.testTag("btn_plan_stop_tracking")
             ) {
-                Text(stringResource(Res.string.action_end))
+                Text(model.endLabel)
             }
         }
     }

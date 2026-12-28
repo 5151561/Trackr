@@ -342,78 +342,31 @@ fun RouteDetailScreen(
             return@Scaffold
         }
 
+        val contentModel = rememberRouteDetailContentModel(
+            group = group,
+            session = session,
+            realtimeSummaries = realtimeSummaries,
+            candidateRealtimeMap = candidateRealtimeMap,
+            selectedLineKeys = selectedLineKeys,
+            selectedLineIdsByLeg = selectedLineIdsByLeg,
+            boardChoiceSessionId = boardChoiceSessionId,
+            onSelectLine = { legIndex, lineId -> onEvent(RouteDetailEvent.SelectLine(legIndex, lineId)) },
+            onAddLine = { legIndex -> onEvent(RouteDetailEvent.OpenAddLinePicker(legIndex)) },
+            onChangeAlightStop = { legIndex -> onEvent(RouteDetailEvent.OpenAlightStopPicker(legIndex)) },
+            onOpenLine = { candidate -> onEvent(RouteDetailEvent.OpenLine(candidate)) },
+            onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) },
+        )
+
         TrackrTheme.kit.routeLegs.Render(bento = {
             RouteDetailDashboard(
-                group = group,
-                session = session,
-                realtimeSummaries = realtimeSummaries,
-                candidateRealtimeMap = candidateRealtimeMap,
-                selectedLineKeys = selectedLineKeys,
-                selectedLineIdsByLeg = selectedLineIdsByLeg,
-                boardChoiceSessionId = boardChoiceSessionId,
+                model = contentModel,
                 padding = innerPadding,
-                onEvent = onEvent
             )
         }, classic = {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    end = 16.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item(key = "meta", contentType = "route_meta") {
-                    Text(
-                        text = metaText(group),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-
-                if (session != null) {
-                    item(key = "tracking", contentType = "route_tracking") {
-                        TrackingCard(
-                            session = session,
-                            boardChoiceSessionId = boardChoiceSessionId,
-                            onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) }
-                        )
-                    }
-                }
-
-                group.legs.forEachIndexed { index, leg ->
-                    item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
-                        val legKey = "${group.id}_${leg.legIndex}"
-                        LegBlock(
-                            group = group,
-                            leg = leg,
-                            index = index,
-                            isWatchLeg = WatchTogetherRoute.isWatchLeg(leg),
-                            selectedLineId = selectedLineKeys[legKey],
-                            selectedLineIds = selectedLineIdsByLeg[legKey],
-                            infoOf = { candidate ->
-                                candidateRealtimeMap["${group.id}_${leg.legIndex}_${candidate.lineId}"]
-                                    ?: candidateRealtimeMap["${candidate.lineId}_${candidate.toStopOrder}"]
-                            },
-                            fallbackEtaOf = { candidate ->
-                                realtimeSummaries["${candidate.lineId}_${candidate.toStopOrder}"]
-                            },
-                            onSelect = { lineId -> onEvent(RouteDetailEvent.SelectLine(leg.legIndex, lineId)) },
-                            onAdd = { onEvent(RouteDetailEvent.OpenAddLinePicker(leg.legIndex)) },
-                            onChangeAlightStop = { onEvent(RouteDetailEvent.OpenAlightStopPicker(leg.legIndex)) },
-                            onOpenLine = { onEvent(RouteDetailEvent.OpenLine(it)) }
-                        )
-                    }
-                    if (index < group.legs.lastIndex) {
-                        item(key = "walk_${leg.legIndex}", contentType = "route_walk") {
-                            WalkBlock(legs = listOf(leg, group.legs[index + 1]))
-                        }
-                    }
-                }
-            }
+            RouteDetailClassicList(
+                model = contentModel,
+                padding = innerPadding,
+            )
         })
     }
 
@@ -544,10 +497,51 @@ fun RouteDetailScreen(
 }
 
 @Composable
+private fun RouteDetailClassicList(
+    model: RouteDetailContentModel,
+    padding: PaddingValues,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            end = 16.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "meta", contentType = "route_meta") {
+            Text(
+                text = model.metaText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        model.tracking?.let { tracking ->
+            item(key = "tracking", contentType = "route_tracking") {
+                TrackingCard(model = tracking)
+            }
+        }
+
+        model.legs.forEach { leg ->
+            item(key = "leg_${leg.legIndex}", contentType = "route_leg") {
+                LegBlock(leg = leg)
+            }
+            leg.transferAfter?.classicWalkText?.let { walkText ->
+                item(key = "walk_${leg.legIndex}", contentType = "route_walk") {
+                    WalkBlock(walkText = walkText)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TrackingCard(
-    session: GroupTrackingSessionState,
-    boardChoiceSessionId: String? = null,
-    onChooseBoardedBus: (String) -> Unit = {}
+    model: RouteTrackingCardModel,
 ) {
     val surfaceSpec = TrackrTheme.specs.surface
     val inverted = surfaceSpec.useInvertedHeroSurface
@@ -569,39 +563,39 @@ private fun TrackingCard(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = stringResource(RouteRes.string.route_detail_leg_tracking, session.activeLegIndex + 1),
+                text = model.legNumberLabel,
                 style = if (inverted) MaterialTheme.typography.monoLabel else MaterialTheme.typography.labelLarge,
                 color = contentColor
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        val state = session.trackingSessionState
-        val etaMinutes = state?.etaSeconds?.takeIf { it > 0 }?.let { (it + 59) / 60 }
         Text(
-            text = if (etaMinutes != null) stringResource(RouteRes.string.route_minutes, etaMinutes) else stringResource(RouteRes.string.route_detail_waiting),
+            text = model.classicEtaText,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = contentColor
         )
         Text(
-            text = state?.statusSummary ?: stringResource(RouteRes.string.route_detail_connecting),
+            text = model.summaryText,
             style = MaterialTheme.typography.bodySmall,
             color = contentColor.copy(alpha = 0.8f)
         )
-        if (state != null && state.stopsRemaining >= 0) {
+        model.stopsRemainingText?.let { stopsText ->
             Text(
-                text = stringResource(RouteRes.string.route_detail_stops_to, state.stopsRemaining, state.boardStopName.ifBlank { state.targetStopName }),
+                text = stopsText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentColor
             )
         }
-        if (boardChoiceSessionId != null) {
+        val boardChoiceLabel = model.boardChoiceLabel
+        val onChoose = model.onChooseBoardedBus
+        if (boardChoiceLabel != null && onChoose != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { onChooseBoardedBus(boardChoiceSessionId) },
+                onClick = onChoose,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("多辆车同时到站，选择上了哪辆")
+                Text(boardChoiceLabel)
             }
         }
     }
@@ -609,18 +603,7 @@ private fun TrackingCard(
 
 @Composable
 private fun LegBlock(
-    group: TransitGroup,
-    leg: TransitLeg,
-    index: Int,
-    isWatchLeg: Boolean,
-    selectedLineId: String?,
-    selectedLineIds: Set<String>? = null,
-    infoOf: (CandidateLine) -> CandidateLineRealtimeInfo?,
-    fallbackEtaOf: (CandidateLine) -> String?,
-    onSelect: (String) -> Unit,
-    onAdd: () -> Unit,
-    onChangeAlightStop: () -> Unit,
-    onOpenLine: (CandidateLine) -> Unit
+    leg: RouteLegModel,
 ) {
     TrackrSurfaceCard(
         modifier = Modifier.fillMaxWidth(),
@@ -628,46 +611,33 @@ private fun LegBlock(
         contentPadding = PaddingValues(14.dp)
     ) {
         Row {
-            LegMarker(index = index, last = index == group.legs.lastIndex)
+            LegMarker(index = leg.legNumber - 1, last = leg.isLast)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(RouteRes.string.route_detail_board_at, leg.fromStopName),
+                    text = leg.classicBoardTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (leg.candidateLines.isEmpty()) {
+                if (leg.candidates.isEmpty()) {
                     Text(
-                        text = stringResource(RouteRes.string.route_detail_no_candidates),
+                        text = leg.noCandidatesLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                leg.candidateLines.forEach { candidate ->
-                    val info = infoOf(candidate)
-                    val selected = when {
-                        isWatchLeg -> true
-                        selectedLineIds != null -> candidate.lineId in selectedLineIds
-                        else -> candidate.lineId == selectedLineId
-                    }
-                    CandidateRow(
-                        candidate = candidate,
-                        info = info,
-                        fallbackEta = fallbackEtaOf(candidate),
-                        selected = selected,
-                        onClick = { if (isWatchLeg) onOpenLine(candidate) else onSelect(candidate.lineId) },
-                        onOpenLine = { onOpenLine(candidate) }
-                    )
+                leg.candidates.forEach { candidate ->
+                    CandidateRow(candidate = candidate)
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
                 Row(
                     modifier = Modifier
-                        .clickable(onClick = onAdd)
+                        .clickable(onClick = leg.onAddLine)
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -679,7 +649,7 @@ private fun LegBlock(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = stringResource(RouteRes.string.route_detail_more_lines),
+                        text = leg.moreLinesLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -691,22 +661,20 @@ private fun LegBlock(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isWatchLeg) {
-                            stringResource(RouteRes.string.route_detail_watch_ride)
-                        } else {
-                            rideText(leg, selectedLineId)
-                        },
+                        text = leg.rideText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    if (!isWatchLeg && leg.candidateLines.isNotEmpty()) {
+                    val changeLabel = leg.changeAlightStopLabel
+                    val onChange = leg.onChangeAlightStop
+                    if (changeLabel != null && onChange != null) {
                         Text(
-                            text = stringResource(RouteRes.string.route_detail_change_alight_stop),
+                            text = changeLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clickable(onClick = onChangeAlightStop)
+                                .clickable(onClick = onChange)
                                 .padding(start = 8.dp)
                                 .testTag("btn_change_alight_${leg.legIndex}")
                         )
@@ -719,27 +687,18 @@ private fun LegBlock(
 
 @Composable
 private fun CandidateRow(
-    candidate: CandidateLine,
-    info: CandidateLineRealtimeInfo?,
-    fallbackEta: String?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onOpenLine: () -> Unit
+    candidate: RouteCandidateModel,
 ) {
-    val eta = info?.shortChipEta?.takeIf { it.isNotBlank() }
-        ?: info?.etaText?.takeIf { it.isNotBlank() }
-        ?: fallbackEta
-        ?: stringResource(RouteRes.string.route_detail_no_realtime)
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) {
+        color = if (candidate.selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = candidate.onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -747,8 +706,8 @@ private fun CandidateRow(
         ) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_check),
-                contentDescription = if (selected) stringResource(RouteRes.string.route_selected) else stringResource(RouteRes.string.route_unselected),
-                tint = if (selected) {
+                contentDescription = candidate.selectionDescription,
+                tint = if (candidate.selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.outlineVariant
@@ -760,7 +719,7 @@ private fun CandidateRow(
                 text = candidate.lineName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) {
+                color = if (candidate.selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -768,9 +727,9 @@ private fun CandidateRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = eta,
+                text = candidate.etaText,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (selected) {
+                color = if (candidate.selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -779,11 +738,11 @@ private fun CandidateRow(
             )
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                contentDescription = stringResource(RouteRes.string.route_detail_line_detail),
+                contentDescription = candidate.lineDetailDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(18.dp)
-                    .clickable(onClick = onOpenLine)
+                    .clickable(onClick = candidate.onOpenLine)
             )
         }
     }
@@ -825,10 +784,7 @@ private fun LegMarker(index: Int, last: Boolean) {
 }
 
 @Composable
-private fun WalkBlock(legs: List<TransitLeg>) {
-    val to = legs.getOrNull(1) ?: return
-    val meters = to.walkingDistanceMeters
-    if (meters <= 0) return
+private fun WalkBlock(walkText: String) {
     Row(modifier = Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = vectorResource(Res.drawable.ic_walk),
@@ -838,32 +794,11 @@ private fun WalkBlock(legs: List<TransitLeg>) {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = stringResource(RouteRes.string.route_detail_walk_to, meters, to.fromStopName),
+            text = walkText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-}
-
-private fun metaText(group: TransitGroup): String {
-    if (WatchTogetherRoute.isWatchRoute(group)) {
-        val count = group.legs.single().candidateLines.size
-        return "一起等 · $count 条线"
-    }
-    val walk = group.legs.sumOf { it.walkingDistanceMeters }
-    return buildString {
-        append("${group.legs.size} 程")
-        if (group.legs.size > 1) append(" · 换乘 ${group.legs.size - 1} 次")
-        if (walk > 0) append(" · 步行 $walk 米")
-        if (group.category.displayName.isNotBlank()) append(" · ${group.category.displayName}")
-    }
-}
-
-private fun rideText(leg: TransitLeg, selectedLineId: String?): String {
-    val line = leg.candidateLines.firstOrNull { it.lineId == selectedLineId } ?: leg.primaryLine
-    if (line == null) return "到 ${leg.toStopName} 下车"
-    val stops = line.toStopOrder - line.fromStopOrder + 1
-    return if (stops > 0) "坐 $stops 站，到 ${leg.toStopName} 下车" else "到 ${leg.toStopName} 下车"
 }
 
 /** 添加候选线：自动检测同起终点可直达线路供勾选，同时保留手动输入 */
