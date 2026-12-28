@@ -2,6 +2,7 @@
 package com.trackr.app.platform
 
 import com.trackr.core.data.local.ReminderScheduleStateStore
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.platform.ReminderAlarms
 import com.trackr.core.domain.tracking.TrackingEngine
 import com.trackr.core.model.ScheduledReminder
@@ -49,7 +50,7 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
     }
 
     override fun schedule(reminder: ScheduledReminder) {
-        scope.launch { runCatching { scheduleAndAwait(reminder) } }
+        scope.launch { suspendRunCatching { scheduleAndAwait(reminder) } }
     }
 
     override suspend fun scheduleAndAwait(reminder: ScheduledReminder) = mutex.withLock {
@@ -166,7 +167,7 @@ class IosNotifications(private val scope: CoroutineScope, private val state: Rem
             setBody(text)
             setSound(UNNotificationSound.defaultSound())
         }
-        scope.launch { runCatching { add(UNNotificationRequest.requestWithIdentifier("tracking.$sessionId", content, null)) } }
+        scope.launch { suspendRunCatching { add(UNNotificationRequest.requestWithIdentifier("tracking.$sessionId", content, null)) } }
     }
 
     private suspend fun add(request: UNNotificationRequest): Unit = suspendCancellableCoroutine { continuation ->

@@ -10,6 +10,7 @@ import com.amap.api.services.route.BusPath
 import com.amap.api.services.route.BusRouteResult
 import com.amap.api.services.route.RouteBusWalkItem
 import com.amap.api.services.route.RouteSearch
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.model.AmapBusStopItem
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
@@ -45,9 +46,9 @@ class AmapSdkTransitService(
         location: String? = null,
         cityLimit: Boolean = false
     ): Result<List<AmapTipItem>> = withContext(Dispatchers.IO) {
-        runCatching {
+        suspendRunCatching {
             val kw = keyword.trim()
-            if (kw.isEmpty()) return@runCatching emptyList()
+            if (kw.isEmpty()) return@suspendRunCatching emptyList()
 
             // 动态注入自备 Key 与隐私合规
             val hasKey = AmapSdkManager.applyApiKey(context, customApiKey)
@@ -61,7 +62,7 @@ class AmapSdkTransitService(
             query.cityLimit = cityLimit && cityTrimmed.isNotEmpty()
             parseLatLonPoint(location)?.let { query.location = it }
             val inputtips = Inputtips(context, query)
-            val tips = inputtips.requestInputtips() ?: return@runCatching emptyList()
+            val tips = inputtips.requestInputtips() ?: return@suspendRunCatching emptyList()
 
             val result = mutableListOf<AmapTipItem>()
             for (tip in tips) {
@@ -103,7 +104,7 @@ class AmapSdkTransitService(
         cityd: String? = null,
         nightFlag: Int = AmapTransitApiClient.currentNightFlag()
     ): Result<List<AmapTransitSchemeResult>> = withContext(Dispatchers.IO) {
-        runCatching {
+        suspendRunCatching {
             val hasKey = AmapSdkManager.applyApiKey(context, customApiKey)
             if (!hasKey) {
                 throw IllegalStateException("未配置有效的高德 Android Key，请在「更多」页配置自备 Key")
@@ -150,7 +151,7 @@ class AmapSdkTransitService(
         radiusMeters: Int = 1000,
         customApiKey: String? = null
     ): Result<List<AmapBusStopItem>> = withContext(Dispatchers.IO) {
-        runCatching {
+        suspendRunCatching {
             val hasKey = AmapSdkManager.applyApiKey(context, customApiKey)
             if (!hasKey) {
                 throw IllegalStateException("未配置有效的高德 Android Key，请在「更多」页配置自备 Key")
@@ -164,8 +165,8 @@ class AmapSdkTransitService(
             val search = PoiSearch(context, query).apply {
                 bound = PoiSearch.SearchBound(center, radiusMeters.coerceIn(100, 5000), true)
             }
-            val page = search.searchPOI() ?: return@runCatching emptyList()
-            val pois = page.pois ?: return@runCatching emptyList()
+            val page = search.searchPOI() ?: return@suspendRunCatching emptyList()
+            val pois = page.pois ?: return@suspendRunCatching emptyList()
             val result = mutableListOf<AmapBusStopItem>()
             for (poi in pois) {
                 val rawName = poi.title?.trim().orEmpty()

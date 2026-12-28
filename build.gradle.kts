@@ -27,8 +27,12 @@ val checkThemeContracts = tasks.register<Exec>("checkThemeContracts") {
     dependsOn(checkThemeBoundary)
     commandLine("python3", "tests/theme-contracts/check.py")
 }
+val checkSuspendRunCatching = tasks.register<Exec>("checkSuspendRunCatching") {
+    group = "verification"
+    commandLine("python3", "tests/code-checks/check_suspend_runcatching.py")
+}
 subprojects {
     tasks.matching { it.name == "testAndroidHostTest" }.configureEach {
-        dependsOn(checkThemeContracts)
+        dependsOn(checkThemeContracts, checkSuspendRunCatching)
     }
 }

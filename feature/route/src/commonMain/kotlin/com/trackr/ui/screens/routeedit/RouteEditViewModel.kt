@@ -6,6 +6,7 @@ import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.UserLocationStore
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
@@ -133,7 +134,7 @@ class RouteEditViewModel(
         val city = settings.selectedCity.value
         if (city.cityId.isBlank()) return
         viewModelScope.launch(ioDispatcher) {
-            val result = runCatching {
+            val result = suspendRunCatching {
                 realtime.getNearbyStops(city = city, wgsLat = loc.first, wgsLng = loc.second, limit = 8).getOrNull()
             }.getOrNull().orEmpty().filterNot { it.isPureSubwayStation }
             nearbyStopsCache = result
@@ -600,7 +601,7 @@ class RouteEditViewModel(
                                 lineId to cached
                             } else {
                                 gate.withPermit {
-                                    runCatching {
+                                    suspendRunCatching {
                                         realtime.getLineDetail(
                                             city = city,
                                             lineId = lineId,
@@ -975,7 +976,7 @@ class RouteEditViewModel(
         val fetched = candidates.map { c ->
             async {
                 gate.withPermit {
-                    runCatching {
+                    suspendRunCatching {
                         realtime.getLineDetail(
                             city = city,
                             lineId = c.lineId,
@@ -1111,7 +1112,7 @@ class RouteEditViewModel(
 
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch(ioDispatcher) {
-            runCatching {
+            suspendRunCatching {
                 if (existing != null) {
                     groupRepository.updateGroup(group)
                 } else {
@@ -1122,7 +1123,6 @@ class RouteEditViewModel(
                     _uiState.update { it.copy(isSaving = false, savedGroupId = group.id) }
                 },
                 onFailure = { error ->
-                    if (error is CancellationException) throw error
                     _uiState.update { it.copy(isSaving = false, message = error.message ?: "保存失败，请重试") }
                 }
             )

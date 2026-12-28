@@ -8,6 +8,7 @@ import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.data.route.RouteAlignmentService
 import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.TrackingController
@@ -383,7 +384,7 @@ class RouteDetailViewModel(
             }
             alightPickerResolvedCandidate = resolved
 
-            val detail = runCatching {
+            val detail = suspendRunCatching {
                 realtime.getLineDetail(
                     city = city,
                     lineId = resolved.lineId,
@@ -672,7 +673,7 @@ class RouteDetailViewModel(
         val matched = candidates.map { status ->
             async {
                 val detail = gate.withPermit {
-                    runCatching {
+                    suspendRunCatching {
                         realtime.getLineDetail(
                             city = city,
                             lineId = status.line.lineId,
@@ -886,7 +887,7 @@ class RouteDetailViewModel(
         val aligned = alignment.alignTransitGroupWithRealtimeSource(group)
         val isSaved = groupRepository.groups.value.any { it.id == group.id }
         if (aligned != group && isSaved) {
-            runCatching { groupRepository.updateGroup(aligned) }
+            suspendRunCatching { groupRepository.updateGroup(aligned) }
         }
         return aligned
     }
@@ -1060,7 +1061,7 @@ class RouteDetailViewModel(
                     val city = TransitCity(cityId = query.cityId, cityName = query.cityName)
                     // 只走 realtime 一条路径，限流并发避免请求风暴
                     val detail: BusLineDetail? = gate.withPermit {
-                        runCatching {
+                        suspendRunCatching {
                             realtime.getLineDetail(
                                 city = city,
                                 lineId = query.lineId,

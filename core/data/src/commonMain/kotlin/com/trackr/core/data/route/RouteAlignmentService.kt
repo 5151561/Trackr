@@ -3,6 +3,7 @@ package com.trackr.core.data.route
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.BusLineDetail
@@ -139,7 +140,7 @@ class RouteAlignmentService(
         lineName: String,
         fromCore: String,
         toCore: String
-    ): SchemeLineMatch? = runCatching {
+    ): SchemeLineMatch? = suspendRunCatching {
         val searchRes = coord.search(city, lineName, EngineMode.CUSTOM)
         val matchedDirs = searchRes.lines.flatMap { it.directions }.filter { dir ->
             dir.name.contains(lineName) || lineName.contains(dir.name)
@@ -162,7 +163,7 @@ class RouteAlignmentService(
                     it.name.contains(toCore) || toCore.contains(RouteProjectionMath.coreStopName(it.name))
                 }
                 if (fromStop != null && toStop != null && fromStop.order < toStop.order) {
-                    return@runCatching SchemeLineMatch(dir, fromStop, toStop)
+                    return@suspendRunCatching SchemeLineMatch(dir, fromStop, toStop)
                 }
             }
             if (fallback == null) {
@@ -221,9 +222,9 @@ class RouteAlignmentService(
         // 只走一条路径：有 coordinator 时直接搜索（不写搜索历史），否则走仓库；失败不再对同一上游重复请求
         val coord = coordinator
         val searchRes = if (coord != null) {
-            runCatching { coord.search(city, lineName, EngineMode.CUSTOM) }.getOrNull()
+            suspendRunCatching { coord.search(city, lineName, EngineMode.CUSTOM) }.getOrNull()
         } else {
-            runCatching { realtime.search(city, lineName).getOrNull() }.getOrNull()
+            suspendRunCatching { realtime.search(city, lineName).getOrNull() }.getOrNull()
         }
 
         val matchedDirs = searchRes?.lines?.flatMap { it.directions }?.filter { dir ->
@@ -299,7 +300,7 @@ class RouteAlignmentService(
 
     /** 线路详情统一只走 realtime（仓库层负责去重 / 缓存），失败不再换通道重复请求同一上游 */
     private suspend fun fetchLineDetailOnce(city: TransitCity, dir: BusLineDirection): BusLineDetail? =
-        runCatching {
+        suspendRunCatching {
             realtime.getLineDetail(
                 city = city,
                 lineId = dir.lineId,

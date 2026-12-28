@@ -1,5 +1,6 @@
 package com.trackr.core.network.provider.custom
 
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusLineSummary
@@ -77,7 +78,7 @@ class CustomTransitProvider(
     /** 读取（并缓存）服务的 manifest；服务没实现 manifest 时用默认能力 */
     suspend fun fetchManifest(): ProtocolManifest {
         val config = requireConfig()
-        val manifest = runCatching { request("manifest", null, ProtocolManifest.serializer(), get = true) }
+        val manifest = suspendRunCatching { request("manifest", null, ProtocolManifest.serializer(), get = true) }
             .getOrElse { if (it is DataSourceNotConfiguredException) throw it else ProtocolManifest() }
         cachedManifest = config.normalizedBaseUrl to manifest
         return manifest
@@ -92,7 +93,7 @@ class CustomTransitProvider(
         if (!configProvider().isConfigured) return true
         ensureManifest()
         if (!capabilities().cityReachability) return true
-        return runCatching {
+        return suspendRunCatching {
             request("reachable", CityBody(city.toProtocol()), ReachableResponse.serializer()).reachable
         }.getOrDefault(true)
     }

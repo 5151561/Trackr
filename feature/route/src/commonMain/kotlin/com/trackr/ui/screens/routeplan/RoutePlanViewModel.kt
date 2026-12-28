@@ -13,6 +13,7 @@ import com.trackr.core.data.repository.RoutePlanRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.UserLocationStore
 import com.trackr.core.data.route.RouteGroupSaver
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.CoordTransform
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.AmapBusStopItem
@@ -657,7 +658,7 @@ class RoutePlanViewModel(
         val (lat, lng) = userLocationStore.userLocation.value
             ?: locationRepository?.lastKnown(MAX_LAST_KNOWN_AGE_MS)?.let { it.lat to it.lng }
             ?: return null
-        val nearby = runCatching {
+        val nearby = suspendRunCatching {
             realtime.getNearbyStops(city, lat, lng, 1).getOrNull()?.firstOrNull()
         }.getOrNull()
         // 系统定位是 WGS-84，高德算路要求 GCJ-02，必须显式转换后再拼参数

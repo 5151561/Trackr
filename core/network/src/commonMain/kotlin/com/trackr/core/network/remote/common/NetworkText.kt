@@ -1,17 +1,12 @@
 package com.trackr.core.network.remote.common
 
-import kotlinx.coroutines.CancellationException
+import com.trackr.core.domain.coroutines.suspendRunCatching as domainSuspendRunCatching
 
 /**
  * 和 runCatching 一样，但协程取消照常往上抛，不包成失败结果。
+ * 保留在此处以兼容既有导入，实际定义在 `:core:domain`。
  */
-inline fun <T> suspendRunCatching(block: () -> T): Result<T> = try {
-    Result.success(block())
-} catch (ce: CancellationException) {
-    throw ce
-} catch (e: Throwable) {
-    Result.failure(e)
-}
+inline fun <T> suspendRunCatching(block: () -> T): Result<T> = domainSuspendRunCatching(block)
 
 /**
  * 和 `java.net.URLEncoder.encode(value, "UTF-8")` 完全一致的表单编码：
