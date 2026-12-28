@@ -194,17 +194,19 @@ class RouteEditViewModel(
     }
 
     private fun removeLeg(legIndex: Int) {
-        val legs = _uiState.value.legs
-        if (legs.size <= 1 || legIndex !in legs.indices) return
-        _uiState.update { it.copy(legs = legs.filterIndexed { i, _ -> i != legIndex }) }
+        _uiState.update { state ->
+            if (state.legs.size <= 1 || legIndex !in state.legs.indices) return@update state
+            state.copy(legs = state.legs.filterIndexed { i, _ -> i != legIndex })
+        }
     }
 
     private fun moveLeg(from: Int, to: Int) {
-        val legs = _uiState.value.legs.toMutableList()
-        if (from !in legs.indices || to !in legs.indices) return
-        val item = legs.removeAt(from)
-        legs.add(to, item)
-        _uiState.update { it.copy(legs = legs) }
+        _uiState.update { state ->
+            if (from !in state.legs.indices || to !in state.legs.indices) return@update state
+            val legs = state.legs.toMutableList()
+            legs.add(to, legs.removeAt(from))
+            state.copy(legs = legs)
+        }
     }
 
     private fun openStopPicker(legIndex: Int) {
@@ -808,7 +810,7 @@ class RouteEditViewModel(
             } else {
                 state.sheet
             }
-            state.copy(reversingLegIndex = legIndex, sheet = updatedSheet)
+            state.copy(reversingLeg = leg, sheet = updatedSheet)
         }
 
         reverseJob = viewModelScope.launch(ioDispatcher) {
@@ -842,15 +844,14 @@ class RouteEditViewModel(
                 }
 
                 if (reversedCount == 0) {
-                    _uiState.update { state ->
+                    finishReverse(leg) { state, currentIndex ->
                         val sheet = state.sheet as? RouteEditSheet.AlightPicker
-                        val updatedSheet = if (sheet != null && sheet.legIndex == legIndex) {
+                        val updatedSheet = if (sheet != null && sheet.legIndex == currentIndex) {
                             sheet.copy(isReversing = false, canReverseDirection = false)
                         } else {
                             state.sheet
                         }
                         state.copy(
-                            reversingLegIndex = null,
                             sheet = updatedSheet,
                             message = "当前线路为单向线或数据源未提供反方向"
                         )
@@ -902,13 +903,13 @@ class RouteEditViewModel(
                 }
                 val dirSummary = buildDirectionSummary(finalCandidates)
 
-                _uiState.update { state ->
+                finishReverse(leg) { state, currentIndex ->
                     val updatedLegs = state.legs.mapIndexed { idx, l ->
-                        if (idx != legIndex) l
+                        if (idx != currentIndex) l
                         else l.copy(fromStop = updatedFromStop, candidateLines = finalCandidates, toStop = null)
                     }
                     val sheet = state.sheet as? RouteEditSheet.AlightPicker
-                    if (sheet != null && sheet.legIndex == legIndex) {
+                    if (sheet != null && sheet.legIndex == currentIndex) {
                         val errorMsg = when {
                             reversedDetails.isEmpty() -> "未能获取反方向线路站点信息，请稍后重试"
                             options.isEmpty() -> "反方向在该站后没有共同途经站点，可再次换向、调整候选线，或仅在最后一程选择「不设下车站」"
@@ -916,7 +917,6 @@ class RouteEditViewModel(
                         }
                         state.copy(
                             legs = updatedLegs,
-                            reversingLegIndex = null,
                             sheet = sheet.copy(
                                 isLoading = false,
                                 isReversing = false,
@@ -935,7 +935,6 @@ class RouteEditViewModel(
                         }
                         state.copy(
                             legs = updatedLegs,
-                            reversingLegIndex = null,
                             message = hint
                         )
                     }
@@ -943,20 +942,28 @@ class RouteEditViewModel(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Throwable) {
-                _uiState.update { state ->
+                finishReverse(leg) { state, currentIndex ->
                     val sheet = state.sheet as? RouteEditSheet.AlightPicker
-                    val updatedSheet = if (sheet != null && sheet.legIndex == legIndex) {
+                    val updatedSheet = if (sheet != null && sheet.legIndex == currentIndex) {
                         sheet.copy(isReversing = false)
                     } else {
                         state.sheet
                     }
                     state.copy(
-                        reversingLegIndex = null,
                         sheet = updatedSheet,
                         message = e.message ?: "换向失败，请稍后重试"
                     )
                 }
             }
+        }
+    }
+
+    private fun finishReverse(leg: DraftLeg, apply: (RouteEditUiState, Int) -> RouteEditUiState) {
+        _uiState.update { state ->
+            if (state.reversingLeg != leg) return@update state
+            val index = state.reversingLegIndex
+            val finished = state.copy(reversingLeg = null)
+            if (index == null) finished else apply(finished, index)
         }
     }
 

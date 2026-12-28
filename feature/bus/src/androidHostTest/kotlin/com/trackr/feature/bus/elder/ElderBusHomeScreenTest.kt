@@ -16,6 +16,7 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
+import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStop
@@ -154,6 +155,24 @@ class ElderBusHomeScreenTest {
                 ElderBusHomeScreen(state = state, onEvent = { events += it })
             }
         }
+    }
+
+    @Test
+    fun failedStationAndStaleFavorite_remainVisibleWithLargeText() {
+        val station = FavoriteItem.Station(FavoriteStation(id = "x", cityId = "051", stopName = "南站", stopId = "s9"), null, 1)
+        val base = stateOf()
+        val raw = base.copy(
+            favoriteItems = base.favoriteItems + station,
+            nearbyStops = emptyList(),
+            favoritesRealtime = mapOf(fav.id to base.nearbyStops.first()),
+            favoriteFailures = mapOf(fav.id to "已过期 · 07:58", station.key to "更新失败")
+        )
+        setContent(BusHomeMapper.derive(base, raw), fontScale = 1.5f)
+        for (text in listOf("9 分钟", "已过期 · 07:58", "更新失败")) {
+            composeTestRule.onNodeWithTag(ElderBusHomeTags.LIST).performScrollToNode(hasText(text))
+            composeTestRule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+        }
+        composeTestRule.onNodeWithText("正在查车…").assertDoesNotExist()
     }
 
     // ---- 尺寸 + 截图：浅 / 深 × 字号 1.0 / 1.5 / 2.0 ----

@@ -214,8 +214,11 @@ interface FavoritesRepository {
         groups: List<FavoriteGroup>,
         items: List<FavoriteItemRecord>,
         replace: Boolean
-    )
+    ): FavoritesRestoreCounts
 }
+
+/** 按仓库实际接受的唯一 ID 统计，覆盖模式包含已存在的条目。 */
+data class FavoritesRestoreCounts(val groups: Int, val favorites: Int, val overwritten: Int)
 
 /** 搜索历史：最近的在前，最多 20 条，不分大小写去重 */
 interface SearchHistoryRepository {

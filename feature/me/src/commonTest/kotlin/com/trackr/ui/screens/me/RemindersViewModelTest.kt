@@ -11,6 +11,7 @@ import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
 import com.trackr.data.repository.FakeScheduledReminderRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
 import kotlin.test.AfterTest
@@ -59,6 +60,38 @@ class RemindersViewModelTest {
         notices = notices,
         nowProvider = { now }
     )
+
+    @Test
+    fun visibleClock_ticksAtMinuteBoundary_switchesReminder_andStopsUntilResumed() = runTest(main.dispatcher) {
+        now = LocalDateTime(2026, 4, 6, 7, 58, 45, 500_000_000)
+        reminderRepo.saveReminder(sampleReminder("first", 8, 0))
+        reminderRepo.saveReminder(sampleReminder("second", 8, 10))
+        val vm = createViewModel()
+        val visible = backgroundScope.launch { vm.runVisibleClock() }
+        testScheduler.runCurrent()
+        assertEquals(2, vm.uiState.value.nextTrigger?.minutesUntil)
+
+        testScheduler.advanceTimeBy(14_499)
+        now = LocalDateTime(2026, 4, 6, 7, 59)
+        testScheduler.runCurrent()
+        assertEquals(2, vm.uiState.value.nextTrigger?.minutesUntil)
+        testScheduler.advanceTimeBy(1)
+        testScheduler.runCurrent()
+        assertEquals(1, vm.uiState.value.nextTrigger?.minutesUntil)
+
+        now = LocalDateTime(2026, 4, 6, 8, 0)
+        testScheduler.advanceTimeBy(60_000)
+        testScheduler.runCurrent()
+        assertEquals("second", vm.uiState.value.nextTrigger?.reminder?.id)
+        assertEquals(10, vm.uiState.value.nextTrigger?.minutesUntil)
+        visible.cancel()
+        now = LocalDateTime(2026, 4, 6, 8, 1)
+        testScheduler.advanceTimeBy(60_001)
+        assertEquals(10, vm.uiState.value.nextTrigger?.minutesUntil)
+        backgroundScope.launch { vm.runVisibleClock() }
+        testScheduler.runCurrent()
+        assertEquals(9, vm.uiState.value.nextTrigger?.minutesUntil)
+    }
 
     @Test
     fun reminders_sortedEnabledFirstThenByTime_andComputesNextTrigger() = runTest(main.dispatcher) {

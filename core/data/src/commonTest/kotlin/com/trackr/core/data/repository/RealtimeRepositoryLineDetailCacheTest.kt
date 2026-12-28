@@ -24,6 +24,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
@@ -52,7 +56,9 @@ class RealtimeRepositoryLineDetailCacheTest {
         override fun supportsLine(lineId: String): Boolean = true
         override fun supportsStop(request: StopDetailRequest): Boolean = true
         override fun supportsLocationRadar(): Boolean = false
-        override suspend fun getSupportedCities(): List<TransitCity> = emptyList()
+        var cities: List<TransitCity> = emptyList()
+        @kotlin.concurrent.Volatile var omitStops = false
+        override suspend fun getSupportedCities(): List<TransitCity> = cities
         override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): String? = null
         override suspend fun search(city: TransitCity, keyword: String, userLat: Double?, userLng: Double?) =
             TransitSearchResult(keyword)
@@ -69,8 +75,9 @@ class RealtimeRepositoryLineDetailCacheTest {
         }
 
         override suspend fun getLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
+            val requestGate = gate
             val n = lineDetailCalls.incrementAndFetch()
-            gate?.await()
+            requestGate?.await()
             lineGates[request.lineId]?.await()
             if (failNext) {
                 failNext = false
@@ -78,7 +85,7 @@ class RealtimeRepositoryLineDetailCacheTest {
             }
             return BusLineDetail(
                 line = BusLineDirection(lineId = request.lineId, name = "49路", startStop = "A", endStop = "B", source = sourceType),
-                stops = listOf(BusStop(stopId = "s1", name = "A", order = 1)),
+                stops = if (omitStops) emptyList() else listOf(BusStop(stopId = "s1", name = "A", order = 1)),
                 buses = emptyList(),
                 targetOrder = request.targetOrder ?: 0,
                 updatedAtMillis = n.toLong()
@@ -88,6 +95,7 @@ class RealtimeRepositoryLineDetailCacheTest {
 
     private val city = TransitCity(cityId = "034", cityName = "上海")
     private var now = 10_000L
+    private val settings = FakeSettingsRepository()
     private lateinit var provider: GatedLineProvider
     private lateinit var repository: DefaultRealtimeRepository
 
@@ -96,7 +104,7 @@ class RealtimeRepositoryLineDetailCacheTest {
         provider = GatedLineProvider(DataSourceType.CUSTOM)
         repository = DefaultRealtimeRepository(
             coordinator = TransitProviderCoordinator(provider),
-            settings = FakeSettingsRepository(),
+            settings = settings,
             favoritesRepository = FakeFavoritesRepository(),
             searchHistory = FakeSearchHistoryRepository(),
             userLocation = { null },
@@ -108,6 +116,49 @@ class RealtimeRepositoryLineDetailCacheTest {
     private suspend fun awaitCalls(expected: Int) {
         withTimeout(2_000L) {
             while (provider.lineDetailCalls.load() < expected) delay(5)
+        }
+    }
+
+    @Test
+    fun sourceSwitch_dropsCachedCitiesAndStaticStopsEvenWhenProviderKeyIsUnchanged() = runBlocking {
+        provider.cities = listOf(city)
+        assertEquals("上海", repository.getSupportedCities().getOrThrow().single().cityName)
+        assertEquals("A", repository.getLineDetail(city, "L", targetOrder = 1).getOrThrow().stops.single().name)
+        settings.setCustomSource(settings.customSource.value.copy(token = "changed"))
+        provider.cities = listOf(TransitCity(cityId = "002", cityName = "北京"))
+        provider.omitStops = true
+        assertEquals("北京", repository.getSupportedCities().getOrThrow().single().cityName)
+        assertTrue(repository.getLineDetail(city, "L", targetOrder = 2).getOrThrow().stops.isEmpty())
+    }
+
+    @Test
+    fun sourceSwitch_isolatesFlightsAndRejectsLateBroadcastEvenAfterSwitchingBack() = runBlocking {
+        val original = settings.customSource.value
+        val updates = Channel<Long>(Channel.UNLIMITED)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.lineDetailUpdates.collect { updates.send(it.detail.updatedAtMillis) }
+        }
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        val old = async { repository.getLineDetail(city, "L", targetOrder = 1) }
+        try {
+            awaitCalls(1)
+            provider.gate = null
+            settings.setCustomSource(original.copy(baseUrl = "https://other.test"))
+            withTimeout(2_000L) {
+                assertEquals(2L, repository.getLineDetail(city, "L", targetOrder = 1).getOrThrow().updatedAtMillis)
+                assertEquals(2L, updates.receive())
+                settings.setCustomSource(original)
+                assertEquals(3L, repository.getLineDetail(city, "L", targetOrder = 1).getOrThrow().updatedAtMillis)
+                assertEquals(3L, updates.receive())
+            }
+            gate.complete(Unit)
+            assertTrue(old.await().isFailure)
+            kotlinx.coroutines.yield()
+            assertTrue(updates.tryReceive().isFailure)
+        } finally {
+            gate.complete(Unit)
+            collector.cancelAndJoin()
         }
     }
 
@@ -197,7 +248,7 @@ class RealtimeRepositoryLineDetailCacheTest {
         )
         val repo = DefaultRealtimeRepository(
             coordinator = TransitProviderCoordinator(provider),
-            settings = FakeSettingsRepository(),
+            settings = settings,
             favoritesRepository = favorites,
             searchHistory = FakeSearchHistoryRepository(),
             userLocation = { null },
@@ -209,6 +260,10 @@ class RealtimeRepositoryLineDetailCacheTest {
         val result = repo.refreshFavoritesRealtime().getOrThrow()
 
         assertEquals("07:20", result.getValue("fav_1").lines.single().preArrivalTime)
+        settings.setCustomSource(settings.customSource.value.copy(baseUrl = "https://other.test"))
+        provider.timetableNextDeparture = "08:40"
+        val switched = repo.refreshFavoritesRealtime().getOrThrow()
+        assertEquals("08:40", switched.getValue("fav_1").lines.single().preArrivalTime)
     }
 
     @Test
@@ -232,7 +287,7 @@ class RealtimeRepositoryLineDetailCacheTest {
         )
         val repo = DefaultRealtimeRepository(
             coordinator = TransitProviderCoordinator(provider),
-            settings = FakeSettingsRepository(),
+            settings = settings,
             favoritesRepository = favorites,
             searchHistory = FakeSearchHistoryRepository(),
             userLocation = { null },
@@ -280,7 +335,7 @@ class RealtimeRepositoryLineDetailCacheTest {
         )
         val repo = DefaultRealtimeRepository(
             coordinator = TransitProviderCoordinator(provider),
-            settings = FakeSettingsRepository(),
+            settings = settings,
             favoritesRepository = favorites,
             searchHistory = FakeSearchHistoryRepository(),
             userLocation = { null },
@@ -301,5 +356,49 @@ class RealtimeRepositoryLineDetailCacheTest {
         slowGate.complete(Unit)
         val all = job.await().getOrThrow()
         assertEquals(setOf("fav_fast", "fav_slow"), all.keys)
+    }
+
+    @Test
+    fun sourceSwitch_rejectsStaleNearbyStopAndSearchWithoutSavingHistory() = runBlocking {
+        val nearbyGate = CompletableDeferred<Unit>()
+        val stopGate = CompletableDeferred<Unit>()
+        val searchGate = CompletableDeferred<Unit>()
+        val history = FakeSearchHistoryRepository()
+        val gated = object : ITransitProvider by provider {
+            override fun supportsLocationRadar(): Boolean = true
+            override suspend fun getNearbyStops(city: TransitCity, wgsLat: Double, wgsLng: Double, limit: Int): List<NearbyStop> {
+                nearbyGate.await()
+                return listOf(NearbyStop("n1", "旧附近站"))
+            }
+            override suspend fun getStopDetail(city: TransitCity, request: StopDetailRequest): List<NearbyStop> {
+                stopGate.await()
+                return listOf(NearbyStop("s1", "旧站台"))
+            }
+            override suspend fun search(city: TransitCity, keyword: String, userLat: Double?, userLng: Double?): TransitSearchResult {
+                searchGate.await()
+                return TransitSearchResult(keyword, stops = listOf(NearbyStop("s2", "旧搜索站")))
+            }
+        }
+        val repo = DefaultRealtimeRepository(
+            coordinator = TransitProviderCoordinator(gated),
+            settings = settings,
+            favoritesRepository = FakeFavoritesRepository(),
+            searchHistory = history,
+            userLocation = { null },
+            clock = MonotonicClock { now },
+            fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        )
+        val nearbyCall = async { repo.getNearbyStops(city, 31.2, 121.4) }
+        val stopCall = async { repo.getStopDetail(city, stopId = "s1", stopName = "站") }
+        val searchCall = async { repo.search(city, "49") }
+        kotlinx.coroutines.yield()
+        settings.setCustomSource(settings.customSource.value.copy(baseUrl = "https://other.test"))
+        nearbyGate.complete(Unit)
+        stopGate.complete(Unit)
+        searchGate.complete(Unit)
+        assertTrue(nearbyCall.await().isFailure)
+        assertTrue(stopCall.await().isFailure)
+        assertTrue(searchCall.await().isFailure)
+        assertTrue(history.searchHistory.value.isEmpty())
     }
 }

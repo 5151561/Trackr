@@ -73,6 +73,7 @@ private class CountingLineRepository(
 
     /** 单独卡住某条线路的请求；回来的数据在发请求时就定了，用来模拟晚回来的旧方向响应 */
     val lineGates = mutableMapOf<String, CompletableDeferred<Unit>>()
+    var timetableGate: CompletableDeferred<Unit>? = null
 
     override suspend fun getLineDetail(
         city: TransitCity,
@@ -102,7 +103,9 @@ private class CountingLineRepository(
         atTimeHHMM: String?
     ): Result<LineTimetable> {
         timetableCities += city
-        return delegate.getTimetable(city, line, atTimeHHMM)
+        val result = delegate.getTimetable(city, line, atTimeHHMM)
+        timetableGate?.await()
+        return result
     }
 }
 
@@ -1376,6 +1379,129 @@ class LineDetailViewModelTest {
         assertEquals("line_002", state.static?.line?.lineId)
         assertEquals("汉口路", state.selectedStop?.name)
         assertFalse(state.isRefreshing)
+    }
+
+    @Test
+    fun staleRequest_sameLineCannotReplaceLatestStopEtaOrReportOldFailure() = runTest(main.dispatcher) {
+        val repo = CountingLineRepository(fakeRepository.realtime)
+        val vm = createViewModel(targetOrder = 2, realtime = repo)
+        testScheduler.runCurrent()
+        val detail = fakeRepository.lineDetailResult!!.getOrThrow()
+        for (oldResult in listOf(Result.success(detail), Result.failure(IllegalStateException("过期失败")))) {
+            val gate = CompletableDeferred<Unit>()
+            repo.lineGates[forwardDirection.lineId] = gate
+            fakeRepository.lineDetailResult = oldResult
+            vm.selectStop(stops[1])
+            testScheduler.runCurrent()
+            repo.lineGates.clear()
+            val current = detail.copy(targetOrder = 3, buses = listOf(buses.single().copy(etaSeconds = 360)))
+            fakeRepository.lineDetailResult = Result.success(current)
+            vm.selectStop(stops[2])
+            testScheduler.runCurrent()
+            gate.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(stops[2], vm.uiState.value.selectedStop)
+            assertEquals(current.buses, vm.uiState.value.live?.buses)
+            assertNull(vm.uiState.value.errorMessage)
+        }
+    }
+
+    @Test
+    fun staleRequest_returnToOriginalStopKeepsNewPullIndicators() = runTest(main.dispatcher) {
+        val repo = CountingLineRepository(fakeRepository.realtime)
+        val vm = createViewModel(targetOrder = 2, realtime = repo)
+        testScheduler.runCurrent()
+        val old = CompletableDeferred<Unit>()
+        repo.lineGates[forwardDirection.lineId] = old
+        vm.refreshNow(fromPull = true)
+        testScheduler.runCurrent()
+        repo.lineGates.clear()
+        vm.selectStop(stops[2])
+        testScheduler.runCurrent()
+        vm.selectStop(stops[1])
+        testScheduler.runCurrent()
+        val latest = CompletableDeferred<Unit>()
+        repo.lineGates[forwardDirection.lineId] = latest
+        vm.refreshNow(fromPull = true)
+        testScheduler.runCurrent()
+        old.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value.isRefreshing)
+        assertTrue(vm.uiState.value.isPullRefreshing)
+        latest.complete(Unit)
+        testScheduler.runCurrent()
+        assertFalse(vm.uiState.value.isRefreshing)
+        assertFalse(vm.uiState.value.isPullRefreshing)
+    }
+
+    @Test
+    fun staleRequest_entryDirectionLookupCannotReplaceManualSelection() = runTest(main.dispatcher) {
+        val repo = CountingLineRepository(fakeRepository.realtime)
+        val gate = CompletableDeferred<Unit>()
+        repo.lineGates[reverseDirection.lineId] = gate
+        fakeRepository.realtime.lineDetailsMap[reverseDirection.lineId] = reverseDetail()
+        val key = LineStopsCache.keyOf(DataSourceType.CUSTOM, "034", "", forwardDirection.lineId)
+        val cache = FakeLineStopsCache(
+            mutableMapOf(key to CachedLineStops(forwardDirection, reverseDirection, stops, fetchedAtMillis = 1L))
+        )
+        val vm = createViewModel(
+            targetOrder = 1, boardStopName = "人民广场", alightStopName = "汉口路", realtime = repo, cache = cache
+        )
+        testScheduler.runCurrent()
+        assertEquals(reverseDirection.lineId, repo.lineIds.last())
+        vm.selectStop(stops[2])
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(forwardDirection, vm.uiState.value.static?.line)
+        assertEquals(stops[2], vm.uiState.value.selectedStop)
+        assertEquals(3, repo.lineDetailTargetOrders.last())
+    }
+
+    @Test
+    fun staleRequest_initialFallbackDoesNotRestartOldStopLoad() = runTest(main.dispatcher) {
+        val repo = CountingLineRepository(fakeRepository.realtime)
+        val detail = fakeRepository.lineDetailResult!!.getOrThrow()
+        val gate = CompletableDeferred<Unit>()
+        repo.timetableGate = gate
+        fakeRepository.lineDetailResult = Result.success(detail.copy(buses = emptyList()))
+        val vm = createViewModel(realtime = repo)
+        testScheduler.runCurrent()
+        assertEquals(1, repo.timetableCities.size)
+        fakeRepository.lineDetailResult = Result.success(detail.copy(targetOrder = 3))
+        vm.selectStop(stops[2])
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(listOf<Int?>(null, 3), repo.lineDetailTargetOrders)
+        assertEquals(stops[2], vm.uiState.value.selectedStop)
+    }
+
+    @Test
+    fun staleRequest_timetableAfterDirectionSwitchCannotOpenOrReportError() = runTest(main.dispatcher) {
+        for (result in listOf(fakeRepository.timetableResult, Result.failure(IllegalStateException("旧方向失败")))) {
+            val repo = CountingLineRepository(fakeRepository.realtime)
+            fakeRepository.lineDetailResult = Result.success(
+                BusLineDetail(line = forwardDirection, reverseDirection = reverseDirection, stops = stops, buses = buses)
+            )
+            val vm = createViewModel(targetOrder = 2, realtime = repo)
+            testScheduler.runCurrent()
+            val gate = CompletableDeferred<Unit>()
+            repo.timetableGate = gate
+            fakeRepository.timetableResult = result
+            vm.loadTimetable()
+            testScheduler.runCurrent()
+            assertEquals(1, repo.timetableCities.size)
+            repo.timetableGate = null
+            fakeRepository.lineDetailResult = Result.success(reverseDetail().copy(buses = buses))
+            vm.switchOppositeDirection()
+            testScheduler.runCurrent()
+            gate.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(reverseDirection, vm.uiState.value.static?.line)
+            assertFalse(vm.uiState.value.isTimetableSheetOpen)
+            assertNull(vm.uiState.value.errorMessage)
+        }
     }
 
     // ---------- 底栏换向 ----------

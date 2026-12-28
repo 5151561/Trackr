@@ -766,9 +766,7 @@ class RouteDetailViewModel(
                     _trackingMessage.value = "【${group.name}】缺少有效候选线路，暂无法开启一起等。"
                     return@launch
                 }
-                if (!trackingController.start(watchTarget)) {
-                    _trackingMessage.value = "没能开始追踪，请再试一次"
-                }
+                startTracking(watchTarget)
                 return@launch
             }
 
@@ -793,7 +791,7 @@ class RouteDetailViewModel(
                 return@launch
             }
 
-            trackingController.start(
+            startTracking(
                 TrackingTarget.Route(
                     group = alignedGroup,
                     startLeg = startingLegIndex,
@@ -802,6 +800,12 @@ class RouteDetailViewModel(
                 )
             )
         }
+
+    private fun startTracking(target: TrackingTarget) {
+        if (!trackingController.start(target)) {
+            _trackingMessage.value = "没能开始追踪，请再试一次"
+        }
+    }
 
     /** 保存路线 / 一起等收藏的定时提醒（issue #79） */
     @OptIn(ExperimentalUuidApi::class)

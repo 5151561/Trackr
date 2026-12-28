@@ -3,6 +3,7 @@ package com.trackr.feature.bus.home
 import com.trackr.core.data.repository.DefaultLocationRepository
 import com.trackr.core.data.repository.DefaultTrackingRepository
 import com.trackr.core.data.repository.InMemoryTrackingSessionStore
+import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.BusLineDirection
@@ -34,6 +35,7 @@ import com.trackr.core.testing.FakeTransitCodeLauncher
 import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.core.testing.MainDispatcherHolder
 import com.trackr.ui.components.elder.TTS_UNAVAILABLE_MESSAGE
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,14 +110,15 @@ class BusHomeViewModelTest {
     private fun createViewModel(
         enableAutoPolling: Boolean = false,
         elapsedRealtimeMillis: (() -> Long)? = null,
-        announcer: FakeAnnouncer = FakeAnnouncer()
+        announcer: FakeAnnouncer = FakeAnnouncer(),
+        realtime: RealtimeRepository = fakeRepository.realtime
     ): BusHomeViewModel {
         val f = fakeRepository
         return if (elapsedRealtimeMillis == null) {
             BusHomeViewModel(
                 settings = f.settings,
                 favorites = f.favoritesRepo,
-                realtime = f.realtime,
+                realtime = realtime,
                 userLocationStore = f.userLocationStore,
                 locationRepository = f.location,
                 trackingController = trackingController,
@@ -123,13 +126,14 @@ class BusHomeViewModelTest {
                 transitCodeLauncher = transitCodeLauncher,
                 systemSettings = systemSettings,
                 enableAutoPolling = enableAutoPolling,
-                announcer = announcer
+                announcer = announcer,
+                favoriteUpdateTime = { "07:58" }
             )
         } else {
             BusHomeViewModel(
                 settings = f.settings,
                 favorites = f.favoritesRepo,
-                realtime = f.realtime,
+                realtime = realtime,
                 userLocationStore = f.userLocationStore,
                 locationRepository = f.location,
                 trackingController = trackingController,
@@ -138,7 +142,8 @@ class BusHomeViewModelTest {
                 systemSettings = systemSettings,
                 enableAutoPolling = enableAutoPolling,
                 elapsedRealtimeMillis = elapsedRealtimeMillis,
-                announcer = announcer
+                announcer = announcer,
+                favoriteUpdateTime = { "07:58" }
             )
         }
     }
@@ -734,6 +739,154 @@ class BusHomeViewModelTest {
         targetStopName = stop,
         targetOrder = 5
     )
+
+    @Test
+    fun polling_lateFavoritesCannotOverwriteCityOrSourceAfterResume() = runTest(main.dispatcher) {
+        for (changeSource in listOf(false, true)) {
+            val f = fav("f", "19", "科技园")
+            fakeRepository = HomeFakes(shanghai, FakeFavoritesRepository(initialFavorites = listOf(f)))
+            val gate = CompletableDeferred<Unit>()
+            var calls = 0
+            val realtime = object : RealtimeRepository by fakeRepository.realtime {
+                override suspend fun refreshFavoritesRealtime(onItemLoaded: (String, NearbyStop) -> Unit): Result<Map<String, NearbyStop>> {
+                    val n = ++calls
+                    if (n == 2) gate.await()
+                    val stop = NearbyStop("s", "第$n 次")
+                    onItemLoaded(f.id, stop)
+                    return Result.success(mapOf(f.id to stop))
+                }
+            }
+            val clock = FakeClock()
+            val vm = createViewModel(elapsedRealtimeMillis = clock::elapsedMillis, realtime = realtime)
+            testScheduler.runCurrent()
+            fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop("a", "旧站")))
+            clock.advanceBy(4_000.milliseconds)
+            vm.setPollingActive(true)
+            testScheduler.runCurrent()
+            assertEquals(2, calls)
+            fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop("b", "新站")))
+            if (changeSource) fakeRepository.settings.setCustomSource(CustomSourceConfig(baseUrl = "https://other.test"))
+            else vm.selectCity(beijing)
+            testScheduler.runCurrent()
+            val fresh = vm.uiState.value
+            assertEquals(if (changeSource) shanghai else beijing, fresh.currentCity)
+            assertEquals("新站", fresh.nearbyStops.single().name)
+            assertEquals("第3 次", fresh.favoritesRealtime.getValue(f.id).name)
+            gate.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(fresh, vm.uiState.value)
+            vm.setPollingActive(false)
+        }
+    }
+
+    @Test
+    fun delayedCityCenterFallback_cannotOverwriteNewCityCoordinatesOrFinishItsLoading() = runTest(main.dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val fallbackStarted = CompletableDeferred<Unit>()
+        val newCityGate = CompletableDeferred<Unit>()
+        grantFreshGpsLocation(USER_LAT, USER_LNG)
+        fakeRepository.resolveCityResult = Result.success(hangzhou)
+        var queriedGps = false
+        val realtime = object : RealtimeRepository by fakeRepository.realtime {
+            override suspend fun getNearbyStops(city: TransitCity, wgsLat: Double, wgsLng: Double, limit: Int): Result<List<NearbyStop>> {
+                if (city == beijing) {
+                    newCityGate.await()
+                    return Result.success(listOf(NearbyStop("new", "北京站")))
+                }
+                if (wgsLat == USER_LAT) queriedGps = true
+                else if (queriedGps) {
+                    fallbackStarted.complete(Unit)
+                    gate.await()
+                    return Result.failure(IllegalStateException("已过时"))
+                }
+                return Result.success(emptyList())
+            }
+        }
+        val vm = createViewModel(realtime = realtime)
+        testScheduler.runCurrent()
+        assertTrue(fallbackStarted.isCompleted)
+        vm.selectCity(beijing)
+        testScheduler.runCurrent()
+        val loading = vm.uiState.value
+        assertTrue(loading.isLoadingNearby)
+        assertEquals(ProvinceCityCatalog.getCityCenterCoordinates("北京"), loading.currentLat to loading.currentLng)
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(loading, vm.uiState.value)
+        newCityGate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals("北京站", vm.uiState.value.nearbyStops.single().name)
+        assertFalse(vm.uiState.value.isLoadingNearby)
+    }
+
+    @Test
+    fun progressiveFavorites_firstReadyThenFailureStaleAndRecovery() = runTest(main.dispatcher) {
+        val fast = fav("fast", "19", "科技园")
+        val slow = fav("slow", "20", "广场")
+        fakeRepository = HomeFakes(shanghai, FakeFavoritesRepository(initialFavorites = listOf(fast, slow)))
+        val gate = CompletableDeferred<Unit>()
+        var turn = 0
+        val stop = NearbyStop("s", "科技园", lines = listOf(NearbyStopLineStatus(
+            line = BusLineDirection(lineId = "19", name = "19", startStop = "起点", endStop = "科技园"),
+            targetOrder = 5, targetStopId = "s", targetStopName = "科技园", statusText = "暂无在途车辆"
+        )))
+        val realtime = object : RealtimeRepository by fakeRepository.realtime {
+            override suspend fun refreshFavoritesRealtime(onItemLoaded: (String, NearbyStop) -> Unit): Result<Map<String, NearbyStop>> {
+                return when (++turn) {
+                    1 -> {
+                        onItemLoaded(fast.id, stop)
+                        gate.await()
+                        Result.success(mapOf(fast.id to stop))
+                    }
+                    2 -> Result.failure(IllegalStateException("断网"))
+                    else -> Result.success(mapOf(fast.id to stop, slow.id to stop))
+                }
+            }
+        }
+        val vm = createViewModel(realtime = realtime)
+        testScheduler.runCurrent()
+        fun rows() = vm.uiState.value.favoriteRows.filterIsInstance<FavoriteRowUi.Stop>()
+        assertEquals("暂无在途车辆", rows().first().arrival.big)
+        assertEquals("正在查车…", rows().last().arrival.small)
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals("更新失败", rows().last().arrival.big)
+        vm.refresh()
+        testScheduler.runCurrent()
+        assertEquals("已过期 · 07:58", rows().first().arrival.small)
+        assertTrue(rows().first().spoken.contains("过期"))
+        assertTrue(vm.uiState.value.favoritesRealtime.containsKey(fast.id))
+        vm.refresh()
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value.favoriteFailures.isEmpty())
+        assertTrue(rows().all { it.arrival.big == "暂无在途车辆" })
+    }
+
+    @Test
+    fun progressiveFavorites_favoriteAddedDuringBatchIsNotMarkedFailedOrDropped() = runTest(main.dispatcher) {
+        val existing = fav("fast", "19", "科技园")
+        val added = fav("added", "20", "广场")
+        fakeRepository = HomeFakes(shanghai, FakeFavoritesRepository(initialFavorites = listOf(existing)))
+        val gate = CompletableDeferred<Unit>()
+        val stop = NearbyStop("s", "科技园", lines = listOf(NearbyStopLineStatus(
+            line = BusLineDirection(lineId = "19", name = "19", startStop = "起点", endStop = "科技园"),
+            targetOrder = 5, targetStopId = "s", targetStopName = "科技园", statusText = "暂无在途车辆"
+        )))
+        val realtime = object : RealtimeRepository by fakeRepository.realtime {
+            override suspend fun refreshFavoritesRealtime(onItemLoaded: (String, NearbyStop) -> Unit): Result<Map<String, NearbyStop>> {
+                onItemLoaded(existing.id, stop)
+                gate.await()
+                return Result.success(mapOf(existing.id to stop))
+            }
+        }
+        val vm = createViewModel(realtime = realtime)
+        testScheduler.runCurrent()
+        fakeRepository.favoritesRepo.toggleFavorite(added)
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value.favoriteFailures.isEmpty())
+        assertEquals(setOf(existing.id), vm.uiState.value.favoritesRealtime.keys)
+    }
 
     @Test
     fun testFavorites_stopsAndRoutesInOneList_groupChipsFilter() = runTest(main.dispatcher) {

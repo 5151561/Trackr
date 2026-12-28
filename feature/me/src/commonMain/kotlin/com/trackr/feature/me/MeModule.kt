@@ -95,7 +95,6 @@ val meModule = module {
             settings = get(),
             favorites = get(),
             reminders = getOrNull(),
-            alarms = getOrNull(),
             appVersion = getOrNull<AppVersionInfo>()?.name,
         )
     }

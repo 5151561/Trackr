@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 线路详情 + 面板切换 Macrobenchmark（记录 frameDurationCpuMs / frameOverrunMs）：
+ * 线路详情、单车跟随独立 Macrobenchmark（记录 frameDurationCpuMs / frameOverrunMs）：
  *
  *   ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=com.trackr.baselineprofile.LineDetailBenchmark \
@@ -32,15 +32,29 @@ class LineDetailBenchmark {
     fun lineDetailBaselineProfile() =
         measureLineDetail(CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require))
 
-    private fun measureLineDetail(compilationMode: CompilationMode) = rule.measureRepeated(
+    @Test
+    fun followCompilationNone() = measureLineDetail(CompilationMode.None(), follow = true)
+
+    @Test
+    fun followBaselineProfile() =
+        measureLineDetail(CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require), follow = true)
+
+    private fun measureLineDetail(compilationMode: CompilationMode, follow: Boolean = false) = rule.measureRepeated(
         packageName = targetPackage,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = compilationMode,
         startupMode = null,
         iterations = ITERATIONS,
-        setupBlock = { startAndWaitForHome() },
+        setupBlock = {
+            if (follow) prepareVehicleList() else startAndWaitForHome()
+        },
     ) {
-        openLineDetailAndPanels()
+        if (follow) {
+            followVehicleAndBack()
+        } else {
+            openLineDetail()
+            returnToHome()
+        }
     }
 
     private companion object {

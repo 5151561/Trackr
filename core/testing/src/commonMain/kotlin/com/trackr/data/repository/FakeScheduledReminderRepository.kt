@@ -13,6 +13,13 @@ class FakeScheduledReminderRepository(
     private val _reminders = MutableStateFlow(initialReminders)
     override val reminders: StateFlow<List<ScheduledReminder>> = _reminders.asStateFlow()
 
+    override suspend fun prepareRestore(
+        expected: List<ScheduledReminder>,
+        target: List<ScheduledReminder>,
+    ) = PreparedReminderRestore {
+        check(_reminders.compareAndSet(expected, target))
+    }
+
     override suspend fun saveReminder(reminder: ScheduledReminder) {
         _reminders.update { list ->
             val index = list.indexOfFirst { it.id == reminder.id }

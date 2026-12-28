@@ -1,5 +1,10 @@
 package com.trackr.core.data.backup
 
+import com.trackr.core.data.local.ReminderStore
+import com.trackr.core.data.repository.DefaultScheduledReminderRepository
+import com.trackr.core.domain.platform.ReminderAlarms
+import com.trackr.core.testing.FakeFavoritesRepository
+import kotlin.test.assertFailsWith
 import com.trackr.core.data.local.FavoritesSnapshot
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.FavoritesWrite
@@ -192,14 +197,15 @@ class TrackrBackupServiceTest {
             loadContext = EmptyCoroutineContext,
         )
         val oldReminder = reminder1.copy(id = "old_rem")
-        val targetReminders = FakeScheduledReminderRepository(listOf(oldReminder))
         val targetAlarms = FakeReminderAlarms()
+        val targetReminders = DefaultScheduledReminderRepository.create(
+            MemoryReminders(listOf(oldReminder)), targetAlarms, dispatcher
+        )
 
         val restorer = TrackrBackupService(
             settings = targetSettings,
             favorites = targetFavs,
             reminders = targetReminders,
-            alarms = targetAlarms,
         )
         val report = restorer.restore(parsed.backup, BackupRestoreOptions(mode = BackupRestoreMode.Replace))
 
@@ -315,7 +321,7 @@ class TrackrBackupServiceTest {
             favorites = currentFavs,
             reminders = currentReminders,
         )
-        service.restore(
+        val first = service.restore(
             backup = incomingBackup,
             options = BackupRestoreOptions(
                 mode = BackupRestoreMode.Merge,
@@ -337,6 +343,157 @@ class TrackrBackupServiceTest {
         assertTrue(currentFavs.favoriteGroups.value.any { it.id == "g_new" })
         // 提醒去重合并
         assertEquals(setOf("rem_1", "rem_2"), currentReminders.reminders.value.map { it.id }.toSet())
+        assertEquals(2, first.restoredFavoritesCount)
+        assertEquals(1, first.restoredGroupsCount)
+        val second = service.restore(incomingBackup, BackupRestoreOptions(mode = BackupRestoreMode.Merge))
+        assertEquals(0, second.restoredFavoritesCount)
+        assertEquals(0, second.restoredGroupsCount)
+        assertEquals(0, second.restoredRemindersCount)
+        assertTrue(second.formatMessage().contains("新增 0"))
+        assertTrue(second.formatMessage().contains("跳过 6"))
+    }
+
+    private class MemoryReminders(var rows: List<ScheduledReminder>) : ReminderStore {
+        var writes = 0
+        var fail = false
+        override suspend fun load() = rows
+        override suspend fun save(list: List<ScheduledReminder>) {
+            writes++
+            if (fail) error("写盘失败")
+            rows = list
+        }
+    }
+
+    @Test fun failedFavoritesWriteDoesNotPublishOrStartReminderCommit() = runTest {
+        val store = object : FavoritesStore {
+            override suspend fun load() = FavoritesSnapshot(stops = listOf(stop1), groupsInitialized = true)
+            override suspend fun write(change: FavoritesWrite) { error("收藏存储不可用") }
+        }
+        val favorites = DefaultFavoritesRepository.create(
+            store = store, ioDispatcher = UnconfinedTestDispatcher(testScheduler), loadContext = EmptyCoroutineContext,
+        )
+        val reminders = FakeScheduledReminderRepository(listOf(reminder2))
+        val service = TrackrBackupService(FakeSettingsRepository(), favorites, reminders)
+        assertFailsWith<IllegalStateException> {
+            service.restore(TrackrBackup(
+                favorites = TrackrFavoritesBackup(stops = listOf(stop2)),
+                reminders = listOf(reminder1),
+            ))
+        }
+        assertEquals(listOf(stop1), favorites.favorites.value)
+        assertEquals(listOf(reminder2), reminders.reminders.value)
+    }
+
+    @Test fun preparedRestoreRejectsConcurrentEdits() = runTest {
+        val store = MemoryReminders(listOf(reminder2))
+        val repo = DefaultScheduledReminderRepository.create(
+            store, FakeReminderAlarms(), UnconfinedTestDispatcher(testScheduler)
+        )
+        val plan = repo.prepareRestore(repo.reminders.value, listOf(reminder1))
+        val edited = reminder2.copy(hour = 12)
+        repo.saveReminder(edited)
+        assertFailsWith<IllegalStateException> { plan.commit() }
+        assertEquals(listOf(edited), store.rows)
+        assertEquals(listOf(edited), repo.reminders.value)
+    }
+
+    @Test fun replaceCountsUniqueIdsAndReportsDuplicates() = runTest {
+        val favorites = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(), ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            loadContext = EmptyCoroutineContext,
+        )
+        favorites.toggleFavorite(stop1)
+        val report = TrackrBackupService(FakeSettingsRepository(), favorites).restore(
+            TrackrBackup(favorites = TrackrFavoritesBackup(stops = listOf(stop1, stop2, stop2)))
+        )
+        assertEquals(2, report.restoredFavoritesCount)
+        assertEquals(1, report.overwrittenCount)
+        assertEquals(1, report.skippedCount)
+        assertTrue(report.formatMessage().contains("分组与收藏共新增 1 项，覆盖 1 项，跳过 1 项"))
+        assertFalse(report.formatMessage().contains("提醒"))
+
+        val reminderOnlyReport = TrackrBackupService(
+            FakeSettingsRepository(),
+            favorites,
+            FakeScheduledReminderRepository(emptyList()),
+        ).restore(TrackrBackup(reminders = listOf(reminder1)))
+        assertTrue(reminderOnlyReport.formatMessage().contains("定时提醒共新增 1 项，覆盖 0 项，跳过 0 项"))
+        assertFalse(reminderOnlyReport.formatMessage().contains("收藏"))
+    }
+
+    @Test fun preflightRejectsPermissionLimitAndDanglingRoutesBeforeAnyWrites() = runTest {
+        for (reason in listOf("permission", "limit", "route")) {
+            val store = MemoryReminders(listOf(reminder2))
+            val fake = FakeReminderAlarms()
+            val alarms = object : ReminderAlarms by fake {
+                override val maxPendingRequests = if (reason == "limit") 4 else 64
+                override suspend fun requestPermission() = reason != "permission"
+            }
+            val repo = DefaultScheduledReminderRepository.create(store, alarms, UnconfinedTestDispatcher(testScheduler))
+            val favorites = FakeFavoritesRepository()
+            val settings = FakeSettingsRepository()
+            val service = TrackrBackupService(settings, favorites, repo)
+            val backup = TrackrBackup(
+                dataSource = CustomSourceConfig(savedRules = listOf(ruleA)),
+                favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
+                reminders = listOf(reminder1.copy(routeGroupId = if (reason == "route") "missing" else null)),
+            )
+            assertFailsWith<Exception> { service.restore(backup) }
+            assertEquals(0, store.writes)
+            assertEquals(listOf(reminder2), repo.reminders.value)
+            assertTrue(favorites.favorites.value.isEmpty())
+            assertTrue(settings.customSource.value.ruleLibrary.isEmpty())
+            assertTrue(fake.scheduled.isEmpty())
+        }
+    }
+
+    @Test fun batchWritesOnceAndSchedulesOnlyChangesEvenAfterReopen() = runTest {
+        val store = MemoryReminders(listOf(reminder2))
+        val calls = mutableListOf<String>()
+        val alarms = object : ReminderAlarms by FakeReminderAlarms() {
+            override val supportsAutoStart = false
+            override suspend fun scheduleAndAwait(reminder: ScheduledReminder) { calls += reminder.id }
+            override suspend fun cancelAndAwait(reminderId: String) { calls += "-$reminderId" }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val backup = TrackrBackup(reminders = listOf(reminder1.copy(autoStartLiveTracking = true), reminder1))
+        repeat(2) {
+            val repo = DefaultScheduledReminderRepository.create(store, alarms, dispatcher)
+            TrackrBackupService(FakeSettingsRepository(), FakeFavoritesRepository(), repo).restore(backup)
+            assertEquals(listOf(reminder1), repo.reminders.value)
+        }
+        assertEquals(1, store.writes)
+        assertEquals(listOf("rem_1"), calls)
+    }
+
+    @Test fun failedStoreOrSchedulePreservesPreviousRemindersAndReportsPartialRestore() = runTest {
+        for (failWrite in listOf(true, false)) {
+            val old = reminder1.copy(id = "old")
+            val store = MemoryReminders(listOf(old)).apply { fail = failWrite }
+            val fake = FakeReminderAlarms().apply { schedule(old) }
+            val alarms = object : ReminderAlarms by fake {
+                override suspend fun scheduleAndAwait(reminder: ScheduledReminder) {
+                    if (reminder.id == reminder1.id) error("调度失败")
+                    fake.schedule(reminder)
+                }
+            }
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val repo = DefaultScheduledReminderRepository.create(store, alarms, dispatcher)
+            val favorites = FakeFavoritesRepository()
+            val service = TrackrBackupService(FakeSettingsRepository(), favorites, repo)
+            val failure = assertFailsWith<Exception> {
+                service.restore(TrackrBackup(
+                    favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
+                    reminders = listOf(reminder1),
+                ))
+            }
+            assertTrue(failure.message.orEmpty().contains("收藏"))
+            assertTrue(failure.message.orEmpty().contains("重试"))
+            assertEquals(listOf(stop1), favorites.favorites.value)
+            assertEquals(listOf(old), repo.reminders.value)
+            assertEquals(listOf(old), DefaultScheduledReminderRepository.create(store, alarms, dispatcher).reminders.value)
+            assertEquals(setOf(old.id), fake.scheduled.keys)
+        }
     }
 
     @Test

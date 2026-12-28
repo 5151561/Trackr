@@ -3,6 +3,7 @@ package com.trackr.core.testing
 import com.trackr.core.model.CustomColorThemeLibrary
 import com.trackr.core.model.ThemeColors
 import com.trackr.core.data.repository.FavoritesRepository
+import com.trackr.core.data.repository.FavoritesRestoreCounts
 import com.trackr.core.data.repository.LineDetailUpdate
 import com.trackr.core.data.repository.LocationRepository
 import com.trackr.core.data.repository.RealtimeRepository
@@ -374,7 +375,9 @@ class FakeFavoritesRepository(
         groups: List<FavoriteGroup>,
         items: List<FavoriteItemRecord>,
         replace: Boolean
-    ) {
+    ): FavoritesRestoreCounts {
+        val beforeGroups = _favoriteGroups.value.mapTo(HashSet()) { it.id }
+        val beforeItems = _favoriteItems.value.mapTo(HashSet()) { it.key }
         if (replace) {
             _favoriteGroups.value = groups.distinctBy { it.id }
                 .sortedBy { it.sortOrder }
@@ -413,6 +416,12 @@ class FakeFavoritesRepository(
             }
         }
         refresh()
+        val addedGroups = _favoriteGroups.value.count { it.id !in beforeGroups }
+        val addedItems = _favoriteItems.value.count { it.key !in beforeItems }
+        return if (replace) {
+            FavoritesRestoreCounts(_favoriteGroups.value.size, _favoriteItems.value.size,
+                _favoriteGroups.value.size + _favoriteItems.value.size - addedGroups - addedItems)
+        } else FavoritesRestoreCounts(addedGroups, addedItems, 0)
     }
 }
 

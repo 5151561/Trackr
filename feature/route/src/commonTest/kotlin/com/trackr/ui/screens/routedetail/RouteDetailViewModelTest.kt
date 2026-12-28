@@ -240,6 +240,27 @@ class RouteDetailViewModelTest {
     }
 
     @Test
+    fun startGroupTracking_rejected_reportsFailureAndAllowsRetry() = runTest(main.dispatcher) {
+        val line = CandidateLine(cityId = "033", lineId = "320", lineName = "320路", fromStopOrder = 2, toStopOrder = 6)
+        val group = TransitGroup(
+            id = "retry", name = "测试",
+            legs = listOf(TransitLeg(0, "甲站", toStopName = "乙站", candidateLines = listOf(line)))
+        )
+        groupRepository.addGroup(group)
+        val vm = createViewModel()
+        trackingController.startResult = false
+        vm.startGroupTracking(group).join()
+        assertEquals("没能开始追踪，请再试一次", vm.trackingMessage.value)
+        assertNull(vm.activeSessionForGroup(group))
+        vm.clearTrackingMessage()
+        trackingController.startResult = true
+        vm.startGroupTracking(group).join()
+        assertNotNull(vm.activeSessionForGroup(group))
+        assertNull(vm.trackingMessage.value)
+        assertEquals(2, trackingController.started.size)
+    }
+
+    @Test
     fun startGroupTracking_usesCandidateLineSelectedOnCard() = runTest(main.dispatcher) {
         // 不是合成线（lineId 不以 line_ 开头、站序正常），开始追踪时不用对齐
         val near = CandidateLine(cityId = "033", lineId = "b320", lineName = "320路", fromStopOrder = 5, toStopOrder = 9)

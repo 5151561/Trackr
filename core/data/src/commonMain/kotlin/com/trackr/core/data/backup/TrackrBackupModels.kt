@@ -118,14 +118,26 @@ data class BackupRestoreReport(
     val restoredFavoritesCount: Int = 0,
     val restoredRemindersCount: Int = 0,
     val restoredPreferences: Boolean = false,
+    val overwrittenCount: Int = 0,
+    val skippedCount: Int = 0,
+    val restoredFavorites: Boolean = false,
+    val restoredReminders: Boolean = false,
 ) {
+    val restoredCollections: Boolean
+        get() = restoredFavorites || restoredReminders
+
     fun formatMessage(): String {
         val parts = buildList {
             if (restoredDataSource) add("数据源")
-            if (restoredGroupsCount > 0 || restoredFavoritesCount > 0) {
-                add("${restoredGroupsCount} 个分组、${restoredFavoritesCount} 项收藏")
+            if (restoredCollections) {
+                val label = when {
+                    restoredFavorites && restoredReminders -> "分组、收藏和提醒"
+                    restoredFavorites -> "分组与收藏"
+                    else -> "定时提醒"
+                }
+                val added = (restoredGroupsCount + restoredFavoritesCount + restoredRemindersCount - overwrittenCount).coerceAtLeast(0)
+                add("${label}共新增 $added 项，覆盖 $overwrittenCount 项，跳过 $skippedCount 项")
             }
-            if (restoredRemindersCount > 0) add("${restoredRemindersCount} 个定时提醒")
             if (restoredPreferences || restoredCity) add("偏好与城市")
         }
         return if (parts.isEmpty()) "备份已恢复" else "已恢复：${parts.joinToString("、")}"

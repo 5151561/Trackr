@@ -398,6 +398,17 @@ class DefaultFavoritesRepository private constructor(
         )
         var next = arrange(nextStops, sanitizedRoutes, nextGroups, reconciledItems, nextStations)
         next = next.copy(routes = next.routes.mapIndexed { index, route -> route.copy(sortOrder = index) })
+        val previousGroups = state.groups.mapTo(HashSet()) { it.id }
+        val previousKeys = state.items.mapTo(HashSet()) { it.key }
+        val addedGroups = next.groups.count { it.id !in previousGroups }
+        val addedItems = next.items.count { it.key !in previousKeys }
+        val counts = if (replace) {
+            FavoritesRestoreCounts(next.groups.size, next.items.size,
+                next.groups.size + next.items.size - addedGroups - addedItems)
+        } else {
+            FavoritesRestoreCounts(addedGroups, addedItems, 0)
+        }
+        if (next == state) return@locked counts
         commit(
             next,
             FavoritesWrite(
@@ -406,8 +417,10 @@ class DefaultFavoritesRepository private constructor(
                 stations = next.stations,
                 groups = next.groups,
                 items = next.items
-            )
+            ),
+            requirePersistence = true,
         )
+        counts
     }
 
     // ---- 内部 ----
@@ -438,9 +451,9 @@ class DefaultFavoritesRepository private constructor(
 
     /**
      * 写盘（等写完）再发新值。写失败时和旧版一样不让应用崩：记下错误（[onWriteError]），内存里照样换成新值，
-     * 下次改动整份写回时补上（旧 TransitRepository 的 SerialWriter、SharedPreferences.apply() 也是这样静默失败）。
+     * 下次改动整份写回时补上。备份恢复要求写入成功，失败时向调用方报错并保留原内存快照。
      */
-    private suspend fun commit(next: State, write: FavoritesWrite) {
+    private suspend fun commit(next: State, write: FavoritesWrite, requirePersistence: Boolean = false) {
         // 存储里还没有索引：这次连同整份索引一起写，之后才能只改几行
         val effective = if (itemsPersisted) write else write.copy(items = next.items, itemUpdates = emptyList())
         // 每次写都顺手记下「分组建过了」：删光分组后重启才知道那是删空的，而不是从没建过（见 create）
@@ -451,6 +464,7 @@ class DefaultFavoritesRepository private constructor(
             throw e
         } catch (e: Exception) {
             onWriteError(e)
+            if (requirePersistence) throw e
         }
         publish(next)
     }

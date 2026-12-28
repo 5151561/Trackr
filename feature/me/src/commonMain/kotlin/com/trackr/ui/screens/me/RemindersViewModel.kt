@@ -13,6 +13,7 @@ import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitGroup
 import com.trackr.data.repository.IScheduledReminderRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -150,6 +151,16 @@ class RemindersViewModel(
             notices.messages.value
         )
     )
+
+    /** 由页面 RESUMED 生命周期持有。每次按墙钟重新对齐，前后台切换后不补跑错过的分钟。 */
+    internal suspend fun runVisibleClock() {
+        onScreenResumed()
+        while (true) {
+            val now = nowProvider()
+            delay(((60L - now.second) * 1_000L - now.nanosecond / 1_000_000).coerceAtLeast(1L))
+            clockTick.value += 1
+        }
+    }
 
     fun onScreenResumed() {
         exactAlarmAllowed.value = alarms.canScheduleExact()

@@ -54,6 +54,10 @@ data class BusHomeUiState(
     val favorites: List<FavoriteStationLine> = emptyList(),
     /** 收藏的车的实时到站，key 是 [FavoriteStationLine.id] */
     val favoritesRealtime: Map<String, NearbyStop> = emptyMap(),
+    /** 最近一轮失败项，保留旧数据时提示其成功更新时间。键与 favoritesRealtime 相同。 */
+    val favoriteFailures: Map<String, String> = emptyMap(),
+    /** 标志是否已由 [BusHomeMapper.derive] 计算过，避免筛选为空时反复穿透复用缓存 */
+    internal val derived: Boolean = false,
     /** 收藏合一列表（车、站、路线排在一起） */
     val favoriteItems: List<FavoriteItem> = emptyList(),
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
@@ -207,6 +211,8 @@ sealed interface FavoriteRowUi {
         val arrival: ArrivalUi,
         val open: LineTarget,
         val spoken: String = "",
+        val warning: String? = null,
+        val isFailed: Boolean = false,
         override val groupColor: GroupColor? = null
     ) : FavoriteRowUi {
         val boardText: String get() = "${stopName}上车"
@@ -230,6 +236,7 @@ sealed interface FavoriteRowUi {
         val arrival: ArrivalUi?,
         val open: StopTarget,
         val spoken: String = "",
+        val warning: String? = null,
         override val groupColor: GroupColor? = null
     ) : FavoriteRowUi
 
@@ -246,7 +253,7 @@ sealed interface FavoriteRowUi {
 }
 
 /** 收藏的站有没有拿到数据 */
-enum class StationStatus { Loading, Ready, NotFound }
+enum class StationStatus { Loading, Ready, NotFound, Failed }
 
 /** 收藏的站里的一条线：「19」「2 分」（[short] 是到站的短写） */
 data class StationLineUi(

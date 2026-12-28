@@ -16,6 +16,7 @@ import com.trackr.core.model.isPureSubwayStation
 import com.trackr.core.network.provider.ITransitProvider
 import com.trackr.core.network.provider.model.LineDetailRequest
 import com.trackr.core.network.provider.model.StopDetailRequest
+import com.trackr.core.network.remote.common.suspendRunCatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -37,8 +38,10 @@ class TransitProviderCoordinator(
 ) {
     constructor(provider: ITransitProvider) : this(mapOf(provider.sourceType to provider))
 
-    private var cachedCities: List<TransitCity> = emptyList()
-    private var cachedCitiesKey: String? = null
+    private class CityCache(val key: String?, val generation: Long, val cities: List<TransitCity>)
+
+    @kotlin.concurrent.Volatile
+    private var cityCache: CityCache? = null
 
     /** 某个数据源对应的 Provider；没接入返回 null */
     fun providerFor(source: DataSourceType): ITransitProvider? = providers[source]
@@ -52,12 +55,13 @@ class TransitProviderCoordinator(
     /**
      * 数据源支持的城市列表：补全省份，并按 6 位国标区划码补全县级城市的上级地级市。
      */
-    suspend fun getSupportedCities(forceRefresh: Boolean = false): List<TransitCity> {
+    suspend fun getSupportedCities(forceRefresh: Boolean = false, generation: Long = 0L): List<TransitCity> {
         val key = provider?.cacheKey
-        if (!forceRefresh && cachedCities.isNotEmpty() && cachedCitiesKey == key) {
-            return cachedCities
+        val cached = cityCache
+        if (!forceRefresh && cached != null && cached.key == key && cached.generation == generation && cached.cities.isNotEmpty()) {
+            return cached.cities
         }
-        val raw = runCatching { provider?.getSupportedCities().orEmpty() }.getOrDefault(emptyList())
+        val raw = suspendRunCatching { provider?.getSupportedCities().orEmpty() }.getOrDefault(emptyList())
 
         // 先按协议标准城市表补齐名称 / 省份 / 上级地级市，再按 adcode 或 uniqueKey 去重（保留第一个）
         val seenKeys = HashSet<String>()
@@ -94,8 +98,7 @@ class TransitProviderCoordinator(
             if (parent != null) city.copy(parentCity = parent) else city
         }
 
-        cachedCities = enriched
-        cachedCitiesKey = key
+        cityCache = CityCache(key, generation, enriched)
         return enriched
     }
 
@@ -107,7 +110,7 @@ class TransitProviderCoordinator(
         @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
     ): List<BusLineSummary> {
         val p = provider ?: return emptyList()
-        return runCatching { p.listAllLines(city) }.getOrNull().orEmpty()
+        return suspendRunCatching { p.listAllLines(city) }.getOrNull().orEmpty()
     }
 
     /**
@@ -119,7 +122,7 @@ class TransitProviderCoordinator(
         if (candidates.isEmpty()) return emptySet()
         return coroutineScope {
             candidates.map { city ->
-                async { city.cityName to runCatching { p.isCityReachable(city) }.getOrDefault(true) }
+                async { city.cityName to suspendRunCatching { p.isCityReachable(city) }.getOrDefault(true) }
             }.map { it.await() }
         }.filterNot { it.second }.map { it.first }.toSet()
     }
@@ -127,19 +130,19 @@ class TransitProviderCoordinator(
     /** 逆地理定位：返回城市名，不支持或失败返回 null */
     suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): String? {
         val p = provider?.takeIf { it.supportsLocationRadar() } ?: return null
-        return runCatching { p.resolveCityByLocation(wgsLat, wgsLng) }.getOrNull()?.takeIf { it.isNotBlank() }
+        return suspendRunCatching { p.resolveCityByLocation(wgsLat, wgsLng) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /** 逆地理区县（未清洗），不支持或失败返回 null */
     suspend fun resolveDistrictByLocation(wgsLat: Double, wgsLng: Double): String? {
         val p = provider?.takeIf { it.supportsLocationRadar() } ?: return null
-        return runCatching { p.resolveDistrictByLocation(wgsLat, wgsLng) }.getOrNull()?.takeIf { it.isNotBlank() }
+        return suspendRunCatching { p.resolveDistrictByLocation(wgsLat, wgsLng) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /** 一次逆地理同时返回 `(地级市, 区县)`，避免连发 2 次相同 geocode 请求 */
     suspend fun resolveLocationByCoords(wgsLat: Double, wgsLng: Double): Pair<String?, String?> {
         val p = provider?.takeIf { it.supportsLocationRadar() } ?: return null to null
-        val (city, district) = runCatching { p.resolveLocationByCoords(wgsLat, wgsLng) }.getOrDefault(null to null)
+        val (city, district) = suspendRunCatching { p.resolveLocationByCoords(wgsLat, wgsLng) }.getOrDefault(null to null)
         return city?.takeIf { it.isNotBlank() } to district?.takeIf { it.isNotBlank() }
     }
 
@@ -152,7 +155,7 @@ class TransitProviderCoordinator(
         @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
     ): List<NearbyStop> {
         val p = provider?.takeIf { it.supportsLocationRadar() } ?: return emptyList()
-        return runCatching { p.getNearbyStops(city, wgsLat, wgsLng, limit) }.getOrDefault(emptyList())
+        return suspendRunCatching { p.getNearbyStops(city, wgsLat, wgsLng, limit) }.getOrDefault(emptyList())
     }
 
     /**

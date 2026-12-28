@@ -35,11 +35,16 @@ internal object BusHomeMapper {
             (old.trackingSessions.isEmpty() || old.trackingCards.isNotEmpty())
         ) old.trackingCards else reuseList(old.trackingCards, trackingCards(new.trackingSessions), TrackingCardUi::key)
         val sameLibrary = old.favoriteItems == new.favoriteItems && old.currentCity == new.currentCity
-        val rows = if (sameLibrary && old.favoriteRows.isNotEmpty() &&
+        val sameSelection = sameLibrary && old.derived &&
             old.favoriteGroups == new.favoriteGroups && old.selectedGroupId == new.selectedGroupId &&
-            old.favoritesCurrentCityOnly == new.favoritesCurrentCityOnly && old.favoritesRealtime == new.favoritesRealtime
-        ) old.favoriteRows else reuseList(old.favoriteRows, favoriteRows(new), FavoriteRowUi::key)
-        val hasOtherCity = new.favoriteItems.any { !matchesCity(it, new.currentCity) }
+            old.favoritesCurrentCityOnly == new.favoritesCurrentCityOnly
+        val rows = when {
+            !sameSelection -> reuseList(old.favoriteRows, favoriteRows(new), FavoriteRowUi::key)
+            old.favoritesRealtime == new.favoritesRealtime && old.favoriteFailures == new.favoriteFailures -> old.favoriteRows
+            else -> favoriteRows(new, old)
+        }
+        val hasOtherCity = if (sameLibrary && old.derived) old.hasOtherCityFavorites
+            else new.favoriteItems.any { !matchesCity(it, new.currentCity) }
         val nearby = if (old.nearbyCards.isNotEmpty() && old.currentCity.cityId == new.currentCity.cityId &&
             old.sortNearbyByArrival == new.sortNearbyByArrival && old.nearbyStops == new.nearbyStops
         ) old.nearbyCards else reuseList(old.nearbyCards, nearbyCards(new), NearbyStopUi::key)
@@ -47,7 +52,8 @@ internal object BusHomeMapper {
             trackingCards = cards,
             favoriteRows = rows,
             hasOtherCityFavorites = hasOtherCity,
-            nearbyCards = nearby
+            nearbyCards = nearby,
+            derived = true
         )
     }
 
@@ -232,17 +238,47 @@ internal object BusHomeMapper {
 
     // ---- 收藏 ----
 
-    fun favoriteRows(state: BusHomeUiState): List<FavoriteRowUi> {
+    fun favoriteRows(state: BusHomeUiState): List<FavoriteRowUi> = favoriteRows(state, null)
+
+    /** 只有列表、分组与筛选都没变才传 previous；在格式化、站内排序之前复用未变化的行。 */
+    private fun favoriteRows(state: BusHomeUiState, previous: BusHomeUiState?): List<FavoriteRowUi> {
         val groupId = state.selectedGroupId
         val colorOf = state.favoriteGroups.mapNotNull { group -> group.color?.let { group.id to it } }.toMap()
         return state.favoriteItems
             .filter { (!state.favoritesCurrentCityOnly || matchesCity(it, state.currentCity)) && (groupId == null || it.groupId == groupId) }
-            .map { item ->
+            .mapIndexed { index, item ->
+                val key = if (item is FavoriteItem.Stop) item.stop.id else item.key
+                val stop = state.favoritesRealtime[key]
+                val warning = state.favoriteFailures[key]
+                val old = previous?.favoriteRows?.getOrNull(index)
+                if (old != null && old.key == item.key && previous.favoritesRealtime[key] == stop &&
+                    previous.favoriteFailures[key] == warning) return@mapIndexed old
                 val color = item.groupId?.let(colorOf::get)
                 when (item) {
-                    is FavoriteItem.Stop -> stopRow(item, state.favoritesRealtime[item.stop.id]).copy(groupColor = color)
+                    is FavoriteItem.Stop -> {
+                        val row = stopRow(item, stop)
+                        val arrival = when {
+                            warning == null -> row.arrival
+                            stop == null -> ArrivalUi(warning, "", ArrivalTone.Warn)
+                            else -> row.arrival.copy(small = warning, tone = ArrivalTone.Warn)
+                        }
+                        row.copy(
+                            groupColor = color,
+                            arrival = arrival,
+                            warning = warning.takeIf { stop != null },
+                            isFailed = stop == null && warning != null,
+                            spoken = warning?.let { "${row.lineName}，$it" } ?: row.spoken
+                        )
+                    }
                     is FavoriteItem.Route -> routeRow(item).copy(groupColor = color)
-                    is FavoriteItem.Station -> stationRow(item, state.favoritesRealtime[item.key]).copy(groupColor = color)
+                    is FavoriteItem.Station -> {
+                        val row = stationRow(item, stop)
+                        val failed = stop == null && warning != null
+                        row.copy(groupColor = color, warning = warning,
+                            status = if (failed) StationStatus.Failed else row.status,
+                            arrival = if (failed) null else row.arrival,
+                            spoken = warning?.let { "${row.title}，$it" } ?: row.spoken)
+                    }
                 }
             }
     }

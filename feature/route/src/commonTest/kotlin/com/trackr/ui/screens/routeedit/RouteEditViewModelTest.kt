@@ -16,6 +16,7 @@ import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.core.testing.InMemoryRouteGroupRepository
 import com.trackr.core.testing.MainDispatcherHolder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -339,6 +340,76 @@ class RouteEditViewModelTest {
         assertEquals(3, leg.candidateLines.single().fromStopOrder)
         assertEquals("南站", leg.candidateLines.single().endStopName)
         assertEquals("st_a_s", leg.fromStop?.stopId)
+    }
+
+    private suspend fun startPendingReverse(gate: CompletableDeferred<Unit>): RouteEditViewModel {
+        val line = BusLineDirection(lineId = "A", name = "7路", startStop = "南站", endStop = "北站")
+        val reverse = line.copy(lineId = "A_rev", startStop = "北站", endStop = "南站")
+        realtime.lineDetailsMap["A"] = BusLineDetail(
+            line = line, reverseDirection = reverse, stops = emptyList(), buses = emptyList()
+        )
+        realtime.lineDetailsMap["A_rev"] = BusLineDetail(
+            line = reverse, stops = listOf(BusStop("new", "甲站", 3)), buses = emptyList()
+        )
+        realtime.lineDetailHook = { if (it == "A_rev") gate.await() }
+        val legs = listOf("A", "B").mapIndexed { index, id ->
+            TransitLeg(
+                legIndex = index, fromStopName = if (index == 0) "甲站" else "乙站", toStopName = "终点$id",
+                candidateLines = listOf(CandidateLine(cityId = "0755", lineId = id, lineName = id, toStopOrder = 4))
+            )
+        }
+        groupRepository.addGroup(TransitGroup(id = "pending", name = "测试", legs = legs))
+        return createViewModel("pending").also { it.onEvent(RouteEditEvent.ReverseLegDirection(0)) }
+    }
+
+    @Test
+    fun reverseLegDirection_reordered_updatesOnlyOriginalLeg() = runTest(main.dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val vm = startPendingReverse(gate)
+        testScheduler.runCurrent()
+        assertEquals("A_rev", realtime.lineDetailCalls.last())
+        val (a, b) = vm.uiState.value.legs
+        vm.onEvent(RouteEditEvent.MoveLegUp(1))
+        val pendingIndex = vm.uiState.value.reversingLegIndex
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val (first, second) = vm.uiState.value.legs
+        assertEquals(b, first)
+        assertEquals(a.key, second.key)
+        assertEquals("A_rev", second.candidateLines.single().lineId)
+        assertEquals(null, second.toStop)
+        assertEquals(1, pendingIndex)
+        assertEquals(null, vm.uiState.value.reversingLegIndex)
+    }
+
+    @Test
+    fun reverseLegDirection_removed_discardsPendingResult() = runTest(main.dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val vm = startPendingReverse(gate)
+        testScheduler.runCurrent()
+        assertEquals("A_rev", realtime.lineDetailCalls.last())
+        val b = vm.uiState.value.legs.last()
+        vm.onEvent(RouteEditEvent.RemoveLeg(0))
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(b), vm.uiState.value.legs)
+        assertEquals(null, vm.uiState.value.message)
+        assertEquals(null, vm.uiState.value.reversingLegIndex)
+    }
+
+    @Test
+    fun reverseLegDirection_boardStopChanged_keepsNewDraft() = runTest(main.dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val vm = startPendingReverse(gate)
+        testScheduler.runCurrent()
+        assertEquals("A_rev", realtime.lineDetailCalls.last())
+        vm.onEvent(RouteEditEvent.PickBoardStop(0, DraftStop("other", "丙站")))
+        val edited = vm.uiState.value.legs
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(edited, vm.uiState.value.legs)
+        assertEquals(null, vm.uiState.value.message)
+        assertEquals(null, vm.uiState.value.reversingLegIndex)
     }
 
     @Test

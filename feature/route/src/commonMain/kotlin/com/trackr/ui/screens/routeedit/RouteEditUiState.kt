@@ -84,12 +84,17 @@ data class RouteEditUiState(
     val selectedFavoriteGroupId: String? = null,
     val favoriteGroups: List<FavoriteGroup> = emptyList(),
     val legs: List<DraftLeg> = emptyList(),
-    val reversingLegIndex: Int? = null,
+    internal val reversingLeg: DraftLeg? = null,
     val sheet: RouteEditSheet? = null,
     val isSaving: Boolean = false,
     val message: String? = null,
     val savedGroupId: String? = null
-)
+) {
+    // 换向跟随原草稿移动。改站、改线或删除后，旧请求不再代表当前草稿。
+    val reversingLegIndex: Int? = reversingLeg?.let { draft ->
+        legs.indexOfFirst { it.key == draft.key }.takeIf { it >= 0 && legs[it] == draft }
+    }
+}
 
 /** 自建 / 编辑多段路线页面事件 */
 sealed interface RouteEditEvent {

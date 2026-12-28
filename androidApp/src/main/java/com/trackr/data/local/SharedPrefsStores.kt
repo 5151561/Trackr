@@ -405,9 +405,8 @@ class SharedPrefsReminderStore(private val prefs: SharedPreferences) : ReminderS
     }
 
     override suspend fun save(list: List<ScheduledReminder>) {
-        try {
-            prefs.edit().putString(KEY_REMINDERS_JSON, legacyJson.encodeToString(list)).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putString(KEY_REMINDERS_JSON, legacyJson.encodeToString(list)).commit()) {
+            "保存定时提醒失败"
         }
     }
 

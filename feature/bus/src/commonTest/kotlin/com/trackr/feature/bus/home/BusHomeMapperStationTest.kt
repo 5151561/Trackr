@@ -43,6 +43,55 @@ class BusHomeMapperStationTest {
         assertIs<FavoriteRowUi.Station>(BusHomeMapper.favoriteRows(stateWith(platform)).single())
 
     @Test
+    fun progressiveRefresh_onlyMapsChangedStation_inFixedLibraries() {
+        for (count in listOf(6, 50, 200)) {
+            var reads = 0
+            val line = status("19", "终点", 120)
+            val lines = object : AbstractList<NearbyStopLineStatus>() {
+                override val size = 1
+                override fun get(index: Int): NearbyStopLineStatus {
+                    reads++
+                    return line
+                }
+            }
+            val items = List(count) { item.copy(station = station.copy(id = "$it"), sortOrder = it) }
+            val empty = BusHomeUiState()
+            var state = BusHomeMapper.derive(empty, empty.copy(favoriteItems = items))
+            items.forEachIndexed { index, entry ->
+                val stop = NearbyStop(stopId = "$index", name = "科技园", lines = lines)
+                state = BusHomeMapper.derive(state, state.copy(favoritesRealtime = state.favoritesRealtime + (entry.key to stop)))
+                assertEquals(StationStatus.Ready, (state.favoriteRows[index] as FavoriteRowUi.Station).status)
+                assertEquals(index + 1, reads, "N=$count，每条到达只读取新站的线路")
+            }
+        }
+    }
+
+    @Test
+    fun stationFailure_isDifferentFromLoadingAndNoPlatforms() {
+        val failed = stateWith(null).copy(favoriteFailures = mapOf(item.key to "更新失败"))
+        val row = assertIs<FavoriteRowUi.Station>(BusHomeMapper.favoriteRows(failed).single())
+        assertEquals(StationStatus.Failed, row.status)
+        assertEquals("更新失败", row.warning)
+        assertNull(row.arrival)
+    }
+
+    @Test
+    fun emptyFilteredFavorites_stillReuseDerivedListAndOtherCityFlag() {
+        val otherCityItem = item.copy(station = station.copy(cityId = "999", cityName = "北京"))
+        val raw = BusHomeUiState(
+            favoriteItems = listOf(otherCityItem),
+            favoritesCurrentCityOnly = true,
+            currentCity = com.trackr.core.model.TransitCity(cityId = "034", cityName = "上海")
+        )
+        val first = BusHomeMapper.derive(BusHomeUiState(), raw)
+        assertTrue(first.favoriteRows.isEmpty())
+        assertTrue(first.hasOtherCityFavorites)
+        val second = BusHomeMapper.derive(first, first.copy(isRefreshing = true))
+        assertTrue(first.favoriteRows === second.favoriteRows)
+        assertTrue(second.hasOtherCityFavorites)
+    }
+
+    @Test
     fun ready_sortsByArrival_takesThree_leadsWithFirst() {
         val platform = NearbyStop(
             stopId = "s-north", name = "科技园",

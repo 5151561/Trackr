@@ -42,6 +42,7 @@ import com.trackr.ui.screens.linedetail.components.stationArrivalState
 import com.trackr.ui.util.FixedDelayPollingStrategy
 import com.trackr.ui.util.PollingCoordinator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,10 +52,8 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.concurrent.Volatile
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -261,8 +260,11 @@ class LineDetailViewModel(
     @Volatile
     private var lastCachedStatic: LineStatic? = null
 
-    /** 进行中的线路请求数（含手动刷新、选站、轮询） */
-    private val activeLoads = AtomicInt(0)
+    // 均由 viewModelScope 主线程读写。切回同一站也属于新请求，旧响应不能写入或结束新加载。
+    private var currentLoad: Any? = null
+    private var timetableRequest: Any? = null
+    private var loadJob: Job? = null
+    private var timetableJob: Job? = null
 
     private val lastMessageId = AtomicLong(0L)
 
@@ -286,14 +288,14 @@ class LineDetailViewModel(
         initialEnabled = enableAutoPolling
     ) {
         // 直接在轮询协程内挂起执行：暂停轮询时请求随之取消；上一轮未完成就跳过
-        if (activeLoads.load() == 0) {
+        if (!isLoadInFlight) {
             fetchLineDetail(isInitial = false)
         }
     }
 
     /** 当前是否有线路请求在进行（测试用） */
     internal val isLoadInFlight: Boolean
-        get() = activeLoads.load() > 0
+        get() = currentLoad != null || _uiState.value.isSwitchingDirection
 
     val isPollingActive: Boolean
         get() = pollingCoordinator.isPollingActive
@@ -590,7 +592,8 @@ class LineDetailViewModel(
      * 加载当前线路详情与实时车辆（在 viewModelScope 中发起）
      */
     fun loadLineDetail(isInitial: Boolean = false, targetOrderOverride: Int? = null) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             fetchLineDetail(isInitial = isInitial, targetOrderOverride = targetOrderOverride)
         }
     }
@@ -598,14 +601,18 @@ class LineDetailViewModel(
     /**
      * 挂起执行一次线路详情请求并更新 UI 状态
      */
-    private suspend fun fetchLineDetail(isInitial: Boolean = false, targetOrderOverride: Int? = null) {
-        activeLoads.incrementAndFetch()
+    private suspend fun fetchLineDetail(
+        isInitial: Boolean = false,
+        targetOrderOverride: Int? = null,
+        fromPull: Boolean = false
+    ) {
+        if (_uiState.value.isSwitchingDirection) return
+        val request = Any()
+        currentLoad = request
         lastRefreshAtMillis = clockMillis()
         try {
-            if (isInitial) {
-                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            } else {
-                _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(isLoading = isInitial, isRefreshing = !isInitial, isPullRefreshing = fromPull, errorMessage = null)
             }
 
             val currentCity = effectiveCity()
@@ -625,18 +632,15 @@ class LineDetailViewModel(
                 lineNameHint = lineNameHint
             )
 
+            if (currentLoad !== request) return
             result.onSuccess { fetched ->
-                // 请求期间换了向：这份是旧方向的数据，按站序套到新方向会选错站
-                if (requestLineId != currentLineId) {
-                    _uiState.update { it.copy(isRefreshing = false) }
-                    return@onSuccess
-                }
                 // 入口带了站名：按站名找候车站，这个方向没有（或上车站在下车站后面）就换反向找
                 val byName = if (isInitial && !userPickedStop && hasEntryStopName) {
                     resolveEntryDirection(fetched, currentCity)
                 } else {
                     null
                 }
+                if (currentLoad !== request) return
                 if (byName != null && byName.first.line.lineId != requestLineId) {
                     currentLineId = byName.first.line.lineId
                     currentSource = byName.first.line.source
@@ -662,7 +666,8 @@ class LineDetailViewModel(
                     _uiState.update { it.copy(entryStopOrder = byName.second.order) }
                 }
 
-                refreshFallbackNextDeparture(detail, targetStop)
+                refreshFallbackNextDeparture(detail, targetStop, request)
+                if (currentLoad !== request) return
 
                 // 初次加载未指定候车站（或按站名定的站和请求时带的站序 / 方向不一样）时，需要再按候车站请求一次
                 // 才能拿到到该站的精确 ETA；在同一协程内顺序执行并重新计时，避免轮询紧接着再发一次
@@ -683,10 +688,13 @@ class LineDetailViewModel(
             }
         } catch (ce: CancellationException) {
             // 轮询暂停等取消场景：复位加载指示，不显示错误
-            _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
+            if (currentLoad === request) _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
             throw ce
         } finally {
-            activeLoads.decrementAndFetch()
+            if (currentLoad === request) {
+                currentLoad = null
+                _uiState.update { it.copy(isLoading = false, isRefreshing = false, isPullRefreshing = false) }
+            }
         }
     }
 
@@ -771,7 +779,7 @@ class LineDetailViewModel(
     /**
      * 候车站前方无车且实时接口未给下一班时间时，用时刻表补出下一班始发时间。
      */
-    private suspend fun refreshFallbackNextDeparture(detail: BusLineDetail, stop: BusStop?) {
+    private suspend fun refreshFallbackNextDeparture(detail: BusLineDetail, stop: BusStop?, request: Any) {
         val order = stop?.order ?: run {
             setFallbackNextDeparture(detail.line.lineId, null)
             return
@@ -792,8 +800,9 @@ class LineDetailViewModel(
             if (lastFail != null && nowMs - lastFail < TIMETABLE_FAILURE_BACKOFF_MS) {
                 null
             } else {
-                realtime.getTimetable(effectiveCity(detail.line), detail.line)
-                    .getOrNull()
+                val result = realtime.getTimetable(effectiveCity(detail.line), detail.line)
+                if (currentLoad !== request) return
+                result.getOrNull()
                     ?.also {
                         timetableCache[lineId] = it
                         timetableFailureAtMillis.remove(lineId)
@@ -860,7 +869,7 @@ class LineDetailViewModel(
         if (!enableAutoPolling) return
         pollingCoordinator.setActive(true)
         val last = lastRefreshAtMillis ?: return
-        if (activeLoads.load() == 0 && clockMillis() - last >= POLL_INTERVAL_SECONDS * 1000L) {
+        if (!isLoadInFlight && clockMillis() - last >= POLL_INTERVAL_SECONDS * 1000L) {
             pollingCoordinator.restart()
             loadLineDetail(isInitial = false)
         }
@@ -889,20 +898,15 @@ class LineDetailViewModel(
      */
     fun refreshNow(fromPull: Boolean = false) {
         pollingCoordinator.restart()
-        if (fromPull) _uiState.update { it.copy(isPullRefreshing = true) }
-        viewModelScope.launch {
-            try {
-                fetchLineDetail(isInitial = false)
-            } finally {
-                if (fromPull) _uiState.update { it.copy(isPullRefreshing = false) }
-            }
-        }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { fetchLineDetail(fromPull = fromPull) }
     }
 
     /**
      * 选中站点：以该站为 targetOrder 计算精确到站 ETA
      */
     fun selectStop(stop: BusStop) {
+        if (_uiState.value.isSwitchingDirection) return
         userPickedStop = true
         _uiState.update {
             it.copy(
@@ -966,7 +970,16 @@ class LineDetailViewModel(
         if (wasTracking) stopTracking()
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSwitchingDirection = true, isLoading = true) }
+            loadJob?.cancel()
+            timetableJob?.cancel()
+            currentLoad = null
+            timetableRequest = null
+            _uiState.update {
+                it.copy(
+                    isSwitchingDirection = true, isLoading = true, isRefreshing = false, isPullRefreshing = false,
+                    isTimetableSheetOpen = false, timetable = null
+                )
+            }
             try {
                 currentLineId = reverse.lineId
                 publishTrackingState()
@@ -988,7 +1001,9 @@ class LineDetailViewModel(
                     val targetStop = oppositeStop ?: calculateDefaultStop(revDetail)
 
                     applyDetail(revDetail, targetStop)
-                    _uiState.update { it.copy(panelMode = PanelMode.STATION_CARD, followedBusId = null) }
+                    _uiState.update {
+                        it.copy(panelMode = PanelMode.STATION_CARD, followedBusId = null, isSwitchingDirection = false)
+                    }
 
                     if (oppositeStop == null && targetStop != null) {
                         postMessage("反向线路没有「${currentStop.name}」，已选 ${targetStop.name}")
@@ -1109,26 +1124,33 @@ class LineDetailViewModel(
 
     /** 加载全天发车时刻表（信息行「时刻表 ›」） */
     fun loadTimetable() {
+        if (_uiState.value.isSwitchingDirection) return
         val detail = currentDetail ?: return
+        timetableJob?.cancel()
+        val request = Any()
+        timetableRequest = request
         val lineId = detail.line.lineId
         timetableCache[lineId]?.let { cached ->
             _uiState.update { it.copy(timetable = cached, isTimetableSheetOpen = true) }
             return
         }
-        viewModelScope.launch {
+        timetableJob = viewModelScope.launch {
             val city = effectiveCity(detail.line)
-            realtime.getTimetable(city, detail.line)
-                .onSuccess { tb ->
-                    timetableCache[lineId] = tb
-                    timetableFailureAtMillis.remove(lineId)
-                    _uiState.update { it.copy(timetable = tb, isTimetableSheetOpen = true) }
-                }.onFailure { ex ->
-                    _uiState.update { it.copy(errorMessage = "获取发车时刻表失败：${ex.message ?: "无班表"}") }
-                }
+            val result = realtime.getTimetable(city, detail.line)
+            if (timetableRequest !== request || currentLineId != lineId) return@launch
+            result.onSuccess { tb ->
+                timetableCache[lineId] = tb
+                timetableFailureAtMillis.remove(lineId)
+                _uiState.update { it.copy(timetable = tb, isTimetableSheetOpen = true) }
+            }.onFailure { ex ->
+                _uiState.update { it.copy(errorMessage = "获取发车时刻表失败：${ex.message ?: "无班表"}") }
+            }
         }
     }
 
     fun dismissTimetable() {
+        timetableJob?.cancel()
+        timetableRequest = null
         _uiState.update { it.copy(isTimetableSheetOpen = false) }
     }
 

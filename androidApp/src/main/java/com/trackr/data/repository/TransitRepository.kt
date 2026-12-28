@@ -344,6 +344,8 @@ class TransitRepository(
         userLng: Double?
     ): Result<TransitSearchResult> = realtime.search(city, keyword, userLat, userLng)
 
+    override val lineDetailUpdates get() = realtime.lineDetailUpdates
+
     override suspend fun getLineDetail(
         city: TransitCity,
         lineId: String,

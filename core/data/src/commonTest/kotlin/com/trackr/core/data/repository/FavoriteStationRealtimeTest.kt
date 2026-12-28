@@ -118,7 +118,7 @@ class FavoriteStationRealtimeTest {
         val empty = repo.refreshFavoritesRealtime().getOrThrow().getValue(FavoriteItem.stationKey(station.id))
         assertTrue(empty.lines.isEmpty())
 
-        // 请求失败：不给（首页还是「正在查车」），也不拖累整次刷新
+        // 请求失败时结果中缺少该项，首页据此展示失败，不拖累其他收藏
         provider.fail = true
         val failed = repo.refreshFavoritesRealtime()
         assertTrue(failed.isSuccess)

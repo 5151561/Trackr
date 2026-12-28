@@ -156,6 +156,53 @@ class BusHomeScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    fun mixedFavorites_showStaleTimeAndFailedItemExactlyOnce() {
+        val station = FavoriteItem.Station(FavoriteStation(id = "x", cityId = "051", stopName = "南站", stopId = "s9"), null, 1)
+        val base = stateOf()
+        val raw = base.copy(
+            favoriteItems = base.favoriteItems + station,
+            nearbyStops = emptyList(),
+            favoritesRealtime = mapOf(fav.id to base.nearbyStops.single()),
+            favoriteFailures = mapOf(fav.id to "已过期 · 07:58", station.key to "更新失败")
+        )
+        val state = BusHomeMapper.derive(base, raw)
+        val bento = UxProfile.MaterialDefault.copy(components = mapOf(ComponentSlot.Favorites to ComponentStyle.Bento))
+        val classic = UxProfile.NothingOs.copy(components = mapOf(ComponentSlot.Favorites to ComponentStyle.Classic))
+        val profile = mutableStateOf(bento)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = profile.value) { BusHomeScreen(state, { events += it }) }
+        }
+        for ((style, eta) in listOf(bento to "9 MIN", classic to "9 分钟")) {
+            composeTestRule.runOnIdle { profile.value = style }
+            composeTestRule.onNodeWithText(eta, useUnmergedTree = true).assertIsDisplayed()
+            composeTestRule.onNodeWithText("已过期 · 07:58", useUnmergedTree = true).assertIsDisplayed()
+            composeTestRule.onNodeWithText("更新失败", useUnmergedTree = true).assertIsDisplayed()
+            composeTestRule.onNodeWithText("正在查车…").assertDoesNotExist()
+            composeTestRule.onNodeWithTag(BusHomeTags.favoriteRow(station.key)).performClick()
+            assertEquals("s9", (events.last() as BusHomeEvent.OpenStop).target.stopId)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h926dp")
+    fun bentoFavoriteStop_firstFailureShowsWarningInsteadOfMetricText() {
+        val base = stateOf()
+        val raw = base.copy(
+            nearbyStops = emptyList(),
+            favoritesRealtime = emptyMap(),
+            favoriteFailures = mapOf(fav.id to "更新失败")
+        )
+        val state = BusHomeMapper.derive(base, raw)
+        val bento = UxProfile.MaterialDefault.copy(components = mapOf(ComponentSlot.Favorites to ComponentStyle.Bento))
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = bento) { BusHomeScreen(state, { events += it }) }
+        }
+        composeTestRule.onNodeWithText("--", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("更新失败", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun favoriteStation_showsOneRow_withFirstLines_andOpensStop() {
         val station = FavoriteStation(
             id = "051_LEGACY_SOURCE_科技园站", cityId = "051", stopName = "科技园站", stopId = "s1", physicalStId = "p1",

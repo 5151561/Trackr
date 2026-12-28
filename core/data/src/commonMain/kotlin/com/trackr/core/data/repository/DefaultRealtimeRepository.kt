@@ -25,6 +25,7 @@ import com.trackr.core.network.remote.common.SingleFlightCache
 import com.trackr.core.network.remote.common.suspendRunCatching
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -35,12 +36,11 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
 /**
@@ -78,16 +78,43 @@ class DefaultRealtimeRepository(
     private val nowHHmm: () -> String = { shanghaiNowHHmm() }
 ) : RealtimeRepository {
 
-    /** 内存中的静态站表有界 LRU 缓存（sourceKey|lineCityKey|lineId -> List<BusStop>），受 [stopsLock] 保护 */
+    /** 内存中的静态站表有界 LRU 缓存（generation|lineCityKey|lineId -> List<BusStop>），受 [stopsLock] 保护 */
     private val stopsLock = SynchronizedObject()
     private val stopsCache = LinkedHashMap<String, List<BusStop>>(64)
-    /** 收藏站序纠偏后的内存缓存（favoriteId -> correctedOrder），避免每 3 秒重复发两次串行请求 */
+    /** 收藏站序纠偏后的内存缓存（generation|favoriteId -> correctedOrder），避免每 3 秒重复发两次串行请求 */
     private val correctedOrderCache = LinkedHashMap<String, Int>(32)
+
+    // CUSTOM 只是协议类型。以当前配置快照区分请求代次，缓存键不保存规则正文或令牌。
+    // activeProviderKey 延迟到首次 sourceGeneration() 读取：Android 构造 TransitRepository 时 provider.cacheKey 会反查 Koin 造成递归。
+    private var activeConfig = settings.customSource.value
+    private var activeProviderKey: String? = null
+    private var providerKeyInitialized = false
+    private var generation = 0L
+
+    private fun sourceGeneration(): Long = synchronized(stopsLock) {
+        val config = settings.customSource.value
+        val providerKey = coordinator.providerFor(DataSourceType.CUSTOM)?.cacheKey
+        if (!providerKeyInitialized) {
+            activeConfig = config
+            activeProviderKey = providerKey
+            providerKeyInitialized = true
+        } else if (activeConfig !== config || activeProviderKey != providerKey) {
+            activeConfig = config
+            activeProviderKey = providerKey
+            generation++
+        }
+        generation
+    }
+
+    private fun checkSource(expected: Long) {
+        check(expected == sourceGeneration()) { "数据源已切换" }
+    }
 
     /**
      * 线路详情 key：同一数据源 / 城市 / 线路 / 候车站的请求视为同一份数据
      */
     private data class LineDetailKey(
+        val generation: Long,
         val source: DataSourceType,
         val cityKey: String,
         val lineId: String,
@@ -106,12 +133,14 @@ class DefaultRealtimeRepository(
         clock = clock
     )
 
-    private val _lineDetailUpdates = MutableSharedFlow<LineDetailUpdate>(
+    private val _lineDetailUpdates = MutableSharedFlow<Pair<Long, LineDetailUpdate>>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    override val lineDetailUpdates: Flow<LineDetailUpdate> = _lineDetailUpdates.asSharedFlow()
+    override val lineDetailUpdates: Flow<LineDetailUpdate> = _lineDetailUpdates.mapNotNull { (epoch, update) ->
+        update.takeIf { epoch == sourceGeneration() }
+    }
 
     /** 收藏卡「没车时下一班」的时刻表短缓存：同一条线 30 秒内只查一次 */
     private val favoriteTimetableFlights = SingleFlightCache<String, LineTimetable>(
@@ -121,28 +150,20 @@ class DefaultRealtimeRepository(
         clock = clock
     )
 
-    /** 最近一次拿到的城市列表（切换模式补行政区划码时读） */
-    @Volatile
-    var cachedCities: List<TransitCity> = emptyList()
-        private set
-
-    override suspend fun getSupportedCities(forceRefresh: Boolean): Result<List<TransitCity>> = runCatching {
-        if (!forceRefresh && cachedCities.isNotEmpty()) {
-            return@runCatching cachedCities
-        }
-        val cities = coordinator.getSupportedCities(forceRefresh)
-        cachedCities = cities
-        cities
+    override suspend fun getSupportedCities(forceRefresh: Boolean): Result<List<TransitCity>> = suspendRunCatching {
+        val epoch = sourceGeneration()
+        coordinator.getSupportedCities(forceRefresh, epoch).also { checkSource(epoch) }
     }
 
     override suspend fun unreachableCities(cities: List<TransitCity>): Set<String> =
-        runCatching { coordinator.unreachableCities(cities) }.getOrDefault(emptySet())
+        suspendRunCatching { coordinator.unreachableCities(cities) }.getOrDefault(emptySet())
 
-    override suspend fun listAllLines(city: TransitCity): Result<List<BusLineSummary>> = runCatching {
-        coordinator.listAllLines(city, settings.engineMode.value)
+    override suspend fun listAllLines(city: TransitCity): Result<List<BusLineSummary>> = suspendRunCatching {
+        val epoch = sourceGeneration()
+        coordinator.listAllLines(city, settings.engineMode.value).also { checkSource(epoch) }
     }
 
-    override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> = runCatching {
+    override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> = suspendRunCatching {
         withContext(Dispatchers.IO) {
             // 1) 优先尝试雷达 Provider GPS 逆地理服务（单次请求同时取地级市 + 区县）
             var (resolvedName, rawDistrict) = coordinator.resolveLocationByCoords(wgsLat, wgsLng)
@@ -155,6 +176,8 @@ class DefaultRealtimeRepository(
                         if (resolvedName.isNullOrBlank()) resolvedName = city
                         if (rawDistrict.isNullOrBlank()) rawDistrict = district
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (_: Exception) {
                 }
             }
@@ -217,8 +240,10 @@ class DefaultRealtimeRepository(
         wgsLat: Double,
         wgsLng: Double,
         limit: Int
-    ): Result<List<NearbyStop>> = runCatching {
+    ): Result<List<NearbyStop>> = suspendRunCatching {
+        val epoch = sourceGeneration()
         coordinator.getNearbyStops(city, wgsLat, wgsLng, limit, settings.engineMode.value)
+            .also { checkSource(epoch) }
     }
 
     override suspend fun getStopDetail(
@@ -232,6 +257,7 @@ class DefaultRealtimeRepository(
         userLat: Double?,
         userLng: Double?
     ): Result<List<NearbyStop>> = suspendRunCatching {
+        val epoch = sourceGeneration()
         val location = userLocation()
         val request = StopDetailRequest(
             stopId = stopId,
@@ -244,6 +270,7 @@ class DefaultRealtimeRepository(
             userLng = userLng ?: location?.second
         )
         coordinator.getStopDetail(city, request, settings.engineMode.value)
+            .also { checkSource(epoch) }
     }
 
     override suspend fun search(
@@ -251,7 +278,8 @@ class DefaultRealtimeRepository(
         keyword: String,
         userLat: Double?,
         userLng: Double?
-    ): Result<TransitSearchResult> = runCatching {
+    ): Result<TransitSearchResult> = suspendRunCatching {
+        val epoch = sourceGeneration()
         val location = userLocation()
         val result = coordinator.search(
             city = city,
@@ -260,6 +288,7 @@ class DefaultRealtimeRepository(
             userLat = userLat ?: location?.first,
             userLng = userLng ?: location?.second
         )
+        checkSource(epoch)
         if (result.lines.isNotEmpty() || result.stops.isNotEmpty()) {
             searchHistory.addSearchHistory(keyword)
         }
@@ -288,6 +317,7 @@ class DefaultRealtimeRepository(
             directionHint = directionHint
         )
         val key = LineDetailKey(
+            generation = sourceGeneration(),
             source = source,
             cityKey = city.lineCityKey,
             lineId = lineId,
@@ -296,19 +326,20 @@ class DefaultRealtimeRepository(
         )
         return suspendRunCatching {
             lineDetailFlights.get(key) {
-                fetchLineDetail(city, request).also { detail ->
+                checkSource(key.generation)
+                fetchLineDetail(city, request, key.generation).also { detail ->
                     // 每份真正从上游拿到的数据都广播出去：追踪服务等车时直接用页面刚拿到的这份刷新通知，
                     // 通知和页面就是同一份数据，也不多打一次请求（issue #41）
-                    _lineDetailUpdates.tryEmit(LineDetailUpdate(city, source, lineId, targetOrder, detail))
+                    _lineDetailUpdates.tryEmit(key.generation to LineDetailUpdate(city, source, lineId, targetOrder, detail))
                 }
-            }
+            }.also { checkSource(key.generation) }
         }
     }
 
-    private suspend fun fetchLineDetail(city: TransitCity, request: LineDetailRequest): BusLineDetail {
+    private suspend fun fetchLineDetail(city: TransitCity, request: LineDetailRequest, epoch: Long): BusLineDetail {
         val detail = coordinator.getLineDetail(city, request, settings.engineMode.value)
-        val sourceKey = (request.source ?: detail.line.source).let { coordinator.providerFor(it)?.cacheKey }.orEmpty()
-        val cacheKey = "$sourceKey|${city.lineCityKey}|${request.lineId}"
+        checkSource(epoch)
+        val cacheKey = "$epoch|${city.lineCityKey}|${request.lineId}"
 
         // 静态站表有界 LRU 内存缓存维护
         val effectiveStops = synchronized(stopsLock) {
@@ -335,8 +366,9 @@ class DefaultRealtimeRepository(
         city: TransitCity,
         line: BusLineDirection,
         atTimeHHMM: String?
-    ): Result<LineTimetable> = runCatching {
-        coordinator.getTimetable(city, line, atTimeHHMM, settings.engineMode.value)
+    ): Result<LineTimetable> = suspendRunCatching {
+        val epoch = sourceGeneration()
+        coordinator.getTimetable(city, line, atTimeHHMM, settings.engineMode.value).also { checkSource(epoch) }
     }
 
     override fun stopDetailIncludesBuses(source: DataSourceType): Boolean =
@@ -345,9 +377,9 @@ class DefaultRealtimeRepository(
     /** 收藏线路没车、线路详情又没给下一班时，用时刻表兜一次（30 秒内同一条线复用，限时避免拖慢整批收藏） */
     private suspend fun nextDepartureFromTimetable(city: TransitCity, line: BusLineDirection): String? {
         val now = nowHHmm()
-        val key = "${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
+        val key = "${sourceGeneration()}|${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
         val timetable = withTimeoutOrNull(FAVORITE_TIMETABLE_TIMEOUT_MS) {
-            runCatching {
+            suspendRunCatching {
                 favoriteTimetableFlights.get(key) {
                     coordinator.getTimetable(city, line, now, settings.engineMode.value)
                 }
@@ -363,19 +395,24 @@ class DefaultRealtimeRepository(
 
     override suspend fun refreshFavoritesRealtime(
         onItemLoaded: (String, NearbyStop) -> Unit
-    ): Result<Map<String, NearbyStop>> = runCatching {
+    ): Result<Map<String, NearbyStop>> = suspendRunCatching {
+        val epoch = sourceGeneration()
         val favs = favoritesRepository.favorites.value
         val stations = favoritesRepository.favoriteStations.value
-        if (favs.isEmpty() && stations.isEmpty()) return@runCatching emptyMap()
+        if (favs.isEmpty() && stations.isEmpty()) return@suspendRunCatching emptyMap()
 
         coroutineScope {
             val gate = Semaphore(FAVORITES_REFRESH_CONCURRENCY)
             // 收藏的站（issue #47）：每个站 1 次站点请求，找回默认站台
             val stationTasks = stations.map { station ->
                 async {
-                    val stop = gate.withPermit { fetchFavoriteStation(station) }
+                    val stop = gate.withPermit {
+                        checkSource(epoch)
+                        fetchFavoriteStation(station)
+                    }
                     if (stop != null) {
                         val key = FavoriteItem.stationKey(station.id)
+                        checkSource(epoch)
                         onItemLoaded(key, stop)
                         key to stop
                     } else {
@@ -392,7 +429,8 @@ class DefaultRealtimeRepository(
                         mygolbsCityCode = fav.mygolbsCityCode
                     )
                     suspend fun fetch(order: Int) = gate.withPermit {
-                        runCatching {
+                        checkSource(epoch)
+                        suspendRunCatching {
                             getLineDetail(
                                 city = city,
                                 lineId = fav.lineId,
@@ -403,7 +441,8 @@ class DefaultRealtimeRepository(
                         }.getOrNull()
                     }
 
-                    val cachedOrder = synchronized(stopsLock) { correctedOrderCache[fav.id] }
+                    val orderKey = "$epoch|${fav.id}"
+                    val cachedOrder = synchronized(stopsLock) { correctedOrderCache[orderKey] }
                     var targetOrder = cachedOrder ?: fav.targetOrder
                     var lineRes = fetch(targetOrder)
                     // 若旧收藏保存的站序有误（issue #41「900 站」）：按站名找回真站序再查一次并记住结果，避免后续每 3 秒发双倍请求
@@ -423,7 +462,7 @@ class DefaultRealtimeRepository(
                             if (correctedOrderCache.size >= STOPS_CACHE_MAX_ENTRIES) {
                                 correctedOrderCache.keys.firstOrNull()?.let(correctedOrderCache::remove)
                             }
-                            correctedOrderCache[fav.id] = corrected
+                            correctedOrderCache[orderKey] = corrected
                         }
                         lineRes = fetch(corrected) ?: lineRes
                     }
@@ -433,7 +472,10 @@ class DefaultRealtimeRepository(
                         // 线路详情未返回下一班发车时间且无在途车辆时，回落时刻表，收藏卡才不会只剩「暂无在途车辆」。
                         val nextDeparture = lineRes.nextDepartureFromStart
                             ?: if (approaching.isEmpty()) {
-                                gate.withPermit { nextDepartureFromTimetable(city, lineRes.line) }
+                                gate.withPermit {
+                                    checkSource(epoch)
+                                    nextDepartureFromTimetable(city, lineRes.line)
+                                }
                             } else {
                                 null
                             }
@@ -453,18 +495,21 @@ class DefaultRealtimeRepository(
                             wgsLng = fav.wgsLng,
                             lines = listOf(lineStatus)
                         )
+                        checkSource(epoch)
                         onItemLoaded(fav.id, stop)
                         fav.id to stop
                     } else null
                 }
             }
             val stationResults = stationTasks.awaitAll().filterNotNull()
-            tasks.awaitAll().filterNotNull().toMap() + stationResults
+            val result = tasks.awaitAll().filterNotNull().toMap() + stationResults
+            checkSource(epoch)
+            result
         }
     }
 
     /**
-     * 查一个收藏的站的默认站台。请求失败返回 null（首页沿用「正在查车」）；请求成功但找不到站台时返回一个
+     * 查一个收藏的站的默认站台。请求失败返回 null（本轮缺项由首页标记为失败或过期）；请求成功但找不到站台时返回一个
      * 没有线路的站（首页显示「暂时查不到」）。
      */
     private suspend fun fetchFavoriteStation(station: FavoriteStation): NearbyStop? {

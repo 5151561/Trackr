@@ -153,7 +153,7 @@ Android Debug 和 benchmarkRelease 开启[布局追踪](../core/ui/src/commonMai
   -Pandroid.testInstrumentationRunnerArguments.lineName=示例线路
 ```
 
-检查[旅程脚本](../baselineprofile/src/main/java/com/trackr/baselineprofile/Journeys.kt)实际走到了目标页面。首页不可滚、找不到线路或没有车辆时，部分步骤可能跳过。按相同编译模式比较改动前后，分开报告 `CompilationMode.None` 与带 Baseline Profile 的 `Partial`，查看 `frameDurationCpuMs` 和设备支持时的 `frameOverrunMs`。iOS 用 Instruments 复测同一手势。编译、链接和 UI 测试都不能证明真机更流畅。
+[旅程脚本](../baselineprofile/src/main/java/com/trackr/baselineprofile/Journeys.kt)分别测量首页纵向滚动、切换页签、打开线路详情和单车跟随。每轮都要到达对应的起点和终点，滚动还要收到目标应用的纵向滚动事件。首页不可滚、找不到线路或没有车辆时，对应基准会报错，该轮不能作为性能样本。只有生成 Baseline Profile 时允许跳过缺少样本的可选操作。按相同编译模式比较改动前后，分开报告 `CompilationMode.None` 与带 Baseline Profile 的 `Partial`，查看 `frameDurationCpuMs` 和设备支持时的 `frameOverrunMs`。iOS 用 Instruments 复测同一手势。编译、链接和 UI 测试都不能证明真机更流畅。
 
 ### 提交前自检
 

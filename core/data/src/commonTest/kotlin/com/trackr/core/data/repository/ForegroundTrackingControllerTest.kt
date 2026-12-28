@@ -1,5 +1,7 @@
 package com.trackr.core.data.repository
 
+import com.trackr.core.domain.platform.BoardingTraceLog
+import com.trackr.core.domain.tracking.TrackingEngine
 import com.trackr.core.model.*
 import com.trackr.core.testing.*
 import kotlinx.coroutines.*
@@ -181,6 +183,54 @@ class ForegroundTrackingControllerTest {
         assertEquals(1, f.realtime.lineDetailCalls.size)
         advanceTimeBy(4_000); runCurrent()
         assertEquals(2, f.realtime.lineDetailCalls.size)
+    }
+
+    @Test fun boardingFinishesOnceEvenWhenSessionRemovalCancelsLoggingWorker() = runTest {
+        val f = Fixture(this)
+        f.repo.awaitLoaded()
+        val first = assertNotNull(f.repo.start(target))
+        f.repo.start(target.copy(lineId = "L2"))
+        f.repo.start(target.copy(lineId = "L3", targetStopId = "s9", targetStopName = "站9"))
+        val stop = BusStop(stopId = "s5", name = "站5", order = 5, wgsLat = 31.23, wgsLng = 121.47)
+        val effects = mutableListOf<TrackingEngine.Effect>()
+        val traces = mutableListOf<String>()
+        val poller = TrackingPoller(
+            f.repo, f.realtime, f.settings, f.clock, f.clock,
+            locationEnabled = { true }, serviceFix = { f.repo.latestUserFix },
+            onEffect = { effect, _ -> effects += effect },
+            requestDispatcher = StandardTestDispatcher(testScheduler, "diagnostics"),
+            boardingTrace = object : BoardingTraceLog {
+                override fun record(line: String) { traces += line }
+                override suspend fun share() = false
+            }
+        )
+        fun move(meters: Int) {
+            val lat = stop.wgsLat + meters / 111_000.0
+            f.realtime.lineDetailsMap["L1"] = BusLineDetail(
+                line = BusLineDirection(lineId = "L1", name = "1路", startStop = "始", endStop = "终"),
+                stops = listOf(stop),
+                buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "b1", order = if (meters == 0) 5 else 6,
+                    isArrived = meters == 0, wgsLat = lat, wgsLng = stop.wgsLng))
+            )
+            f.repo.updateUserFix(UserFix(lat, stop.wgsLng, 10f, f.clock.elapsed))
+        }
+        move(0)
+        val worker = backgroundScope.launch { poller.run(first.sessionId, first.generation) }
+        backgroundScope.launch {
+            f.repo.sessions.collect { sessions ->
+                if (sessions.none { it.sessionId == first.sessionId }) worker.cancel()
+            }
+        }
+        runCurrent()
+        for (meters in listOf(150, 300)) {
+            f.clock.advanceBy(10.seconds)
+            move(meters)
+            advanceTimeBy(10_000)
+            runCurrent()
+        }
+        assertEquals(listOf("L3"), f.repo.sessions.value.map { it.leg.lineId })
+        assertEquals(1, effects.filterIsInstance<TrackingEngine.Effect.Finished.Boarded>().size)
+        assertEquals(1, traces.count { it.contains("BOARDED") })
     }
 
     @Test fun autoStopAfterBoarding_stopsSameStopWaitingLineAndKeepsDifferentStop() = runTest {

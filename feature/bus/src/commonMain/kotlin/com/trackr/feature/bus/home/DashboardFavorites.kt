@@ -157,12 +157,21 @@ internal fun LazyGridScope.dashboardFavorites(
                             stopName = row.stopName,
                             direction = row.direction,
                             arrival = row.arrival,
-                            metric = row.arrival.readout(),
+                            metric = if (row.isFailed) "--" else row.arrival.readout(),
                             accent = row.groupColor?.let { groupAccentColor(it) },
                             badgeModifier = Modifier.trackrLineOriginSharedBounds(
                                 key = stopSharedKey, originRegistry = originRegistry, clipShape = CircleShape,
                             ),
                         )
+                        (if (row.isFailed) row.arrival.big else row.warning)?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     is FavoriteRowUi.Route -> {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +213,17 @@ private fun StationTile(row: FavoriteRowUi.Station, modifier: Modifier) {
                 row.groupColor?.let { SignalDot(groupAccentColor(it)) }
                 TileName(row.title)
             }
+            row.warning?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             when (row.status) {
+                StationStatus.Failed -> Unit
                 StationStatus.Loading -> Text(stringResource(BusRes.string.bus_station_loading))
                 StationStatus.NotFound -> Text(stringResource(BusRes.string.bus_station_not_found))
                 StationStatus.Ready -> Row(Modifier.horizontalScroll(rememberScrollState()),

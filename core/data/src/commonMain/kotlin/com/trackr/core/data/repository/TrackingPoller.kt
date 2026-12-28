@@ -159,11 +159,22 @@ class TrackingPoller(
                 })
             }
             if (!applied) return
+            // 会话提交后到必要的收尾之间不能挂起，避免订阅方取消已结束的 worker。
+            val finished = effects.any { it is TrackingEngine.Effect.Finished }
+            val boarded = effects.any { it is TrackingEngine.Effect.Finished.Boarded }
+            if (boarded && settings.autoStopAfterBoarding.value) {
+                tracking.sessions.value
+                    .filter { sameStopWaiting(session, it) }
+                    .forEach { tracking.stop(it.sessionId) }
+            }
+            effects.forEach { onEffect(it, sessionId) }
             pendingTrace?.let { entry ->
                 val includeStops = !tracedStops
-                val line = withContext(requestDispatcher) {
+                // 终轮会话已移除，平台可立即取消 worker。仅保护本地序列化和非阻塞入队。
+                val context = if (finished) requestDispatcher + NonCancellable else requestDispatcher
+                withContext(context) {
                     val diagnostics = locationDiagnostics()
-                    BoardingTrace.line(
+                    val line = BoardingTrace.line(
                         session = entry.before,
                         after = entry.after,
                         detail = entry.detail,
@@ -176,16 +187,10 @@ class TrackingPoller(
                         includeStops = includeStops,
                         diagnostics = diagnostics
                     )
+                    boardingTrace.record(line)
                 }
-                boardingTrace.record(line)
                 tracedStops = true
             }
-            if (effects.any { it is TrackingEngine.Effect.Finished.Boarded } && settings.autoStopAfterBoarding.value) {
-                tracking.sessions.value
-                    .filter { sameStopWaiting(session, it) }
-                    .forEach { tracking.stop(it.sessionId) }
-            }
-            effects.forEach { onEffect(it, sessionId) }
             onUpdate()
             val next = current() ?: return
             // 轮询跟着定位档位走：车的数据和人的定位一样新，判上车 / 下车才对得上

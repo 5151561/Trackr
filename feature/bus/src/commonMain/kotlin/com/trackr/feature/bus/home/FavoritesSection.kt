@@ -422,7 +422,17 @@ private fun FavoriteStationRow(row: FavoriteRowUi.Station, onClick: () -> Unit) 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            row.warning?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             when (row.status) {
+                StationStatus.Failed -> Unit
                 StationStatus.Ready -> StationLinesText(row.lines)
                 StationStatus.Loading -> SubText(stringResource(BusRes.string.bus_station_loading))
                 StationStatus.NotFound -> SubText(stringResource(BusRes.string.bus_station_not_found))

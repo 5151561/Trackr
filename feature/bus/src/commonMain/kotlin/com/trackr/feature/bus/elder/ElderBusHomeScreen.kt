@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_relocate
@@ -123,7 +124,7 @@ fun ElderBusHomeScreen(
     modifier: Modifier = Modifier
 ) {
     // 长辈版没有分组 chips：总是列全部收藏。标准版选过分组时（ViewModel 是同一个）按「全部」重算，不改标准版的选择
-    val favorites = remember(state.favoriteRows, state.selectedGroupId, state.favoriteItems, state.favoritesRealtime) {
+    val favorites = remember(state.favoriteRows, state.selectedGroupId, state.favoriteItems, state.favoritesRealtime, state.favoriteFailures) {
         if (state.selectedGroupId == null) state.favoriteRows else BusHomeMapper.favoriteRows(state.copy(selectedGroupId = null))
     }
     // 要结束哪一张追踪卡（长辈版多一步确认）；存 key，转屏重建后还在
@@ -476,7 +477,17 @@ private fun ElderFavoriteStationCard(row: FavoriteRowUi.Station, onClick: () -> 
                 )
                 Icon(imageVector = vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, modifier = Modifier.size(32.dp))
             }
+            row.warning?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             when (row.status) {
+                StationStatus.Failed -> Unit
                 StationStatus.Loading -> Text(
                     text = stringResource(BusRes.string.bus_station_loading),
                     style = MaterialTheme.typography.bodyLarge,
