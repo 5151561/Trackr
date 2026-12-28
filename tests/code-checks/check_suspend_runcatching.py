@@ -108,7 +108,7 @@ CALL_NAME = re.compile(r'\b([A-Za-z_]\w*)\s*(?:<[^>\n]*>\s*)?[\({]')
 COROUTINE_SCOPE_CALL = re.compile(
     r'\b(?:launch|async|withContext|coroutineScope|supervisorScope|withLock|withPermit|flow|collectLatest)\s*(?:\([^)]*\)\s*)?\{'
 )
-SUSPEND_FUN_HEADER = re.compile(r'\bsuspend\b[^{=]*\bfun\b')
+SUSPEND_FUN_HEADER = re.compile(r'\bsuspend\b[^{}=;]*\bfun\b')
 
 
 def strip_comments_and_strings(source: str) -> str:
@@ -264,7 +264,11 @@ def is_in_suspending_context(code: str, call_pos: int) -> bool:
             else:
                 header_start = max(0, idx - 220)
                 header = code[header_start:idx + 1]
-                # Keep only the tail after the last top-level brace/semicolon if reasonably close.
+                # Restrict to the current declaration/statement header so a prior
+                # closed block or statement cannot leak into the next function.
+                cut = max(header.rfind('}'), header.rfind(';'))
+                if cut != -1:
+                    header = header[cut + 1:]
                 if SUSPEND_FUN_HEADER.search(header):
                     return True
                 if COROUTINE_SCOPE_CALL.search(header):
@@ -273,9 +277,14 @@ def is_in_suspending_context(code: str, call_pos: int) -> bool:
     line_prefix = code[max(0, call_pos - 220):call_pos]
     eq_idx = line_prefix.rfind('=')
     if eq_idx != -1:
-        before_eq = line_prefix[:eq_idx]
-        if SUSPEND_FUN_HEADER.search(before_eq):
-            return True
+        after_eq = line_prefix[eq_idx + 1:]
+        if not any(ch in after_eq for ch in ('{', '}', ';')):
+            before_eq = line_prefix[:eq_idx]
+            cut = max(before_eq.rfind('}'), before_eq.rfind(';'))
+            if cut != -1:
+                before_eq = before_eq[cut + 1:]
+            if SUSPEND_FUN_HEADER.search(before_eq):
+                return True
     return False
 
 
@@ -319,6 +328,9 @@ def self_test() -> None:
         'fun schedule() { runCatching { workManager.enqueue(req) } }',
         'suspend fun load() { runCatching { list.add(item) } }',
         '// suspend fun load() { runCatching { fetchDetail() } }',
+        'suspend fun a() { suspendRunCatching { fetchDetail() } }\nfun b() { runCatching { fetchDetail() } }',
+        'suspend fun a() = 1; fun b() { runCatching { fetchDetail() } }',
+        'fun a() { scope.launch { fetchDetail() } }\nfun b() { runCatching { fetchDetail() } }',
     ]
     for sample in good_samples:
         hits = find_violations(sample_file, sample, names)
