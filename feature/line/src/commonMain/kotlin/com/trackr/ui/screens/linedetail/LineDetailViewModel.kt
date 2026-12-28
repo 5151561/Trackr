@@ -19,23 +19,16 @@ import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.DataSourceType
-import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStationLine
-import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.LiveBus
-import com.trackr.core.model.RailMode
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
-import com.trackr.core.model.resolveLineCity
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.core.model.TransitGroup
-import com.trackr.core.model.displayLineName
-import com.trackr.core.model.sanitizePlateOrFleetNo
+import com.trackr.core.model.resolveLineCity
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.ui.components.elder.TTS_UNAVAILABLE_MESSAGE
 import com.trackr.ui.screens.linedetail.components.stationArrivalState
@@ -49,142 +42,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
-import kotlin.time.Clock
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
-
-/**
- * 主卡的三种内容
- */
-enum class PanelMode {
-    STATION_CARD, // 站点到站
-    BUS_LIST,     // 到本站的全部车辆
-    BUS_FOLLOW    // 单车跟随
-}
-
-/**
- * 几乎不变的静态部分（按变化频率拆分）：线路、反向线路、站表。
- * 内容没变时沿用旧实例，头部和走向条的站序不跟着轮询重组。
- */
-data class LineStatic(
-    val line: BusLineDirection,
-    val reverseDirection: BusLineDirection?,
-    val stops: List<BusStop>
-)
-
-/**
- * 每 3 秒变的部分：车辆、运营状态、下一班。
- * @param fallbackNextDeparture 实时接口没给下一班时，从时刻表补的下一班始发时间（HH:mm）
- */
-data class LineLive(
-    val buses: List<LiveBus>,
-    val operatingState: LineOperatingState = LineOperatingState.RUNNING,
-    val statusDescription: String = "",
-    val nextDepartureFromStart: String? = null,
-    val updatedAtMillis: Long = 0L,
-    val fallbackNextDeparture: String? = null
-)
-
-/**
- * 一次性提示（提示条），页面显示后调 [LineDetailViewModel.onMessageShown]。
- * @param action 提示条上的按钮；null = 没有按钮
- */
-data class LineUserMessage(
-    val id: Long,
-    val text: String,
-    val action: Action? = null
-) {
-    enum class Action(val label: String) {
-        /** 「换分组」：打开分组选择 */
-        CHANGE_GROUP("换分组")
-    }
-}
-
-/** 单车跟随「下车后自动追踪」可选的收藏路线 / 一起等（issue #79） */
-data class FollowUpRouteOption(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    val isWatchTogether: Boolean
-)
-
-/**
- * 线路详情页 UI 状态。高频部分只在 [live] 里。
- */
-data class LineDetailUiState(
-    val supportsAutoStartReminders: Boolean = true,
-    /** 进页面时带来的线路名（数据回来前顶栏先显示它） */
-    val lineNameHint: String = "",
-    /** 进页面时带来的站序（从某个站点点进来才有）；页面据此把走向条直接滚到那一站 */
-    val entryStopOrder: Int? = null,
-    /** 第一次网络请求还没回来 */
-    val isLoading: Boolean = true,
-    /** 有请求在进行（轮询、选站、手动刷新）；不用来画下拉圈 */
-    val isRefreshing: Boolean = false,
-    /** 用户下拉触发的刷新还没完成（只有它画下拉圈） */
-    val isPullRefreshing: Boolean = false,
-    /** 换向请求进行中：底栏换向钮转圈并禁用，避免连点改两次线路 */
-    val isSwitchingDirection: Boolean = false,
-    val static: LineStatic? = null,
-    val live: LineLive? = null,
-    val selectedStop: BusStop? = null,
-    val panelMode: PanelMode = PanelMode.STATION_CARD,
-    val followedBusId: String? = null,
-    /** 单车跟随时返回到哪一级：从车辆列表进来回列表，从走向条点车进来回站点卡 */
-    val followBackTo: PanelMode = PanelMode.STATION_CARD,
-    val timetable: LineTimetable? = null,
-    val isTimetableSheetOpen: Boolean = false,
-    val errorMessage: String? = null,
-    val isFavorite: Boolean = false,
-    /** 收藏分组（「换分组」弹层用） */
-    val favoriteGroups: List<FavoriteGroup> = emptyList(),
-    /** 当前「线路 + 候车站」收藏所在分组；null = 不分组或没收藏 */
-    val favoriteGroupId: String? = null,
-    val isGroupPickerOpen: Boolean = false,
-    val isReminderDialogOpen: Boolean = false,
-    val preferredTransitCodeProvider: TransitCodeProvider = TransitCodeProvider.ASK_ALWAYS,
-    val isTransitCodeSheetOpen: Boolean = false,
-    /** 底栏「乘车码」圆钮显不显示（「我的」里的开关，和首页悬浮按钮同一个） */
-    val showTransitCodeButton: Boolean = true,
-    /** 走向条样式（「我的」全局设置）：横排只有横条，竖排是时间轴列表 */
-    val railMode: RailMode = RailMode.Horizontal,
-    /** 当前追踪会话（页面据此判断「本站是否正在追踪」） */
-    val trackingSession: TrackingSessionState = TrackingSessionState(),
-    /** 下车后可衔接的收藏路线 / 一起等（issue #79） */
-    val followUpRoutes: List<FollowUpRouteOption> = emptyList(),
-    /** 当前选中的下车后自动追踪路线 id；null = 不衔接 */
-    val selectedFollowUpRouteId: String? = null,
-    val isFollowUpPickerOpen: Boolean = false,
-    val userMessages: List<LineUserMessage> = emptyList()
-) {
-    /** 当前选中的下车后自动追踪路线名；未选为 null */
-    val selectedFollowUpRouteName: String?
-        get() = followUpRoutes.firstOrNull { it.id == selectedFollowUpRouteId }?.name
-    /** 正在追踪的就是这条线的这个候车站 */
-    val isTrackingThisStop: Boolean
-        get() = trackingSession.isActive &&
-            static != null &&
-            trackingSession.lineId == static.line.lineId &&
-            trackingSession.targetOrder == selectedStop?.order
-
-    /** 这个候车站正在「只追一辆车」时那辆车的 busId（issue #52）；没在追或没指定车为 null */
-    val trackedPinnedBusId: String?
-        get() = if (isTrackingThisStop) trackingSession.pinnedBusId else null
-
-    /** 单车跟随里正在看的这辆车还能不能「追这辆车」：要有候车站，且车还没开过它 */
-    val canTrackFollowedBus: Boolean
-        get() {
-            val stop = selectedStop ?: return false
-            val bus = live?.buses?.firstOrNull { it.busId == followedBusId } ?: return false
-            return bus.order <= stop.order
-        }
-}
 
 /**
  * 线路详情 ViewModel：
@@ -358,51 +219,12 @@ class LineDetailViewModel(
         loadLineDetail(isInitial = true)
     }
 
-    private fun buildFollowUpOptions(routes: List<TransitGroup>): List<FollowUpRouteOption> =
-        routes
-            .filter { !it.isTemporary && it.legs.isNotEmpty() }
-            .sortedByDescending { WatchTogetherRoute.isWatchRoute(it) }
-            .map(::toFollowUpOption)
-
-    /**
-     * 这份会话里这条线此刻的状态：单线路、路线、一起等里含这条线都算。
-     * 一起等排第一的不是这条线时，用 [TrackingSession.watchedLines] 里这条线自己的数据拼一份。
-     */
-    private fun TrackingSession.stateForLine(lineId: String): TrackingSessionState? {
-        if (interrupted || !state.isActive) return null
-        if (state.lineId == lineId) return state
-        val watched = watchedLines.firstOrNull { it.line.lineId == lineId } ?: return null
-        return state.copy(
-            lineId = lineId,
-            lineName = watched.line.lineName,
-            endStopName = watched.line.endStopName,
-            targetOrder = watched.line.stopOrder,
-            totalStops = watched.line.stopOrder,
-            startTrackingOrder = (watched.line.stopOrder - 1).coerceAtLeast(1),
-            boardStopOrder = watched.line.stopOrder,
-            currentBusId = watched.busId,
-            currentBusOrder = watched.busOrder,
-            currentBusProgress = watched.busProgress,
-            stopsRemaining = watched.stopsRemaining,
-            etaSeconds = watched.etaSeconds,
-            isBusArrivedAtStop = watched.isArrived
-        )
-    }
-
     /** 重新算「这条线是否在追」，写进页面状态 */
     private fun publishTrackingState() {
         val matched = trackingRepository.sessions.value
             .firstNotNullOfOrNull { session -> session.stateForLine(currentLineId)?.let { session to it } }
         val state = matched?.second ?: TrackingSessionState()
-        val activeFollowUpId = (matched?.first?.target as? TrackingTarget.SingleLine)
-            ?.nextTarget
-            ?.let { next ->
-                when (next) {
-                    is TrackingTarget.WatchTogether -> next.routeGroupId.takeIf { it.isNotBlank() }
-                    is TrackingTarget.Route -> next.group.id.takeIf { it.isNotBlank() }
-                    is TrackingTarget.SingleLine -> null
-                }
-            }
+        val activeFollowUpId = activeFollowUpIdOf(matched?.first)
         _trackedSession.value = state
         _uiState.update { current ->
             val syncedFollowUp = if (state.isPinnedBus && activeFollowUpId != null) {
@@ -433,7 +255,7 @@ class LineDetailViewModel(
                         ?: if (hasEntryStopName) {
                             resolveEntryStop(cached.stops, entryBoardStopName, entryAlightStopName, initialTargetOrder)
                         } else {
-                            initialTargetOrder?.takeIf { it > 0 }?.let { order -> entryStopIn(cached.stops, order) }
+                            initialTargetOrder?.takeIf { it > 0 }?.let { order -> entryStopIn(cached.stops, order, initialStationId) }
                         }
                 )
             }
@@ -456,23 +278,13 @@ class LineDetailViewModel(
     ): Boolean {
         val city = effectiveCity(line)
         return trackingController.start(
-            TrackingTarget.SingleLine(
-                cityId = city.cityId,
-                cityName = city.cityName,
-                lineId = line.lineId,
-                lineName = line.displayLineName,
-                lineNo = line.lineNo,
-                endStopName = line.endStop,
-                targetStopId = targetStop.stopId,
-                targetStopName = targetStop.name,
-                targetOrder = targetStop.order,
+            buildSingleLineTarget(
+                city = city,
+                line = line,
+                targetStop = targetStop,
                 totalStops = totalStops,
                 alertThresholdStops = alertThresholdStops,
-                source = line.source,
-                mygolbsCityCode = city.mygolbsCityCode.orEmpty(),
-                direction = line.direction,
-                pinnedBusId = pinnedBus?.busId.orEmpty(),
-                pinnedPlate = pinnedBus?.let { sanitizePlateOrFleetNo(it.plateOrFleetNo) }.orEmpty(),
+                pinnedBus = pinnedBus,
                 nextTarget = nextTarget,
                 nextTargetName = nextTargetName
             )
@@ -543,24 +355,6 @@ class LineDetailViewModel(
                 postMessage(if (chosen != null) "下车后将自动追踪「$chosen」" else "已取消下车后自动追踪")
             }
         }
-    }
-
-    private fun toFollowUpOption(group: TransitGroup): FollowUpRouteOption {
-        val isWatch = WatchTogetherRoute.isWatchRoute(group)
-        val firstLeg = group.legs.firstOrNull()
-        val subtitle = if (isWatch) {
-            val lines = firstLeg?.candidateLines.orEmpty().joinToString("、") { it.lineName }
-            listOf(firstLeg?.fromStopName.orEmpty(), "一起等 $lines").filter { it.isNotBlank() }.joinToString(" · ")
-        } else {
-            val lines = group.legs.mapNotNull { it.primaryLine?.lineName?.takeIf(String::isNotBlank) }.joinToString(" › ")
-            listOf("${group.legs.size} 程", lines).filter { it.isNotBlank() }.joinToString(" · ")
-        }
-        return FollowUpRouteOption(
-            id = group.id,
-            name = group.name,
-            subtitle = subtitle,
-            isWatchTogether = isWatch
-        )
     }
 
     /**
@@ -653,7 +447,7 @@ class LineDetailViewModel(
                     byName.second
                 } else if (selected == null || (isInitial && !userPickedStop)) {
                     if (initialTargetOrder != null && initialTargetOrder > 0) {
-                        entryStopIn(detail.stops, initialTargetOrder) ?: calculateDefaultStop(detail)
+                        entryStopIn(detail.stops, initialTargetOrder, initialStationId) ?: calculateDefaultStop(detail)
                     } else {
                         calculateDefaultStop(detail)
                     }
@@ -717,25 +511,6 @@ class LineDetailViewModel(
         ).getOrNull() ?: return null
         val stop = resolveEntryStop(revDetail.stops, entryBoardStopName, entryAlightStopName) ?: return null
         return revDetail to stop
-    }
-
-    /** 入口指定的那一站：个别数据源站序会重复，能用站 id 区分时优先用站 id */
-    private fun entryStopIn(stops: List<BusStop>, order: Int): BusStop? {
-        val sameOrder = stops.filter { it.order == order }
-        return sameOrder.firstOrNull { it.stopId == initialStationId } ?: sameOrder.firstOrNull()
-    }
-
-    /**
-     * 在新站表里找回 [picked] 这一站。站序可能重复（部分数据源的站 id 就是站序），也可能因站表调整整体移动，
-     * 所以先比站序 + 站名，再按 id / 唯一的站名找；都找不到才认站序（比如站改了名）。
-     */
-    private fun sameStopIn(stops: List<BusStop>, picked: BusStop): BusStop? {
-        val sameOrder = stops.filter { it.order == picked.order }
-        return sameOrder.firstOrNull { it.stopId == picked.stopId && it.name == picked.name }
-            ?: sameOrder.firstOrNull { it.name == picked.name }
-            ?: stops.firstOrNull { it.stopId == picked.stopId && it.name == picked.name }
-            ?: stops.singleOrNull { it.name == picked.name }
-            ?: sameOrder.firstOrNull()
     }
 
     /** 把一份新数据拆成静态 / 实时两半写进状态；静态没变就沿用旧实例 */
@@ -815,12 +590,7 @@ class LineDetailViewModel(
         }
 
         val now = nowHHmm()
-        val next = timetable?.let { tb ->
-            tb.todayDepartures.firstOrNull { it >= now }
-                ?: tb.yesterdayDepartures.firstOrNull { it >= now }
-                ?: tb.nextDeparture?.takeIf { it >= now }
-        }
-        setFallbackNextDeparture(lineId, next)
+        setFallbackNextDeparture(lineId, nextDepartureFromTimetable(timetable, now))
     }
 
     /** 防止切线后旧请求覆盖新线路 */
@@ -833,25 +603,6 @@ class LineDetailViewModel(
                 it.copy(live = live.copy(fallbackNextDeparture = value))
             }
         }
-    }
-
-    /**
-     * 计算默认选中的候车站：
-     * 取「首辆车前面一站」（若车辆已在第 N 站，则看第 N+1 站）；无在途车退回首站。
-     * 首车已到终点站时后面没有站，退回起点站走「等下一班」，不能退回首车所在站，
-     * 否则每次打开线路页都会选中终点站、走向条滚到最右（issue #9）。
-     */
-    private fun calculateDefaultStop(detail: BusLineDetail): BusStop? {
-        val stops = detail.stops
-        if (stops.isEmpty()) return null
-        val buses = detail.buses
-        if (buses.isEmpty()) return stops.first()
-
-        val leadOrder = buses.maxOfOrNull { it.order } ?: return stops.first()
-        if (leadOrder >= stops.maxOf { it.order }) return stops.first()
-        return stops.find { it.order == leadOrder + 1 }
-            ?: stops.find { it.order == leadOrder }
-            ?: stops.first()
     }
 
     /**
@@ -1031,17 +782,13 @@ class LineDetailViewModel(
         val static = state.static ?: return null
         val stop = state.selectedStop ?: return null
         val line = static.line
-        val city = effectiveCity(line)
-        val id = "${city.cityId}_${line.lineId}_${stop.order}"
-        // 补齐城市 ID 后，旧收藏仍按原主键取消和改分组，避免重复收藏。
-        if (city.cityId.isBlank()) return id
-        val saved = favorites.favorites.value
-        if (saved.any { it.id == id }) return id
-        return saved.firstOrNull { fav ->
-            fav.cityId.isBlank() && fav.source == line.source && fav.lineId == line.lineId &&
-                fav.targetOrder == stop.order &&
-                resolveLineCity(settings.selectedCity.value, fav.cityId, fav.cityName, fav.mygolbsCityCode).cityId == city.cityId
-        }?.id ?: id
+        return resolveFavoriteId(
+            city = effectiveCity(line),
+            selectedCity = settings.selectedCity.value,
+            line = line,
+            stop = stop,
+            saved = favorites.favorites.value
+        )
     }
 
     /**
@@ -1053,26 +800,12 @@ class LineDetailViewModel(
         val stop = state.selectedStop ?: return
         val line = static.line
         val city = effectiveCity(line)
-
-        val favItem = FavoriteStationLine(
+        val favItem = buildFavoriteStationLine(
             id = favoriteIdOf(state) ?: return,
-            cityId = city.cityId,
-            cityName = city.cityName,
-            lineId = line.lineId,
-            // 数据源偶尔只给线路号不给名字：收藏里存兜底后的名字，首页徽标才不会空白（issue #20）
-            lineName = line.displayLineName,
-            lineNo = line.lineNo,
-            direction = line.direction,
-            startStop = line.startStop,
-            endStop = line.endStop,
-            targetStopId = stop.stopId,
-            targetStopName = stop.name,
-            targetOrder = stop.order,
-            totalStops = static.stops.size,
-            wgsLat = stop.wgsLat,
-            wgsLng = stop.wgsLng,
-            source = line.source,
-            mygolbsCityCode = city.mygolbsCityCode.orEmpty()
+            city = city,
+            line = line,
+            stop = stop,
+            totalStops = static.stops.size
         )
 
         viewModelScope.launch {
@@ -1166,7 +899,6 @@ class LineDetailViewModel(
     }
 
     /** 保存定时提醒（当前线路 + 候车站），保存后提示条报时间 */
-    @OptIn(ExperimentalUuidApi::class)
     fun saveReminder(
         hour: Int,
         minute: Int,
@@ -1180,28 +912,17 @@ class LineDetailViewModel(
         val static = state.static ?: return
         val stop = state.selectedStop ?: return
         _uiState.update { it.copy(isReminderDialogOpen = false) }
-        val line = static.line
-        val city = effectiveCity(line)
-        val reminder = ScheduledReminder(
-            id = Uuid.random().toString(),
+        val reminder = buildScheduledReminder(
+            city = effectiveCity(static.line),
+            line = static.line,
+            stop = stop,
+            totalStops = static.stops.size,
             hour = hour,
             minute = minute,
             daysOfWeek = daysOfWeek,
-            cityId = city.cityId,
-            cityName = city.cityName,
-            lineId = line.lineId,
-            lineName = line.name,
-            direction = line.direction,
-            endStopName = line.endStop,
-            targetStopId = stop.stopId,
-            targetStopName = stop.name,
-            targetOrder = stop.order,
-            totalStops = static.stops.size,
-            dataSourceType = line.source,
-            mygolbsCityCode = city.mygolbsCityCode,
-            autoStartLiveTracking = autoStartTracking,
-            endHour = if (autoStartTracking) endHour else null,
-            endMinute = if (autoStartTracking) endMinute else null
+            autoStartTracking = autoStartTracking,
+            endHour = endHour,
+            endMinute = endMinute
         )
         viewModelScope.launch {
             try {
@@ -1277,10 +998,4 @@ class LineDetailViewModel(
         /** 时刻表拉取失败后的退避时长，避免 3 秒轮询连续重撞失败接口 */
         const val TIMETABLE_FAILURE_BACKOFF_MS = 60_000L
     }
-}
-
-/** 上海时间的「HH:mm」 */
-private fun shanghaiNowHHmm(): String {
-    val t = Clock.System.now().toLocalDateTime(TimeZone.of("Asia/Shanghai")).time
-    return "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
 }
