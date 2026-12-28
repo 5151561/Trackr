@@ -5,7 +5,6 @@ import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusLineSummary
 import com.trackr.core.model.DataSourceType
-import com.trackr.core.model.EngineMode
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.ProvinceCityCatalog
@@ -20,18 +19,12 @@ import com.trackr.core.network.remote.common.suspendRunCatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-/** 数据源模式对应的数据源 */
-val EngineMode.dataSource: DataSourceType
-    get() = when (this) {
-        EngineMode.CUSTOM -> DataSourceType.CUSTOM
-    }
-
 /**
  * 实时公交数据源协调器。
  *
  * Trackr 不内置任何第三方数据源，只有用户自行接入的那一个（[DataSourceType.CUSTOM]）。
  * 协调器负责在 Provider 之上做通用的整理：城市省份 / 上级地级市补全、搜索结果去地铁并排序、
- * 失败兜底为空结果等。`mode` 参数保留只为不改调用方签名。
+ * 失败兜底为空结果等。
  */
 class TransitProviderCoordinator(
     val providers: Map<DataSourceType, ITransitProvider>
@@ -105,10 +98,7 @@ class TransitProviderCoordinator(
     /**
      * 城市全部线路；数据源不支持「列全部」时返回空表（首页退回搜索）。
      */
-    suspend fun listAllLines(
-        city: TransitCity,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
-    ): List<BusLineSummary> {
+    suspend fun listAllLines(city: TransitCity): List<BusLineSummary> {
         val p = provider ?: return emptyList()
         return suspendRunCatching { p.listAllLines(city) }.getOrNull().orEmpty()
     }
@@ -151,8 +141,7 @@ class TransitProviderCoordinator(
         city: TransitCity,
         wgsLat: Double,
         wgsLng: Double,
-        limit: Int = 4,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
+        limit: Int = 4
     ): List<NearbyStop> {
         val p = provider?.takeIf { it.supportsLocationRadar() } ?: return emptyList()
         return suspendRunCatching { p.getNearbyStops(city, wgsLat, wgsLng, limit) }.getOrDefault(emptyList())
@@ -164,7 +153,6 @@ class TransitProviderCoordinator(
     suspend fun search(
         city: TransitCity,
         keyword: String,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM,
         userLat: Double? = null,
         userLng: Double? = null
     ): TransitSearchResult {
@@ -180,15 +168,13 @@ class TransitProviderCoordinator(
     /** 站点详情 */
     suspend fun getStopDetail(
         city: TransitCity,
-        request: StopDetailRequest,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
+        request: StopDetailRequest
     ): List<NearbyStop> = requireProvider("stop ${request.stopId}").getStopDetail(city, request)
 
     /** 线路详情 */
     suspend fun getLineDetail(
         city: TransitCity,
-        request: LineDetailRequest,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
+        request: LineDetailRequest
     ): BusLineDetail {
         val target = request.source?.let { providers[it] } ?: requireProvider("lineId: ${request.lineId}")
         return target.getLineDetail(city, request)
@@ -198,8 +184,7 @@ class TransitProviderCoordinator(
     suspend fun getTimetable(
         city: TransitCity,
         line: BusLineDirection,
-        atTimeHHMM: String? = null,
-        @Suppress("UNUSED_PARAMETER") mode: EngineMode = EngineMode.CUSTOM
+        atTimeHHMM: String? = null
     ): LineTimetable {
         val target = providers[line.source] ?: requireProvider("timetable: ${line.lineId}")
         return target.getTimetable(city, line, atTimeHHMM)

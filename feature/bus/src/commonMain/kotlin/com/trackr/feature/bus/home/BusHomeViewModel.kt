@@ -17,7 +17,6 @@ import com.trackr.core.domain.platform.SystemSettingsLauncher
 import com.trackr.core.domain.platform.TrackingController
 import com.trackr.core.domain.platform.TransitCodeLauncher
 import com.trackr.core.model.DataSourceType
-import com.trackr.core.model.EngineMode
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.ProvinceCityCatalog
@@ -220,11 +219,7 @@ class BusHomeViewModel(
 
         // 首次启动拉一次「本城全部线路」：数据源声明支持列全部时才有，
         // 不支持时返回空表，首页自然不显示这块
-        viewModelScope.launch {
-            settings.engineMode.collect {
-                loadCityLines(settings.selectedCity.value)
-            }
-        }
+        loadCityLines(settings.selectedCity.value)
 
         // 收藏的车（小组件 / 快捷方式的同步在应用级收集器里做，这里只显示）
         viewModelScope.launch {
@@ -271,11 +266,6 @@ class BusHomeViewModel(
             trackingRepository.legState.collect { session ->
                 edit { it.copy(activeTracking = session) }
             }
-        }
-
-        // 观察当前数据源模式
-        viewModelScope.launch {
-            settings.engineMode.collect { mode -> edit { it.copy(engineMode = mode) } }
         }
 
         // 用户在「我的 → 数据源」里改了接入配置：重拉城市、附近站和收藏实时。跳过初值（启动时上面已经拉过）

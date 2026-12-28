@@ -8,9 +8,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import com.trackr.core.data.repository.FavoritesRepository
+import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.designsystem.theme.ThemeResolver
 import com.trackr.core.model.IconPackStyle
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.widget.BusStopWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,10 +57,11 @@ internal class LauncherIconSync(private val context: Context) {
     private val matrix = ComponentName(context, "com.trackr.MatrixLauncher")
 
     suspend fun observe(
-        repository: ITransitRepository,
+        settings: SettingsRepository,
+        favorites: FavoritesRepository,
         inForeground: StateFlow<Boolean>,
     ) {
-        val desiredPack = combine(repository.uiMode, repository.uxProfile) { mode, profile ->
+        val desiredPack = combine(settings.uiMode, settings.uxProfile) { mode, profile ->
             ThemeResolver.resolve(mode, profile).iconPack
         }.distinctUntilChanged()
 
@@ -70,7 +72,7 @@ internal class LauncherIconSync(private val context: Context) {
             try {
                 if (applyIcon(pack)) {
                     // 动态快捷方式默认归属于发布时的桌面入口。
-                    BusStopWidgetProvider.updateDynamicShortcuts(context, repository.favorites.value)
+                    BusStopWidgetProvider.updateDynamicShortcuts(context, favorites.favorites.value)
                 }
             } catch (e: RuntimeException) {
                 Log.w("LauncherIconSync", "桌面图标切换失败", e)

@@ -85,7 +85,7 @@ class DefaultRealtimeRepository(
     private val correctedOrderCache = LinkedHashMap<String, Int>(32)
 
     // CUSTOM 只是协议类型。以当前配置快照区分请求代次，缓存键不保存规则正文或令牌。
-    // activeProviderKey 延迟到首次 sourceGeneration() 读取：Android 构造 TransitRepository 时 provider.cacheKey 会反查 Koin 造成递归。
+    // activeProviderKey 延迟到首次 sourceGeneration() 读取：Koin 构建时 provider.cacheKey 会反查 SettingsRepository 造成递归。
     private var activeConfig = settings.customSource.value
     private var activeProviderKey: String? = null
     private var providerKeyInitialized = false
@@ -160,7 +160,7 @@ class DefaultRealtimeRepository(
 
     override suspend fun listAllLines(city: TransitCity): Result<List<BusLineSummary>> = suspendRunCatching {
         val epoch = sourceGeneration()
-        coordinator.listAllLines(city, settings.engineMode.value).also { checkSource(epoch) }
+        coordinator.listAllLines(city).also { checkSource(epoch) }
     }
 
     override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> = suspendRunCatching {
@@ -242,7 +242,7 @@ class DefaultRealtimeRepository(
         limit: Int
     ): Result<List<NearbyStop>> = suspendRunCatching {
         val epoch = sourceGeneration()
-        coordinator.getNearbyStops(city, wgsLat, wgsLng, limit, settings.engineMode.value)
+        coordinator.getNearbyStops(city, wgsLat, wgsLng, limit)
             .also { checkSource(epoch) }
     }
 
@@ -269,7 +269,7 @@ class DefaultRealtimeRepository(
             userLat = userLat ?: location?.first,
             userLng = userLng ?: location?.second
         )
-        coordinator.getStopDetail(city, request, settings.engineMode.value)
+        coordinator.getStopDetail(city, request)
             .also { checkSource(epoch) }
     }
 
@@ -284,7 +284,6 @@ class DefaultRealtimeRepository(
         val result = coordinator.search(
             city = city,
             keyword = keyword,
-            mode = settings.engineMode.value,
             userLat = userLat ?: location?.first,
             userLng = userLng ?: location?.second
         )
@@ -337,7 +336,7 @@ class DefaultRealtimeRepository(
     }
 
     private suspend fun fetchLineDetail(city: TransitCity, request: LineDetailRequest, epoch: Long): BusLineDetail {
-        val detail = coordinator.getLineDetail(city, request, settings.engineMode.value)
+        val detail = coordinator.getLineDetail(city, request)
         checkSource(epoch)
         val cacheKey = "$epoch|${city.lineCityKey}|${request.lineId}"
 
@@ -368,7 +367,7 @@ class DefaultRealtimeRepository(
         atTimeHHMM: String?
     ): Result<LineTimetable> = suspendRunCatching {
         val epoch = sourceGeneration()
-        coordinator.getTimetable(city, line, atTimeHHMM, settings.engineMode.value).also { checkSource(epoch) }
+        coordinator.getTimetable(city, line, atTimeHHMM).also { checkSource(epoch) }
     }
 
     override fun stopDetailIncludesBuses(source: DataSourceType): Boolean =
@@ -381,7 +380,7 @@ class DefaultRealtimeRepository(
         val timetable = withTimeoutOrNull(FAVORITE_TIMETABLE_TIMEOUT_MS) {
             suspendRunCatching {
                 favoriteTimetableFlights.get(key) {
-                    coordinator.getTimetable(city, line, now, settings.engineMode.value)
+                    coordinator.getTimetable(city, line, now)
                 }
             }.getOrNull()
         } ?: return null

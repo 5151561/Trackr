@@ -3,10 +3,11 @@ package com.trackr
 import android.app.Application
 import android.util.Log
 import com.trackr.core.data.repository.DefaultFavoritesRepository
+import com.trackr.core.data.repository.SearchHistoryRepository
+import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.domain.platform.MapSdkInitializer
 import com.trackr.data.local.StorageBackend
 import com.trackr.data.remote.amap.AmapSdkKeySync
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.di.AppScopeQualifier
 import com.trackr.di.appModules
 import com.trackr.ui.perf.TrackrLayoutTracing
@@ -50,11 +51,12 @@ class TrackrApp : Application() {
                 koin.get<AmapSdkKeySync>().start()
                 // 并发预读设置/搜索历史与收藏 7 张表，随后初始化核心仓库直接命中内存缓存
                 storage.preloadCoreStores()
-                koin.get<DefaultFavoritesRepository>()
-                val repository = koin.get<ITransitRepository>()
+                val favorites = koin.get<DefaultFavoritesRepository>()
+                val settings = koin.get<SettingsRepository>()
+                koin.get<SearchHistoryRepository>()
                 // 收藏真变了才同步桌面快捷方式和小组件
                 koin.get<FavoritesShortcutWidgetSync>().start()
-                LauncherIconSync(this@TrackrApp).observe(repository, foregroundState.inForeground)
+                LauncherIconSync(this@TrackrApp).observe(settings, favorites, foregroundState.inForeground)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {

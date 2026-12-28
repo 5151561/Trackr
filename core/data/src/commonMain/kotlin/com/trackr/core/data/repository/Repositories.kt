@@ -37,8 +37,8 @@ import kotlinx.coroutines.flow.emptyFlow
 /*
  * 数据层按职责拆分的仓库接口（设置 / 收藏 / 实时查询 / 搜索历史 / 定位 / 路线规划）。
  *
- * - Android 上 `TransitRepository` 适配设置、收藏、实时查询、搜索历史（实时查询委托给 [DefaultRealtimeRepository]，
- *   收藏委托给 [DefaultFavoritesRepository]）；定位由 [DefaultLocationRepository] 实现。
+ * - Android 与 iOS 共用 [DefaultSettingsRepository]、[DefaultFavoritesRepository]、[DefaultRealtimeRepository]、
+ *   [DefaultSearchHistoryRepository] 和 [DefaultLocationRepository]。
  * - 存储层抽象为 `local/` 下的 Store，由运行时开关 USE_NEW_STORE 在 DataStore / Room 与旧 SharedPreferences 之间切换，仓库逻辑只有一份。
  */
 

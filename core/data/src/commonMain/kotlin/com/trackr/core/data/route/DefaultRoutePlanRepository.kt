@@ -12,7 +12,6 @@ import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
-import com.trackr.core.model.EngineMode
 import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.NearbyStop
@@ -197,7 +196,7 @@ class DefaultRoutePlanRepository(
     private suspend fun searchLocalStopTips(keyword: String, city: TransitCity): List<AmapTipItem> {
         val coord = coordinator ?: return emptyList()
         return try {
-            val searchRes = coord.search(city, keyword, EngineMode.CUSTOM)
+            val searchRes = coord.search(city, keyword)
             val stopTips = searchRes.stops.map { stop ->
                 // 数据源站点坐标是 WGS-84，传给高德算路前转成 GCJ-02
                 val loc = if (stop.wgsLat != 0.0 && stop.wgsLng != 0.0) {
@@ -329,8 +328,8 @@ class DefaultRoutePlanRepository(
                 val destCore = RouteProjectionMath.coreStopName(destination.name)
 
                 val (originSearch, destSearch) = coroutineScope {
-                    val o = async { coord.search(city, origin.name, EngineMode.CUSTOM) }
-                    val d = async { coord.search(city, destination.name, EngineMode.CUSTOM) }
+                    val o = async { coord.search(city, origin.name) }
+                    val d = async { coord.search(city, destination.name) }
                     o.await() to d.await()
                 }
 
@@ -350,14 +349,14 @@ class DefaultRoutePlanRepository(
                     val oTasks = originStops.take(2).map { stop ->
                         async {
                             suspendRunCatching {
-                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
+                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name))
                             }.getOrNull().orEmpty()
                         }
                     }
                     val dTasks = destStops.take(2).map { stop ->
                         async {
                             suspendRunCatching {
-                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name), EngineMode.CUSTOM)
+                                coord.getStopDetail(city, StopDetailRequest(stopId = stop.stopId, stopName = stop.name))
                             }.getOrNull().orEmpty()
                         }
                     }

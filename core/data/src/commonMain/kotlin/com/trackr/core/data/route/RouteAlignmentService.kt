@@ -10,7 +10,6 @@ import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.CandidateLine
-import com.trackr.core.model.EngineMode
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
@@ -141,7 +140,7 @@ class RouteAlignmentService(
         fromCore: String,
         toCore: String
     ): SchemeLineMatch? = suspendRunCatching {
-        val searchRes = coord.search(city, lineName, EngineMode.CUSTOM)
+        val searchRes = coord.search(city, lineName)
         val matchedDirs = searchRes.lines.flatMap { it.directions }.filter { dir ->
             dir.name.contains(lineName) || lineName.contains(dir.name)
         }
@@ -222,7 +221,7 @@ class RouteAlignmentService(
         // 只走一条路径：有 coordinator 时直接搜索（不写搜索历史），否则走仓库；失败不再对同一上游重复请求
         val coord = coordinator
         val searchRes = if (coord != null) {
-            suspendRunCatching { coord.search(city, lineName, EngineMode.CUSTOM) }.getOrNull()
+            suspendRunCatching { coord.search(city, lineName) }.getOrNull()
         } else {
             suspendRunCatching { realtime.search(city, lineName).getOrNull() }.getOrNull()
         }

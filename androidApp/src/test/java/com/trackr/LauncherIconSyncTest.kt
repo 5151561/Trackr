@@ -8,7 +8,8 @@ import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.UxProfile
-import com.trackr.data.repository.FakeTransitRepository
+import com.trackr.core.testing.FakeFavoritesRepository
+import com.trackr.core.testing.FakeSettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -59,14 +60,15 @@ class LauncherIconSyncTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun observe_defersAliasSwitchUntilAppEntersBackground() = runTest {
-        val repo = FakeTransitRepository()
+        val settings = FakeSettingsRepository()
+        val favorites = FakeFavoritesRepository()
         val inForeground = MutableStateFlow(true)
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            sync.observe(repo, inForeground)
+            sync.observe(settings, favorites, inForeground)
         }
 
         // 前台切换主题：不得立即禁用当前活跃的 launcher alias
-        repo.setUxProfile(UxProfile.NothingOs)
+        settings.setUxProfile(UxProfile.NothingOs)
         assertEquals("com.trackr.Launcher", activeLauncherName())
 
         // 退到后台：应用最新的图标包
@@ -75,7 +77,7 @@ class LauncherIconSyncTest {
 
         // 回到前台切回 Material：同样延后到下次退后台
         inForeground.value = true
-        repo.setUxProfile(UxProfile.MaterialDefault)
+        settings.setUxProfile(UxProfile.MaterialDefault)
         assertEquals("com.trackr.MatrixLauncher", activeLauncherName())
 
         inForeground.value = false

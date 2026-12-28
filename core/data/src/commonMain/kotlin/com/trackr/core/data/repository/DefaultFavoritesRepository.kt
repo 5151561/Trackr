@@ -30,8 +30,8 @@ import kotlin.uuid.Uuid
 /**
  * 收藏合一仓库：收藏的车、路线、站（issue #47）、收藏分组、合一索引的**唯一**持有者。
  *
- * `:androidApp` 的 TransitRepository（收藏的车那部分）和 RouteGroupRepository（路线、收藏分组）都转调这里，
- * 所以两边看到的是同一份数据，不会互相覆盖。
+ * Android 与 iOS 都直接使用此仓库（`:androidApp` 的 RouteGroupRepository 仅作路线 / 分组接口转调），
+ * 所以所有入口看到的是同一份数据，不会互相覆盖。
  *
  * 用 [create] 读一次，之后每次改动都在 [mutex] 里「改内存 -> 写盘（等写完）-> 发新值」。
  * 多步改动（删分组同时改路线和索引）交给 [FavoritesStore.write] 一次写完，新存储里是一个事务。

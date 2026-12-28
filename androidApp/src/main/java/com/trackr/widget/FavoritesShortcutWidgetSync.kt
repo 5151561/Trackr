@@ -1,8 +1,8 @@
 package com.trackr.widget
 
 import android.content.Context
+import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.model.FavoriteStationLine
-import com.trackr.data.repository.ITransitRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  */
 class FavoritesShortcutWidgetSync(
     context: Context,
-    private val repository: ITransitRepository,
+    private val favoritesRepository: FavoritesRepository,
     private val appScope: CoroutineScope,
     /** 刷新快捷方式和小组件用的线程；测试可替换 */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -38,7 +38,7 @@ class FavoritesShortcutWidgetSync(
     fun start() {
         if (job?.isActive == true) return
         job = appScope.launch {
-            repository.favorites
+            favoritesRepository.favorites
                 .drop(1)
                 .collect { favorites ->
                     withContext(ioDispatcher) {

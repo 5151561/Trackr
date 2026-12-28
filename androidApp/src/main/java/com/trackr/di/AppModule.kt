@@ -1,13 +1,19 @@
 package com.trackr.di
 
+import android.util.Log
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.LineStopsCache
 import com.trackr.core.data.local.ReminderStore
+import com.trackr.core.data.local.SerialWriter
+import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.AmapKeyRepository
 import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.data.repository.DefaultLocationRepository
+import com.trackr.core.data.repository.DefaultRealtimeRepository
+import com.trackr.core.data.repository.DefaultSearchHistoryRepository
+import com.trackr.core.data.repository.DefaultSettingsRepository
 import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.repository.LocationRepository
 import com.trackr.core.data.repository.RealtimeRepository
@@ -15,6 +21,7 @@ import com.trackr.core.data.repository.SearchHistoryRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.DefaultTrackingRepository
 import com.trackr.core.data.repository.TrackingRepository
+import com.trackr.core.data.repository.UserLocationStore
 import com.trackr.core.domain.platform.AppUpdateInstaller
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.domain.platform.MonotonicClock
@@ -37,12 +44,11 @@ import com.trackr.data.location.AndroidMonotonicClock
 import com.trackr.data.remote.amap.AmapSdkKeySync
 import com.trackr.data.remote.update.AndroidAppUpdateInstaller
 import com.trackr.data.remote.update.GithubUpdateChecker
+import com.trackr.data.repository.AndroidGeocoder
 import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.data.repository.RouteGroupRepository
 import com.trackr.data.repository.ScheduledReminderRepository
-import com.trackr.data.repository.TransitRepository
 import com.trackr.service.AndroidTrackingController
 import com.trackr.service.ArrivalAlertNotifier
 import com.trackr.service.LiveProgressNotifier
@@ -55,6 +61,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -67,6 +74,12 @@ val AppScopeQualifier = named("app")
 
 /** 本地 JSON 规则数据源专用 HttpClient（双层禁重定向） */
 val RuleHttpClientQualifier = named("rule_http")
+
+/** 设置与搜索历史共享的串行写盘器限定名 */
+val TransitWriterQualifier = named("transit_writer")
+
+/** 启动时一次性读出的设置与搜索历史快照限定名 */
+val TransitSnapshotQualifier = named("transit_snapshot")
 
 /**
  * 应用级依赖。
@@ -106,23 +119,41 @@ val appModule: Module = module {
     // 线路站表磁盘缓存（只用于先显示）
     single<LineStopsCache> { get<StorageBackend>().lineStopsCache }
 
-    single<ITransitRepository> {
-        TransitRepository(
-            context = androidContext(),
-            coordinator = get(),
+    // 设置、搜索历史、收藏与实时查询均直接复用 :core:data 实现
+    single(TransitWriterQualifier) {
+        SerialWriter(get(AppScopeQualifier)).apply {
+            onError = { Log.e("TransitSettings", "Failed to persist transit settings", it) }
+        }
+    }
+    single<TransitLocalSnapshot>(TransitSnapshotQualifier) { runBlocking { get<TransitLocalStore>().load() } }
+    single<SettingsRepository> {
+        DefaultSettingsRepository.create(
             store = get(),
+            writer = get(TransitWriterQualifier),
+            initial = get(TransitSnapshotQualifier)
+        )
+    }
+    single<SearchHistoryRepository> {
+        DefaultSearchHistoryRepository.create(
+            store = get(),
+            writer = get(TransitWriterQualifier),
+            initial = get<TransitLocalSnapshot>(TransitSnapshotQualifier).searchHistory
+        )
+    }
+    // 收藏合一：唯一一份，RouteGroupRepository 也转调它
+    single<DefaultFavoritesRepository> { RouteGroupRepository.openFavorites(get<FavoritesStore>()) }
+    single<FavoritesRepository> { get<DefaultFavoritesRepository>() }
+    single<RealtimeRepository> {
+        DefaultRealtimeRepository(
+            coordinator = get(),
+            settings = get(),
             favoritesRepository = get(),
-            writeScope = get(AppScopeQualifier),
+            searchHistory = get(),
+            userLocation = { get<UserLocationStore>().userLocation.value },
+            geocoder = AndroidGeocoder(androidContext()),
             fetchScope = get(AppScopeQualifier)
         )
     }
-    // 收藏合一：唯一一份，TransitRepository 和 RouteGroupRepository 都转调它
-    single<DefaultFavoritesRepository> { RouteGroupRepository.openFavorites(get<FavoritesStore>()) }
-    // 细粒度仓库接口绑定
-    single<SettingsRepository> { get<ITransitRepository>() }
-    single<FavoritesRepository> { get<DefaultFavoritesRepository>() }
-    single<RealtimeRepository> { get<ITransitRepository>() }
-    single<SearchHistoryRepository> { get<ITransitRepository>() }
     single<IScheduledReminderRepository> {
         ScheduledReminderRepository(store = get(), alarms = get())
     }
@@ -140,21 +171,23 @@ val appModule: Module = module {
 
     // 追踪通知与强提醒组件（单例）
     single {
+        val settings = get<SettingsRepository>()
         LiveProgressNotifier(
-            settings = get<SettingsRepository>(),
-            liveNotificationSetting = { get<ITransitRepository>().isLiveNotificationEnabled.value },
+            settings = settings,
+            liveNotificationSetting = { settings.isLiveNotificationEnabled.value },
             nextLegLineNameOf = { legIndex ->
                 get<TrackingRepository>().session.value?.let { TrackingEngine.nextLegLineName(it, legIndex) }
             },
-            showOnLockScreenSetting = { get<ITransitRepository>().showOnLockScreen.value },
-            transitCodeProviderSetting = { get<ITransitRepository>().preferredTransitCodeProvider.value }
+            showOnLockScreenSetting = { settings.showOnLockScreen.value },
+            transitCodeProviderSetting = { settings.preferredTransitCodeProvider.value }
         )
     }
     single {
+        val settings = get<SettingsRepository>()
         ArrivalAlertNotifier(
             liveProgressNotifier = get(),
             // 强提醒的锁屏可见性跟常驻通知共用同一份设置
-            showOnLockScreenSetting = { get<ITransitRepository>().showOnLockScreen.value }
+            showOnLockScreenSetting = { settings.showOnLockScreen.value }
         )
     }
     single<ReminderAlarms> { ReminderAlarmScheduler(androidContext(), get()) }

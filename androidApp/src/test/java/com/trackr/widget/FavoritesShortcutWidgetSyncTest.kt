@@ -2,8 +2,8 @@ package com.trackr.widget
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.trackr.core.testing.FakeFavoritesRepository
 import com.trackr.core.model.FavoriteStationLine
-import com.trackr.data.repository.FakeTransitRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -34,11 +34,11 @@ class FavoritesShortcutWidgetSyncTest {
         targetOrder = 3
     )
 
-    private fun TestScope.newSync(repository: FakeTransitRepository): FavoritesShortcutWidgetSync {
+    private fun TestScope.newSync(repository: FakeFavoritesRepository): FavoritesShortcutWidgetSync {
         val dispatcher = StandardTestDispatcher(testScheduler)
         return FavoritesShortcutWidgetSync(
             context = context,
-            repository = repository,
+            favoritesRepository = repository,
             appScope = backgroundScope,
             ioDispatcher = dispatcher
         ) { _, favorites -> calls += favorites.map { it.id } }
@@ -46,7 +46,7 @@ class FavoritesShortcutWidgetSyncTest {
 
     @Test
     fun start_doesNotRefreshForCurrentValue() = runTest {
-        val repository = FakeTransitRepository(initialFavorites = listOf(favorite("1")))
+        val repository = FakeFavoritesRepository(initialFavorites = listOf(favorite("1")))
         newSync(repository).start()
         testScheduler.runCurrent()
 
@@ -55,7 +55,7 @@ class FavoritesShortcutWidgetSyncTest {
 
     @Test
     fun favoritesChanged_refreshesOncePerChange() = runTest {
-        val repository = FakeTransitRepository(initialFavorites = listOf(favorite("1")))
+        val repository = FakeFavoritesRepository(initialFavorites = listOf(favorite("1")))
         val sync = newSync(repository)
         sync.start()
         sync.start() // 重复调用不开第二个收集

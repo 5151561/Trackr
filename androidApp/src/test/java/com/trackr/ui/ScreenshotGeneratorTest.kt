@@ -38,12 +38,16 @@ import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.testing.FakeAmapKeyRepository
 import com.trackr.core.testing.FakeExternalMapNavigator
+import com.trackr.core.testing.FakeFavoritesRepository
+import com.trackr.core.testing.FakeRealtimeRepository
+import com.trackr.core.testing.FakeSearchHistoryRepository
+import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeTrackingController
 import com.trackr.core.testing.FakeTransitCodeLauncher
+import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.data.location.AndroidLocationSource
 import com.trackr.data.location.AndroidMonotonicClock
 import com.trackr.data.repository.FakeScheduledReminderRepository
-import com.trackr.data.repository.FakeTransitRepository
 import com.trackr.feature.bus.home.BusHomeScreen
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,7 +64,6 @@ import com.trackr.ui.screens.me.MeUiState
 import com.trackr.ui.screens.me.MeViewModel
 import com.trackr.ui.screens.search.SearchScreen
 import com.trackr.ui.screens.search.SearchViewModel
-import com.trackr.di.TransitUserLocationStore
 import com.trackr.ui.screens.stopdetail.StopDetailScreen
 import com.trackr.ui.screens.stopdetail.StopDetailViewModel
 import com.trackr.util.MainDispatcherRule
@@ -310,17 +313,19 @@ class ScreenshotGeneratorTest {
 
     @Test
     fun generateLineDetailScreenshots() {
-        val fakeRepo = FakeTransitRepository(initialCity = shanghai)
-        fakeRepo.lineDetailResult = Result.success(lineDetail71)
+        val settings = FakeSettingsRepository(initialCity = shanghai)
+        val favorites = FakeFavoritesRepository()
+        val realtime = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
+        realtime.lineDetailResult = Result.success(lineDetail71)
 
         val vm = LineDetailViewModel(
             cityId = "034",
             initialLineId = "sh_71",
             initialTargetOrder = 5,
             initialStationId = "s5",
-            settings = fakeRepo,
-            favorites = fakeRepo,
-            realtime = fakeRepo,
+            settings = settings,
+            favorites = favorites,
+            realtime = realtime,
             reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
@@ -353,17 +358,19 @@ class ScreenshotGeneratorTest {
 
     @Test
     fun generateLineDetailDarkScreenshot() {
-        val fakeRepo = FakeTransitRepository(initialCity = shanghai)
-        fakeRepo.lineDetailResult = Result.success(lineDetail71)
+        val settings = FakeSettingsRepository(initialCity = shanghai)
+        val favorites = FakeFavoritesRepository()
+        val realtime = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
+        realtime.lineDetailResult = Result.success(lineDetail71)
 
         val vm = LineDetailViewModel(
             cityId = "034",
             initialLineId = "sh_71",
             initialTargetOrder = 5,
             initialStationId = "s5",
-            settings = fakeRepo,
-            favorites = fakeRepo,
-            realtime = fakeRepo,
+            settings = settings,
+            favorites = favorites,
+            realtime = realtime,
             reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
@@ -467,10 +474,9 @@ class ScreenshotGeneratorTest {
             )
         )
 
-        val fakeRepo = FakeTransitRepository(
-            initialCity = shanghai,
-            initialFavorites = initialFavorites
-        )
+        val settings = FakeSettingsRepository(initialCity = shanghai)
+        val favorites = FakeFavoritesRepository(initialFavorites = initialFavorites)
+        val realtime = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
 
         // 正在进行的常驻追踪状态
         val activeTracking = TrackingSessionState(
@@ -606,23 +612,23 @@ class ScreenshotGeneratorTest {
                 )
             )
         )
-        fakeRepo.nearbyStopsResult = Result.success(nearbyStops)
+        realtime.nearbyStopsResult = Result.success(nearbyStops)
 
         val favRealtime = mapOf(
             "fav_1" to nearbyStops[0],
             "fav_2" to nearbyStops[0],
             "fav_3" to nearbyStops[2]
         )
-        fakeRepo.favoritesRealtimeResult = Result.success(favRealtime)
+        realtime.favoritesRealtimeResult = Result.success(favRealtime)
 
         val vm = BusHomeViewModel(
             locationRepository = DefaultLocationRepository(AndroidLocationSource(app), AndroidMonotonicClock),
             trackingController = trackingController,
             trackingRepository = trackingRepository,
-            settings = fakeRepo,
-            favorites = fakeRepo,
-            realtime = fakeRepo,
-            userLocationStore = TransitUserLocationStore(fakeRepo),
+            settings = settings,
+            favorites = favorites,
+            realtime = realtime,
+            userLocationStore = FakeUserLocationStore(),
             transitCodeLauncher = FakeTransitCodeLauncher(),
             enableAutoPolling = false
         )
@@ -713,8 +719,10 @@ class ScreenshotGeneratorTest {
             )
         )
 
-        val fakeRepo = FakeTransitRepository(initialCity = shanghai)
-        fakeRepo.stopDetailResult = Result.success(listOf(hubStop, hubStop2))
+        val settings = FakeSettingsRepository(initialCity = shanghai)
+        val favorites = FakeFavoritesRepository()
+        val realtime = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
+        realtime.stopDetailResult = Result.success(listOf(hubStop, hubStop2))
 
         val vm = StopDetailViewModel(
             cityId = "034",
@@ -724,10 +732,10 @@ class ScreenshotGeneratorTest {
             namesakeStId = "nst_ps_1",
             stationLat = 31.2330,
             stationLng = 121.4780,
-            settings = fakeRepo,
-            favorites = fakeRepo,
-            realtime = fakeRepo,
-            userLocationStore = TransitUserLocationStore(fakeRepo),
+            settings = settings,
+            favorites = favorites,
+            realtime = realtime,
+            userLocationStore = FakeUserLocationStore(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             transitCodeLauncher = FakeTransitCodeLauncher(),
@@ -754,8 +762,10 @@ class ScreenshotGeneratorTest {
 
     @Test
     fun generateSearchScreenScreenshot() {
-        val fakeRepo = FakeTransitRepository(initialCity = shanghai)
-        fakeRepo.searchResult = Result.success(
+        val settings = FakeSettingsRepository(initialCity = shanghai)
+        val realtime = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
+        val history = FakeSearchHistoryRepository()
+        realtime.searchResult = Result.success(
             TransitSearchResult(
                 keyword = "71",
                 lines = listOf(
@@ -803,10 +813,10 @@ class ScreenshotGeneratorTest {
 
         // 使用 SearchViewModel 构造搜索状态
         val vm = SearchViewModel(
-            settings = fakeRepo,
-            realtime = fakeRepo,
-            searchHistoryRepository = fakeRepo,
-            userLocationStore = TransitUserLocationStore(fakeRepo)
+            settings = settings,
+            realtime = realtime,
+            searchHistoryRepository = history,
+            userLocationStore = FakeUserLocationStore()
         )
         vm.updateSearchQuery("71")
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
@@ -1031,7 +1041,7 @@ class ScreenshotGeneratorTest {
 
     private fun meScreenshotState(): MeUiState {
         val vm = MeViewModel(
-            settings = FakeTransitRepository(initialCity = shanghai),
+            settings = FakeSettingsRepository(initialCity = shanghai),
             amapKeys = FakeAmapKeyRepository(),
             notices = MeNotices(),
             liveUpdateAccess = object : LiveUpdateAccess {

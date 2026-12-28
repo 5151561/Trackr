@@ -19,7 +19,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 /**
  * 路线和收藏分组（旧接口 [IRouteGroupRepository]）。
  *
- * 仅作为一层转调：数据统一保存在 [DefaultFavoritesRepository]（收藏合一），与 TransitRepository 的收藏车辆共用同一份数据。
+ * 仅作为一层转调：数据统一保存在 [DefaultFavoritesRepository]（收藏合一），与收藏车辆共用同一份数据。
  * 规划、路线详情、编辑收藏的 ViewModel 和 `RouteGroupSaver` 仍经 [IRouteGroupRepository] 读写路线，所以保留。
  */
 class RouteGroupRepository(private val favorites: DefaultFavoritesRepository) : IRouteGroupRepository {

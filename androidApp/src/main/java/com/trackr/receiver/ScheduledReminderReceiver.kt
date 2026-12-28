@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
+import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.WatchTogetherPoller
 import com.trackr.core.domain.arrival.ArrivalRules
@@ -28,7 +29,6 @@ import com.trackr.core.model.TransitGroup
 import com.trackr.core.navigation.deeplink.DeepLinkUris
 import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.deeplink.DeepLinkIntents
 import com.trackr.di.AppScopeQualifier
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +45,7 @@ import org.koin.core.component.inject
  */
 class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
 
-    private val repository: ITransitRepository by inject()
+    private val realtime: RealtimeRepository by inject()
     private val reminderRepository: IScheduledReminderRepository by inject()
     private val groupRepository: IRouteGroupRepository by inject()
     private val settings: SettingsRepository by inject()
@@ -143,7 +143,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
         )
 
         val detailResult = withTimeoutOrNull(8_000L) {
-            repository.getLineDetail(
+            realtime.getLineDetail(
                 city = city,
                 lineId = reminder.lineId,
                 targetOrder = reminder.targetOrder,
@@ -209,7 +209,7 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
                 mygolbsCityCode = watchTarget.mygolbsCityCode.ifBlank { null }
             )
             val poll = withTimeoutOrNull(8_000L) {
-                WatchTogetherPoller(repository).poll(watchTarget, WatchPollPlan.Stop(watchTarget.lines), city).getOrNull()
+                WatchTogetherPoller(realtime).poll(watchTarget, WatchPollPlan.Stop(watchTarget.lines), city).getOrNull()
             }
             val lineNames = watchTarget.lines.joinToString("、") { it.lineName }
             if (poll != null) {

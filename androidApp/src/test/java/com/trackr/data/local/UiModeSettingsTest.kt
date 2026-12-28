@@ -8,13 +8,12 @@ import com.trackr.core.model.ThemeColors
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.trackr.core.data.provider.TransitProviderCoordinator
+import com.trackr.core.data.local.SerialWriter
+import com.trackr.core.data.repository.DefaultSettingsRepository
 import com.trackr.core.database.TrackrDatabase
 import com.trackr.core.datastore.TrackrDataStoreFiles
 import com.trackr.core.model.UiMode
 import com.trackr.core.model.ThemeMode
-import com.trackr.data.repository.RouteGroupRepository
-import com.trackr.data.repository.TransitRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,10 +70,9 @@ class UiModeSettingsTest {
 
     private fun open(forceLegacy: Boolean = false) = StorageBackend.open(context, scope, forceLegacy).also { opened += it }
 
-    private fun repo(backend: StorageBackend) = TransitRepository(
-        context, TransitProviderCoordinator(emptyMap()), backend.transitStore,
-        RouteGroupRepository.openFavorites(backend.favoritesStore), scope
-    )
+    private fun repo(backend: StorageBackend) = runBlocking {
+        DefaultSettingsRepository.create(backend.transitStore, SerialWriter(scope))
+    }
 
     @Test
     fun freshInstall_isStandard_andPromptNotDismissed() {

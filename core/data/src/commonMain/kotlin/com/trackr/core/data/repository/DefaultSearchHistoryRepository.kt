@@ -39,7 +39,10 @@ class DefaultSearchHistoryRepository private constructor(
     }
 
     companion object {
-        suspend fun create(store: TransitLocalStore, writer: SerialWriter) =
-            DefaultSearchHistoryRepository(store, writer, store.load().searchHistory)
+        suspend fun create(store: TransitLocalStore, writer: SerialWriter): DefaultSearchHistoryRepository =
+            create(store, writer, store.load().searchHistory)
+
+        fun create(store: TransitLocalStore, writer: SerialWriter, initial: List<String>): DefaultSearchHistoryRepository =
+            DefaultSearchHistoryRepository(store, writer, initial)
     }
 }

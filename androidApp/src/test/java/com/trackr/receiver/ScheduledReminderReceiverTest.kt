@@ -5,16 +5,16 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.TrackrApp
+import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.domain.platform.TrackingController
 import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.WatchLine
+import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeTrackingController
-import com.trackr.data.repository.FakeTransitRepository
 import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.util.ReminderAlarmScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -201,7 +201,7 @@ class ScheduledReminderReceiverTest {
         loadKoinModules(
             module {
                 single<TrackingController> { controller }
-                single<ITransitRepository> { FakeTransitRepository() }
+                single<RealtimeRepository> { FakeRealtimeRepository() }
             }
         )
         return controller

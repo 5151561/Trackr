@@ -3,7 +3,9 @@ package com.trackr.data.local
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.trackr.core.data.provider.TransitProviderCoordinator
+import com.trackr.core.data.local.SerialWriter
+import com.trackr.core.data.repository.DefaultSearchHistoryRepository
+import com.trackr.core.data.repository.DefaultSettingsRepository
 import com.trackr.core.database.TrackrDatabase
 import com.trackr.core.datastore.TrackrDataStoreFiles
 import com.trackr.core.model.CandidateLine
@@ -20,7 +22,6 @@ import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
 import com.trackr.data.repository.RouteGroupRepository
 import com.trackr.data.repository.ScheduledReminderRepository
-import com.trackr.data.repository.TransitRepository
 import com.trackr.util.ReminderAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -184,29 +185,32 @@ class StorageBackendTest {
         val migrationVersion: Int
     )
 
-    private fun seen(backend: StorageBackend): Seen {
+    private fun seen(backend: StorageBackend): Seen = runBlocking {
         val library = RouteGroupRepository.openFavorites(backend.favoritesStore)
-        val transit = TransitRepository(context, TransitProviderCoordinator(emptyMap()), backend.transitStore, library, scope)
+        val snapshot = backend.transitStore.load()
+        val writer = SerialWriter(scope)
+        val settings = DefaultSettingsRepository.create(backend.transitStore, writer, snapshot)
+        val history = DefaultSearchHistoryRepository.create(backend.transitStore, writer, snapshot.searchHistory)
         val groups = RouteGroupRepository(library)
         val rem = ScheduledReminderRepository(backend.reminderStore, ReminderAlarmScheduler(context, backend.reminderScheduleState))
-        return Seen(
-            city = transit.selectedCity.value,
-            hasSavedCity = transit.hasSavedCity.value,
-            engine = transit.engineMode.value,
-            transitCode = transit.preferredTransitCodeProvider.value,
-            nearby = transit.nearbyStopsCount.value,
-            live = transit.isLiveNotificationEnabled.value,
-            lockScreen = transit.showOnLockScreen.value,
-            alertStops = transit.alertThresholdStops.value,
-            favorites = transit.favorites.value,
-            history = transit.searchHistory.value,
+        Seen(
+            city = settings.selectedCity.value,
+            hasSavedCity = settings.hasSavedCity.value,
+            engine = settings.engineMode.value,
+            transitCode = settings.preferredTransitCodeProvider.value,
+            nearby = settings.nearbyStopsCount.value,
+            live = settings.isLiveNotificationEnabled.value,
+            lockScreen = settings.showOnLockScreen.value,
+            alertStops = settings.alertThresholdStops.value,
+            favorites = library.favorites.value,
+            history = history.searchHistory.value,
             routes = groups.groups.value,
             favoriteGroups = groups.favoriteGroups.value,
             reminders = rem.reminders.value,
             trigger = backend.reminderScheduleState.get("rem-1"),
             androidKey = backend.amapKeys.androidKey.value,
             webKey = backend.amapKeys.webKey.value,
-            migrationVersion = runBlocking { backend.transitStore.favoritesGroupMigrationVersion() }
+            migrationVersion = backend.transitStore.favoritesGroupMigrationVersion()
         )
     }
 
@@ -263,17 +267,18 @@ class StorageBackendTest {
         writeLegacy()
         val before = legacySnapshot()
         val backend = open()
-        val transit = TransitRepository(
-            context, TransitProviderCoordinator(emptyMap()), backend.transitStore,
-            RouteGroupRepository.openFavorites(backend.favoritesStore), scope
-        )
-        transit.removeFavorite("mg_1")
-        transit.setEngineMode(EngineMode.CUSTOM)
-        transit.addSearchHistory("万达")
-        transit.setShowOnLockScreen(false)
-        transit.setAlertThresholdStops(3)
+        val snapshot = backend.transitStore.load()
+        val writer = SerialWriter(scope)
+        val settings = DefaultSettingsRepository.create(backend.transitStore, writer, snapshot)
+        val history = DefaultSearchHistoryRepository.create(backend.transitStore, writer, snapshot.searchHistory)
+        val favoritesRepo = RouteGroupRepository.openFavorites(backend.favoritesStore)
+        favoritesRepo.removeFavorite("mg_1")
+        settings.setEngineMode(EngineMode.CUSTOM)
+        history.addSearchHistory("万达")
+        settings.setShowOnLockScreen(false)
+        settings.setAlertThresholdStops(3)
         backend.amapKeys.setWebKey("web-new")
-        transit.flushWrites()
+        settings.flushWrites()
         (backend.amapKeys as com.trackr.core.data.repository.DefaultAmapKeyRepository).flush()
         closeAll()
 
@@ -299,14 +304,12 @@ class StorageBackendTest {
         val legacy = open()
         assertFalse(legacy.usesNewStore)
         assertEquals(1, StoreSwitch.generation(context))
-        val transit = TransitRepository(
-            context, TransitProviderCoordinator(emptyMap()), legacy.transitStore,
-            RouteGroupRepository.openFavorites(legacy.favoritesStore), scope
-        )
-        transit.removeFavorite("051_100_7")
-        transit.setShowOnLockScreen(false)
-        transit.setAlertThresholdStops(1)
-        transit.flushWrites()
+        val settings = DefaultSettingsRepository.create(legacy.transitStore, SerialWriter(scope))
+        val favoritesRepo = RouteGroupRepository.openFavorites(legacy.favoritesStore)
+        favoritesRepo.removeFavorite("051_100_7")
+        settings.setShowOnLockScreen(false)
+        settings.setAlertThresholdStops(1)
+        settings.flushWrites()
         closeAll()
 
         // 打开开关：重新导入，带上旧存储期间的改动

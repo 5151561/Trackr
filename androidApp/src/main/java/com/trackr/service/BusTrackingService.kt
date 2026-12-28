@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.trackr.core.data.repository.LocationDiagnostics
+import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.data.repository.TrackingPoller
@@ -33,7 +34,6 @@ import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.WatchedLine
 import com.trackr.core.model.UserFix
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.di.AppScopeQualifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +65,7 @@ import kotlin.time.Clock
 class BusTrackingService : LifecycleService() {
 
     private val trackingRepository: TrackingRepository by inject()
-    private val repository: ITransitRepository by inject()
+    private val realtime: RealtimeRepository by inject()
     private val settings: SettingsRepository by inject()
     private val liveProgressNotifier: LiveProgressNotifier by inject()
     private val arrivalAlerts: ArrivalAlertNotifier by inject()
@@ -127,7 +127,7 @@ class BusTrackingService : LifecycleService() {
 
     /** 一起等的取数（同一个实时仓库，条数不影响请求数） */
     private val poller by lazy {
-        TrackingPoller(trackingRepository, repository, settings, clock, monotonicClock,
+        TrackingPoller(trackingRepository, realtime, settings, clock, monotonicClock,
             locationEnabled = { locationTrackingAllowed && locationSource.hasPrecisePermission() },
             serviceFix = { serviceFix }, onEffect = ::runEffect,
             onExpired = { session ->

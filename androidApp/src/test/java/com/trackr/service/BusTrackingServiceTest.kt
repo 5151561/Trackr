@@ -7,6 +7,8 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.TrackrApp
+import com.trackr.core.data.repository.RealtimeRepository
+import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.domain.platform.Announcer
 import com.trackr.core.domain.platform.LocationSource
@@ -26,8 +28,8 @@ import com.trackr.core.model.TransitLeg
 import com.trackr.core.model.UserFix
 import com.trackr.core.testing.FakeAnnouncer
 import com.trackr.core.testing.FakeLocationSource
-import com.trackr.data.repository.FakeTransitRepository
-import com.trackr.data.repository.ITransitRepository
+import com.trackr.core.testing.FakeRealtimeRepository
+import com.trackr.core.testing.FakeSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,14 +50,19 @@ import java.time.Duration
 
 /**
  * 追踪服务（Robolectric，SDK 34）：前台服务类型、定位开关、会话结束时停服务。
- * 实时数据用 [FakeTransitRepository]，定位用 [FakeLocationSource]，会话用 App 里真实的 [TrackingRepository]。
+ * 实时数据用 [FakeRealtimeRepository]，设置用 [FakeSettingsRepository]，定位用 [FakeLocationSource]，会话用 App 里真实的 [TrackingRepository]。
  */
 @RunWith(RobolectricTestRunner::class)
 class BusTrackingServiceTest {
 
+    private class TestTransitHolder(
+        val settings: FakeSettingsRepository = FakeSettingsRepository(),
+        val realtime: FakeRealtimeRepository = FakeRealtimeRepository(currentCity = { settings.selectedCity.value })
+    )
+
     private lateinit var app: TrackrApp
     private lateinit var location: FakeLocationSource
-    private lateinit var transit: FakeTransitRepository
+    private lateinit var transit: TestTransitHolder
     private val trackingRepository: TrackingRepository get() = GlobalContext.get().get()
     private val notificationManager: NotificationManager
         get() = app.getSystemService(Application.NOTIFICATION_SERVICE) as NotificationManager
@@ -64,11 +71,12 @@ class BusTrackingServiceTest {
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
         location = FakeLocationSource(precisePermission = true)
-        transit = FakeTransitRepository()
+        transit = TestTransitHolder()
         loadKoinModules(
             module {
                 single<LocationSource> { location }
-                single<ITransitRepository> { transit }
+                single<SettingsRepository> { transit.settings }
+                single<RealtimeRepository> { transit.realtime }
             }
         )
     }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 
-/** Persistent settings for non-Android hosts. Initialize off the UI thread before creating ViewModels. */
+/** Persistent settings shared across Android and iOS. Initialize off the UI thread before creating ViewModels. */
 class DefaultSettingsRepository private constructor(
     private val store: TransitLocalStore,
     private val writer: SerialWriter,
@@ -36,8 +36,8 @@ class DefaultSettingsRepository private constructor(
     override fun setCustomSource(config: CustomSourceConfig) {
         val normalized = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
         _customSource.value = normalized
-        val str = json.encodeToString(normalized)
-        writer.enqueue { store.saveCustomSourceJson(str) }
+        // ruleJson 最大 256KB，把 JSON 序列化移到后台写盘协程，避免阻塞主线程
+        writer.enqueue { store.saveCustomSourceJson(json.encodeToString(normalized)) }
     }
 
 
@@ -229,7 +229,10 @@ class DefaultSettingsRepository private constructor(
     suspend fun flushWrites() = writer.flush()
 
     companion object {
-        suspend fun create(store: TransitLocalStore, writer: SerialWriter) =
-            DefaultSettingsRepository(store, writer, store.load())
+        suspend fun create(store: TransitLocalStore, writer: SerialWriter): DefaultSettingsRepository =
+            create(store, writer, store.load())
+
+        fun create(store: TransitLocalStore, writer: SerialWriter, initial: TransitLocalSnapshot): DefaultSettingsRepository =
+            DefaultSettingsRepository(store, writer, initial)
     }
 }

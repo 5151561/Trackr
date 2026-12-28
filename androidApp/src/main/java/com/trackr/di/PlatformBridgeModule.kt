@@ -24,7 +24,6 @@ import com.trackr.core.domain.platform.SystemSettingsLauncher
 import com.trackr.core.domain.platform.TransitCodeLauncher
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.data.diagnostics.AndroidBoardingTraceLog
-import com.trackr.data.repository.ITransitRepository
 import com.trackr.platform.speech.AndroidTtsAnnouncer
 import com.trackr.service.ArrivalAlertNotifier
 import com.trackr.service.LiveProgressNotifier
@@ -38,7 +37,9 @@ import com.trackr.ui.platform.NotificationHealth
 import com.trackr.ui.platform.NotificationHealthAccess
 import com.trackr.util.SignatureUtils
 import com.trackr.util.TransitCodeHelper
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -64,7 +65,7 @@ val platformBridgeModule: Module = module {
     single<LiveUpdateAccess> { AndroidLiveUpdateAccess(androidContext(), get()) }
     // 「我的」页的通知可靠性体检：通知权限 / 到站强提醒渠道 / 追踪进度渠道
     single<NotificationHealthAccess> { AndroidNotificationHealthAccess(androidContext()) }
-    single<UserLocationStore> { TransitUserLocationStore(get()) }
+    single<UserLocationStore> { AndroidUserLocationStore() }
     // 判上车的判定记录（issue #49）：追踪服务写、「我的」页导出
     single<BoardingTraceLog> { AndroidBoardingTraceLog(androidContext(), get(AppScopeQualifier)) }
     // 收藏分组一次性数据修复的版本号
@@ -218,11 +219,16 @@ class AndroidNotificationHealthAccess(context: Context) : NotificationHealthAcce
     }
 }
 
-/** 首页定位写入的最近坐标：仍存在 [ITransitRepository] 里，这里只是把那两个成员露给功能模块 */
-class TransitUserLocationStore(private val repository: ITransitRepository) : UserLocationStore {
-    override val userLocation: StateFlow<Pair<Double, Double>?> get() = repository.userLocation
+/** 首页定位写入的最近坐标（WGS-84），仅由首页定位更新 */
+class AndroidUserLocationStore : UserLocationStore {
+    private val _userLocation = MutableStateFlow<Pair<Double, Double>?>(null)
+    override val userLocation: StateFlow<Pair<Double, Double>?> = _userLocation.asStateFlow()
 
-    override fun updateUserLocation(lat: Double, lng: Double) = repository.updateUserLocation(lat, lng)
+    override fun updateUserLocation(lat: Double, lng: Double) {
+        if (lat > 0.0 && lng > 0.0) {
+            _userLocation.value = lat to lng
+        }
+    }
 }
 
 /** 当前安装包的版本号（读不到时回落 1 / 0.0.1） */

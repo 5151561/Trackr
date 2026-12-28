@@ -65,7 +65,7 @@ data class TransitLocalSnapshot(
     val searchHistory: List<String> = emptyList()
 )
 
-/** TransitRepository 的存储：设置（旧 `trackr_prefs` / 新 `trackr_settings`）、搜索历史 */
+/** [DefaultSettingsRepository] / [DefaultSearchHistoryRepository] 的存储：设置（旧 `trackr_prefs` / 新 `trackr_settings`）、搜索历史 */
 interface TransitLocalStore {
     suspend fun load(): TransitLocalSnapshot
     suspend fun saveSelectedCityJson(json: String)
