@@ -124,6 +124,22 @@ fun BusHomeScreen(
     val topBarScrollBehavior = if (fixedHeader) null else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val wideText = LocalDensity.current.fontScale > 1.25f
     val originRegistry = LocalSharedOriginRegistry.current
+    val homeHeaderModel = rememberHomeHeaderModel(state, onEvent)
+    val trackingModels = rememberHomeTrackingItems(state.trackingCards, onEvent)
+    val showQuickPay = inlineCode && state.showTransitCodeButton
+    val showNearest = kit.showNearestShortcut && state.nearbyCards.isNotEmpty()
+    val shortcutsModel = rememberDashboardShortcutsModel(state.nearbyCards, showQuickPay, showNearest, onEvent)
+    val favoritesModel = rememberFavoritesSectionModel(
+        state = state,
+        createInHeader = fixedHeader,
+        originRegistry = originRegistry,
+        onEvent = onEvent,
+    )
+    val nearbyModel = rememberNearbySectionModel(
+        state = state,
+        originRegistry = originRegistry,
+        onEvent = onEvent,
+    )
 
     Scaffold(
         modifier = modifier
@@ -132,12 +148,10 @@ fun BusHomeScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             kit.homeHeader.Render(bento = {
-                DashboardTopBar(state, onEvent)
+                DashboardTopBar(homeHeaderModel)
             }, classic = {
                 BusHomeTopBar(
-                    cityName = state.currentCity.cityName,
-                    onCityClick = { onEvent(BusHomeEvent.OpenCityPicker) },
-                    onSearchClick = { onEvent(BusHomeEvent.OpenSearch) },
+                    model = homeHeaderModel,
                     scrollBehavior = topBarScrollBehavior!!
                 )
             })
@@ -202,24 +216,42 @@ fun BusHomeScreen(
             ) {
                 // 同时追多项时一项一张卡；Nothing 仪表盘里同一站「一起等」合为 1 张黑底大磁贴 + 下方 2 列小磁贴
                 kit.hero.appendItems(bento = {
-                    dashboardTrackingItems(state.trackingCards, onEvent)
+                    dashboardTrackingItems(trackingModels)
                 }, classic = {
-                    state.trackingCards.forEach { card ->
-                        fullWidthItem(key = card.key, contentType = "tracking") {
-                            TrackingCard(
-                                card = card,
-                                onOpen = { onEvent(BusHomeEvent.OpenLine(card.open)) },
-                                onStop = { onEvent(BusHomeEvent.StopTracking(card.sessionId, card.watchLineId)) }
-                            )
+                    trackingModels.forEach { item ->
+                        when (item) {
+                            is HomeTrackingItemModel.Single -> fullWidthItem(key = item.card.key, contentType = "tracking") {
+                                TrackingCard(
+                                    card = item.card,
+                                    endLabel = item.endLabel,
+                                    proximityDots = item.proximityDots,
+                                    onOpen = item.onOpen,
+                                    onStop = item.onStop,
+                                )
+                            }
+                            is HomeTrackingItemModel.WatchGroup -> {
+                                (listOf(item.hero) + item.rest).forEach { card ->
+                                    fullWidthItem(key = card.key, contentType = "tracking") {
+                                        TrackingCard(
+                                            card = card,
+                                            endLabel = item.endLabel,
+                                            proximityDots = item.heroFilledDots,
+                                            onOpen = { item.onOpenCard(card) },
+                                            onStop = {
+                                                val lineId = card.watchLineId
+                                                if (lineId != null) item.onRemoveLine(lineId) else item.onStopAll()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 })
 
-                val showQuickPay = inlineCode && state.showTransitCodeButton
-                val showNearest = kit.showNearestShortcut && state.nearbyCards.isNotEmpty()
                 if (showQuickPay || showNearest) {
                     fullWidthItem(key = "shortcuts", contentType = "shortcuts") {
-                        DashboardShortcuts(state, onEvent, showQuickPay, showNearest)
+                        DashboardShortcuts(shortcutsModel)
                     }
                 }
 
@@ -230,24 +262,21 @@ fun BusHomeScreen(
                 }
 
                 favoritesSection(
-                    state = state,
+                    model = favoritesModel,
                     style = kit.favorites,
-                    createInHeader = fixedHeader,
                     compactTiles = twoColumnTiles,
                     colors = colors,
                     cardShape = cardShape,
                     originRegistry = originRegistry,
-                    onEvent = onEvent
                 )
 
                 nearbySection(
-                    state = state,
+                    model = nearbyModel,
                     style = kit.nearby,
                     wideText = wideText,
                     colors = colors,
                     cardShape = cardShape,
                     originRegistry = originRegistry,
-                    onEvent = onEvent
                 )
 
                 cityLinesSection(
@@ -289,9 +318,7 @@ fun BusHomeScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BusHomeTopBar(
-    cityName: String,
-    onCityClick: () -> Unit,
-    onSearchClick: () -> Unit,
+    model: HomeHeaderModel,
     scrollBehavior: TopAppBarScrollBehavior
 ) {
     val dimens = TrackrTheme.dimens
@@ -305,7 +332,7 @@ private fun BusHomeTopBar(
                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceS)
             ) {
                 Surface(
-                    onClick = onCityClick,
+                    onClick = model.onCityClick,
                     shape = CircleShape,
                     // 透明底：展开 / 收起时都让标题栏自己的底色透出来，只保留点击涟漪
                     color = Color.Transparent,
@@ -318,7 +345,7 @@ private fun BusHomeTopBar(
                         modifier = Modifier.padding(vertical = 4.dp)
                     ) {
                         Text(
-                            text = cityName,
+                            text = model.cityName,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -326,12 +353,12 @@ private fun BusHomeTopBar(
                         )
                         Icon(
                             imageVector = vectorResource(Res.drawable.ic_arrow_drop_down),
-                            contentDescription = stringResource(BusRes.string.bus_home_switch_city)
+                            contentDescription = model.switchCityLabel
                         )
                     }
                 }
                 Surface(
-                    onClick = onSearchClick,
+                    onClick = model.onSearchClick,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
@@ -351,7 +378,7 @@ private fun BusHomeTopBar(
                         )
                         Spacer(modifier = Modifier.width(dimens.spaceS))
                         Text(
-                            text = stringResource(BusRes.string.bus_home_search_hint),
+                            text = model.searchHint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

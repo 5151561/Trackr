@@ -22,7 +22,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,39 +33,20 @@ import com.trackr.core.designsystem.resources.ic_back
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.busColors
-import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusLineDetail
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
-import com.trackr.core.model.sanitizePlateOrFleetNo
-import com.trackr.feature.line.resources.Res as LineRes
-import com.trackr.feature.line.resources.line_arrived
-import com.trackr.feature.line.resources.line_distance_to_station
-import com.trackr.feature.line.resources.line_list_approaching
-import com.trackr.feature.line.resources.line_list_arrive_at
-import com.trackr.feature.line.resources.line_list_back
-import com.trackr.feature.line.resources.line_list_count
-import com.trackr.feature.line.resources.line_list_current_stop
-import com.trackr.feature.line.resources.line_list_empty
-import com.trackr.feature.line.resources.line_list_entering
-import com.trackr.feature.line.resources.line_list_follow
-import com.trackr.feature.line.resources.line_list_kind_at_stop
-import com.trackr.feature.line.resources.line_list_kind_moving
-import com.trackr.feature.line.resources.line_list_kind_passed
-import com.trackr.feature.line.resources.line_list_passed
-import com.trackr.feature.line.resources.line_list_passed_stop
-import com.trackr.feature.line.resources.line_list_title
-import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.ui.components.common.BusArrivalBadge
 import com.trackr.ui.motion.BusSharedOriginState
 import com.trackr.ui.motion.TrackrSharedKey
 import com.trackr.ui.motion.trackrBusOriginSharedBounds
-import com.trackr.ui.screens.linedetail.busesForStop
-import org.jetbrains.compose.resources.stringResource
+import com.trackr.ui.screens.linedetail.BusListPanelModel
+import com.trackr.ui.screens.linedetail.BusListRowModel
+import com.trackr.ui.screens.linedetail.rememberBusListPanelModel
 import org.jetbrains.compose.resources.vectorResource
 
 /**
- * 状态 2：车辆列表内容 (`BUS_LIST`)
+ * 状态 2：车辆列表内容 (`BUS_LIST`)，兼容外部与测试直接传入领域模型。
  */
 @Composable
 fun BusListContent(
@@ -78,9 +58,30 @@ fun BusListContent(
     useLazyList: Boolean = false,
     busSharedOrigin: BusSharedOriginState? = null,
 ) {
-    val busColors = MaterialTheme.busColors
-    val currentOrder = selectedStop?.order ?: 1
+    val model = rememberBusListPanelModel(
+        lineDetail = lineDetail,
+        selectedStop = selectedStop,
+        onBack = onBack,
+        onSelectBus = onSelectBus,
+    )
+    BusListContent(
+        model = model,
+        modifier = modifier,
+        useLazyList = useLazyList,
+        busSharedOrigin = busSharedOrigin,
+    )
+}
 
+/**
+ * Classic 车辆列表薄渲染壳：与 `BusListDashboard` 共享 [BusListPanelModel]。
+ */
+@Composable
+internal fun BusListContent(
+    model: BusListPanelModel,
+    modifier: Modifier = Modifier,
+    useLazyList: Boolean = false,
+    busSharedOrigin: BusSharedOriginState? = null,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -90,23 +91,23 @@ fun BusListContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = model.onBack, modifier = Modifier.size(32.dp)) {
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_back),
-                    contentDescription = stringResource(LineRes.string.line_list_back),
+                    contentDescription = model.backContentDescription,
                     modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = stringResource(LineRes.string.line_list_title, selectedStop?.name ?: stringResource(LineRes.string.line_list_current_stop)),
+                text = model.title,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = stringResource(LineRes.string.line_list_count, lineDetail.buses.size),
+                text = model.countText,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -114,7 +115,7 @@ fun BusListContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (lineDetail.buses.isEmpty()) {
+        if (model.rows.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -122,50 +123,37 @@ fun BusListContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = stringResource(LineRes.string.line_list_empty),
+                    text = model.emptyText,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
             }
-        } else {
-            // 排序：未过本站（按距离升序）在前，已过本站沉底
-            val keyedBuses = remember(lineDetail.buses, currentOrder) {
-                busesForStop(lineDetail.buses, currentOrder)
-            }
-
-            if (useLazyList) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(
-                        items = keyedBuses,
-                        key = { it.stableKey },
-                        contentType = { "bus_list_row" },
-                    ) { item ->
-                        BusListItemRow(
-                            lineId = lineDetail.line.lineId,
-                            bus = item.bus,
-                            allowSharedAnchor = item.allowSharedAnchor,
-                            currentOrder = currentOrder,
-                            busSharedOrigin = busSharedOrigin,
-                            onSelectBus = onSelectBus,
-                        )
-                    }
+        } else if (useLazyList) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(
+                    items = model.rows,
+                    key = { it.stableKey },
+                    contentType = { "bus_list_row" },
+                ) { item ->
+                    BusListItemRow(
+                        item = item,
+                        busSharedOrigin = busSharedOrigin,
+                        onSelectBus = model.onSelectBus,
+                    )
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    keyedBuses.forEach { item ->
-                        key(item.stableKey) {
-                            BusListItemRow(
-                                lineId = lineDetail.line.lineId,
-                                bus = item.bus,
-                                allowSharedAnchor = item.allowSharedAnchor,
-                                currentOrder = currentOrder,
-                                busSharedOrigin = busSharedOrigin,
-                                onSelectBus = onSelectBus,
-                            )
-                        }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                model.rows.forEach { item ->
+                    key(item.stableKey) {
+                        BusListItemRow(
+                            item = item,
+                            busSharedOrigin = busSharedOrigin,
+                            onSelectBus = model.onSelectBus,
+                        )
                     }
                 }
             }
@@ -175,20 +163,15 @@ fun BusListContent(
 
 @Composable
 private fun BusListItemRow(
-    lineId: String,
-    bus: LiveBus,
-    allowSharedAnchor: Boolean,
-    currentOrder: Int,
+    item: BusListRowModel,
     busSharedOrigin: BusSharedOriginState?,
     onSelectBus: (LiveBus) -> Unit,
 ) {
     val busColors = MaterialTheme.busColors
-    val isPassed = bus.order > currentOrder
-    val isAtStop = bus.order == currentOrder && bus.isArrived
-    val stopsLeft = currentOrder - bus.order
+    val isPassed = item.isPassed
 
     Surface(
-        onClick = { onSelectBus(bus) },
+        onClick = { onSelectBus(item.bus) },
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
@@ -219,17 +202,9 @@ private fun BusListItemRow(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                val cleanPlate = sanitizePlateOrFleetNo(bus.plateOrFleetNo)
-                val displayPlate = cleanPlate.ifBlank {
-                    when {
-                        isPassed -> stringResource(LineRes.string.line_list_kind_passed)
-                        isAtStop -> stringResource(LineRes.string.line_list_kind_at_stop)
-                        else -> stringResource(LineRes.string.line_list_kind_moving)
-                    }
-                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = displayPlate,
+                        text = item.displayPlate,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -238,16 +213,16 @@ private fun BusListItemRow(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .trackrBusOriginSharedBounds(
-                                key = bus.busId
-                                    .takeIf { allowSharedAnchor }
-                                    ?.let { TrackrSharedKey.BusItem(lineId, it) },
+                                key = item.bus.busId
+                                    .takeIf { item.allowSharedAnchor }
+                                    ?.let { TrackrSharedKey.BusItem(item.lineId, it) },
                                 originState = busSharedOrigin,
                             )
                     )
-                    if (bus.speedKmh > 0 && !isPassed) {
+                    item.speedLabel?.let { speed ->
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${bus.speedKmh.toInt()} km/h",
+                            text = speed,
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -256,12 +231,7 @@ private fun BusListItemRow(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = when {
-                        isPassed -> stringResource(LineRes.string.line_list_passed_stop)
-                        isAtStop -> stringResource(LineRes.string.line_arrived)
-                        stopsLeft > 0 -> stringResource(LineRes.string.line_list_approaching, stopsLeft, bus.order)
-                        else -> stringResource(LineRes.string.line_list_entering)
-                    },
+                    text = item.subText,
                     fontSize = 12.sp,
                     color = if (isPassed) busColors.busPassedGray else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -271,25 +241,13 @@ private fun BusListItemRow(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // 没有到站预测时，用上游给的「距本站距离」补位；两者都没有才写「无预测」
-                val distanceText = RouteProjectionMath.formatDistanceText(
-                    if (isPassed) null else bus.distanceToTargetMeters
-                )
-                val statusText = when {
-                    isPassed -> stringResource(LineRes.string.line_list_passed)
-                    isAtStop -> stringResource(LineRes.string.line_arrived)
-                    bus.etaSeconds > 0 -> RouteProjectionMath.formatEtaText(bus.etaSeconds)
-                    distanceText.isNotBlank() ->
-                        stringResource(LineRes.string.line_distance_to_station, distanceText)
-                    else -> stringResource(LineRes.string.line_no_prediction)
-                }
                 BusArrivalBadge(
-                    text = statusText,
-                    isHighlighted = isAtStop || (!isPassed && stopsLeft <= 1)
+                    text = item.statusText,
+                    isHighlighted = item.isHighlighted
                 )
-                if (!isPassed && !bus.expectedArrivalTimeText.isNullOrEmpty()) {
+                item.expectedArrivalText?.let { arrivalText ->
                     Text(
-                        text = stringResource(LineRes.string.line_list_arrive_at, bus.expectedArrivalTimeText.toString()),
+                        text = arrivalText,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -299,7 +257,7 @@ private fun BusListItemRow(
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_chevron_right),
-                contentDescription = stringResource(LineRes.string.line_list_follow),
+                contentDescription = item.followContentDescription,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )

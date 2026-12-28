@@ -85,33 +85,29 @@ import org.jetbrains.compose.resources.stringResource
 
 private val TransferTileShape = RoundedCornerShape(20.dp)
 
-internal fun LazyListScope.dashboardStopItems(
-    state: StopDetailUiState,
-    watch: WatchTogetherUi?,
-    send: (StopDetailEvent) -> Unit,
-) {
-    if (state.platformLabels.size > 1) item(key = "platforms", contentType = "platforms") {
+/** Bento 站点看板薄渲染壳：只消费预计算的 [StopBoardModel] 与回调 */
+internal fun LazyListScope.dashboardStopItems(model: StopBoardModel) {
+    if (model.platforms.size > 1) item(key = "platforms", contentType = "platforms") {
         DashRow(
             Modifier.fillMaxWidth()
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(4.dp)
-                .then(if (state.platformLabels.size > 2) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .then(if (model.platforms.size > 2) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
         ) {
-            state.platformLabels.forEachIndexed { i, label ->
-                val active = state.selectedStopIndex == i
+            model.platforms.forEach { platform ->
                 Box(
-                    (if (state.platformLabels.size > 2) Modifier.widthIn(min = 136.dp) else Modifier.weight(1f))
+                    (if (model.platforms.size > 2) Modifier.widthIn(min = 136.dp) else Modifier.weight(1f))
                         .clip(CircleShape)
-                        .background(if (active) MaterialTheme.colorScheme.inverseSurface else Color.Transparent)
-                        .clickable { send(StopDetailEvent.SelectPlatform(i)) }
+                        .background(if (platform.selected) MaterialTheme.colorScheme.inverseSurface else Color.Transparent)
+                        .clickable(onClick = platform.onClick)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = 8.dp),
                     Alignment.Center
                 ) {
                     InstrumentLabel(
-                        label,
-                        color = if (active) MaterialTheme.colorScheme.inverseOnSurface
+                        platform.label,
+                        color = if (platform.selected) MaterialTheme.colorScheme.inverseOnSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         size = 13
                     )
@@ -119,12 +115,13 @@ internal fun LazyListScope.dashboardStopItems(
             }
         }
     }
+    val watch = model.watch
     if (watch == null || watch.isOnBoard) {
         if (watch != null) item(key = "watch_boarded", contentType = "watch_hero") {
             DashTile(inverse = true, padding = 20, gap = 8) {
                 DashRow {
                     SignalDot()
-                    InstrumentLabel("ON BOARD · 已上车", color = LocalContentColor.current.copy(alpha = 0.85f), size = 11)
+                    InstrumentLabel(watch.onBoardBadge, color = LocalContentColor.current.copy(alpha = 0.85f), size = 11)
                 }
                 DashTitle(watch.boardedTitle, size = 20)
                 if (watch.boardedDetail.isNotBlank()) {
@@ -136,23 +133,21 @@ internal fun LazyListScope.dashboardStopItems(
                 }
             }
         }
-        dashboardLineItems(state = state, send = send, sectionUnderWatch = false)
+        dashboardLineItems(model = model)
         return
     }
     item(key = "watch_count", contentType = "watch_header") {
         DashRow(Modifier.padding(vertical = 6.dp)) {
             SignalDot()
             InstrumentLabel("WATCHING ${watch.lineCount} LINES", Modifier.weight(1f), LocalContentColor.current, 12)
-            DashChip("+ 加一条", background = MaterialTheme.colorScheme.surface) { send(StopDetailEvent.AddLine) }
+            DashChip(watch.addLineChipLabel, background = MaterialTheme.colorScheme.surface, onClick = watch.onAddLine)
         }
     }
     // 与首页共用领域层的到站顺序，避免从本地化文案反推 ETA。
     val ordered = watch.orderedLines
-    fun open(line: WatchLineUi): (() -> Unit)? = state.rows.firstOrNull { it.lineId == line.lineId && it.lineId.isNotBlank() }
-        ?.let { row -> { send(StopDetailEvent.OpenLine(row)) } }
     ordered.firstOrNull()?.let { first ->
         item(key = "watch_hero", contentType = "watch_hero") {
-            DashTile(inverse = true, padding = 20, gap = 15, onClick = open(first)) {
+            DashTile(inverse = true, padding = 20, gap = 15, onClick = first.onOpen) {
                 val muted = LocalContentColor.current.copy(alpha = .7f)
                 DashRow {
                     SignalDot()
@@ -179,7 +174,7 @@ internal fun LazyListScope.dashboardStopItems(
         item(key = "watch_pair_$index", contentType = "watch_pair") {
             DashRow(Modifier.padding(vertical = 2.dp), 12) {
                 pair.forEach { line ->
-                    DashTile(Modifier.weight(1f), gap = 15, onClick = open(line)) {
+                    DashTile(Modifier.weight(1f), gap = 15, onClick = line.onOpen) {
                         DashRow {
                             DashChip(line.lineName, selected = true)
                             Spacer(Modifier.weight(1f))
@@ -200,94 +195,77 @@ internal fun LazyListScope.dashboardStopItems(
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             TrackrTheme.icons.Bus(null, size = 18.dp)
-            InstrumentLabel("自动判定上车 · 也可手动确认", Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, 12)
-            if (state.showTransitCodeButton) DashIcon(Res.drawable.ic_qr_code, "乘车码", size = 36) {
-                send(StopDetailEvent.OpenTransitCode)
+            InstrumentLabel(watch.autoBoardStatusLabel, Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, 12)
+            if (watch.showTransitCodeButton) {
+                DashIcon(Res.drawable.ic_qr_code, watch.transitCodeLabel, size = 36, onClick = watch.onOpenTransitCode)
             }
         }
     }
     // 一起等下方直接接本站全部线路列表（与 06_stop_detail 设计稿及标准版交互一致）
-    dashboardLineItems(state = state, send = send, sectionUnderWatch = true)
+    dashboardLineItems(model = model)
 }
 
-private fun LazyListScope.dashboardLineItems(
-    state: StopDetailUiState,
-    send: (StopDetailEvent) -> Unit,
-    sectionUnderWatch: Boolean,
-) {
-    if (state.rows.isNotEmpty()) {
+private fun LazyListScope.dashboardLineItems(model: StopBoardModel) {
+    model.linesHeader?.let { header ->
         item(key = "lines_header", contentType = "lines_header") {
-            DashboardStopLinesHeader(
-                rowCount = state.rows.size,
-                selecting = state.selecting,
-                underWatch = sectionUnderWatch,
-                sortByArrival = state.sortByArrival,
-                onSortChange = { send(StopDetailEvent.SetSortByArrival(it)) },
-            )
+            DashboardStopLinesHeader(header)
         }
     }
-    if (state.rows.isEmpty()) {
+    if (model.rows.isEmpty()) {
         item(key = "empty", contentType = "empty") {
             DashTile(padding = 20, gap = 6) {
-                InstrumentLabel("NO LINES · 暂无线路", size = 11)
+                InstrumentLabel(model.emptyBadgeLabel, size = 11)
                 Text(
-                    stringResource(StopRes.string.stop_no_lines),
+                    model.emptyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     } else {
-        items(items = state.rows, key = { it.key }, contentType = { if (state.selecting) "dash_line_select" else "dash_line_row" }) { row ->
+        items(
+            items = model.rows,
+            key = { it.row.key },
+            contentType = { if (it.selecting) "dash_line_select" else "dash_line_row" },
+        ) { item ->
             DashboardStopLineRow(
-                row = row,
-                selecting = state.selecting,
-                checked = row.key in state.selectedLineKeys,
-                send = send,
+                item = item,
                 modifier = trackrAnimateItemPlacement(),
             )
         }
     }
-    if (!state.selecting) {
-        state.transferText?.let { text ->
-            item(key = "transfer", contentType = "transfer") {
-                DashboardTransferTile(text)
-            }
+    model.transferText?.let { text ->
+        item(key = "transfer", contentType = "transfer") {
+            DashboardTransferTile(text)
         }
     }
 }
 
 @Composable
-private fun DashboardStopLinesHeader(
-    rowCount: Int,
-    selecting: Boolean,
-    underWatch: Boolean,
-    sortByArrival: Boolean,
-    onSortChange: (Boolean) -> Unit,
-) {
+private fun DashboardStopLinesHeader(header: StopLinesHeaderModel) {
     DashRow(
-        Modifier.fillMaxWidth().padding(top = if (underWatch) 8.dp else 4.dp, bottom = 2.dp)
+        Modifier.fillMaxWidth().padding(top = if (header.underWatch) 8.dp else 4.dp, bottom = 2.dp)
     ) {
-        if (selecting) {
+        if (header.selecting) {
             SignalDot()
             InstrumentLabel(
-                "PICK LINES · 点击勾选",
+                header.headerLabel,
                 Modifier.weight(1f),
                 MaterialTheme.colorScheme.onSurface,
                 size = 11
             )
         } else {
             InstrumentLabel(
-                if (underWatch) "ALL LINES · 本站全部线路" else "LINES · $rowCount 条线路",
+                header.headerLabel,
                 Modifier.weight(1f),
                 MaterialTheme.colorScheme.onSurfaceVariant,
                 size = 11
             )
         }
-        if (rowCount > 1) {
-            LineSortToggle(sortByArrival, onSortChange) { label, openMenu ->
+        if (header.showSort) {
+            LineSortToggle(header.sortByArrival, header.onSortChange) { label, openMenu ->
                 InstrumentLabel(
-                    if (sortByArrival) "SORT · ARRIVAL" else "SORT · DEFAULT",
+                    if (header.sortByArrival) "SORT · ARRIVAL" else "SORT · DEFAULT",
                     Modifier.clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(onClick = openMenu)
@@ -305,32 +283,17 @@ private fun DashboardStopLinesHeader(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DashboardStopLineRow(
-    row: StopLineRowUi,
-    selecting: Boolean,
-    checked: Boolean,
-    send: (StopDetailEvent) -> Unit,
+    item: StopLineItemModel,
     modifier: Modifier = Modifier,
 ) {
+    val row = item.row
+    val selecting = item.selecting
+    val checked = item.checked
     val colors = MaterialTheme.colorScheme
     val trackrColors = TrackrTheme.colors
     val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val originRegistry = LocalSharedOriginRegistry.current
-    val sharedKey = row.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
-        TrackrSharedKey.LineBadge(
-            origin = SharedOrigin.StopDetail,
-            cityId = "",
-            lineId = lineId,
-            stopId = row.stopId,
-            instanceKey = row.key,
-        )
-    }
-    val onClick: (() -> Unit)? = when {
-        selecting -> if (row.selectable) ({ send(StopDetailEvent.ToggleLine(row.key)) }) else null
-        row.lineId.isNotBlank() -> ({ send(StopDetailEvent.OpenLine(row, sharedKey)) })
-        else -> null
-    }
-    val onLongClick: (() -> Unit)? = if (selecting) null else ({ send(StopDetailEvent.StartSelectingWith(row.key)) })
 
     val inverted = selecting && checked
     val disabledSelect = selecting && !row.selectable
@@ -385,11 +348,11 @@ private fun DashboardStopLineRow(
                 .clip(cardShape)
                 .background(containerColor)
                 .then(
-                    if (onClick != null || onLongClick != null) {
+                    if (item.onClick != null || item.onLongClick != null) {
                         Modifier.combinedClickable(
-                            onClick = { onClick?.invoke() },
-                            onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
-                            onLongClick = onLongClick,
+                            onClick = { item.onClick?.invoke() },
+                            onLongClickLabel = item.longClickLabel,
+                            onLongClick = item.onLongClick,
                         )
                     } else {
                         Modifier
@@ -421,7 +384,7 @@ private fun DashboardStopLineRow(
                             modifier = Modifier
                                 .widthIn(max = 160.dp)
                                 .trackrLineOriginSharedBounds(
-                                    key = sharedKey,
+                                    key = item.sharedKey,
                                     originRegistry = originRegistry,
                                     clipShape = CircleShape,
                                 ),
@@ -447,16 +410,13 @@ private fun DashboardStopLineRow(
                                 .clickable(
                                     enabled = row.lineId.isNotBlank(),
                                     role = Role.Button,
-                                ) { send(StopDetailEvent.ToggleFavorite(row.key)) },
+                                    onClick = item.onToggleFavorite,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             FavoriteStarIcon(
                                 isFavorite = row.isFavorite,
-                                contentDescription = if (row.isFavorite) {
-                                    stringResource(Res.string.action_unfavorite)
-                                } else {
-                                    stringResource(Res.string.action_favorite)
-                                },
+                                contentDescription = item.favoriteContentDescription,
                                 activeTint = colors.onSurface,
                                 inactiveTint = colors.onSurfaceVariant,
                                 size = 18.dp,
@@ -478,7 +438,7 @@ private fun DashboardStopLineRow(
                             InstrumentLabel(row.hours, color = secondaryColor, size = 10)
                         }
                         val sub = when {
-                            disabledSelect -> "缺站序 · 暂不可一起等"
+                            disabledSelect -> item.disabledSelectHint
                             row.arrival.detail.isNotBlank() -> row.arrival.detail
                             else -> ""
                         }
@@ -572,9 +532,9 @@ private fun ArrivalDisplay.dashReadout(): String = when {
     else -> headline
 }
 
-private fun WatchLineUi.eta() = arrival.dashReadout()
+private fun StopWatchLineModel.eta() = arrival.dashReadout()
 
-private fun WatchLineUi.remaining() = when (stopsAway) {
+private fun StopWatchLineModel.remaining() = when (stopsAway) {
     null -> arrival.detail
     0 -> "NOW"
     1 -> "1 STOP AWAY"

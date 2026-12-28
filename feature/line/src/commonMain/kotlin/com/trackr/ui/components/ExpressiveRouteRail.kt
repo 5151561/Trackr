@@ -52,6 +52,7 @@ import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_arrived
 import com.trackr.feature.line.resources.line_rail_bus
 import com.trackr.feature.line.resources.line_rail_waiting
+import com.trackr.feature.line.resources.line_rail_waiting_chip
 import org.jetbrains.compose.resources.stringResource
 
 // 纵向时间轴走向条（commonMain）
@@ -209,7 +210,15 @@ private fun RouteRailStopItem(
     }
 
     if (TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix) {
-        DashboardStation(stop, isSelected, stationBuses, isLast, onSelectStop, onSelectBus)
+        DashboardStation(
+            stop = stop,
+            selected = isSelected,
+            waitingLabel = stringResource(LineRes.string.line_rail_waiting_chip),
+            buses = stationBuses,
+            last = isLast,
+            onSelectStop = onSelectStop,
+            onSelectBus = onSelectBus,
+        )
         return
     }
     Column(modifier = modifier.fillMaxWidth()) {

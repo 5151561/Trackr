@@ -332,6 +332,7 @@ fun StopDetailScreen(
                 onRefresh = { onEvent(StopDetailEvent.PullRefresh) },
                 modifier = Modifier.fillMaxSize()
             ) {
+                val boardModel = rememberStopBoardModel(state = state, watch = watch, onEvent = onEvent)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = contentPadding,
@@ -339,10 +340,10 @@ fun StopDetailScreen(
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
                     stopBoard.appendItems(bento = {
-                        dashboardStopItems(state, watch, onEvent)
+                        dashboardStopItems(boardModel)
                     }, classic = {
-                        if (watch != null) watchHeader(watch, onEvent)
-                        lineItems(state, onEvent)
+                        boardModel.watch?.let { classicWatchHeader(it) }
+                        lineItems(boardModel)
                     })
                 }
             }
@@ -376,62 +377,57 @@ object StopDetailTags {
 
 // ------------------------------------------------------------------ 普通 / 选线：线路列表
 
-internal fun LazyListScope.lineItems(state: StopDetailUiState, onEvent: (StopDetailEvent) -> Unit, platforms: Boolean = true) {
-    if (platforms && state.stops.size > 1) {
+internal fun LazyListScope.lineItems(model: StopBoardModel, platforms: Boolean = true) {
+    if (platforms && model.platforms.size > 1) {
         item(key = "platforms", contentType = "platforms") {
-            PlatformChips(state.platformLabels, state.selectedStopIndex, onEvent)
+            PlatformChips(model.platforms)
         }
     }
+    val header = model.linesHeader
     // 排序切换（issue #56）：两条以上线才有得排
-    if (state.rows.size > 1) {
+    if (header != null && header.showSort) {
         item(key = "sort", contentType = "sort") {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 LineSortToggle(
-                    sortByArrival = state.sortByArrival,
-                    onChange = { onEvent(StopDetailEvent.SetSortByArrival(it)) }
+                    sortByArrival = header.sortByArrival,
+                    onChange = header.onSortChange
                 )
             }
         }
     }
-    if (state.rows.isEmpty()) {
+    if (model.rows.isEmpty()) {
         item(key = "empty", contentType = "empty") {
             Text(
-                stringResource(StopRes.string.stop_no_lines),
+                model.emptyText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)
             )
         }
     } else {
-        items(items = state.rows, key = { it.key }, contentType = { "line_row" }) { row ->
+        items(items = model.rows, key = { it.row.key }, contentType = { "line_row" }) { item ->
             StopLineRow(
-                row = row,
-                selecting = state.selecting,
-                checked = row.key in state.selectedLineKeys,
-                onEvent = onEvent,
+                item = item,
                 modifier = trackrAnimateItemPlacement(),
             )
         }
     }
-    if (state.selecting) {
-    } else {
-        state.transferText?.let { text ->
-            item(key = "transfer", contentType = "hint") { Hint(text) }
-        }
+    model.transferText?.let { text ->
+        item(key = "transfer", contentType = "hint") { Hint(text) }
     }
 }
 
 @Composable
-private fun PlatformChips(labels: List<String>, selected: Int, onEvent: (StopDetailEvent) -> Unit) {
+private fun PlatformChips(platforms: List<StopPlatformModel>) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        labels.forEachIndexed { index, label ->
+        platforms.forEach { platform ->
             FilterChip(
-                selected = index == selected,
-                onClick = { onEvent(StopDetailEvent.SelectPlatform(index)) },
-                label = { Text(label) }
+                selected = platform.selected,
+                onClick = platform.onClick,
+                label = { Text(platform.label) }
             )
         }
     }
@@ -440,36 +436,12 @@ private fun PlatformChips(labels: List<String>, selected: Int, onEvent: (StopDet
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StopLineRow(
-    row: StopLineRowUi,
-    selecting: Boolean,
-    checked: Boolean,
-    onEvent: (StopDetailEvent) -> Unit,
+    item: StopLineItemModel,
     modifier: Modifier = Modifier,
 ) {
+    val row = item.row
+    val selecting = item.selecting
     val originRegistry = LocalSharedOriginRegistry.current
-    val sharedKey = row.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
-        TrackrSharedKey.LineBadge(
-            origin = SharedOrigin.StopDetail,
-            cityId = "",
-            lineId = lineId,
-            stopId = row.stopId,
-            instanceKey = row.key,
-        )
-    }
-    // 能点开线路页只看 lineId（部分数据源的站点行不带站序）；勾进「一起等」仍然要有站序
-    val onClick: (() -> Unit)? = when {
-        selecting -> if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null
-        row.lineId.isNotBlank() -> ({
-            onEvent(StopDetailEvent.OpenLine(row, sharedKey))
-        })
-        else -> null
-    }
-    // 长按一条线 = 快捷进「选几条一起等」，并把这条勾上
-    val onLongClick: (() -> Unit)? = if (selecting) {
-        null
-    } else {
-        ({ onEvent(StopDetailEvent.StartSelectingWith(row.key)) })
-    }
     TrackrSurfaceCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentPadding = PaddingValues(0.dp),
@@ -479,11 +451,11 @@ private fun StopLineRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (onClick != null || onLongClick != null) {
+                    if (item.onClick != null || item.onLongClick != null) {
                         Modifier.combinedClickable(
-                            onClick = { onClick?.invoke() },
-                            onLongClickLabel = stringResource(StopRes.string.stop_pick_lines),
-                            onLongClick = onLongClick
+                            onClick = { item.onClick?.invoke() },
+                            onLongClickLabel = item.longClickLabel,
+                            onLongClick = item.onLongClick
                         )
                     } else {
                         Modifier
@@ -495,8 +467,8 @@ private fun StopLineRow(
         ) {
             if (selecting) {
                 Checkbox(
-                    checked = checked,
-                    onCheckedChange = if (row.selectable) ({ onEvent(StopDetailEvent.ToggleLine(row.key)) }) else null,
+                    checked = item.checked,
+                    onCheckedChange = item.onCheckedChange?.let { cb -> { cb() } },
                     enabled = row.selectable
                 )
                 Spacer(Modifier.width(4.dp))
@@ -515,7 +487,7 @@ private fun StopLineRow(
                         modifier = Modifier
                             .widthIn(max = 200.dp)
                             .trackrLineOriginSharedBounds(
-                                key = sharedKey,
+                                key = item.sharedKey,
                                 originRegistry = originRegistry,
                                 clipShape = MaterialTheme.shapes.small,
                             ),
@@ -549,12 +521,12 @@ private fun StopLineRow(
             }
             if (!selecting) {
                 IconButton(
-                    onClick = { onEvent(StopDetailEvent.ToggleFavorite(row.key)) },
+                    onClick = item.onToggleFavorite,
                     enabled = row.lineId.isNotBlank()
                 ) {
                     FavoriteStarIcon(
                         isFavorite = row.isFavorite,
-                        contentDescription = if (row.isFavorite) stringResource(Res.string.action_unfavorite) else stringResource(Res.string.action_favorite),
+                        contentDescription = item.favoriteContentDescription,
                     )
                 }
             }
@@ -564,11 +536,11 @@ private fun StopLineRow(
 
 // ------------------------------------------------------------------ 一起等进行中
 
-private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDetailEvent) -> Unit) {
+private fun LazyListScope.classicWatchHeader(watch: StopWatchModel) {
     if (watch.isOnBoard) {
         item(key = "watch_boarded", contentType = "watch_hero") {
             HeroCard(
-                kicker = stringResource(StopRes.string.stop_boarded_kicker),
+                kicker = watch.boardedKicker,
                 big = watch.boardedTitle,
                 unit = null,
                 detail = watch.boardedDetail
@@ -580,10 +552,10 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
     if (first != null) {
         item(key = "watch_hero", contentType = "watch_hero") {
             HeroCard(
-                kicker = stringResource(StopRes.string.stop_first_arrives, first.lineName),
+                kicker = first.firstArrivesLabel,
                 big = first.arrival.value,
                 unit = first.arrival.unit,
-                detail = first.detail.ifBlank { first.arrival.detail }
+                detail = first.detail
             )
         }
     }
@@ -591,7 +563,7 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onEvent(StopDetailEvent.AddLine) }
+                .clickable(onClick = watch.onAddLine)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -599,7 +571,7 @@ private fun LazyListScope.watchHeader(watch: WatchTogetherUi, onEvent: (StopDeta
             Icon(TrackrIcons.Plus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Text(
-                stringResource(StopRes.string.stop_add_line),
+                watch.addLineLabel,
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyLarge
             )

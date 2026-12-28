@@ -107,4 +107,15 @@
     <string name="line_station_expand_card">展开卡片</string>
     <string name="line_rail_condition">响应</string>
     <string name="line_rail_arrived">到站</string>
+    <string name="line_rail_waiting_chip">候车站</string>
+    <string name="line_rail_back_short">返回</string>
+    <string name="line_dashboard_update_failed">更新失败</string>
+    <string name="line_dashboard_stops_count">%1$s 站</string>
+    <string name="line_dashboard_timetable_arrow">时刻表 →</string>
+    <string name="line_follow_bus_stopped">停靠</string>
+    <string name="line_follow_bus_approaching">接近</string>
+    <string name="line_follow_eta_terminus_label">ETA TO TERMINUS · 到终点预测</string>
+    <string name="line_follow_flow_header">STOP FLOW · 全线行程流</string>
+    <string name="line_follow_distance_label">距候车站 %1$s</string>
+    <string name="line_list_passed_header">PASSED · 已过本站</string>
 </resources>

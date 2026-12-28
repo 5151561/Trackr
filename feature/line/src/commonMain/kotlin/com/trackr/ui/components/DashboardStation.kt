@@ -18,8 +18,13 @@ import com.trackr.core.model.*
 
 @Composable
 internal fun DashboardStation(
-    stop: BusStop, selected: Boolean, buses: List<LiveBus>, last: Boolean,
-    onSelectStop: (BusStop) -> Unit, onSelectBus: (LiveBus) -> Unit
+    stop: BusStop,
+    selected: Boolean,
+    waitingLabel: String,
+    buses: List<LiveBus>,
+    last: Boolean,
+    onSelectStop: (BusStop) -> Unit,
+    onSelectBus: (LiveBus) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = if (selected || buses.isNotEmpty()) colors.onSurface else colors.onSurfaceVariant
@@ -36,7 +41,7 @@ internal fun DashboardStation(
                 val info = (listOfNotNull(stop.statusNote) + stop.metroTransfers).joinToString(" · ")
                 if (info.isNotBlank()) InstrumentLabel(info)
             }
-            if (selected) DashChip("候车站", size = 10)
+            if (selected) DashChip(waitingLabel, size = 10)
         }
         if (!last || buses.isNotEmpty()) DashRow(Modifier.heightIn(min = 22.dp), 12) {
             Column(Modifier.width(22.dp), horizontalAlignment = Alignment.CenterHorizontally,

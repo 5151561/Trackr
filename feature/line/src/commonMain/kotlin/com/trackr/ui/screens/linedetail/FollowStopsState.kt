@@ -10,9 +10,13 @@ import com.trackr.core.model.BusStop
 
 /** 首次测量直接定位，保留两个上游站。按列表下标滚动，站序可能不连续，行高也随字体变化。 */
 @Composable
-internal fun rememberFollowStopsState(stops: List<BusStop>, order: Int): LazyListState {
-    val target = remember(stops, order) {
-        (stops.indexOfFirst { it.order == order } - 2).coerceAtLeast(0)
+internal fun <T> rememberFollowStopsState(
+    stops: List<T>,
+    busOrder: Int,
+    orderOf: (T) -> Int,
+): LazyListState {
+    val target = remember(stops, busOrder) {
+        (stops.indexOfFirst { orderOf(it) == busOrder } - 2).coerceAtLeast(0)
     }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = target)
     val animate = !TrackrTheme.motion.reducedMotion
@@ -26,3 +30,7 @@ internal fun rememberFollowStopsState(stops: List<BusStop>, order: Int): LazyLis
     }
     return state
 }
+
+@Composable
+internal fun rememberFollowStopsState(stops: List<BusStop>, order: Int): LazyListState =
+    rememberFollowStopsState(stops = stops, busOrder = order, orderOf = { it.order })

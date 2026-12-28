@@ -21,23 +21,18 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun TrackingCard(
     card: TrackingCardUi,
+    endLabel: String,
+    proximityDots: Int,
     onOpen: () -> Unit,
     onStop: () -> Unit,
 ) {
     val dimens = TrackrTheme.dimens
-    val proximityDots = when (card.arrival.tone) {
-        ArrivalTone.Go -> 5
-        ArrivalTone.Normal -> 3
-        ArrivalTone.Warn -> 2
-        ArrivalTone.Mute -> 1
-    }
-
     ArrivalHeroTile(
         title = card.title,
         arrival = card.arrival,
         detail = card.detail,
         onOpen = onOpen,
-        actionLabel = stringResource(Res.string.action_end),
+        actionLabel = endLabel,
         onAction = onStop,
         modifier = Modifier
             .padding(horizontal = dimens.screenPadding)

@@ -427,6 +427,43 @@ fun LineDetailScreen(
                         launchBusShared.cancelPending()
                         busSharedOrigin.clear()
                     }
+                    val detail = rememberLineDetail(static, state.live)
+                    val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
+                    val followedBusTransition = rememberFollowedBusTransitionState(
+                        activeMode = state.panelMode,
+                        activeFollowedBusId = state.followedBusId,
+                        activeFollowedBus = activeFollowedBus,
+                    )
+                    val onSelectBusFromList: (LiveBus) -> Unit = { bus ->
+                        val lineId = static.line.lineId
+                        val currentBuses = latestState.live?.buses.orEmpty()
+                        val isUniqueBusId = bus.busId.isNotBlank() &&
+                            currentBuses.count { it.busId == bus.busId } == 1
+                        val key = if (isUniqueBusId) {
+                            TrackrSharedKey.BusItem(lineId, bus.busId)
+                        } else null
+                        launchBusShared(
+                            key != null,
+                            { busSharedOrigin.activate(key) },
+                            {
+                                latestState.panelMode == PanelMode.BUS_LIST &&
+                                    latestStatic.line.lineId == lineId &&
+                                    latestState.live?.buses?.any { it.busId == bus.busId } == true
+                            },
+                            { busSharedOrigin.release(key) },
+                            { onEvent(LineDetailEvent.FollowBus(bus)) },
+                        )
+                    }
+                    val onBackFromBusList: () -> Unit = {
+                        launchBusShared.cancelPending()
+                        onEvent(LineDetailEvent.BackFromPanel)
+                    }
+                    val busListModel = rememberBusListPanelModel(
+                        lineDetail = detail,
+                        selectedStop = state.selectedStop,
+                        onBack = onBackFromBusList,
+                        onSelectBus = onSelectBusFromList,
+                    )
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!compactTitle) DirectionHeader(
@@ -451,6 +488,15 @@ fun LineDetailScreen(
                                     }
                                 }
                             }
+                            val lineDashboardModel = rememberLineDashboardModel(
+                                state = state,
+                                static = static,
+                                collapsed = cardCollapsed,
+                                onToggle = { cardCollapsed = !cardCollapsed },
+                                onPickStop = pickStop,
+                                onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
+                                onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) },
+                            )
                             panel.Render(bento = {
                                 // Dashboard 顶卡仅在到站卡与全部车辆之间切换；
                                 // 进入单车跟随时保持 followBackTo，避免外层退场期间内层同时切回 STATION_CARD。
@@ -467,32 +513,7 @@ fun LineDetailScreen(
                                 ) { renderedMode ->
                                     when (renderedMode) {
                                         PanelMode.BUS_LIST -> BusListDashboard(
-                                            lineDetail = rememberLineDetail(static, state.live),
-                                            selectedStop = state.selectedStop,
-                                            onBack = {
-                                                launchBusShared.cancelPending()
-                                                onEvent(LineDetailEvent.BackFromPanel)
-                                            },
-                                            onSelectBus = { bus ->
-                                                val lineId = static.line.lineId
-                                                val currentBuses = latestState.live?.buses.orEmpty()
-                                                val isUniqueBusId = bus.busId.isNotBlank() &&
-                                                    currentBuses.count { it.busId == bus.busId } == 1
-                                                val key = if (isUniqueBusId) {
-                                                    TrackrSharedKey.BusItem(lineId, bus.busId)
-                                                } else null
-                                                launchBusShared(
-                                                    key != null,
-                                                    { busSharedOrigin.activate(key) },
-                                                    {
-                                                        latestState.panelMode == PanelMode.BUS_LIST &&
-                                                            latestStatic.line.lineId == lineId &&
-                                                            latestState.live?.buses?.any { it.busId == bus.busId } == true
-                                                    },
-                                                    { busSharedOrigin.release(key) },
-                                                    { onEvent(LineDetailEvent.FollowBus(bus)) },
-                                                )
-                                            },
+                                            model = busListModel,
                                             modifier = if (isHorizontalRail) Modifier else
                                                 Modifier.heightIn(max = cardMaxHeight),
                                             useLazyList = !isHorizontalRail,
@@ -500,10 +521,9 @@ fun LineDetailScreen(
                                         )
 
                                         else -> LineDashboard(
-                                            state, static, cardCollapsed, { cardCollapsed = !cardCollapsed }, onEvent,
+                                            model = lineDashboardModel,
                                             modifier = if (isHorizontalRail) Modifier else
                                                 Modifier.heightIn(max = cardMaxHeight).verticalScroll(rememberScrollState()),
-                                            pick = pickStop
                                         )
                                     }
                                 }
@@ -511,6 +531,9 @@ fun LineDetailScreen(
                                 HeroCard(
                                     state = state,
                                     static = static,
+                                    busListModel = busListModel,
+                                    busSharedOrigin = busSharedOrigin,
+                                    followedBusTransition = followedBusTransition,
                                     onEvent = onEvent,
                                     onPickStop = pickStop,
                                     modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
@@ -524,13 +547,6 @@ fun LineDetailScreen(
                     }
 
                     panel.Render(bento = {
-                        val detail = rememberLineDetail(static, state.live)
-                        val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
-                        val followedBusTransition = rememberFollowedBusTransitionState(
-                            activeMode = state.panelMode,
-                            activeFollowedBusId = state.followedBusId,
-                            activeFollowedBus = activeFollowedBus,
-                        )
                         val dashLayerKey = LinePanelKey(
                             mode = if (state.panelMode == PanelMode.BUS_FOLLOW) PanelMode.BUS_FOLLOW else PanelMode.STATION_CARD,
                             followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
@@ -547,6 +563,16 @@ fun LineDetailScreen(
                             }
                             if (renderedKey.mode == PanelMode.BUS_FOLLOW) {
                                 val followedBus = followedBusTransition.busFor(renderedKey)
+                                val followModel = rememberBusFollowPanelModel(
+                                    lineDetail = detail,
+                                    followedBus = followedBus,
+                                    onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                    trackAction = followTrackAction(state, followedBus),
+                                    onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
+                                    followUpRouteName = state.selectedFollowUpRouteName,
+                                    hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
+                                    onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) },
+                                )
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -561,17 +587,10 @@ fun LineDetailScreen(
                                         )
                                     }
                                     BusFollowDashboard(
-                                        lineDetail = detail,
-                                        followedBus = followedBus,
-                                        onBack = { onEvent(LineDetailEvent.BackFromPanel) },
+                                        model = followModel,
                                         modifier = Modifier
                                             .weight(1f)
                                             .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
-                                        trackAction = followTrackAction(state, followedBus),
-                                        onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
-                                        followUpRouteName = state.selectedFollowUpRouteName,
-                                        hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
-                                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
                                     )
                                 }
                             } else {
@@ -929,6 +948,9 @@ private fun ErrorBanner(text: String, onRetry: () -> Unit) {
 private fun HeroCard(
     state: LineDetailUiState,
     static: LineStatic,
+    busListModel: BusListPanelModel,
+    busSharedOrigin: BusSharedOriginState,
+    followedBusTransition: FollowedBusTransitionState,
     onEvent: (LineDetailEvent) -> Unit,
     onPickStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -939,20 +961,6 @@ private fun HeroCard(
     val innerScrollState = rememberScrollState()
     val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val detail = rememberLineDetail(static, state.live)
-    val busSharedOrigin = rememberBusSharedOriginState()
-    val launchBusShared = rememberOnDemandSharedLauncher()
-    val latestState by rememberUpdatedState(state)
-    val latestStatic by rememberUpdatedState(static)
-    LaunchedEffect(static.line.lineId) {
-        launchBusShared.cancelPending()
-        busSharedOrigin.clear()
-    }
-    val activeFollowedBus = detail.buses.find { it.busId == state.followedBusId }
-    val followedBusTransition = rememberFollowedBusTransitionState(
-        activeMode = state.panelMode,
-        activeFollowedBusId = state.followedBusId,
-        activeFollowedBus = activeFollowedBus,
-    )
     val panelKey = LinePanelKey(
         mode = state.panelMode,
         collapsed = collapsed,
@@ -993,48 +1001,26 @@ private fun HeroCard(
                 )
 
                 PanelMode.BUS_LIST -> BusListContent(
-                    lineDetail = detail,
-                    selectedStop = state.selectedStop,
-                    onBack = {
-                        launchBusShared.cancelPending()
-                        onEvent(LineDetailEvent.BackFromPanel)
-                    },
-                    onSelectBus = { bus ->
-                        val lineId = static.line.lineId
-                        val currentBuses = latestState.live?.buses.orEmpty()
-                        val isUniqueBusId = bus.busId.isNotBlank() &&
-                            currentBuses.count { it.busId == bus.busId } == 1
-                        val key = if (isUniqueBusId) {
-                            TrackrSharedKey.BusItem(lineId, bus.busId)
-                        } else null
-                        launchBusShared(
-                            key != null,
-                            { busSharedOrigin.activate(key) },
-                            {
-                                latestState.panelMode == PanelMode.BUS_LIST &&
-                                    latestStatic.line.lineId == lineId &&
-                                    latestState.live?.buses?.any { it.busId == bus.busId } == true
-                            },
-                            { busSharedOrigin.release(key) },
-                            { onEvent(LineDetailEvent.FollowBus(bus)) },
-                        )
-                    },
+                    model = busListModel,
                     useLazyList = scrollable,
                     busSharedOrigin = busSharedOrigin,
                 )
 
                 PanelMode.BUS_FOLLOW -> {
                     val followedBus = followedBusTransition.busFor(renderedKey)
-                    BusFollowContent(
+                    val followModel = rememberBusFollowPanelModel(
                         lineDetail = detail,
                         followedBus = followedBus,
                         onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                        modifier = innerScrollModifier,
                         trackAction = followTrackAction(state, followedBus),
                         onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
                         followUpRouteName = state.selectedFollowUpRouteName,
                         hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
-                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) }
+                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) },
+                    )
+                    BusFollowContent(
+                        model = followModel,
+                        modifier = innerScrollModifier,
                     )
                 }
             }

@@ -59,99 +59,118 @@ import com.trackr.ui.motion.trackrPreActivateLineAnchor
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun DashboardFavoritesHeader(state: BusHomeUiState, hasAny: Boolean, onEvent: (BusHomeEvent) -> Unit, showCreate: Boolean) {
+internal fun DashboardFavoritesHeader(model: FavoritesHeaderModel) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(BusRes.string.bus_favorites_title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            @Composable
-            fun Group(group: FavoriteGroup?) {
-                val selected = group?.id == state.selectedGroupId
-                Row(
-                    Modifier.clip(CircleShape).background(if (selected) colors.inverseSurface else colors.surfaceContainer)
-                        .selectable(selected) { onEvent(BusHomeEvent.SelectGroup(group?.id)) }
-                        .testTag(BusHomeTags.groupChip(group?.id)).padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    group?.color?.let {
-                        SignalDot(groupAccentColor(it), Modifier.testTag(BusHomeTags.groupChipDot(group.id)))
+        Text(model.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (model.groups.size > 1) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                model.groups.forEach { group ->
+                    Row(
+                        Modifier.clip(CircleShape)
+                            .background(if (group.selected) colors.inverseSurface else colors.surfaceContainer)
+                            .selectable(group.selected, onClick = group.onClick)
+                            .testTag(BusHomeTags.groupChip(group.id))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (group.id != null && group.color != null) {
+                            SignalDot(groupAccentColor(group.color), Modifier.testTag(BusHomeTags.groupChipDot(group.id)))
+                        }
+                        Text(
+                            group.label,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = if (group.selected) colors.inverseOnSurface else colors.onSurfaceVariant,
+                        )
                     }
-                    Text(group?.name ?: stringResource(BusRes.string.bus_favorites_all),
-                        fontSize = 11.sp, lineHeight = 14.sp, color = if (selected) colors.inverseOnSurface else colors.onSurfaceVariant)
                 }
             }
-            Group(null)
-            state.favoriteGroups.forEach { Group(it) }
+        } else {
+            Row(Modifier.weight(1f)) {
+                val all = model.groups.first()
+                Row(
+                    Modifier.clip(CircleShape)
+                        .background(if (all.selected) colors.inverseSurface else colors.surfaceContainer)
+                        .selectable(all.selected, onClick = all.onClick)
+                        .testTag(BusHomeTags.groupChip(all.id))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        all.label,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        color = if (all.selected) colors.inverseOnSurface else colors.onSurfaceVariant,
+                    )
+                }
+            }
         }
-        if (showCreate) {
+        if (model.showCreate) {
             androidx.compose.material3.TextButton(
-                onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                onClick = model.onCreate,
                 modifier = Modifier.testTag("btn_home_create_route")
-            ) { Text("新建路线") }
+            ) { Text(model.createRouteLabel) }
         }
-        if (hasAny) {
-            val edit = stringResource(Res.string.action_edit)
-            InstrumentLabel("EDIT", Modifier.clickable { onEvent(BusHomeEvent.EditFavorites) }
-                .semantics { contentDescription = edit }.testTag(BusHomeTags.EDIT_FAVORITES)
-                .padding(vertical = 4.dp), size = 11)
+        if (model.showEdit) {
+            InstrumentLabel(
+                "EDIT",
+                Modifier.clickable(onClick = model.onEdit)
+                    .semantics { contentDescription = model.editLabel }
+                    .testTag(BusHomeTags.EDIT_FAVORITES)
+                    .padding(vertical = 4.dp),
+                size = 11,
+            )
         }
     }
 }
 
 /** 保留每条收藏的 key 和顺序。整站另起一行，占满全部列。 */
 internal fun LazyGridScope.dashboardFavorites(
-    rows: List<FavoriteRowUi>,
+    items: List<FavoriteItemModel>,
     compact: Boolean,
     colors: ColorScheme,
     cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
-    onEvent: (BusHomeEvent) -> Unit,
 ) {
     items(
-        items = rows, key = { it.key },
-        span = { GridItemSpan(if (it is FavoriteRowUi.Station) maxLineSpan else 1) },
+        items = items, key = { it.key },
+        span = { GridItemSpan(if (it is FavoriteItemModel.Station) maxLineSpan else 1) },
         contentType = {
             when (it) {
-                is FavoriteRowUi.Stop -> "dashboard_fav_stop"
-                is FavoriteRowUi.Route -> "dashboard_fav_route"
-                is FavoriteRowUi.Station -> "dashboard_fav_station"
+                is FavoriteItemModel.Stop -> "dashboard_fav_stop"
+                is FavoriteItemModel.Route -> "dashboard_fav_route"
+                is FavoriteItemModel.Station -> "dashboard_fav_station"
             }
         }
-    ) { row ->
-        val stopSharedKey = (row as? FavoriteRowUi.Stop)?.open?.lineId?.takeIf { originRegistry != null && it.isNotBlank() }?.let { lineId ->
-            TrackrSharedKey.LineBadge(
-                origin = SharedOrigin.HomeFavorite,
-                cityId = row.open.cityId,
-                lineId = lineId,
-                stopId = row.open.stopId,
-                instanceKey = row.key,
-            )
+    ) { item ->
+        val stopSharedKey = (item as? FavoriteItemModel.Stop)?.sharedKey
+        val onClick = when (item) {
+            is FavoriteItemModel.Stop -> item.onClick
+            is FavoriteItemModel.Route -> item.onClick
+            is FavoriteItemModel.Station -> item.onClick
         }
         val modifier = trackrAnimateItemPlacement()
             .fillMaxWidth()
             .clip(cardShape)
             .background(colors.surfaceContainer)
             .trackrPreActivateLineAnchor(stopSharedKey, originRegistry)
-            .clickable {
-                onEvent(when (row) {
-                    is FavoriteRowUi.Stop -> BusHomeEvent.OpenLine(row.open, stopSharedKey)
-                    is FavoriteRowUi.Route -> BusHomeEvent.OpenRoute(row.routeId)
-                    is FavoriteRowUi.Station -> BusHomeEvent.OpenStop(row.open)
-                })
-            }.testTag(BusHomeTags.favoriteRow(row.key))
-        if (row is FavoriteRowUi.Station) {
-            StationTile(row, modifier)
+            .clickable(onClick = onClick)
+            .testTag(BusHomeTags.favoriteRow(item.key))
+        if (item is FavoriteItemModel.Station) {
+            StationTile(item, modifier)
         } else {
             Column(
                 modifier.heightIn(min = if (compact) 145.dp else 112.dp).padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                when (row) {
-                    is FavoriteRowUi.Stop -> {
+                when (item) {
+                    is FavoriteItemModel.Stop -> {
+                        val row = item.row
                         FavoriteBusTileContent(
                             lineName = row.lineName,
                             stopName = row.stopName,
@@ -163,7 +182,7 @@ internal fun LazyGridScope.dashboardFavorites(
                                 key = stopSharedKey, originRegistry = originRegistry, clipShape = CircleShape,
                             ),
                         )
-                        (if (row.isFailed) row.arrival.big else row.warning)?.let {
+                        item.warningText?.let {
                             Text(
                                 text = it,
                                 style = MaterialTheme.typography.labelSmall,
@@ -173,12 +192,13 @@ internal fun LazyGridScope.dashboardFavorites(
                             )
                         }
                     }
-                    is FavoriteRowUi.Route -> {
+                    is FavoriteItemModel.Route -> {
+                        val row = item.row
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             InstrumentLabel("ROUTE", Modifier.weight(1f))
                             row.groupColor?.let { SignalDot(groupAccentColor(it)) }
-                            if (row.legCount > 1) InstrumentLabel("${row.legCount - 1} 换乘")
+                            item.transferLabel?.let { InstrumentLabel(it) }
                         }
                         Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             TileName(row.title)
@@ -195,9 +215,9 @@ internal fun LazyGridScope.dashboardFavorites(
                             }
                         }
                         // 收藏路线不带规划耗时，展示真实程数。
-                        if (row.legCount > 0) MatrixMetric(if (row.legCount == 1) "1 LEG" else "${row.legCount} LEGS", 22)
+                        item.legCountLabel?.let { MatrixMetric(it, 22) }
                     }
-                    is FavoriteRowUi.Station -> Unit
+                    is FavoriteItemModel.Station -> Unit
                 }
             }
         }
@@ -205,7 +225,8 @@ internal fun LazyGridScope.dashboardFavorites(
 }
 
 @Composable
-private fun StationTile(row: FavoriteRowUi.Station, modifier: Modifier) {
+private fun StationTile(item: FavoriteItemModel.Station, modifier: Modifier) {
+    val row = item.row
     Row(modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -224,8 +245,8 @@ private fun StationTile(row: FavoriteRowUi.Station, modifier: Modifier) {
             }
             when (row.status) {
                 StationStatus.Failed -> Unit
-                StationStatus.Loading -> Text(stringResource(BusRes.string.bus_station_loading))
-                StationStatus.NotFound -> Text(stringResource(BusRes.string.bus_station_not_found))
+                StationStatus.Loading -> Text(item.loadingLabel)
+                StationStatus.NotFound -> Text(item.notFoundLabel)
                 StationStatus.Ready -> Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.lines.forEachIndexed { index, line ->

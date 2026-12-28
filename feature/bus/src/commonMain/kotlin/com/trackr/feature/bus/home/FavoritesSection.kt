@@ -96,41 +96,38 @@ internal const val COLLAPSED_FAVORITES_LIMIT = 4
  * 超过 [COLLAPSED_FAVORITES_LIMIT] 条时默认折叠，底部点「展开全部 / 收起」（issue #61）。
  */
 internal fun LazyGridScope.favoritesSection(
-    state: BusHomeUiState,
+    model: FavoritesSectionModel,
     style: CollectionRenderer,
-    createInHeader: Boolean,
     compactTiles: Boolean = false,
     colors: ColorScheme,
     cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
-    onEvent: (BusHomeEvent) -> Unit
 ) {
-    val hasAny = state.favoriteItems.isNotEmpty() || state.favoriteGroups.isNotEmpty()
-    val showCityFilter = state.favoritesCurrentCityOnly || state.hasOtherCityFavorites
+    val header = model.header
 
     fullWidthItem(key = "fav_header", contentType = "section_header") {
         style.Render(bento = {
-            DashboardFavoritesHeader(state, hasAny, onEvent, showCreate = !createInHeader)
+            DashboardFavoritesHeader(header)
         }, classic = {
             SectionHeader(
-                title = stringResource(BusRes.string.bus_favorites_title),
+                title = header.title,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showCityFilter) {
+                        if (header.showCityFilter) {
                             FavoritesCityFilterToggle(
-                                currentCityOnly = state.favoritesCurrentCityOnly,
-                                onChange = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it)) }
+                                currentCityOnly = header.currentCityOnly,
+                                onChange = header.onCityFilterChange,
                             )
                         }
-                        if (!createInHeader) TextButton(
-                            onClick = { onEvent(BusHomeEvent.CreateRoute) },
+                        if (header.showCreate) TextButton(
+                            onClick = header.onCreate,
                             modifier = Modifier.testTag("btn_home_create_route")
-                        ) { Text("新建路线") }
-                        if (hasAny) {
+                        ) { Text(header.createRouteLabel) }
+                        if (header.showEdit) {
                             TextButton(
-                                onClick = { onEvent(BusHomeEvent.EditFavorites) },
+                                onClick = header.onEdit,
                                 modifier = Modifier.testTag(BusHomeTags.EDIT_FAVORITES)
-                            ) { Text(stringResource(Res.string.action_edit)) }
+                            ) { Text(header.editLabel) }
                         }
                     }
                 }
@@ -138,95 +135,70 @@ internal fun LazyGridScope.favoritesSection(
         })
     }
 
-    if (style.groupFilterInHeader && showCityFilter) {
+    if (style.groupFilterInHeader && header.showCityFilter) {
         fullWidthItem(key = "fav_cities", contentType = "fav_cities") {
-            FavoritesCityFilterToggle(state.favoritesCurrentCityOnly) {
-                onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(it))
-            }
+            FavoritesCityFilterToggle(header.currentCityOnly, header.onCityFilterChange)
         }
     }
-    if (!style.groupFilterInHeader && state.favoriteGroups.isNotEmpty()) {
+    if (!style.groupFilterInHeader && header.groups.size > 1) {
         fullWidthItem(key = "fav_chips", contentType = "fav_chips") {
-            GroupChips(state = state, onSelect = { onEvent(BusHomeEvent.SelectGroup(it)) })
+            GroupChips(groups = header.groups)
         }
     }
 
-    if (state.favoriteRows.isEmpty()) {
+    val empty = model.empty
+    if (empty != null) {
         fullWidthItem(key = "fav_empty", contentType = "empty_hint") {
-            val filteredOutByCity = state.favoritesCurrentCityOnly && state.favoriteItems.isNotEmpty() && (
-                state.selectedGroupId == null || state.favoriteItems.any { it.groupId == state.selectedGroupId }
-                )
-            val text = when {
-                state.favoriteItems.isEmpty() -> stringResource(BusRes.string.bus_favorites_empty)
-                filteredOutByCity && state.selectedGroupId == null -> stringResource(BusRes.string.bus_favorites_city_empty)
-                filteredOutByCity -> stringResource(BusRes.string.bus_favorites_group_city_empty)
-                else -> stringResource(BusRes.string.bus_favorites_group_empty)
-            }
             EmptyHint(
-                text = text,
-                action = if (filteredOutByCity) {
+                text = empty.text,
+                action = if (empty.actionLabel != null && empty.onAction != null) {
                     {
                         TextButton(
-                            onClick = { onEvent(BusHomeEvent.SetFavoritesCurrentCityOnly(false)) },
+                            onClick = empty.onAction,
                             modifier = Modifier.testTag(BusHomeTags.FAVORITES_SHOW_ALL_CITIES)
                         ) {
-                            Text(stringResource(BusRes.string.bus_favorites_show_all_cities))
+                            Text(empty.actionLabel)
                         }
                     }
                 } else null
             )
         }
     } else {
-        val totalCount = state.favoriteRows.size
-        val canCollapse = totalCount > COLLAPSED_FAVORITES_LIMIT
-        val visibleRows = if (canCollapse && !state.isFavoritesExpanded) {
-            state.favoriteRows.take(COLLAPSED_FAVORITES_LIMIT)
-        } else {
-            state.favoriteRows
-        }
-
         style.appendItems(bento = {
-            dashboardFavorites(visibleRows, compactTiles, colors, cardShape, originRegistry, onEvent)
+            dashboardFavorites(model.visibleItems, compactTiles, colors, cardShape, originRegistry)
         }, classic = {
             items(
-                items = visibleRows,
+                items = model.visibleItems,
                 key = { it.key },
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = {
                     when (it) {
-                        is FavoriteRowUi.Stop -> "fav_stop"
-                        is FavoriteRowUi.Route -> "fav_route"
-                        is FavoriteRowUi.Station -> "fav_station"
+                        is FavoriteItemModel.Stop -> "fav_stop"
+                        is FavoriteItemModel.Route -> "fav_route"
+                        is FavoriteItemModel.Station -> "fav_station"
                     }
                 },
-            ) { row ->
+            ) { item ->
                 Box(trackrAnimateItemPlacement()) {
-                    when (row) {
-                        is FavoriteRowUi.Stop -> FavoriteStopRow(
-                            row = row,
+                    when (item) {
+                        is FavoriteItemModel.Stop -> FavoriteStopRow(
+                            item = item,
                             originRegistry = originRegistry,
-                            onClick = { sharedKey -> onEvent(BusHomeEvent.OpenLine(row.open, sharedKey)) }
                         )
-                        is FavoriteRowUi.Route -> FavoriteRouteRow(
-                            row = row,
-                            onClick = { onEvent(BusHomeEvent.OpenRoute(row.routeId)) }
-                        )
-                        is FavoriteRowUi.Station -> FavoriteStationRow(
-                            row = row,
-                            onClick = { onEvent(BusHomeEvent.OpenStop(row.open)) }
-                        )
+                        is FavoriteItemModel.Route -> FavoriteRouteRow(item = item)
+                        is FavoriteItemModel.Station -> FavoriteStationRow(item = item)
                     }
                 }
             }
         })
 
-        if (canCollapse) {
+        if (model.canCollapse) {
             fullWidthItem(key = "fav_expand_toggle", contentType = "fav_expand_toggle") {
                 SectionExpandToggle(
-                    expanded = state.isFavoritesExpanded,
-                    hiddenCount = totalCount - COLLAPSED_FAVORITES_LIMIT,
+                    expanded = model.isExpanded,
+                    hiddenCount = model.hiddenCount,
                     tag = BusHomeTags.FAVORITES_EXPAND_TOGGLE,
-                    onClick = { onEvent(BusHomeEvent.ToggleFavoritesExpanded) }
+                    onClick = model.onToggleExpanded
                 )
             }
         }
@@ -336,7 +308,7 @@ internal fun SectionExpandToggle(
 }
 
 @Composable
-private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
+private fun GroupChips(groups: List<FavoritesGroupChipModel>) {
     val dimens = TrackrTheme.dimens
     Row(
         modifier = Modifier
@@ -345,29 +317,23 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
             .padding(horizontal = dimens.screenPadding),
         horizontalArrangement = Arrangement.spacedBy(dimens.spaceS)
     ) {
-        FilterChip(
-            selected = state.selectedGroupId == null,
-            onClick = { onSelect(null) },
-            label = { Text(stringResource(BusRes.string.bus_favorites_all)) },
-            modifier = Modifier.testTag(BusHomeTags.groupChip(null))
-        )
-        state.favoriteGroups.forEach { group ->
+        groups.forEach { group ->
             FilterChip(
-                selected = state.selectedGroupId == group.id,
-                onClick = { onSelect(group.id) },
-                label = { Text(group.name) },
+                selected = group.selected,
+                onClick = group.onClick,
+                label = { Text(group.label) },
                 // 设了颜色的分组前面一个色点，和下面卡片左边的色条对得上
-                leadingIcon = group.color?.let { color ->
+                leadingIcon = if (group.id != null && group.color != null) {
                     {
                         Box(
                             modifier = Modifier
                                 .size(GroupDotSize)
                                 .clip(CircleShape)
-                                .background(groupAccentColor(color))
+                                .background(groupAccentColor(group.color))
                                 .testTag(BusHomeTags.groupChipDot(group.id))
                         )
                     }
-                },
+                } else null,
                 modifier = Modifier.testTag(BusHomeTags.groupChip(group.id))
             )
         }
@@ -377,28 +343,18 @@ private fun GroupChips(state: BusHomeUiState, onSelect: (String?) -> Unit) {
 /** 收藏的车：标准单列为「线路号 | 站名与方向 | 到站」 */
 @Composable
 private fun FavoriteStopRow(
-    row: FavoriteRowUi.Stop,
+    item: FavoriteItemModel.Stop,
     originRegistry: SharedOriginRegistry? = null,
-    onClick: (TrackrSharedKey.LineBadge?) -> Unit,
 ) {
+    val row = item.row
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
-    val sharedKey = row.open.lineId.takeIf { originRegistry != null && it.isNotBlank() }?.let { lineId ->
-        TrackrSharedKey.LineBadge(
-            origin = SharedOrigin.HomeFavorite,
-            cityId = row.open.cityId,
-            lineId = lineId,
-            stopId = row.open.stopId,
-            instanceKey = row.key,
-        )
-    }
-    val handleClick = { onClick(sharedKey) }
     val badgeModifier = Modifier.trackrLineOriginSharedBounds(
-        key = sharedKey,
+        key = item.sharedKey,
         originRegistry = originRegistry,
         clipShape = MaterialTheme.shapes.small,
     )
-    RowCard(onClick = handleClick, testTag = tag, accent = accent) {
+    RowCard(onClick = item.onClick, testTag = tag, accent = accent) {
         FavoriteBusRowContent(row.lineName, row.boardText, row.direction, row.arrival, badgeModifier)
     }
 }
@@ -408,11 +364,12 @@ private fun FavoriteStopRow(
  * 整行点开站点页（停在默认站台）。
  */
 @Composable
-private fun FavoriteStationRow(row: FavoriteRowUi.Station, onClick: () -> Unit) {
+private fun FavoriteStationRow(item: FavoriteItemModel.Station) {
+    val row = item.row
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
-    RowCard(onClick = onClick, testTag = tag, accent = accent) {
-        StationBadge(muted = row.status == StationStatus.NotFound)
+    RowCard(onClick = item.onClick, testTag = tag, accent = accent) {
+        StationBadge(muted = row.status == StationStatus.NotFound, contentDescription = item.stationIconLabel)
         Spacer(modifier = Modifier.width(TrackrTheme.dimens.spaceM))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -434,8 +391,8 @@ private fun FavoriteStationRow(row: FavoriteRowUi.Station, onClick: () -> Unit) 
             when (row.status) {
                 StationStatus.Failed -> Unit
                 StationStatus.Ready -> StationLinesText(row.lines)
-                StationStatus.Loading -> SubText(stringResource(BusRes.string.bus_station_loading))
-                StationStatus.NotFound -> SubText(stringResource(BusRes.string.bus_station_not_found))
+                StationStatus.Loading -> SubText(item.loadingLabel)
+                StationStatus.NotFound -> SubText(item.notFoundLabel)
             }
         }
         row.arrival?.let { arrival ->
@@ -488,7 +445,11 @@ private fun SubText(text: String) {
 
 /** 收藏的站的徽标：绿底图钉，和蓝色线路号、路线图标区分开；站查不到时灰色 */
 @Composable
-internal fun StationBadge(muted: Boolean = false, modifier: Modifier = Modifier) {
+internal fun StationBadge(
+    muted: Boolean = false,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = if (muted) MaterialTheme.colorScheme.surfaceVariant else TrackrTheme.colors.goContainer,
@@ -498,7 +459,7 @@ internal fun StationBadge(muted: Boolean = false, modifier: Modifier = Modifier)
         Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = vectorResource(Res.drawable.ic_place),
-                contentDescription = stringResource(BusRes.string.bus_station_icon),
+                contentDescription = contentDescription ?: stringResource(BusRes.string.bus_station_icon),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -507,10 +468,11 @@ internal fun StationBadge(muted: Boolean = false, modifier: Modifier = Modifier)
 
 /** 收藏的路线：「家 → 公司」「325 › 19 · 换乘 1 次」 */
 @Composable
-private fun FavoriteRouteRow(row: FavoriteRowUi.Route, onClick: () -> Unit) {
+private fun FavoriteRouteRow(item: FavoriteItemModel.Route) {
+    val row = item.row
     val accent = row.groupColor?.let { groupAccentColor(it) }
     val tag = BusHomeTags.favoriteRow(row.key)
-    RowCard(onClick = onClick, testTag = tag, accent = accent) {
+    RowCard(onClick = item.onClick, testTag = tag, accent = accent) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = row.title, style = MaterialTheme.typography.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (row.linesText.isNotBlank()) {

@@ -11,7 +11,15 @@
     <string name="bus_city_located_name">定位: %1$s</string>
     <string name="bus_city_selected_name">已选: %1$s</string>
     <string name="bus_city_province_count">%1$s · 共 %2$s 城</string>
+    <string name="bus_city_offline">离线</string>
+    <string name="bus_city_directory_title">选择城市</string>
+    <string name="bus_city_directory_subtitle">CITY DIRECTORY · %1$s CITIES</string>
+    <string name="bus_city_directory_search_hint">搜索城市名、拼音或省份…</string>
+    <string name="bus_city_directory_results">RESULTS · %1$s 个结果</string>
+    <string name="bus_city_hot_title">HOT · 热门城市</string>
+    <string name="bus_city_recent_title">RECENT · 最近切换</string>
     <string name="bus_home_switch_city">换城市</string>
+    <string name="bus_home_create_route">新建路线</string>
     <string name="bus_home_settings">设置</string>
     <string name="bus_home_search_hint">搜线路、车站</string>
     <!-- 定位失败的三种原因（issue #34）：文案要指清楚该去哪开，别都写「定位不可用」 -->
@@ -36,6 +44,7 @@
     <string name="bus_favorites_expand">展开全部（还有 %1$s 条）</string>
     <string name="bus_favorites_collapse">收起</string>
     <string name="bus_favorites_all">全部</string>
+    <string name="bus_route_transfer_count">%1$s 换乘</string>
     <string name="bus_nearby_title">附近</string>
     <string name="bus_nearby_empty">附近 1 公里内没找到公交站</string>
     <string name="bus_city_lines_title">本城线路</string>

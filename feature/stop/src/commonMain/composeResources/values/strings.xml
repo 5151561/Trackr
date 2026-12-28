@@ -13,6 +13,14 @@
     <string name="stop_boarded_kicker">只追坐上的这辆</string>
     <string name="stop_first_arrives">%1$s 先到</string>
     <string name="stop_add_line">再加一条</string>
+    <string name="stop_watch_add_chip">+ 加一条</string>
+    <string name="stop_watch_status_auto_board">自动判定上车 · 也可手动确认</string>
+    <string name="stop_on_board_badge">ON BOARD · 已上车</string>
+    <string name="stop_no_lines_badge">NO LINES · 暂无线路</string>
+    <string name="stop_lines_header_selecting">PICK LINES · 点击勾选</string>
+    <string name="stop_lines_header_all">ALL LINES · 本站全部线路</string>
+    <string name="stop_lines_header_count">LINES · %1$s 条线路</string>
+    <string name="stop_line_missing_order_hint">缺站序 · 暂不可一起等</string>
     <!-- 收藏整个站（issue #47） -->
     <string name="stop_favorite_station">收藏这个站</string>
     <string name="stop_unfavorite_station">取消收藏这个站</string>

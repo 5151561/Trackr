@@ -76,7 +76,7 @@ internal fun ArrivalUi.readout(short: Boolean = false): String {
 }
 
 @Composable
-internal fun DashboardTopBar(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardTopBar(model: HomeHeaderModel) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().background(colors.background)
@@ -88,77 +88,73 @@ internal fun DashboardTopBar(state: BusHomeUiState, onEvent: (BusHomeEvent) -> U
         Box(Modifier.weight(1f)) {
             Row(
                 Modifier.heightIn(min = 44.dp).clip(CircleShape).background(colors.surface)
-                    .clickable { onEvent(BusHomeEvent.OpenCityPicker) }.testTag(BusHomeTags.CITY_TITLE)
+                    .clickable(onClick = model.onCityClick).testTag(BusHomeTags.CITY_TITLE)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SignalDot()
-                Text(state.currentCity.cityName, Modifier.weight(1f, fill = false), fontSize = 18.sp,
+                Text(model.cityName, Modifier.weight(1f, fill = false), fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(vectorResource(Res.drawable.ic_chevron_right), stringResource(BusRes.string.bus_home_switch_city),
+                Icon(vectorResource(Res.drawable.ic_chevron_right), model.switchCityLabel,
                     Modifier.size(18.dp).rotate(90f), tint = colors.onSurfaceVariant)
             }
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(colors.surface)
-            .clickable { onEvent(BusHomeEvent.CreateRoute) }.testTag("btn_home_create_route"), Alignment.Center) {
-            Icon(vectorResource(Res.drawable.ic_plus), "新建路线", Modifier.size(20.dp))
+            .clickable(onClick = model.onCreateRouteClick).testTag("btn_home_create_route"), Alignment.Center) {
+            Icon(vectorResource(Res.drawable.ic_plus), model.createRouteLabel, Modifier.size(20.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(colors.surface)
-            .clickable { onEvent(BusHomeEvent.OpenSearch) }.testTag(BusHomeTags.SEARCH), Alignment.Center) {
-            Icon(vectorResource(Res.drawable.ic_search), stringResource(BusRes.string.bus_home_search_hint), Modifier.size(20.dp))
+            .clickable(onClick = model.onSearchClick).testTag(BusHomeTags.SEARCH), Alignment.Center) {
+            Icon(vectorResource(Res.drawable.ic_search), model.searchHint, Modifier.size(20.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(colors.surface)
-            .clickable { onEvent(state.locationIssue?.actionEvent ?: BusHomeEvent.RetryLocation) }
+            .clickable(onClick = model.onLocateClick)
             .testTag(BusHomeTags.LOCATE), Alignment.Center) {
-            Icon(vectorResource(Res.drawable.ic_my_location),
-                stringResource(state.locationIssue?.actionRes ?: Res.string.action_relocate), Modifier.size(20.dp))
+            Icon(vectorResource(Res.drawable.ic_my_location), model.locateLabel, Modifier.size(20.dp))
         }
     }
 }
 
 /**
- * Nothing OS 首页追踪区：
- * - 单线路 / 路线 / 仅剩 1 条线的一起等：全宽反色黑底大卡 [DashboardTrackingCard]。
- * - 多条线的「一起等」（同一 [TrackingCardUi.sessionId] 且 [TrackingCardUi.watchLineId] 非空）：
- *   最先到的 1 条占全宽黑底大磁贴 [DashboardWatchHeroCard]，其余按 2 列白色小磁贴 [DashboardWatchMiniTile] 排列。
+ * Nothing OS 首页追踪区：消费已分组的纯展示模型 [HomeTrackingItemModel]。
  */
 internal fun LazyGridScope.dashboardTrackingItems(
-    cards: List<TrackingCardUi>,
-    onEvent: (BusHomeEvent) -> Unit,
+    items: List<HomeTrackingItemModel>,
 ) {
-    if (cards.isEmpty()) return
-    // 按出现顺序分组：同 sessionId 的一起等合并为一组，其余保持独立
-    val groups = mutableListOf<List<TrackingCardUi>>()
-    val watchIndexBySession = mutableMapOf<String, Int>()
-    for (card in cards) {
-        if (card.watchLineId != null) {
-            val existing = watchIndexBySession[card.sessionId]
-            if (existing != null) {
-                groups[existing] = groups[existing] + card
-            } else {
-                watchIndexBySession[card.sessionId] = groups.size
-                groups += listOf(card)
+    for (item in items) {
+        when (item) {
+            is HomeTrackingItemModel.Single -> fullWidthItem(key = item.card.key, contentType = "tracking") {
+                DashboardTrackingCard(
+                    card = item.card,
+                    endLabel = item.endLabel,
+                    filledDots = item.bentoFilledDots,
+                    onOpen = item.onOpen,
+                    onStop = item.onStop,
+                )
             }
-        } else {
-            groups += listOf(card)
-        }
-    }
-    for (group in groups) {
-        if (group.size == 1 || group.first().watchLineId == null) {
-            val card = group.first()
-            fullWidthItem(key = card.key, contentType = "tracking") {
-                DashboardTrackingCard(card, onEvent)
-            }
-        } else {
-            // 会话已由 WatchTogetherTracker.sortByArrival 按结构化车况稳定排序。
-            val hero = group.first()
-            val rest = group.drop(1)
-            fullWidthItem(key = "watch_hero:${hero.sessionId}:${hero.watchLineId}", contentType = "tracking_watch_hero") {
-                DashboardWatchHeroCard(card = hero, watchCount = group.size, onEvent = onEvent)
-            }
-            items(items = rest, key = { it.key }, contentType = { "tracking_watch_tile" }) { mini ->
-                DashboardWatchMiniTile(card = mini, onEvent = onEvent)
+            is HomeTrackingItemModel.WatchGroup -> {
+                fullWidthItem(
+                    key = "watch_hero:${item.hero.sessionId}:${item.hero.watchLineId}",
+                    contentType = "tracking_watch_hero",
+                ) {
+                    DashboardWatchHeroCard(
+                        card = item.hero,
+                        watchCount = item.watchCount,
+                        endLabel = item.endLabel,
+                        filledDots = item.heroFilledDots,
+                        onOpen = { item.onOpenCard(item.hero) },
+                        onStopAll = item.onStopAll,
+                    )
+                }
+                items(items = item.rest, key = { it.key }, contentType = { "tracking_watch_tile" }) { mini ->
+                    DashboardWatchMiniTile(
+                        card = mini,
+                        endLabel = item.endLabel,
+                        onOpen = { item.onOpenCard(mini) },
+                        onRemove = { mini.watchLineId?.let(item.onRemoveLine) ?: item.onStopAll() },
+                    )
+                }
             }
         }
     }
@@ -168,13 +164,15 @@ internal fun LazyGridScope.dashboardTrackingItems(
 private fun DashboardWatchHeroCard(
     card: TrackingCardUi,
     watchCount: Int,
-    onEvent: (BusHomeEvent) -> Unit,
+    endLabel: String,
+    filledDots: Int,
+    onOpen: () -> Unit,
+    onStopAll: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = colors.inverseOnSurface
     val muted = ink.copy(alpha = 0.62f)
     val stops = card.stopsRemaining
-    val end = stringResource(Res.string.action_end)
     val large = LocalDensity.current.fontScale > 1.25f
     val readout = card.arrival.readout()
     val headerLabel = if (card.stopName.isNotBlank()) "WATCHING $watchCount · ${card.stopName}" else "WATCHING $watchCount LINES"
@@ -185,7 +183,7 @@ private fun DashboardWatchHeroCard(
         else -> card.detail
     }
     Surface(
-        onClick = { onEvent(BusHomeEvent.OpenLine(card.open)) },
+        onClick = onOpen,
         shape = RoundedCornerShape(28.dp),
         color = colors.inverseSurface,
         contentColor = ink,
@@ -243,7 +241,7 @@ private fun DashboardWatchHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     TrackrProximityDots(
-                        filledCount = if (stops < 0) 0 else (6 - stops).coerceIn(1, 5),
+                        filledCount = filledDots,
                         dotSize = 8.dp,
                         accentColor = colors.secondary,
                         activeColor = ink,
@@ -253,8 +251,8 @@ private fun DashboardWatchHeroCard(
                         "END",
                         Modifier.clip(CircleShape)
                             .background(ink.copy(alpha = 0.09f))
-                            .clickable { onEvent(BusHomeEvent.StopTracking(card.sessionId, null)) }
-                            .semantics { contentDescription = end }
+                            .clickable(onClick = onStopAll)
+                            .semantics { contentDescription = endLabel }
                             .testTag(BusHomeTags.STOP_TRACKING)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         ink,
@@ -268,12 +266,13 @@ private fun DashboardWatchHeroCard(
 @Composable
 private fun DashboardWatchMiniTile(
     card: TrackingCardUi,
-    onEvent: (BusHomeEvent) -> Unit,
+    endLabel: String,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val end = stringResource(Res.string.action_end)
     val readout = card.arrival.readout()
     val stopsText = when {
         card.stopsRemaining == 0 -> "NOW"
@@ -286,7 +285,7 @@ private fun DashboardWatchMiniTile(
             .fillMaxWidth()
             .clip(cardShape)
             .background(colors.surfaceContainer)
-            .clickable { onEvent(BusHomeEvent.OpenLine(card.open)) }
+            .clickable(onClick = onOpen)
             .testTag(BusHomeTags.TRACKING_CARD)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -329,8 +328,8 @@ private fun DashboardWatchMiniTile(
                     .size(26.dp)
                     .clip(CircleShape)
                     .background(colors.background)
-                    .clickable { onEvent(BusHomeEvent.StopTracking(card.sessionId, card.watchLineId)) }
-                    .semantics { contentDescription = end }
+                    .clickable(onClick = onRemove)
+                    .semantics { contentDescription = endLabel }
                     .testTag(BusHomeTags.STOP_TRACKING),
                 contentAlignment = Alignment.Center,
             ) {
@@ -346,17 +345,22 @@ private fun DashboardWatchMiniTile(
 }
 
 @Composable
-internal fun DashboardTrackingCard(card: TrackingCardUi, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardTrackingCard(
+    card: TrackingCardUi,
+    endLabel: String,
+    filledDots: Int,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val ink = colors.inverseOnSurface
     val muted = ink.copy(alpha = 0.62f)
     val stops = card.stopsRemaining
     val context = card.showJourneyContext || card.stopName.isBlank()
-    val end = stringResource(Res.string.action_end)
     val large = LocalDensity.current.fontScale > 1.25f
     val readout = card.arrival.readout()
     Surface(
-        onClick = { onEvent(BusHomeEvent.OpenLine(card.open)) },
+        onClick = onOpen,
         shape = RoundedCornerShape(28.dp), color = colors.inverseSurface, contentColor = ink,
         modifier = Modifier.fillMaxWidth().testTag(BusHomeTags.TRACKING_CARD)
     ) {
@@ -400,13 +404,13 @@ internal fun DashboardTrackingCard(card: TrackingCardUi, onEvent: (BusHomeEvent)
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TrackrProximityDots(
-                        filledCount = if (stops < 0) 0 else (6 - stops).coerceIn(1, 5),
+                        filledCount = filledDots,
                         dotSize = 8.dp, accentColor = colors.secondary, activeColor = ink
                     )
                     InstrumentLabel(card.direction, Modifier.weight(1f), muted)
                     InstrumentLabel("END", Modifier.clip(CircleShape).background(ink.copy(alpha = .09f))
-                        .clickable { onEvent(BusHomeEvent.StopTracking(card.sessionId, card.watchLineId)) }
-                        .semantics { contentDescription = end }.testTag(BusHomeTags.STOP_TRACKING)
+                        .clickable(onClick = onStop)
+                        .semantics { contentDescription = endLabel }.testTag(BusHomeTags.STOP_TRACKING)
                         .padding(horizontal = 12.dp, vertical = 4.dp), ink)
                 }
             }
@@ -418,21 +422,16 @@ internal fun distanceLabel(meters: Int): String = if (meters < 1000) "${meters}M
     "${meters / 1000}.${meters / 100 % 10}KM"
 
 @Composable
-internal fun DashboardShortcuts(
-    state: BusHomeUiState,
-    onEvent: (BusHomeEvent) -> Unit,
-    showQuickPay: Boolean,
-    showNearest: Boolean,
-) {
-    val nearest = remember(state.nearbyCards) { state.nearbyCards.minByOrNull { it.distanceMeters ?: Int.MAX_VALUE } }
+internal fun DashboardShortcuts(model: DashboardShortcutsModel) {
+    val nearest = model.nearest
     val colors = MaterialTheme.colorScheme
     val cornerRadius = TrackrTheme.specs.surface.cardCornerRadius
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val shortcuts: @Composable (Modifier) -> Unit = { tile ->
-        if (showQuickPay) {
+        if (model.showQuickPay) {
             Row(
                 tile.clip(shape).background(colors.surfaceContainer)
-                    .clickable { onEvent(BusHomeEvent.TransitCodeClicked) }.testTag(BusHomeTags.QUICK_PAY)
+                    .clickable(onClick = model.onQuickPayClick).testTag(BusHomeTags.QUICK_PAY)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -440,16 +439,16 @@ internal fun DashboardShortcuts(
                     TrackrTheme.icons.Qr(null, tint = colors.inverseOnSurface, size = 20.dp)
                 }
                 Column {
-                    Text(stringResource(Res.string.transit_code), fontWeight = FontWeight.Medium,
+                    Text(model.transitCodeLabel, fontWeight = FontWeight.Medium,
                         fontSize = 14.sp, lineHeight = 20.sp)
                     InstrumentLabel("QUICK PAY")
                 }
             }
         }
-        if (showNearest && nearest != null) {
+        if (nearest != null) {
             Row(
                 tile.heightIn(min = 76.dp).clip(shape).background(colors.surfaceVariant)
-                    .clickable { onEvent(BusHomeEvent.OpenStop(nearest.open)) }.testTag(BusHomeTags.NEAREST)
+                    .clickable(onClick = nearest.onOpen).testTag(BusHomeTags.NEAREST)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -458,7 +457,7 @@ internal fun DashboardShortcuts(
                     Text(nearest.name, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                nearest.distanceMeters?.let { MatrixMetric(distanceLabel(it), 20) }
+                nearest.distanceLabel?.let { MatrixMetric(it, 20) }
             }
         }
     }

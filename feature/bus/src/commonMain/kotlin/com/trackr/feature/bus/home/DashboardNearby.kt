@@ -42,15 +42,15 @@ import com.trackr.ui.motion.trackrLineOriginSharedBounds
 private val NearbyLineRowShape = RoundedCornerShape(18.dp)
 
 @Composable
-internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent) -> Unit) {
+internal fun DashboardNearbyHeader(model: NearbyHeaderModel) {
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp).testTag(BusHomeTags.NEARBY_HEADER),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("附近站点", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        if (state.nearbyCards.isNotEmpty()) {
-            val sorted = state.sortNearbyByArrival
-            LineSortToggle(sorted, { onEvent(BusHomeEvent.SetNearbySortByArrival(it)) }) { label, openMenu ->
+        Text(model.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (model.showSort) {
+            val sorted = model.sortByArrival
+            LineSortToggle(sorted, model.onSortChange) { label, openMenu ->
                 InstrumentLabel(
                     if (sorted) "SORT · ARRIVAL" else "SORT · DEFAULT",
                     Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
@@ -66,8 +66,7 @@ internal fun DashboardNearbyHeader(state: BusHomeUiState, onEvent: (BusHomeEvent
 
 @Composable
 internal fun DashboardNearbyStop(
-    stop: NearbyStopUi,
-    onEvent: (BusHomeEvent) -> Unit,
+    stop: NearbyStopModel,
     colors: ColorScheme = MaterialTheme.colorScheme,
     cardShape: Shape? = null,
     modifier: Modifier = Modifier,
@@ -83,50 +82,28 @@ internal fun DashboardNearbyStop(
             .background(colors.surfaceContainer).testTag(BusHomeTags.nearbyStop(stop.key)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val info = remember(stop.distanceMeters, stop.lines.size, stop.subway) {
-            BusHomeMapper.joinDot(
-                stop.distanceMeters?.let(::distanceLabel).orEmpty(),
-                when (stop.lines.size) {
-                    0 -> ""
-                    1 -> "1 LINE"
-                    else -> "${stop.lines.size} LINES"
-                },
-                stop.subway
-            )
-        }
-        val header = Modifier.fillMaxWidth().clickable { onEvent(BusHomeEvent.OpenStop(stop.open)) }.padding(bottom = 4.dp)
+        val header = Modifier.fillMaxWidth().clickable(onClick = stop.onOpenStop).padding(bottom = 4.dp)
         if (wideText) {
             Column(header) {
                 TileName(stop.name)
-                InstrumentLabel(info)
+                InstrumentLabel(stop.infoLabel)
             }
         } else {
             Row(header, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TileName(stop.name, Modifier.weight(1f))
-                InstrumentLabel(info, Modifier.widthIn(max = 155.dp))
+                InstrumentLabel(stop.infoLabel, Modifier.widthIn(max = 155.dp))
             }
         }
         stop.lines.forEach { line ->
             val metric = line.arrival.readout()
             val stacked = metric.length > 7 || line.lineName.length > 6
-            val sharedKey = line.open.lineId.takeIf { originRegistry?.denseListsEnabled == true && it.isNotBlank() }?.let { lineId ->
-                TrackrSharedKey.LineBadge(
-                    origin = SharedOrigin.HomeNearby,
-                    cityId = line.open.cityId,
-                    lineId = lineId,
-                    stopId = line.open.stopId,
-                    instanceKey = "${stop.key}:$lineId",
-                )
-            }
             val badgeModifier = Modifier.trackrLineOriginSharedBounds(
-                key = sharedKey,
+                key = line.sharedKey,
                 originRegistry = originRegistry,
                 clipShape = CircleShape,
             )
             val rowModifier = Modifier.fillMaxWidth().clip(NearbyLineRowShape).background(colors.background)
-                .clickable {
-                    onEvent(BusHomeEvent.OpenLine(line.open, sharedKey))
-                }
+                .clickable(onClick = line.onClick)
                 .padding(horizontal = 14.dp, vertical = 7.5.dp)
             val content: @Composable RowScope.() -> Unit = {
                 TileBadge(line.lineName, colors.inverseSurface, colors.inverseOnSurface, modifier = badgeModifier)
