@@ -193,7 +193,8 @@ class LineDetailViewModelTest {
         boardStopName: String = "",
         alightStopName: String = "",
         cityName: String = "",
-        cityCode: String = ""
+        cityCode: String = "",
+        favorites: com.trackr.core.data.repository.FavoritesRepository = fakeRepository.favoritesRepo
     ): LineDetailViewModel {
         return LineDetailViewModel(
             cityId = cityId,
@@ -206,7 +207,7 @@ class LineDetailViewModelTest {
             entryBoardStopName = boardStopName,
             entryAlightStopName = alightStopName,
             settings = fakeRepository.settings,
-            favorites = fakeRepository.favoritesRepo,
+            favorites = favorites,
             realtime = realtime,
             reminderRepository = reminders,
             trackingRepository = trackingRepository,
@@ -1296,5 +1297,44 @@ class LineDetailViewModelTest {
         viewModel.switchOppositeDirection()
         testScheduler.runCurrent()
         assertTrue(counting.lineDetailCities.all { it.cityId == "051" })
+    }
+
+    @Test
+    fun toggleFavoriteAndMoveGroup_whenRepositoryThrows_doesNotFlipStateOrShowFakeSuccess() = runTest(main.dispatcher) {
+        val failingFavorites = object : com.trackr.core.data.repository.FavoritesRepository by fakeRepository.favoritesRepo {
+            var failToggle = true
+            var failSetGroup = true
+
+            override suspend fun toggleFavorite(item: FavoriteStationLine): Boolean {
+                if (failToggle) error("disk full")
+                return fakeRepository.favoritesRepo.toggleFavorite(item)
+            }
+
+            override suspend fun setGroup(key: String, groupId: String?): Boolean {
+                if (failSetGroup) error("disk full")
+                return fakeRepository.favoritesRepo.setGroup(key, groupId)
+            }
+        }
+        val group = FavoriteGroup(id = "work", name = "上班", sortOrder = 0)
+        fakeRepository.favoritesRepo.createGroup(group.name)
+
+        val viewModel = createViewModel(targetOrder = 2, favorites = failingFavorites)
+        testScheduler.runCurrent()
+        assertFalse(viewModel.uiState.value.isFavorite)
+
+        viewModel.toggleFavoriteStop()
+        testScheduler.runCurrent()
+        assertFalse(viewModel.uiState.value.isFavorite)
+        assertEquals("收藏保存失败，请重试", viewModel.uiState.value.userMessages.lastOrNull()?.text)
+
+        // 先成功收藏，再让改分组失败
+        failingFavorites.failToggle = false
+        viewModel.toggleFavoriteStop()
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.isFavorite)
+
+        viewModel.moveFavoriteToGroup(fakeRepository.favoritesRepo.favoriteGroups.value.first().id)
+        testScheduler.runCurrent()
+        assertEquals("分组修改失败，请重试", viewModel.uiState.value.userMessages.lastOrNull()?.text)
     }
 }

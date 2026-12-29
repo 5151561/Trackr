@@ -221,4 +221,79 @@ class FavoritesEditViewModelTest {
         assertNull(groupRepository.getGroupById("legacy_commute_2")?.customGroupId)
         assertEquals(3, groupRepository.groups.value.size)
     }
+
+    @Test
+    fun allMutations_whenRepositoryThrows_doNotCrashAndEmitMessages() = runTest(main.dispatcher) {
+        val failingFavorites = object : com.trackr.core.data.repository.FavoritesRepository by favorites {
+            override suspend fun createGroup(name: String, color: com.trackr.core.model.GroupColor?) = error("write failed")
+            override suspend fun setGroupColor(groupId: String, color: com.trackr.core.model.GroupColor?) = error("write failed")
+            override suspend fun renameGroup(groupId: String, newName: String) = error("write failed")
+            override suspend fun deleteGroup(groupId: String) = error("write failed")
+            override suspend fun reorderGroups(groupIds: List<String>) = error("write failed")
+            override suspend fun move(keys: List<String>) = error("write failed")
+            override suspend fun setGroup(key: String, groupId: String?) = error("write failed")
+            override suspend fun removeFavorite(id: String) = error("write failed")
+            override suspend fun removeRoute(routeId: String) = error("write failed")
+            override suspend fun removeStation(id: String) = error("write failed")
+        }
+        selection.select(workGroup.id)
+        val viewModel = FavoritesEditViewModel(
+            favorites = failingFavorites,
+            selection = selection,
+            dataFix = null,
+            ioDispatcher = main.dispatcher,
+            enableAutoMigration = false
+        )
+
+        viewModel.createFavoriteGroup("新组")
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        viewModel.setFavoriteGroupColor(workGroup.id, com.trackr.core.model.GroupColor.Preset.GREEN)
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        viewModel.renameFavoriteGroup(workGroup.id, "改名")
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        viewModel.deleteFavoriteGroup(workGroup.id)
+        testScheduler.runCurrent()
+        assertEquals("删除失败，请重试", viewModel.userMessages.value.last().text)
+        // 删除失败不应清空选中分组
+        assertEquals(workGroup.id, selection.selectedFavoriteGroupId.value)
+
+        viewModel.reorderFavoriteGroups(listOf(homeGroup.id, workGroup.id))
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        viewModel.moveItems(listOf("route_r1", "stop_a"))
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        viewModel.setItemGroup("stop_a", homeGroup.id)
+        testScheduler.runCurrent()
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.last().text)
+
+        listOf("stop_a", "route_r1", "station_s1").forEach { key ->
+            val before = viewModel.userMessages.value.size
+            viewModel.removeItem(key)
+            testScheduler.runCurrent()
+            assertEquals(before + 1, viewModel.userMessages.value.size)
+            assertEquals("删除失败，请重试", viewModel.userMessages.value.last().text)
+        }
+    }
+
+    @Test
+    fun runDataMigration_whenDataFixThrows_doesNotCrashAndEmitsMessage() = runTest(main.dispatcher) {
+        val throwingFlags = object : LocalMigrationFlags {
+            override suspend fun favoritesGroupMigrationVersion(): Int = error("prefs unavailable")
+            override suspend fun setFavoritesGroupMigrationVersion(version: Int) = error("prefs unavailable")
+        }
+        val viewModel = createViewModel(migrationFlags = throwingFlags, enableAutoMigration = false)
+        viewModel.runDataMigrationIfNeeded().join()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("保存失败，请重试", viewModel.userMessages.value.single().text)
+    }
 }

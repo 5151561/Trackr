@@ -669,4 +669,96 @@ class RouteDetailViewModelTest {
         assertEquals(listOf("L15"), picker.suggestions.map { it.candidate.lineId })
         assertEquals(0, picker.suggestions[0].candidate.toStopOrder)
     }
+
+    @Test
+    fun repositoryWrites_whenThrowing_doNotCrashAndEmitTrackingMessage() = runTest(main.dispatcher) {
+        val group = TransitGroup(
+            id = "tg_fail",
+            name = "上班路线",
+            legs = listOf(
+                TransitLeg(
+                    legIndex = 0,
+                    fromStopName = "甲站",
+                    toStopName = "乙站",
+                    candidateLines = listOf(
+                        CandidateLine(
+                            cityId = "033",
+                            cityName = "杭州",
+                            lineId = "L1",
+                            lineName = "1路",
+                            fromStopOrder = 1,
+                            toStopOrder = 4
+                        )
+                    )
+                )
+            )
+        )
+        groupRepository.addGroup(group)
+        testScheduler.runCurrent()
+
+        val failingRepo = object : com.trackr.data.repository.IRouteGroupRepository by groupRepository {
+            override suspend fun updateGroup(group: TransitGroup) = error("write failed")
+            override suspend fun addCandidateLineToLeg(groupId: String, legIndex: Int, candidateLine: CandidateLine) = error("write failed")
+            override suspend fun saveOrConvertTemporaryGroup(
+                groupId: String,
+                newName: String?,
+                newCategory: com.trackr.core.model.GroupCategory?,
+                customGroupId: String?
+            ) = error("write failed")
+            override suspend fun deleteGroup(groupId: String) = error("write failed")
+            override suspend fun addGroup(group: TransitGroup) = error("write failed")
+        }
+
+        val viewModel = RouteDetailViewModel(
+            groupRepository = failingRepo,
+            settings = settings,
+            realtime = realtime,
+            alignment = alignment,
+            trackingRepository = trackingRepository,
+            trackingController = trackingController,
+            reminderRepository = reminderRepository,
+            ioDispatcher = main.dispatcher,
+            enableAutoRefresh = false
+        )
+        val extraCandidate = CandidateLine(cityId = "033", lineId = "L2", lineName = "2路", fromStopOrder = 1, toStopOrder = 3)
+
+        viewModel.renameGroup(group.id, "新名字")
+        testScheduler.advanceUntilIdle()
+        assertEquals("保存失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.moveGroupToFavoriteGroup(group.id, "commute")
+        testScheduler.advanceUntilIdle()
+        assertEquals("分组修改失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.updateLegAlightStop(group.id, 0, BusStop(stopId = "s5", name = "丙站", order = 5))
+        testScheduler.advanceUntilIdle()
+        assertEquals("下车站保存失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.addCandidateLineToLeg(group.id, 0, extraCandidate)
+        testScheduler.advanceUntilIdle()
+        assertEquals("添加候选线路失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.addCandidateLinesToLeg(group.id, 0, listOf(extraCandidate))
+        testScheduler.advanceUntilIdle()
+        assertEquals("添加候选线路失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.saveTemporaryGroup(group.id, "临时", null)
+        testScheduler.advanceUntilIdle()
+        assertEquals("保存收藏失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.deleteGroup(group.id)
+        testScheduler.advanceUntilIdle()
+        assertEquals("删除失败，请重试", viewModel.trackingMessage.value)
+        viewModel.clearTrackingMessage()
+
+        viewModel.createReverseGroup(group)
+        testScheduler.advanceUntilIdle()
+        assertEquals("生成返程失败，请重试", viewModel.trackingMessage.value)
+    }
 }

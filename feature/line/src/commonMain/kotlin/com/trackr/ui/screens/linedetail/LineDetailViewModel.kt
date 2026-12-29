@@ -9,6 +9,7 @@ import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.domain.arrival.ArrivalText
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.Announcer
 import com.trackr.core.domain.platform.NoAnnouncer
@@ -809,14 +810,19 @@ class LineDetailViewModel(
         )
 
         viewModelScope.launch {
-            val isNowFav = favorites.toggleFavorite(favItem)
-            _uiState.update { it.copy(isFavorite = isNowFav) }
-            if (isNowFav) {
-                val canChangeGroup = favorites.favoriteGroups.value.isNotEmpty()
-                postMessage("已收藏", if (canChangeGroup) LineUserMessage.Action.CHANGE_GROUP else null)
-            } else {
-                postMessage("已取消收藏")
-            }
+            suspendRunCatching { favorites.toggleFavorite(favItem) }
+                .onSuccess { isNowFav ->
+                    _uiState.update { it.copy(isFavorite = isNowFav) }
+                    if (isNowFav) {
+                        val canChangeGroup = favorites.favoriteGroups.value.isNotEmpty()
+                        postMessage("已收藏", if (canChangeGroup) LineUserMessage.Action.CHANGE_GROUP else null)
+                    } else {
+                        postMessage("已取消收藏")
+                    }
+                }
+                .onFailure {
+                    postMessage("收藏保存失败，请重试")
+                }
         }
     }
 
@@ -835,11 +841,16 @@ class LineDetailViewModel(
         val favId = favoriteIdOf(_uiState.value) ?: return
         _uiState.update { it.copy(isGroupPickerOpen = false) }
         viewModelScope.launch {
-            val moved = favorites.setGroup(FavoriteItem.stopKey(favId), groupId)
-            if (moved) {
-                val name = groupId?.let { id -> favorites.favoriteGroups.value.find { it.id == id }?.name } ?: "不分组"
-                postMessage("已移到「$name」")
-            }
+            suspendRunCatching { favorites.setGroup(FavoriteItem.stopKey(favId), groupId) }
+                .onSuccess { moved ->
+                    if (moved) {
+                        val name = groupId?.let { id -> favorites.favoriteGroups.value.find { it.id == id }?.name } ?: "不分组"
+                        postMessage("已移到「$name」")
+                    }
+                }
+                .onFailure {
+                    postMessage("分组修改失败，请重试")
+                }
         }
     }
 

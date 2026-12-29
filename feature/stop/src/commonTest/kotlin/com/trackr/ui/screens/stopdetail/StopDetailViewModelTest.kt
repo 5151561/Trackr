@@ -181,20 +181,21 @@ class StopDetailViewModelTest {
     private fun TestScope.newViewModel(
         realtime: RealtimeRepository = fakeRepository,
         enableAutoPolling: Boolean,
-        clockMillis: (() -> Long)? = null
+        clockMillis: (() -> Long)? = null,
+        favoritesRepo: com.trackr.core.data.repository.FavoritesRepository = favorites
     ): StopDetailViewModel {
         val tracking = trackingRepository ?: useRealTracking()
         return if (clockMillis == null) {
             StopDetailViewModel(
                 cityId = "034", stopId = "stop_001", initialStopName = "人民广场",
-                settings = settings, favorites = favorites, realtime = realtime, userLocationStore = userLocationStore,
+                settings = settings, favorites = favoritesRepo, realtime = realtime, userLocationStore = userLocationStore,
                 trackingRepository = tracking, trackingController = controller, transitCodeLauncher = launcher, externalMapNavigator = mapNavigator,
                 enableAutoPolling = enableAutoPolling
             )
         } else {
             StopDetailViewModel(
                 cityId = "034", stopId = "stop_001", initialStopName = "人民广场",
-                settings = settings, favorites = favorites, realtime = realtime, userLocationStore = userLocationStore,
+                settings = settings, favorites = favoritesRepo, realtime = realtime, userLocationStore = userLocationStore,
                 trackingRepository = tracking, trackingController = controller, transitCodeLauncher = launcher, externalMapNavigator = mapNavigator,
                 enableAutoPolling = enableAutoPolling, clockMillis = clockMillis
             )
@@ -756,5 +757,88 @@ class StopDetailViewModelTest {
         assertEquals("这个站暂时没有坐标，没法导航", viewModel.userMessages.first())
         assertTrue(mapNavigator.opened.isEmpty())
         assertEquals(0, mapNavigator.systemOpenCount)
+    }
+
+    // ================================================================ 持久化失败兜底
+
+    @Test
+    fun favoriteMutations_whenRepositoryThrows_showErrorAndKeepState() = runTest(main.dispatcher) {
+        val delegate = favorites
+        val failingFavorites = object : com.trackr.core.data.repository.FavoritesRepository by delegate {
+            var failAll = true
+
+            override suspend fun toggleFavorite(item: com.trackr.core.model.FavoriteStationLine): Boolean {
+                if (failAll) error("disk full")
+                return delegate.toggleFavorite(item)
+            }
+
+            override suspend fun toggleStation(station: FavoriteStation): Boolean {
+                if (failAll) error("disk full")
+                return delegate.toggleStation(station)
+            }
+
+            override suspend fun updateStation(station: FavoriteStation) {
+                if (failAll) error("disk full")
+                delegate.updateStation(station)
+            }
+
+            override suspend fun removeStation(id: String) {
+                if (failAll) error("disk full")
+                delegate.removeStation(id)
+            }
+
+            override suspend fun saveRoute(route: com.trackr.core.model.TransitGroup) {
+                if (failAll) error("disk full")
+                delegate.saveRoute(route)
+            }
+        }
+
+        val viewModel = newViewModel(enableAutoPolling = false, favoritesRepo = failingFavorites)
+        testScheduler.runCurrent()
+
+        // 1) 收藏线路失败
+        val rowKey = viewModel.uiState.value.rows.first().key
+        viewModel.onEvent(StopDetailEvent.ToggleFavorite(rowKey))
+        testScheduler.runCurrent()
+        assertEquals("收藏保存失败，请重试", viewModel.userMessages.first())
+
+        // 2) 收藏整站失败：不标记收藏成功
+        viewModel.onEvent(StopDetailEvent.ToggleStationFavorite)
+        testScheduler.runCurrent()
+        assertFalse(viewModel.uiState.value.isStationFavorite)
+        assertEquals("收藏保存失败，请重试", viewModel.userMessages.first())
+
+        // 3) 选线存为路线失败：不退出选线模式
+        viewModel.onEvent(StopDetailEvent.StartSelectingWith(rowKey))
+        assertTrue(viewModel.uiState.value.selecting)
+        viewModel.onEvent(StopDetailEvent.SaveSelectionAsRoute)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.selecting)
+        assertEquals("收藏保存失败，请重试", viewModel.userMessages.first())
+
+        // 4) 已收藏整站后：切换站台 -> 点「改为默认」失败不关闭提示；取消收藏失败提示错误
+        failingFavorites.failAll = false
+        viewModel.onEvent(StopDetailEvent.ToggleStationFavorite)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.isStationFavorite)
+        assertEquals(true, viewModel.userMessages.first().startsWith("已收藏"))
+
+        // 收藏刚成功时会标 platformPromptHandled = true，重新打开页面模拟再次进入已收藏的站
+        val reopened = newViewModel(enableAutoPolling = false, favoritesRepo = failingFavorites)
+        testScheduler.runCurrent()
+        reopened.onEvent(StopDetailEvent.SelectPlatform(1))
+        testScheduler.runCurrent()
+        assertNotNull(reopened.uiState.value.defaultPlatformPrompt)
+
+        failingFavorites.failAll = true
+        reopened.onEvent(StopDetailEvent.AcceptDefaultPlatform)
+        testScheduler.runCurrent()
+        assertNotNull(reopened.uiState.value.defaultPlatformPrompt)
+        assertEquals("默认方向保存失败，请重试", reopened.userMessages.first())
+
+        reopened.onEvent(StopDetailEvent.ToggleStationFavorite)
+        testScheduler.runCurrent()
+        assertTrue(reopened.uiState.value.isStationFavorite)
+        assertEquals("取消收藏失败，请重试", reopened.userMessages.first())
     }
 }

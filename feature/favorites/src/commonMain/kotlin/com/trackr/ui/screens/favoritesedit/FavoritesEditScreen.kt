@@ -97,6 +97,8 @@ import com.trackr.feature.favorites.resources.fav_edit_group_picker_title
 import com.trackr.feature.favorites.resources.fav_edit_new_group
 import com.trackr.feature.favorites.resources.fav_edit_title
 import com.trackr.ui.components.arrival.LineBadge
+import com.trackr.ui.components.message.HostMessage
+import com.trackr.ui.components.message.UserMessageHost
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -133,7 +135,9 @@ fun FavoritesEditScreen(
     items: List<FavoriteItem>,
     favoriteGroups: List<FavoriteGroup>,
     onEvent: (FavoritesEditEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    message: HostMessage? = null,
+    onMessageShown: (key: Any) -> Unit = {}
 ) {
     var deleteGroup by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
@@ -181,6 +185,12 @@ fun FavoritesEditScreen(
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = {
+            UserMessageHost(
+                message = message,
+                onResult = { key, _ -> onMessageShown(key) }
+            )
+        },
         topBar = {
             val doneLabel = stringResource(Res.string.action_done)
             TrackrTopBar(
@@ -823,6 +833,7 @@ fun FavoritesEditRoute(
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val favoriteGroups by viewModel.favoriteGroups.collectAsStateWithLifecycle()
+    val userMessages by viewModel.userMessages.collectAsStateWithLifecycle()
     val back = dropUnlessResumed { navigator.popChildPage() }
 
     FavoritesEditScreen(
@@ -841,6 +852,8 @@ fun FavoritesEditRoute(
                 is FavoritesEditEvent.MoveItems -> viewModel.moveItems(event.keys)
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        message = userMessages.firstOrNull(),
+        onMessageShown = viewModel::onMessageShown
     )
 }

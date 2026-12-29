@@ -506,14 +506,23 @@ class RoutePlanViewModel(
         val scheme = currentScheme() ?: return
         showSaveDialog.value = false
         viewModelScope.launch {
-            groupSaver.saveAsFavorite(scheme.group, groupId, GroupCategory.CUSTOM, name)
-            postMessage(SAVED_MESSAGE, RoutePlanMessageAction.GoToFavorites)
+            suspendRunCatching {
+                groupSaver.saveAsFavorite(scheme.group, groupId, GroupCategory.CUSTOM, name)
+            }.onSuccess {
+                postMessage(SAVED_MESSAGE, RoutePlanMessageAction.GoToFavorites)
+            }.onFailure {
+                postMessage("保存收藏失败，请重试")
+            }
         }
     }
 
     fun createFavoriteGroup(name: String) {
         viewModelScope.launch {
-            groupRepository.createFavoriteGroup(name)
+            suspendRunCatching {
+                groupRepository.createFavoriteGroup(name)
+            }.onFailure {
+                postMessage("新建分组失败，请重试")
+            }
         }
     }
 
@@ -704,7 +713,11 @@ class RoutePlanViewModel(
         customName: String? = null
     ) {
         viewModelScope.launch {
-            groupSaver.saveAsFavorite(group, customGroupId, category, customName)
+            suspendRunCatching {
+                groupSaver.saveAsFavorite(group, customGroupId, category, customName)
+            }.onFailure {
+                postMessage("保存收藏失败，请重试")
+            }
         }
     }
 

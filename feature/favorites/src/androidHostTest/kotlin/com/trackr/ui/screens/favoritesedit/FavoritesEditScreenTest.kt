@@ -21,6 +21,7 @@ import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.GroupColor
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.ui.components.message.HostMessage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -173,5 +174,20 @@ class FavoritesEditScreenTest {
             ),
             events
         )
+    }
+
+    @Test
+    fun message_rendersInSnackbarHost() {
+        composeTestRule.setContent {
+            TrackrTheme {
+                FavoritesEditScreen(
+                    items = items,
+                    favoriteGroups = listOf(favoriteGroup),
+                    onEvent = { events += it },
+                    message = HostMessage(key = 1L, text = "保存失败，请重试")
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("保存失败，请重试").assertIsDisplayed()
     }
 }

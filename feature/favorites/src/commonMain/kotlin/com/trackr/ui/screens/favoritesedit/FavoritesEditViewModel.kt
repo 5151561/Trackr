@@ -5,15 +5,23 @@ import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.FavoritesRepository
 import com.trackr.core.data.route.FavoriteGroupSelection
 import com.trackr.core.data.route.FavoritesGroupDataFix
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.GroupColor
+import com.trackr.ui.components.message.HostMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
  * 编辑收藏：分组和收藏都在这一页管 —— 拖动排序、改名、删除、改分组。
@@ -22,6 +30,7 @@ import kotlinx.coroutines.launch
  *
  * 进这一页时执行一次分组数据修复（[FavoritesGroupDataFix]）。
  */
+@OptIn(ExperimentalAtomicApi::class)
 class FavoritesEditViewModel(
     private val favorites: FavoritesRepository,
     /** 和规划页「存入收藏」共用的选中分组：编辑页不再筛选分组，但离开时要清掉，免得带上看不见的分组 */
@@ -37,6 +46,21 @@ class FavoritesEditViewModel(
 
     val favoriteGroups: StateFlow<List<FavoriteGroup>> = favorites.favoriteGroups
 
+    private val lastMessageId = AtomicLong(0L)
+    private val _userMessages = MutableStateFlow<List<HostMessage>>(emptyList())
+
+    /** 一次性提示（保存/删除失败等），显示完调用 [onMessageShown] */
+    val userMessages: StateFlow<List<HostMessage>> = _userMessages.asStateFlow()
+
+    fun onMessageShown(key: Any) {
+        _userMessages.update { list -> list.filterNot { it.key == key } }
+    }
+
+    private fun postMessage(text: String) {
+        val msg = HostMessage(key = lastMessageId.incrementAndFetch(), text = text)
+        _userMessages.update { it + msg }
+    }
+
     init {
         if (enableAutoMigration) {
             runDataMigrationIfNeeded()
@@ -48,43 +72,51 @@ class FavoritesEditViewModel(
      * 合成线路的实时对齐不在此处持久化，交由路线的实时刷新在运行时完成。
      */
     fun runDataMigrationIfNeeded(): Job = viewModelScope.launch(ioDispatcher) {
-        dataFix?.runIfNeeded()
+        suspendRunCatching { dataFix?.runIfNeeded() }
+            .onFailure { postMessage("保存失败，请重试") }
     }
 
     // ---- 分组 ----
 
     fun createFavoriteGroup(name: String, color: GroupColor? = null) {
         viewModelScope.launch {
-            favorites.createGroup(name, color)
+            suspendRunCatching { favorites.createGroup(name, color) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
     /** 改分组颜色（issue #38），null = 不设颜色；首页收藏卡片左边的色条跟着变 */
     fun setFavoriteGroupColor(groupId: String, color: GroupColor?) {
         viewModelScope.launch {
-            favorites.setGroupColor(groupId, color)
+            suspendRunCatching { favorites.setGroupColor(groupId, color) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
     fun renameFavoriteGroup(groupId: String, newName: String) {
         viewModelScope.launch {
-            favorites.renameGroup(groupId, newName)
+            suspendRunCatching { favorites.renameGroup(groupId, newName) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
     /** 删分组不删收藏：组里的车、站和路线都变成「不分组」（仓库一个事务里做完） */
     fun deleteFavoriteGroup(groupId: String) {
         viewModelScope.launch {
-            favorites.deleteGroup(groupId)
-            if (selection.selectedFavoriteGroupId.value == groupId) {
-                selection.select(null)
-            }
+            suspendRunCatching { favorites.deleteGroup(groupId) }
+                .onSuccess {
+                    if (selection.selectedFavoriteGroupId.value == groupId) {
+                        selection.select(null)
+                    }
+                }
+                .onFailure { postMessage("删除失败，请重试") }
         }
     }
 
     fun reorderFavoriteGroups(groupIds: List<String>) {
         viewModelScope.launch {
-            favorites.reorderGroups(groupIds)
+            suspendRunCatching { favorites.reorderGroups(groupIds) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
@@ -97,14 +129,16 @@ class FavoritesEditViewModel(
     fun moveItems(keys: List<String>) {
         if (keys.size < 2) return
         viewModelScope.launch {
-            favorites.move(keys)
+            suspendRunCatching { favorites.move(keys) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
     /** 把一条收藏移到 [groupId]（null = 不分组） */
     fun setItemGroup(key: String, groupId: String?) {
         viewModelScope.launch {
-            favorites.setGroup(key, groupId)
+            suspendRunCatching { favorites.setGroup(key, groupId) }
+                .onFailure { postMessage("保存失败，请重试") }
         }
     }
 
@@ -114,14 +148,16 @@ class FavoritesEditViewModel(
      */
     fun removeItem(key: String) {
         viewModelScope.launch {
-            when {
-                key.startsWith(FavoriteItem.STOP_KEY_PREFIX) ->
-                    favorites.removeFavorite(key.removePrefix(FavoriteItem.STOP_KEY_PREFIX))
-                key.startsWith(FavoriteItem.ROUTE_KEY_PREFIX) ->
-                    favorites.removeRoute(key.removePrefix(FavoriteItem.ROUTE_KEY_PREFIX))
-                key.startsWith(FavoriteItem.STATION_KEY_PREFIX) ->
-                    favorites.removeStation(key.removePrefix(FavoriteItem.STATION_KEY_PREFIX))
-            }
+            suspendRunCatching {
+                when {
+                    key.startsWith(FavoriteItem.STOP_KEY_PREFIX) ->
+                        favorites.removeFavorite(key.removePrefix(FavoriteItem.STOP_KEY_PREFIX))
+                    key.startsWith(FavoriteItem.ROUTE_KEY_PREFIX) ->
+                        favorites.removeRoute(key.removePrefix(FavoriteItem.ROUTE_KEY_PREFIX))
+                    key.startsWith(FavoriteItem.STATION_KEY_PREFIX) ->
+                        favorites.removeStation(key.removePrefix(FavoriteItem.STATION_KEY_PREFIX))
+                }
+            }.onFailure { postMessage("删除失败，请重试") }
         }
     }
 

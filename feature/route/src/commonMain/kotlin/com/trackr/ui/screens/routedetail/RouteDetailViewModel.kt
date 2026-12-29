@@ -467,8 +467,9 @@ class RouteDetailViewModel(
                 }
             }
             val updatedGroup = group.copy(legs = updatedLegs)
-            groupRepository.updateGroup(updatedGroup)
-            refreshRealtimeEta(groupRepository.groups.value)
+            suspendRunCatching { groupRepository.updateGroup(updatedGroup) }
+                .onSuccess { refreshRealtimeEta(groupRepository.groups.value) }
+                .onFailure { _trackingMessage.value = "下车站保存失败，请重试" }
         }
     }
 
@@ -591,10 +592,23 @@ class RouteDetailViewModel(
     fun addCandidateLinesToLeg(groupId: String, legIndex: Int, candidates: List<CandidateLine>) {
         if (candidates.isEmpty()) return
         viewModelScope.launch(ioDispatcher) {
+            var addedAny = false
+            var failed = false
             for (candidate in candidates) {
-                groupRepository.addCandidateLineToLeg(groupId, legIndex, candidate)
+                suspendRunCatching {
+                    groupRepository.addCandidateLineToLeg(groupId, legIndex, candidate)
+                }.onSuccess {
+                    addedAny = true
+                }.onFailure {
+                    failed = true
+                }
             }
-            refreshRealtimeEta(groupRepository.groups.value)
+            if (addedAny) {
+                refreshRealtimeEta(groupRepository.groups.value)
+            }
+            if (failed) {
+                _trackingMessage.value = "添加候选线路失败，请重试"
+            }
         }
     }
 
@@ -743,8 +757,13 @@ class RouteDetailViewModel(
                 matched ?: candidateLine
             } else candidateLine
 
-            groupRepository.addCandidateLineToLeg(groupId, legIndex, alignedLine)
-            refreshRealtimeEta(groupRepository.groups.value)
+            suspendRunCatching {
+                groupRepository.addCandidateLineToLeg(groupId, legIndex, alignedLine)
+            }.onSuccess {
+                refreshRealtimeEta(groupRepository.groups.value)
+            }.onFailure {
+                _trackingMessage.value = "添加候选线路失败，请重试"
+            }
         }
     }
 
@@ -941,7 +960,11 @@ class RouteDetailViewModel(
         viewModelScope.launch(ioDispatcher) {
             val group = groupRepository.getGroupById(groupId) ?: return@launch
             if (group.name == trimmed) return@launch
-            groupRepository.updateGroup(group.copy(name = trimmed))
+            suspendRunCatching {
+                groupRepository.updateGroup(group.copy(name = trimmed))
+            }.onFailure {
+                _trackingMessage.value = "保存失败，请重试"
+            }
         }
     }
 
@@ -950,29 +973,41 @@ class RouteDetailViewModel(
         viewModelScope.launch(ioDispatcher) {
             val group = groupRepository.getGroupById(groupId) ?: return@launch
             if (group.customGroupId == favoriteGroupId) return@launch
-            groupRepository.updateGroup(
-                group.copy(
-                    customGroupId = favoriteGroupId,
-                    category = if (favoriteGroupId == null) GroupCategory.CUSTOM else group.category
+            suspendRunCatching {
+                groupRepository.updateGroup(
+                    group.copy(
+                        customGroupId = favoriteGroupId,
+                        category = if (favoriteGroupId == null) GroupCategory.CUSTOM else group.category
+                    )
                 )
-            )
+            }.onFailure {
+                _trackingMessage.value = "分组修改失败，请重试"
+            }
         }
     }
 
     /** 地图临时方案存成收藏（可同时改名字、放到分组） */
     fun saveTemporaryGroup(groupId: String, name: String, favoriteGroupId: String?) {
         viewModelScope.launch(ioDispatcher) {
-            groupRepository.saveOrConvertTemporaryGroup(
-                groupId = groupId,
-                newName = name.trim().ifEmpty { null },
-                customGroupId = favoriteGroupId
-            )
+            suspendRunCatching {
+                groupRepository.saveOrConvertTemporaryGroup(
+                    groupId = groupId,
+                    newName = name.trim().ifEmpty { null },
+                    customGroupId = favoriteGroupId
+                )
+            }.onFailure {
+                _trackingMessage.value = "保存收藏失败，请重试"
+            }
         }
     }
 
     fun deleteGroup(groupId: String) {
         viewModelScope.launch(ioDispatcher) {
-            groupRepository.deleteGroup(groupId)
+            suspendRunCatching {
+                groupRepository.deleteGroup(groupId)
+            }.onFailure {
+                _trackingMessage.value = "删除失败，请重试"
+            }
         }
     }
 
@@ -984,7 +1019,11 @@ class RouteDetailViewModel(
                 else -> group.customGroupId ?: if (group.category == GroupCategory.COMMUTE) "home" else null
             }
             val reversed = alignment.buildReverseTransitGroup(group, targetGroupId)
-            groupRepository.addGroup(reversed)
+            suspendRunCatching {
+                groupRepository.addGroup(reversed)
+            }.onFailure {
+                _trackingMessage.value = "生成返程失败，请重试"
+            }
         }
     }
 

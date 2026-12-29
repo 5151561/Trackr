@@ -7,6 +7,7 @@ import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.data.repository.UserLocationStore
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.domain.platform.ExternalMapApp
 import com.trackr.core.domain.platform.ExternalMapNavigator
@@ -414,7 +415,8 @@ class StopDetailViewModel(
                 source = lineStatus.line.source,
                 mygolbsCityCode = lineStatus.line.mygolbsCityCode.ifBlank { city.mygolbsCityCode.orEmpty() }
             )
-            favorites.toggleFavorite(favItem)
+            suspendRunCatching { favorites.toggleFavorite(favItem) }
+                .onFailure { _userMessages.trySend("收藏保存失败，请重试") }
         }
     }
 
@@ -495,28 +497,39 @@ class StopDetailViewModel(
         val existing = matchedStation(state)
         viewModelScope.launch {
             if (existing != null) {
-                favorites.removeStation(existing.id)
-                _userMessages.trySend("已取消收藏 ${existing.stopName}")
+                suspendRunCatching { favorites.removeStation(existing.id) }
+                    .onSuccess { _userMessages.trySend("已取消收藏 ${existing.stopName}") }
+                    .onFailure { _userMessages.trySend("取消收藏失败，请重试") }
             } else {
                 val station = stationFromCurrent(state, base = null) ?: return@launch
-                favorites.toggleStation(station)
-                // 刚收藏：当前站台就是默认，不再问
-                platformPromptHandled = true
-                _userMessages.trySend("已收藏 ${stationTitle(station)}")
+                suspendRunCatching { favorites.toggleStation(station) }
+                    .onSuccess {
+                        // 刚收藏：当前站台就是默认，不再问
+                        platformPromptHandled = true
+                        _userMessages.trySend("已收藏 ${stationTitle(station)}")
+                    }
+                    .onFailure { _userMessages.trySend("收藏保存失败，请重试") }
             }
         }
     }
 
     private fun acceptDefaultPlatform() {
-        platformPromptHandled = true
         val state = _uiState.value
         val existing = matchedStation(state)
         val updated = existing?.let { stationFromCurrent(state, base = it) }
-        publish { it }
-        if (updated == null) return
+        if (updated == null) {
+            platformPromptHandled = true
+            publish { it }
+            return
+        }
         viewModelScope.launch {
-            favorites.updateStation(updated)
-            _userMessages.trySend("默认方向改成「${updated.platformLabel.ifBlank { updated.stopName }}」")
+            suspendRunCatching { favorites.updateStation(updated) }
+                .onSuccess {
+                    platformPromptHandled = true
+                    publish { it }
+                    _userMessages.trySend("默认方向改成「${updated.platformLabel.ifBlank { updated.stopName }}」")
+                }
+                .onFailure { _userMessages.trySend("默认方向保存失败，请重试") }
         }
     }
 
@@ -603,10 +616,13 @@ class StopDetailViewModel(
         val extras = selectedStatuses().associate { it.line.lineId to WatchTogetherRoute.LineExtras(startStopName = it.line.startStop) }
         val route = WatchTogetherRoute.toRoute(target, extras)
         viewModelScope.launch {
-            favorites.saveRoute(route)
-            _userMessages.trySend("已收藏，首页点一下就能一起等")
+            suspendRunCatching { favorites.saveRoute(route) }
+                .onSuccess {
+                    exitSelecting()
+                    _userMessages.trySend("已收藏，首页点一下就能一起等")
+                }
+                .onFailure { _userMessages.trySend("收藏保存失败，请重试") }
         }
-        exitSelecting()
     }
 
     private fun startWatching() {

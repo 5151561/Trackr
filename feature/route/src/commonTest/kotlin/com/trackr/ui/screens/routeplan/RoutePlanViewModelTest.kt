@@ -427,4 +427,55 @@ class RoutePlanViewModelTest {
         assertNull(vm.uiState.value.selectedBusStop)
         assertEquals("文三路东", vm.destText)
     }
+
+    @Test
+    fun saveAndCreateGroup_whenRepositoryThrows_showErrorNotFakeSuccess() = runTest(main.dispatcher) {
+        val scheme = sampleScheme("方案一")
+        val failingRepo = object : com.trackr.data.repository.IRouteGroupRepository by groupRepository {
+            override suspend fun addGroup(group: TransitGroup) = error("write failed")
+            override suspend fun createFavoriteGroup(name: String) = error("write failed")
+        }
+        val failingSaver = RouteGroupSaver(failingRepo, alignment, selection)
+        val gateway = object : AmapRouteGateway {
+            override fun isConfigured(): Boolean = true
+            override suspend fun searchTips(keyword: String, cityName: String, location: String?) = Result.success(emptyList<AmapTipItem>())
+            override suspend fun planTransit(
+                originLngLat: String, destinationLngLat: String, originName: String,
+                destName: String, cityName: String, cityd: String?
+            ) = Result.success(listOf(scheme))
+        }
+        val vm = RoutePlanViewModel(
+            routePlan = DefaultRoutePlanRepository(
+                gateway = gateway,
+                alignment = alignment,
+                coordinator = null,
+                ioDispatcher = main.dispatcher,
+                wallClockMillis = { 1_000_000_000L }
+            ),
+            settings = settings,
+            realtime = realtime,
+            userLocationStore = FakeUserLocationStore(),
+            groupRepository = failingRepo,
+            groupSaver = failingSaver,
+            locationRepository = FakeLocationRepository(lastKnownResult = null)
+        )
+
+        vm.planTransitRoute(AmapTipItem(name = "甲站", location = "120.1,30.2"), AmapTipItem(name = "乙站", location = "120.2,30.3"))
+        testScheduler.advanceUntilIdle()
+
+        vm.onEvent(RoutePlanEvent.ConfirmSave(groupId = null, name = "上班路线"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("保存收藏失败，请重试"), vm.userMessages.value.map { it.text })
+
+        vm.onEvent(RoutePlanEvent.CreateGroup("通勤"))
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("保存收藏失败，请重试", "新建分组失败，请重试"), vm.userMessages.value.map { it.text })
+
+        vm.addPlannedSchemeAsFavorite(scheme)
+        testScheduler.advanceUntilIdle()
+        assertEquals(
+            listOf("保存收藏失败，请重试", "新建分组失败，请重试", "保存收藏失败，请重试"),
+            vm.userMessages.value.map { it.text }
+        )
+    }
 }
