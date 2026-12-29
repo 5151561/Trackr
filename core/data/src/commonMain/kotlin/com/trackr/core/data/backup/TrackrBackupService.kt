@@ -7,12 +7,9 @@ import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteItemRecord
 import com.trackr.core.model.FavoriteItemType
-import com.trackr.core.model.RailMode
-import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.TrackrBackup
 import com.trackr.core.model.TrackrFavoritesBackup
 import com.trackr.core.model.TrackrPreferencesBackup
-import com.trackr.core.model.UiMode
 import com.trackr.data.repository.IScheduledReminderRepository
 import kotlin.time.Clock
 
@@ -76,7 +73,8 @@ class TrackrBackupService(
         }
 
         val remindersBackup = if (options.includeReminders && reminders != null) {
-            reminders.reminders.value
+            val validRouteIds = favorites.routes.value.mapTo(HashSet()) { it.id }
+            reminders.reminders.value.filterNot { it.isRouteReminder && it.routeGroupId !in validRouteIds }
         } else {
             null
         }
@@ -140,18 +138,41 @@ class TrackrBackupService(
         val incomingReminders = backup.reminders.takeIf { options.restoreReminders }
         val current = reminders?.reminders?.value.orEmpty()
         val existingIds = current.mapTo(HashSet()) { it.id }
-        val unique = incomingReminders.orEmpty().distinctBy { it.id }
-        val accepted = if (replace) unique else unique.filterNot { it.id in existingIds }
-        val target = if (replace && incomingReminders != null) accepted else current + accepted
         val replacingRoutes = replace && incomingFavs != null
-        if (incomingReminders != null || replacingRoutes) {
-            val routes = buildSet {
-                if (!replacingRoutes) favorites.routes.value.forEach { add(it.id) }
-                incomingFavs?.routes?.forEach { add(it.id) }
+        val currentLocalRouteIds = favorites.routes.value.mapTo(HashSet()) { it.id }
+        val backupRouteIds = backup.favorites?.routes.orEmpty().mapTo(HashSet()) { it.id }
+        val postRestoreRoutes = buildSet {
+            if (!replacingRoutes) addAll(currentLocalRouteIds)
+            incomingFavs?.routes?.forEach { add(it.id) }
+        }
+        val unique = incomingReminders.orEmpty().distinctBy { it.id }
+        val candidates = if (replace) unique else unique.filterNot { it.id in existingIds }
+        var skippedOrphanedRemindersCount = 0
+        val accepted = if (incomingReminders != null) {
+            val (missingRoutes, validCandidates) = candidates.partition {
+                it.isRouteReminder && it.routeGroupId !in postRestoreRoutes
             }
-            require(target.none { it.isRouteReminder && it.routeGroupId !in routes }) {
+            if (!options.restoreFavorites && missingRoutes.any { it.routeGroupId in backupRouteIds }) {
+                throw IllegalArgumentException("定时提醒引用了恢复后不存在的路线，请同时恢复对应收藏，或先处理关联提醒")
+            }
+            skippedOrphanedRemindersCount = missingRoutes.size
+            validCandidates
+        } else {
+            emptyList()
+        }
+        val target = if (replace && incomingReminders != null) accepted else current + accepted
+        if (replacingRoutes && incomingReminders == null) {
+            require(
+                current.none {
+                    it.isRouteReminder &&
+                        it.routeGroupId in currentLocalRouteIds &&
+                        it.routeGroupId !in postRestoreRoutes
+                }
+            ) {
                 "定时提醒引用了恢复后不存在的路线，请同时恢复对应收藏，或先处理关联提醒"
             }
+        }
+        if (incomingReminders != null) {
             require(accepted.all { reminder ->
                 reminder.id.isNotBlank() && reminder.hour in 0..23 && reminder.minute in 0..59 &&
                     reminder.daysOfWeek.all { it in 1..7 } &&
@@ -184,7 +205,7 @@ class TrackrBackupService(
             val targetSource = if (replace) incomingSource.copy(savedRules = incomingSource.ruleLibrary)
                 else mergeDataSource(current = settings.customSource.value, incoming = incomingSource)
             if (targetSource != settings.customSource.value) step("数据源") {
-                settings.setCustomSource(targetSource)
+                settings.persistCustomSource(targetSource)
                 restoredDataSource = true
             }
         }
@@ -207,7 +228,7 @@ class TrackrBackupService(
 
         if (reminderPlan != null) step("定时提醒") {
             val currentRoutes = favorites.routes.value.mapTo(HashSet()) { it.id }
-            require(target.none { it.isRouteReminder && it.routeGroupId !in currentRoutes }) {
+            require(accepted.none { it.isRouteReminder && it.routeGroupId !in currentRoutes }) {
                 "定时提醒引用的路线在恢复过程中已变化，请确认收藏路线后重试"
             }
             reminderPlan.commit()
@@ -224,7 +245,7 @@ class TrackrBackupService(
         val city = backup.selectedCity
         if (city != null && (options.restorePreferences || options.restoreDataSource)) {
             if (replace || !settings.hasSavedCity.value) step("城市") {
-                settings.selectCity(city)
+                settings.persistCity(city)
                 restoredCity = true
             }
         }
@@ -232,28 +253,7 @@ class TrackrBackupService(
         // 5. 偏好设置与自定义配色
         val incomingPrefs = backup.preferences
         if (options.restorePreferences && incomingPrefs != null) step("偏好设置") {
-            incomingPrefs.preferredTransitCodeProvider?.let { settings.setPreferredTransitCodeProvider(it) }
-            incomingPrefs.showTransitCodeButton?.let { settings.setShowTransitCodeButton(it) }
-            incomingPrefs.autoStopAfterBoarding?.let { settings.setAutoStopAfterBoarding(it) }
-            incomingPrefs.voiceAlerts?.let { settings.setVoiceAlerts(it) }
-            incomingPrefs.sortLinesByArrival?.let { settings.setSortLinesByArrival(it) }
-            incomingPrefs.favoritesCurrentCityOnly?.let { settings.setFavoritesCurrentCityOnly(it) }
-            incomingPrefs.nearbyStopsCount?.let { settings.setNearbyStopsCount(it) }
-            incomingPrefs.isLiveNotificationEnabled?.let { settings.setLiveNotificationEnabled(it) }
-            incomingPrefs.showOnLockScreen?.let { settings.setShowOnLockScreen(it) }
-            incomingPrefs.alertThresholdStops?.let { settings.setAlertThresholdStops(it) }
-            incomingPrefs.uiMode?.let { name ->
-                UiMode.entries.firstOrNull { it.name == name }?.let { settings.setUiMode(it) }
-            }
-            incomingPrefs.railMode?.let { name ->
-                RailMode.entries.firstOrNull { it.name == name }?.let { settings.setRailMode(it) }
-            }
-            incomingPrefs.themeMode?.let { name ->
-                ThemeMode.entries.firstOrNull { it.name == name }?.let { settings.setThemeMode(it) }
-            }
-            incomingPrefs.themeColors?.let { settings.setThemeColors(it) }
-            incomingPrefs.customColorThemes?.let { settings.setCustomColorThemes(it) }
-            incomingPrefs.uxProfile?.let { settings.setUxProfile(it) }
+            settings.restorePreferences(incomingPrefs)
             restoredPreferences = true
         }
 
@@ -269,6 +269,7 @@ class TrackrBackupService(
             removedCount = removed,
             restoredFavorites = incomingFavs != null,
             restoredReminders = incomingReminders != null,
+            skippedOrphanedRemindersCount = skippedOrphanedRemindersCount,
         )
     }
 

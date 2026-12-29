@@ -25,6 +25,8 @@ import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.NearbyStop
+import com.trackr.core.model.ProvinceCityCatalog
+import com.trackr.core.model.TrackrPreferencesBackup
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
@@ -204,6 +206,45 @@ class FakeSettingsRepository(
 
     override suspend fun setPreferredTransitCodeProvider(provider: TransitCodeProvider) {
         _preferredTransitCodeProvider.value = provider
+    }
+
+    override suspend fun persistCustomSource(config: CustomSourceConfig) {
+        _customSource.value = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
+    }
+
+    override suspend fun persistCity(city: TransitCity) {
+        val effectiveCity = if (city.province.isBlank()) {
+            city.copy(province = ProvinceCityCatalog.inferProvince(city.cityName))
+        } else {
+            city
+        }
+        _selectedCity.value = effectiveCity
+        _hasSavedCity.value = true
+    }
+
+    override suspend fun restorePreferences(preferences: TrackrPreferencesBackup) {
+        preferences.preferredTransitCodeProvider?.let { _preferredTransitCodeProvider.value = it }
+        preferences.showTransitCodeButton?.let { _showTransitCodeButton.value = it }
+        preferences.autoStopAfterBoarding?.let { _autoStopAfterBoarding.value = it }
+        preferences.voiceAlerts?.let { _voiceAlerts.value = it }
+        preferences.sortLinesByArrival?.let { _sortLinesByArrival.value = it }
+        preferences.favoritesCurrentCityOnly?.let { _favoritesCurrentCityOnly.value = it }
+        preferences.nearbyStopsCount?.let { _nearbyStopsCount.value = it.coerceIn(1, 16) }
+        preferences.isLiveNotificationEnabled?.let { _isLiveNotificationEnabled.value = it }
+        preferences.showOnLockScreen?.let { _showOnLockScreen.value = it }
+        preferences.alertThresholdStops?.let { _alertThresholdStops.value = it.coerceIn(1, 3) }
+        preferences.uiMode?.let { name ->
+            UiMode.entries.firstOrNull { it.name == name }?.let { _uiMode.value = it }
+        }
+        preferences.railMode?.let { name ->
+            RailMode.entries.firstOrNull { it.name == name }?.let { _railMode.value = it }
+        }
+        preferences.themeMode?.let { name ->
+            ThemeMode.entries.firstOrNull { it.name == name }?.let { _themeMode.value = it }
+        }
+        preferences.themeColors?.let { _themeColors.value = it.normalized() }
+        preferences.customColorThemes?.let { _customColorThemes.value = it.normalized() }
+        preferences.uxProfile?.let { _uxProfile.value = it }
     }
 }
 

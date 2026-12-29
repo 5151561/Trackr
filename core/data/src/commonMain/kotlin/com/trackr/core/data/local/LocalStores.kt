@@ -65,6 +65,44 @@ data class TransitLocalSnapshot(
     val searchHistory: List<String> = emptyList()
 )
 
+/** 偏好设置批量持久写入快照（对应 [com.trackr.core.model.TrackrPreferencesBackup]）。为 null 的字段不改动 */
+data class TransitPreferencesBatch(
+    val transitCodeProvider: String? = null,
+    val showTransitCodeButton: Boolean? = null,
+    val autoStopAfterBoarding: Boolean? = null,
+    val voiceAlerts: Boolean? = null,
+    val sortLinesByArrival: Boolean? = null,
+    val favoritesCurrentCityOnly: Boolean? = null,
+    val nearbyStopsCount: Int? = null,
+    val liveNotificationEnabled: Boolean? = null,
+    val showOnLockScreen: Boolean? = null,
+    val alertThresholdStops: Int? = null,
+    val uiMode: String? = null,
+    val railMode: String? = null,
+    val themeMode: String? = null,
+    val themeColorsJson: String? = null,
+    val customColorThemesJson: String? = null,
+    val uxProfileJson: String? = null,
+) {
+    val isEmpty: Boolean
+        get() = transitCodeProvider == null &&
+            showTransitCodeButton == null &&
+            autoStopAfterBoarding == null &&
+            voiceAlerts == null &&
+            sortLinesByArrival == null &&
+            favoritesCurrentCityOnly == null &&
+            nearbyStopsCount == null &&
+            liveNotificationEnabled == null &&
+            showOnLockScreen == null &&
+            alertThresholdStops == null &&
+            uiMode == null &&
+            railMode == null &&
+            themeMode == null &&
+            themeColorsJson == null &&
+            customColorThemesJson == null &&
+            uxProfileJson == null
+}
+
 /** [DefaultSettingsRepository] / [DefaultSearchHistoryRepository] 的存储：设置（旧 `trackr_prefs` / 新 `trackr_settings`）、搜索历史 */
 interface TransitLocalStore {
     suspend fun load(): TransitLocalSnapshot
@@ -89,6 +127,27 @@ interface TransitLocalStore {
     suspend fun saveCustomColorThemes(json: String) {}
     suspend fun saveUxProfile(json: String) {}
     suspend fun saveFontScalePromptDismissed(dismissed: Boolean)
+
+    /** 批量写入偏好设置；异常向上抛出。默认逐项调用对应 save* 方法，存储实现可覆写为单次原子提交 */
+    suspend fun savePreferencesBatch(batch: TransitPreferencesBatch) {
+        batch.transitCodeProvider?.let { saveTransitCodeProvider(it) }
+        batch.showTransitCodeButton?.let { saveShowTransitCodeButton(it) }
+        batch.autoStopAfterBoarding?.let { saveAutoStopAfterBoarding(it) }
+        batch.voiceAlerts?.let { saveVoiceAlerts(it) }
+        batch.sortLinesByArrival?.let { saveSortLinesByArrival(it) }
+        batch.favoritesCurrentCityOnly?.let { saveFavoritesCurrentCityOnly(it) }
+        batch.nearbyStopsCount?.let { saveNearbyStopsCount(it) }
+        batch.liveNotificationEnabled?.let { saveLiveNotificationEnabled(it) }
+        batch.showOnLockScreen?.let { saveShowOnLockScreen(it) }
+        batch.alertThresholdStops?.let { saveAlertThresholdStops(it) }
+        batch.uiMode?.let { saveUiMode(it) }
+        batch.railMode?.let { saveRailMode(it) }
+        batch.themeMode?.let { saveThemeMode(it) }
+        batch.themeColorsJson?.let { saveThemeColors(it) }
+        batch.customColorThemesJson?.let { saveCustomColorThemes(it) }
+        batch.uxProfileJson?.let { saveUxProfile(it) }
+    }
+
     suspend fun saveSearchHistory(list: List<String>)
     suspend fun clearSearchHistory()
 
@@ -190,6 +249,19 @@ class SerialWriter(private val scope: CoroutineScope) {
                 } catch (e: Exception) {
                     onError(e)
                 }
+            }
+        }
+
+    /** 与 [enqueue] 共享同一把锁按序执行；失败时回调 [onError] 并把异常原样抛给调用方 */
+    suspend fun <T> run(block: suspend () -> T): T =
+        mutex.withLock {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e)
+                throw e
             }
         }
 

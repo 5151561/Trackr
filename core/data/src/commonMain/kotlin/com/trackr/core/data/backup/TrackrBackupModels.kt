@@ -123,6 +123,7 @@ data class BackupRestoreReport(
     val removedCount: Int = 0,
     val restoredFavorites: Boolean = false,
     val restoredReminders: Boolean = false,
+    val skippedOrphanedRemindersCount: Int = 0,
 ) {
     val restoredCollections: Boolean
         get() = restoredFavorites || restoredReminders
@@ -142,6 +143,11 @@ data class BackupRestoreReport(
             }
             if (restoredPreferences || restoredCity) add("偏好与城市")
         }
-        return if (parts.isEmpty()) "备份已恢复" else "已恢复：${parts.joinToString("、")}"
+        val base = if (parts.isEmpty()) "备份已恢复" else "已恢复：${parts.joinToString("、")}"
+        return if (skippedOrphanedRemindersCount > 0) {
+            "${base}（已忽略 ${skippedOrphanedRemindersCount} 条失效路线提醒）"
+        } else {
+            base
+        }
     }
 }

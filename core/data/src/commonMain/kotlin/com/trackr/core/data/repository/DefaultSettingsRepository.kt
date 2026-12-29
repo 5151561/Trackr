@@ -3,6 +3,7 @@ package com.trackr.core.data.repository
 import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.data.local.TransitPreferencesBatch
 import com.trackr.core.data.local.UxProfileCodec
 import com.trackr.core.data.theme.CustomColorThemeCodec
 import com.trackr.core.model.*
@@ -223,6 +224,79 @@ class DefaultSettingsRepository private constructor(
     override suspend fun setPreferredTransitCodeProvider(provider: TransitCodeProvider) {
         _preferredTransitCodeProvider.value = provider
         writer.enqueue { store.saveTransitCodeProvider(provider.id) }.join()
+    }
+
+    override suspend fun persistCustomSource(config: CustomSourceConfig) {
+        val normalized = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
+        writer.run {
+            store.saveCustomSourceJson(json.encodeToString(normalized))
+        }
+        _customSource.value = normalized
+    }
+
+    override suspend fun persistCity(city: TransitCity) {
+        val effectiveCity = if (city.province.isBlank()) {
+            city.copy(province = ProvinceCityCatalog.inferProvince(city.cityName))
+        } else {
+            city
+        }
+        writer.run {
+            store.saveSelectedCityJson(json.encodeToString(effectiveCity))
+        }
+        _selectedCity.value = effectiveCity
+        _hasSavedCity.value = true
+    }
+
+    override suspend fun restorePreferences(preferences: TrackrPreferencesBackup) {
+        val clampedNearbyStops = preferences.nearbyStopsCount?.coerceIn(1, 16)
+        val clampedAlertThreshold = preferences.alertThresholdStops?.coerceIn(
+            AlertThreshold.MIN_STOPS,
+            AlertThreshold.MAX_STOPS,
+        )
+        val parsedUiMode = preferences.uiMode?.let { name -> UiMode.entries.firstOrNull { it.name == name } }
+        val parsedRailMode = preferences.railMode?.let { name -> RailMode.entries.firstOrNull { it.name == name } }
+        val parsedThemeMode = preferences.themeMode?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+        val normalizedThemeColors = preferences.themeColors?.normalized()
+        val normalizedCustomColorThemes = preferences.customColorThemes?.normalized()
+        val batch = TransitPreferencesBatch(
+            transitCodeProvider = preferences.preferredTransitCodeProvider?.id,
+            showTransitCodeButton = preferences.showTransitCodeButton,
+            autoStopAfterBoarding = preferences.autoStopAfterBoarding,
+            voiceAlerts = preferences.voiceAlerts,
+            sortLinesByArrival = preferences.sortLinesByArrival,
+            favoritesCurrentCityOnly = preferences.favoritesCurrentCityOnly,
+            nearbyStopsCount = clampedNearbyStops,
+            liveNotificationEnabled = preferences.isLiveNotificationEnabled,
+            showOnLockScreen = preferences.showOnLockScreen,
+            alertThresholdStops = clampedAlertThreshold,
+            uiMode = parsedUiMode?.name,
+            railMode = parsedRailMode?.name,
+            themeMode = parsedThemeMode?.name,
+            themeColorsJson = normalizedThemeColors?.let { json.encodeToString(it) },
+            customColorThemesJson = normalizedCustomColorThemes?.let { CustomColorThemeCodec.encodeLibrary(it) },
+            uxProfileJson = preferences.uxProfile?.let { UxProfileCodec.encode(it) },
+        )
+        if (!batch.isEmpty) {
+            writer.run {
+                store.savePreferencesBatch(batch)
+            }
+        }
+        preferences.preferredTransitCodeProvider?.let { _preferredTransitCodeProvider.value = it }
+        preferences.showTransitCodeButton?.let { _showTransitCodeButton.value = it }
+        preferences.autoStopAfterBoarding?.let { _autoStopAfterBoarding.value = it }
+        preferences.voiceAlerts?.let { _voiceAlerts.value = it }
+        preferences.sortLinesByArrival?.let { _sortLinesByArrival.value = it }
+        preferences.favoritesCurrentCityOnly?.let { _favoritesCurrentCityOnly.value = it }
+        clampedNearbyStops?.let { _nearbyStopsCount.value = it }
+        preferences.isLiveNotificationEnabled?.let { _isLiveNotificationEnabled.value = it }
+        preferences.showOnLockScreen?.let { _showOnLockScreen.value = it }
+        clampedAlertThreshold?.let { _alertThresholdStops.value = it }
+        parsedUiMode?.let { _uiMode.value = it }
+        parsedRailMode?.let { _railMode.value = it }
+        parsedThemeMode?.let { _themeMode.value = it }
+        normalizedThemeColors?.let { _themeColors.value = it }
+        normalizedCustomColorThemes?.let { _customColorThemes.value = it }
+        preferences.uxProfile?.let { _uxProfile.value = it }
     }
 
 

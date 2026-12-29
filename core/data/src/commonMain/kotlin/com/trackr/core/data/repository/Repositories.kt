@@ -23,6 +23,7 @@ import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.ThemeMode
+import com.trackr.core.model.TrackrPreferencesBackup
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
@@ -142,6 +143,42 @@ interface SettingsRepository {
     fun setSortLinesByArrival(enabled: Boolean)
     fun setFavoritesCurrentCityOnly(enabled: Boolean)
     fun setBetaUpdates(enabled: Boolean)
+
+    /** 持久保存数据源配置；落盘成功后才更新内存状态，失败时抛异常 */
+    suspend fun persistCustomSource(config: CustomSourceConfig) {
+        setCustomSource(config)
+    }
+
+    /** 持久保存城市；落盘成功后才更新内存状态，失败时抛异常 */
+    suspend fun persistCity(city: TransitCity) {
+        selectCity(city)
+    }
+
+    /** 批量持久恢复偏好设置；落盘成功后才更新内存状态，失败时抛异常 */
+    suspend fun restorePreferences(preferences: TrackrPreferencesBackup) {
+        preferences.preferredTransitCodeProvider?.let { setPreferredTransitCodeProvider(it) }
+        preferences.showTransitCodeButton?.let { setShowTransitCodeButton(it) }
+        preferences.autoStopAfterBoarding?.let { setAutoStopAfterBoarding(it) }
+        preferences.voiceAlerts?.let { setVoiceAlerts(it) }
+        preferences.sortLinesByArrival?.let { setSortLinesByArrival(it) }
+        preferences.favoritesCurrentCityOnly?.let { setFavoritesCurrentCityOnly(it) }
+        preferences.nearbyStopsCount?.let { setNearbyStopsCount(it) }
+        preferences.isLiveNotificationEnabled?.let { setLiveNotificationEnabled(it) }
+        preferences.showOnLockScreen?.let { setShowOnLockScreen(it) }
+        preferences.alertThresholdStops?.let { setAlertThresholdStops(it) }
+        preferences.uiMode?.let { name ->
+            UiMode.entries.firstOrNull { it.name == name }?.let { setUiMode(it) }
+        }
+        preferences.railMode?.let { name ->
+            RailMode.entries.firstOrNull { it.name == name }?.let { setRailMode(it) }
+        }
+        preferences.themeMode?.let { name ->
+            ThemeMode.entries.firstOrNull { it.name == name }?.let { setThemeMode(it) }
+        }
+        preferences.themeColors?.let { setThemeColors(it) }
+        preferences.customColorThemes?.let { setCustomColorThemes(it) }
+        preferences.uxProfile?.let { setUxProfile(it) }
+    }
 }
 
 /**

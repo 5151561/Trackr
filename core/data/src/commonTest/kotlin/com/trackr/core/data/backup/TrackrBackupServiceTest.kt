@@ -8,7 +8,12 @@ import kotlin.test.assertFailsWith
 import com.trackr.core.data.local.FavoritesSnapshot
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.FavoritesWrite
+import com.trackr.core.data.local.SerialWriter
+import com.trackr.core.data.local.TransitLocalSnapshot
+import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.data.local.TransitPreferencesBatch
 import com.trackr.core.data.repository.DefaultFavoritesRepository
+import com.trackr.core.data.repository.DefaultSettingsRepository
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
@@ -23,6 +28,7 @@ import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.ThemeMode
 import com.trackr.core.model.TrackrBackup
 import com.trackr.core.model.TrackrFavoritesBackup
+import com.trackr.core.model.TrackrPreferencesBackup
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
@@ -601,15 +607,238 @@ class TrackrBackupServiceTest {
             val service = TrackrBackupService(settings, favorites, repo)
             val backup = TrackrBackup(
                 dataSource = CustomSourceConfig(savedRules = listOf(ruleA)),
-                favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
-                reminders = listOf(reminder1.copy(routeGroupId = if (reason == "route") "missing" else null)),
+                favorites = TrackrFavoritesBackup(
+                    stops = listOf(stop1),
+                    routes = if (reason == "route") listOf(route1) else emptyList(),
+                ),
+                reminders = listOf(reminder1.copy(routeGroupId = if (reason == "route") route1.id else null)),
             )
-            assertFailsWith<Exception> { service.restore(backup) }
+            val options = if (reason == "route") {
+                BackupRestoreOptions(
+                    mode = BackupRestoreMode.Replace,
+                    restoreDataSource = true,
+                    restoreFavorites = false,
+                    restoreReminders = true,
+                )
+            } else {
+                BackupRestoreOptions()
+            }
+            assertFailsWith<Exception> { service.restore(backup, options) }
             assertEquals(0, store.writes)
             assertEquals(listOf(reminder2), repo.reminders.value)
             assertTrue(favorites.favorites.value.isEmpty())
             assertTrue(settings.customSource.value.ruleLibrary.isEmpty())
             assertTrue(fake.scheduled.isEmpty())
+        }
+    }
+
+    @Test fun exportOmitsOrphanedRouteReminderAndRoundTripsCleanly() = runTest {
+        val validRouteReminder = reminder1.copy(id = "rem_valid_route", routeGroupId = route1.id)
+        val orphanedRouteReminder = reminder1.copy(id = "rem_orphan_route", routeGroupId = "deleted_route")
+        val normalReminder = reminder2.copy(id = "rem_normal", routeGroupId = null)
+        val sourceFavs = FakeFavoritesRepository(initialRoutes = listOf(route1))
+        val sourceReminders = FakeScheduledReminderRepository(listOf(validRouteReminder, orphanedRouteReminder, normalReminder))
+        val exporter = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = sourceFavs,
+            reminders = sourceReminders,
+        )
+
+        val backup = exporter.createBackup()
+        val exportedIds = backup.reminders.orEmpty().map { it.id }.toSet()
+        assertEquals(setOf("rem_valid_route", "rem_normal"), exportedIds)
+
+        val targetFavs = FakeFavoritesRepository()
+        val targetReminders = FakeScheduledReminderRepository(emptyList())
+        val report = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = targetFavs,
+            reminders = targetReminders,
+        ).restore(backup, BackupRestoreOptions(mode = BackupRestoreMode.Replace))
+
+        assertEquals(0, report.skippedOrphanedRemindersCount)
+        assertFalse(report.formatMessage().contains("失效路线提醒"))
+        assertEquals(setOf("rem_valid_route", "rem_normal"), targetReminders.reminders.value.map { it.id }.toSet())
+    }
+
+    @Test fun restoreSkipsLegacyOrphanedRouteReminderAndReportsCount() = runTest {
+        val orphanedRouteReminder = reminder1.copy(id = "rem_legacy_orphan", routeGroupId = "missing_route")
+        val validReminder = reminder2.copy(id = "rem_valid", routeGroupId = null)
+        val backup = TrackrBackup(
+            dataSource = CustomSourceConfig(
+                mode = CustomSourceMode.LOCAL_RULE,
+                token = ruleA.token,
+                ruleJson = ruleA.ruleJson,
+                ruleName = ruleA.ruleName,
+                ruleDigest = ruleA.ruleDigest,
+                approvedHostsCsv = ruleA.approvedHostsCsv,
+                privacyConfirmed = true,
+                savedRules = listOf(ruleA),
+            ),
+            selectedCity = beijing,
+            favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
+            reminders = listOf(orphanedRouteReminder, validReminder),
+        )
+        val settings = FakeSettingsRepository()
+        val favorites = FakeFavoritesRepository()
+        val reminders = FakeScheduledReminderRepository(emptyList())
+        val report = TrackrBackupService(settings, favorites, reminders).restore(
+            backup,
+            BackupRestoreOptions(mode = BackupRestoreMode.Replace),
+        )
+
+        assertEquals(1, report.skippedOrphanedRemindersCount)
+        assertEquals(1, report.skippedCount)
+        assertEquals(1, report.restoredRemindersCount)
+        assertTrue(report.restoredDataSource)
+        assertTrue(report.restoredCity)
+        assertEquals(listOf("rem_valid"), reminders.reminders.value.map { it.id })
+        assertEquals(listOf(stop1), favorites.favorites.value)
+        assertEquals(beijing, settings.selectedCity.value)
+        assertEquals("digest-a", settings.customSource.value.ruleDigest)
+        assertTrue(report.formatMessage().contains("（已忽略 1 条失效路线提醒）"))
+    }
+
+    @Test fun localOrphanedRouteReminderDoesNotBlockRestoreWhileValidRouteReminderBlocksFavoritesOnlyReplace() = runTest {
+        val localOrphan = reminder1.copy(id = "rem_local_orphan", routeGroupId = "gone_route")
+        val localValidRouteReminder = reminder1.copy(id = "rem_local_valid", routeGroupId = route1.id)
+        val incomingReminder = reminder2.copy(id = "rem_incoming", routeGroupId = null)
+
+        // Merge with pre-existing local orphan should succeed
+        val mergeReminders = FakeScheduledReminderRepository(listOf(localOrphan))
+        val mergeFavs = FakeFavoritesRepository(initialRoutes = listOf(route1))
+        val mergeReport = TrackrBackupService(FakeSettingsRepository(), mergeFavs, mergeReminders).restore(
+            TrackrBackup(
+                favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
+                reminders = listOf(incomingReminder),
+            ),
+            BackupRestoreOptions(mode = BackupRestoreMode.Merge),
+        )
+        assertEquals(0, mergeReport.skippedOrphanedRemindersCount)
+        assertEquals(setOf("rem_local_orphan", "rem_incoming"), mergeReminders.reminders.value.map { it.id }.toSet())
+
+        // Replace favorites only with ONLY a local orphan (no valid route reminder losing its route) should succeed
+        val replaceOrphanOnlyReminders = FakeScheduledReminderRepository(listOf(localOrphan))
+        val replaceOrphanOnlyFavs = FakeFavoritesRepository(initialRoutes = listOf(route1))
+        TrackrBackupService(FakeSettingsRepository(), replaceOrphanOnlyFavs, replaceOrphanOnlyReminders).restore(
+            TrackrBackup(favorites = TrackrFavoritesBackup(stops = listOf(stop2))),
+            BackupRestoreOptions(
+                mode = BackupRestoreMode.Replace,
+                restoreFavorites = true,
+                restoreReminders = false,
+            ),
+        )
+        assertEquals(listOf(stop2), replaceOrphanOnlyFavs.favorites.value)
+
+        // Replace favorites only when a valid local route reminder would lose its route MUST reject
+        val replaceValidReminders = FakeScheduledReminderRepository(listOf(localValidRouteReminder))
+        val replaceValidFavs = FakeFavoritesRepository(initialRoutes = listOf(route1))
+        assertFailsWith<IllegalArgumentException> {
+            TrackrBackupService(FakeSettingsRepository(), replaceValidFavs, replaceValidReminders).restore(
+                TrackrBackup(favorites = TrackrFavoritesBackup(stops = listOf(stop2))),
+                BackupRestoreOptions(
+                    mode = BackupRestoreMode.Replace,
+                    restoreFavorites = true,
+                    restoreReminders = false,
+                ),
+            )
+        }
+        assertEquals(listOf(route1), replaceValidFavs.routes.value)
+        assertTrue(replaceValidFavs.favorites.value.isEmpty())
+    }
+
+    @Test fun failingTransitLocalStoreDuringRestoreDoesNotMutateSettingsAndReportsFailure() = runTest {
+        val cases = listOf(
+            "source" to "数据源",
+            "city" to "城市",
+            "prefs" to "偏好设置",
+        )
+        for ((failTarget, expectedStepName) in cases) {
+            val failingStore = object : TransitLocalStore {
+                override suspend fun load() = TransitLocalSnapshot()
+                override suspend fun saveSelectedCityJson(json: String) {
+                    if (failTarget == "city") error("城市写入失败")
+                }
+                override suspend fun saveEngineMode(name: String) {}
+                override suspend fun saveCustomSourceJson(json: String) {
+                    if (failTarget == "source") error("数据源写入失败")
+                }
+                override suspend fun saveTransitCodeProvider(id: String) {}
+                override suspend fun saveShowTransitCodeButton(enabled: Boolean) {}
+                override suspend fun saveAutoStopAfterBoarding(enabled: Boolean) {}
+                override suspend fun saveVoiceAlerts(enabled: Boolean) {}
+                override suspend fun saveSortLinesByArrival(enabled: Boolean) {}
+                override suspend fun saveFavoritesCurrentCityOnly(enabled: Boolean) {}
+                override suspend fun saveBetaUpdates(enabled: Boolean) {}
+                override suspend fun saveNearbyStopsCount(count: Int) {}
+                override suspend fun saveLiveNotificationEnabled(enabled: Boolean) {}
+                override suspend fun saveShowOnLockScreen(enabled: Boolean) {}
+                override suspend fun saveAlertThresholdStops(stops: Int) {}
+                override suspend fun saveUiMode(name: String) {}
+                override suspend fun saveRailMode(name: String) {}
+                override suspend fun saveThemeMode(name: String) {}
+                override suspend fun saveThemeColors(json: String) {}
+                override suspend fun saveFontScalePromptDismissed(dismissed: Boolean) {}
+                override suspend fun savePreferencesBatch(batch: TransitPreferencesBatch) {
+                    if (failTarget == "prefs") error("偏好写入失败")
+                }
+                override suspend fun saveSearchHistory(list: List<String>) {}
+                override suspend fun clearSearchHistory() {}
+                override suspend fun favoritesGroupMigrationVersion() = 0
+                override suspend fun saveFavoritesGroupMigrationVersion(version: Int) {}
+            }
+            val writer = SerialWriter(backgroundScope)
+            val settings = DefaultSettingsRepository.create(failingStore, writer)
+            val initialSource = settings.customSource.value
+            val initialCity = settings.selectedCity.value
+            val initialVoiceAlerts = settings.voiceAlerts.value
+            val initialThemeMode = settings.themeMode.value
+            val initialFavs = FakeFavoritesRepository()
+            val backup = TrackrBackup(
+                dataSource = CustomSourceConfig(
+                    mode = CustomSourceMode.LOCAL_RULE,
+                    token = ruleA.token,
+                    ruleJson = ruleA.ruleJson,
+                    ruleName = ruleA.ruleName,
+                    ruleDigest = ruleA.ruleDigest,
+                    approvedHostsCsv = ruleA.approvedHostsCsv,
+                    privacyConfirmed = true,
+                    savedRules = listOf(ruleA),
+                ),
+                selectedCity = beijing,
+                favorites = TrackrFavoritesBackup(stops = listOf(stop1)),
+                preferences = TrackrPreferencesBackup(
+                    voiceAlerts = true,
+                    themeMode = ThemeMode.Dark.name,
+                ),
+            )
+            val error = assertFailsWith<IllegalStateException> {
+                TrackrBackupService(settings, initialFavs).restore(backup)
+            }
+            val message = error.message.orEmpty()
+            assertTrue(message.contains("${expectedStepName}未完成"), "Unexpected message: $message")
+            assertTrue(message.contains("重试"), "Unexpected message: $message")
+            when (failTarget) {
+                "source" -> {
+                    assertEquals(initialSource, settings.customSource.value)
+                    assertTrue(initialFavs.favorites.value.isEmpty())
+                }
+                "city" -> {
+                    assertTrue(message.contains("已完成数据源、收藏与分组"))
+                    assertEquals("digest-a", settings.customSource.value.ruleDigest)
+                    assertEquals(listOf(stop1), initialFavs.favorites.value)
+                    assertEquals(initialCity, settings.selectedCity.value)
+                    assertFalse(settings.hasSavedCity.value)
+                }
+                "prefs" -> {
+                    assertTrue(message.contains("已完成数据源、收藏与分组、城市"))
+                    assertEquals("digest-a", settings.customSource.value.ruleDigest)
+                    assertEquals(listOf(stop1), initialFavs.favorites.value)
+                    assertEquals(beijing, settings.selectedCity.value)
+                    assertEquals(initialVoiceAlerts, settings.voiceAlerts.value)
+                    assertEquals(initialThemeMode, settings.themeMode.value)
+                }
+            }
         }
     }
 

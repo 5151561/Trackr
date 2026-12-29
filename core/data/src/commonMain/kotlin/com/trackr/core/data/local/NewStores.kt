@@ -135,6 +135,28 @@ class RoomDataStoreTransitStore(
         settings.edit { it[SettingsKeys.FONT_SCALE_PROMPT_DISMISSED] = dismissed }
     }
 
+    override suspend fun savePreferencesBatch(batch: TransitPreferencesBatch) {
+        if (batch.isEmpty) return
+        settings.edit { prefs ->
+            batch.transitCodeProvider?.let { prefs[SettingsKeys.PREFERRED_TRANSIT_CODE_PROVIDER] = it }
+            batch.showTransitCodeButton?.let { prefs[SettingsKeys.SHOW_TRANSIT_CODE_BUTTON] = it }
+            batch.autoStopAfterBoarding?.let { prefs[SettingsKeys.AUTO_STOP_AFTER_BOARDING] = it }
+            batch.voiceAlerts?.let { prefs[SettingsKeys.VOICE_ALERTS] = it }
+            batch.sortLinesByArrival?.let { prefs[SettingsKeys.SORT_LINES_BY_ARRIVAL] = it }
+            batch.favoritesCurrentCityOnly?.let { prefs[SettingsKeys.FAVORITES_CURRENT_CITY_ONLY] = it }
+            batch.nearbyStopsCount?.let { prefs[SettingsKeys.NEARBY_STOPS_COUNT] = it }
+            batch.liveNotificationEnabled?.let { prefs[SettingsKeys.LIVE_NOTIFICATION_ENABLED] = it }
+            batch.showOnLockScreen?.let { prefs[SettingsKeys.SHOW_ON_LOCK_SCREEN] = it }
+            batch.alertThresholdStops?.let { prefs[SettingsKeys.ALERT_THRESHOLD_STOPS] = it }
+            batch.uiMode?.let { prefs[SettingsKeys.UI_MODE] = it }
+            batch.railMode?.let { prefs[SettingsKeys.RAIL_MODE] = it }
+            batch.themeMode?.let { prefs[SettingsKeys.THEME_MODE] = it }
+            batch.themeColorsJson?.let { prefs[SettingsKeys.THEME_COLORS] = it }
+            batch.customColorThemesJson?.let { prefs[SettingsKeys.CUSTOM_COLOR_THEMES] = it }
+            batch.uxProfileJson?.let { prefs[SettingsKeys.UX_PROFILE] = it }
+        }
+    }
+
     override suspend fun saveSearchHistory(list: List<String>) {
         // 旧版按不分大小写去重，主键是原文，这里再按原文去一次重，防止主键冲突时后面的覆盖前面的位置
         db.searchHistory().replaceAll(list.distinct().mapIndexed { index, query -> SearchHistoryEntity(query, index) })

@@ -11,6 +11,7 @@ import com.trackr.core.data.local.FavoritesWrite
 import com.trackr.core.data.local.ReminderStore
 import com.trackr.core.data.local.TransitLocalSnapshot
 import com.trackr.core.data.local.TransitLocalStore
+import com.trackr.core.data.local.TransitPreferencesBatch
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItemRecord
 import com.trackr.core.model.FavoriteStation
@@ -20,6 +21,7 @@ import com.trackr.core.model.TransitGroup
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import com.trackr.data.remote.amap.AmapKeyStorage as LegacyAmapKeyStore
 
 /*
@@ -79,11 +81,15 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
     )
 
     override suspend fun saveSelectedCityJson(json: String) {
-        prefs.edit().putString(KEY_SELECTED_CITY, json).apply()
+        if (!prefs.edit().putString(KEY_SELECTED_CITY, json).commit()) {
+            throw IOException("Failed to commit selected city")
+        }
     }
 
     override suspend fun saveCustomSourceJson(json: String) {
-        prefs.edit().putString(KEY_CUSTOM_SOURCE, json).apply()
+        if (!prefs.edit().putString(KEY_CUSTOM_SOURCE, json).commit()) {
+            throw IOException("Failed to commit custom source")
+        }
     }
 
     override suspend fun saveEngineMode(name: String) {
@@ -160,6 +166,30 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
 
     override suspend fun saveFontScalePromptDismissed(dismissed: Boolean) {
         prefs.edit().putBoolean(KEY_FONT_SCALE_PROMPT_DISMISSED, dismissed).apply()
+    }
+
+    override suspend fun savePreferencesBatch(batch: TransitPreferencesBatch) {
+        if (batch.isEmpty) return
+        val editor = prefs.edit()
+        batch.transitCodeProvider?.let { editor.putString(KEY_TRANSIT_CODE_PROVIDER, it) }
+        batch.showTransitCodeButton?.let { editor.putBoolean(KEY_SHOW_TRANSIT_CODE_BUTTON, it) }
+        batch.autoStopAfterBoarding?.let { editor.putBoolean(KEY_AUTO_STOP_AFTER_BOARDING, it) }
+        batch.voiceAlerts?.let { editor.putBoolean(KEY_VOICE_ALERTS, it) }
+        batch.sortLinesByArrival?.let { editor.putBoolean(KEY_SORT_LINES_BY_ARRIVAL, it) }
+        batch.favoritesCurrentCityOnly?.let { editor.putBoolean(KEY_FAVORITES_CURRENT_CITY_ONLY, it) }
+        batch.nearbyStopsCount?.let { editor.putInt(KEY_NEARBY_STOPS_COUNT, it) }
+        batch.liveNotificationEnabled?.let { editor.putBoolean(KEY_LIVE_NOTIFICATION, it) }
+        batch.showOnLockScreen?.let { editor.putBoolean(KEY_SHOW_ON_LOCK_SCREEN, it) }
+        batch.alertThresholdStops?.let { editor.putInt(KEY_ALERT_THRESHOLD_STOPS, it) }
+        batch.uiMode?.let { editor.putString(KEY_UI_MODE, it) }
+        batch.railMode?.let { editor.putString(KEY_RAIL_MODE, it) }
+        batch.themeMode?.let { editor.putString(KEY_THEME_MODE, it) }
+        batch.themeColorsJson?.let { editor.putString(KEY_THEME_COLORS, it) }
+        batch.customColorThemesJson?.let { editor.putString(KEY_CUSTOM_COLOR_THEMES, it) }
+        batch.uxProfileJson?.let { editor.putString(KEY_UX_PROFILE, it) }
+        if (!editor.commit()) {
+            throw IOException("Failed to commit preferences")
+        }
     }
 
     override suspend fun saveSearchHistory(list: List<String>) {
