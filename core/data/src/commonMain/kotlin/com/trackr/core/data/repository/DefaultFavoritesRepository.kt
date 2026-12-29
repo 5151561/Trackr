@@ -2,6 +2,7 @@ package com.trackr.core.data.repository
 
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.FavoritesWrite
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
@@ -216,7 +217,9 @@ class DefaultFavoritesRepository private constructor(
             true
         }
         if (removed) {
-            onRouteRemoved?.invoke(routeId)
+            // 路线已持久化删除，提醒清理失败不应让上层误报“删除失败”；孤儿提醒由接收器与备份链路兜底。
+            suspendRunCatching { onRouteRemoved?.invoke(routeId) }
+                .onFailure { if (it is Exception) onWriteError(it) else throw it }
         }
     }
 

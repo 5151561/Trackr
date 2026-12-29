@@ -740,6 +740,21 @@ class FavoritesRepositoryTest {
         assertEquals(listOf("r1"), removed)
     }
 
+    @Test
+    fun removeRoute_whenOnRouteRemovedThrows_keepsDeletionSuccessfulAndReportsError() = runBlocking {
+        val repo = seeded()
+        val errors = mutableListOf<Exception>()
+        repo.onWriteError = { errors += it }
+        repo.onRouteRemoved = { throw IllegalStateException("alarm cancel failed") }
+
+        repo.removeRoute("r1")
+
+        assertTrue(repo.routes.value.none { it.id == "r1" })
+        assertTrue(open().routes.value.none { it.id == "r1" })
+        assertEquals(1, errors.size)
+        assertEquals("alarm cancel failed", errors.single().message)
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
     }
