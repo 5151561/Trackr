@@ -256,6 +256,14 @@ class BackupViewModelTest {
         assertEquals(0, unblockedState.restorePreview?.skippedCount)
         assertEquals(1, unblockedState.restorePreview?.removedCount)
         assertEquals(0, unblockedState.restorePreview?.skippedOrphanedRemindersCount)
+
+        // 路线总数不变，依赖的 ID 变化后仍应重新校验。
+        favorites.removeRoute(route.id)
+        favorites.saveRoute(route.copy(id = "other"))
+        advanceUntilIdle()
+        assertEquals(unblockedState.localSummary, viewModel.uiState.value.localSummary)
+        assertFalse(viewModel.uiState.value.canRestore)
+        assertNotNull(viewModel.uiState.value.restorePreview?.blockingError)
     }
 
     @Test

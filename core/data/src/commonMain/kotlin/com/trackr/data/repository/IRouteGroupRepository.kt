@@ -47,11 +47,6 @@ interface IRouteGroupRepository {
     )
 
     /**
-     * 重新调整路线展示顺序
-     */
-    suspend fun reorderGroups(groupOrderIds: List<String>)
-
-    /**
      * 获取指定 ID 的路线
      */
     fun getGroupById(groupId: String): TransitGroup?
@@ -60,21 +55,6 @@ interface IRouteGroupRepository {
      * 创建自定义收藏分组
      */
     suspend fun createFavoriteGroup(name: String): FavoriteGroup
-
-    /**
-     * 重命名自定义收藏分组
-     */
-    suspend fun renameFavoriteGroup(groupId: String, newName: String)
-
-    /**
-     * 删除自定义收藏分组（不删除组内路线，仅清除组内路线的 customGroupId）
-     */
-    suspend fun deleteFavoriteGroup(groupId: String)
-
-    /**
-     * 重新调整收藏分组展示顺序
-     */
-    suspend fun reorderFavoriteGroups(groupIds: List<String>)
 
     /**
      * 向指定行程段添加备选候选线路

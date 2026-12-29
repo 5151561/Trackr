@@ -134,49 +134,43 @@ class BackupViewModel(
         favorites.favorites,
         favorites.favoriteStations,
         favorites.routes,
+        // 收藏键变化也要刷新覆盖预览，即使各类数量不变。
         favorites.favoriteItems,
-    ) { groups, stops, stations, routes, items ->
+    ) { groups, stops, stations, routes, _ ->
         FavoritesSnapshot(
             groups = groups.size,
             stops = stops.size,
             stations = stations.size,
             routes = routes.size,
-            groupIds = groups.map { it.id },
-            itemKeys = items.map { it.key },
-            routeIds = routes.map { it.id },
         )
     }
 
-    private val localStateFlow = combine(
+    private val localSummaryFlow = combine(
         settings.customSource,
         settings.selectedCity,
         settings.hasSavedCity,
         favoritesSnapshotFlow,
         reminders?.reminders ?: flowOf(emptyList()),
     ) { source, city, hasCity, favSnapshot, reminderList ->
-        LocalState(
-            summary = buildLocalSummary(
-                source = source,
-                cityName = city.cityName.takeIf { hasCity },
-                favSnapshot = favSnapshot,
-                remindersCount = reminderList.size,
-                routeRemindersCount = reminderList.count { it.isRouteReminder },
-            ),
-            favoritesSnapshot = favSnapshot,
-            reminderKeys = reminderList.map { it.id to it.routeGroupId },
+        buildLocalSummary(
+            source = source,
+            cityName = city.cityName.takeIf { hasCity },
+            favSnapshot = favSnapshot,
+            remindersCount = reminderList.size,
+            routeRemindersCount = reminderList.count { it.isRouteReminder },
         )
     }
 
     val uiState: StateFlow<BackupUiState> = combine(
         draft,
-        localStateFlow,
+        localSummaryFlow,
     ) { d, local ->
         val restorePreview = (d.parsedBackup as? BackupParseResult.Success)?.let { success ->
             backupService.previewRestore(success.backup, d.restoreOptions)
         }
         BackupUiState(
             tab = d.tab,
-            localSummary = local.summary,
+            localSummary = local,
             exportOptions = d.exportOptions,
             importJson = d.importJson,
             importFileName = d.importFileName,
@@ -199,9 +193,6 @@ class BackupViewModel(
                     stops = favorites.favorites.value.size,
                     stations = favorites.favoriteStations.value.size,
                     routes = favorites.routes.value.size,
-                    groupIds = favorites.favoriteGroups.value.map { it.id },
-                    itemKeys = favorites.favoriteItems.value.map { it.key },
-                    routeIds = favorites.routes.value.map { it.id },
                 ),
                 remindersCount = reminders?.reminders?.value?.size ?: 0,
                 routeRemindersCount = reminders?.reminders?.value?.count { it.isRouteReminder } ?: 0,
@@ -353,15 +344,6 @@ class BackupViewModel(
         val stops: Int,
         val stations: Int,
         val routes: Int,
-        val groupIds: List<String>,
-        val itemKeys: List<String>,
-        val routeIds: List<String>,
-    )
-
-    private data class LocalState(
-        val summary: LocalDataSnapshotSummary,
-        val favoritesSnapshot: FavoritesSnapshot,
-        val reminderKeys: List<Pair<String, String?>>,
     )
 
     private fun buildLocalSummary(

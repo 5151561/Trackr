@@ -6,16 +6,12 @@ import com.trackr.core.data.local.FavoritesWrite
 import com.trackr.core.data.local.LocalMigrationFlags
 import com.trackr.core.data.repository.AmapRouteGateway
 import com.trackr.core.data.repository.DefaultFavoritesRepository
+import com.trackr.core.data.repository.DefaultRouteGroupRepository
 import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
-import com.trackr.core.model.CandidateLine
-import com.trackr.core.model.FavoriteGroup
-import com.trackr.core.model.GroupCategory
-import com.trackr.core.model.TransitGroup
 import com.trackr.data.repository.IRouteGroupRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -66,46 +62,16 @@ class InMemoryFavoritesStore(initial: FavoritesSnapshot = FavoritesSnapshot()) :
  * 和 RouteGroupRepository(store, ioDispatcher) 一样：构造时在调用线程上读一次存储，之后的改动走 [ioDispatcher]
  * （测试传 `MainDispatcherHolder.dispatcher`，改动要推进调度器才落地，和原测试一样）。
  */
-class InMemoryRouteGroupRepository(
-    ioDispatcher: CoroutineDispatcher,
-    val store: InMemoryFavoritesStore = InMemoryFavoritesStore()
-) : IRouteGroupRepository {
-
-    val favorites: DefaultFavoritesRepository = runInline {
+class InMemoryRouteGroupRepository private constructor(
+    val store: InMemoryFavoritesStore,
+    val favorites: DefaultFavoritesRepository,
+) : IRouteGroupRepository by DefaultRouteGroupRepository(favorites) {
+    constructor(
+        ioDispatcher: CoroutineDispatcher,
+        store: InMemoryFavoritesStore = InMemoryFavoritesStore(),
+    ) : this(store, runInline {
         DefaultFavoritesRepository.create(store, ioDispatcher, loadContext = EmptyCoroutineContext)
-    }
-
-    override val groups: StateFlow<List<TransitGroup>> get() = favorites.routes
-
-    override val favoriteGroups: StateFlow<List<FavoriteGroup>> get() = favorites.favoriteGroups
-
-    override suspend fun addGroup(group: TransitGroup) = favorites.saveRoute(group)
-
-    override suspend fun updateGroup(group: TransitGroup) = favorites.updateRoute(group)
-
-    override suspend fun deleteGroup(groupId: String) = favorites.removeRoute(groupId)
-
-    override suspend fun saveOrConvertTemporaryGroup(
-        groupId: String,
-        newName: String?,
-        newCategory: GroupCategory?,
-        customGroupId: String?
-    ) = favorites.saveOrConvertTemporaryRoute(groupId, newName, newCategory, customGroupId)
-
-    override suspend fun reorderGroups(groupOrderIds: List<String>) = favorites.reorderRoutes(groupOrderIds)
-
-    override fun getGroupById(groupId: String): TransitGroup? = favorites.getRoute(groupId)
-
-    override suspend fun createFavoriteGroup(name: String): FavoriteGroup = favorites.createGroup(name)
-
-    override suspend fun renameFavoriteGroup(groupId: String, newName: String) = favorites.renameGroup(groupId, newName)
-
-    override suspend fun deleteFavoriteGroup(groupId: String) = favorites.deleteGroup(groupId)
-
-    override suspend fun reorderFavoriteGroups(groupIds: List<String>) = favorites.reorderGroups(groupIds)
-
-    override suspend fun addCandidateLineToLeg(groupId: String, legIndex: Int, candidateLine: CandidateLine) =
-        favorites.addCandidateLineToLeg(groupId, legIndex, candidateLine)
+    })
 
     private companion object {
         /**

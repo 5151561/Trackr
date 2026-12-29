@@ -4,25 +4,17 @@ import android.content.Context
 import android.util.Log
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.repository.DefaultFavoritesRepository
-import com.trackr.core.model.CandidateLine
-import com.trackr.core.model.FavoriteGroup
-import com.trackr.core.model.GroupCategory
-import com.trackr.core.model.TransitGroup
+import com.trackr.core.data.repository.DefaultRouteGroupRepository
 import com.trackr.data.local.SharedPrefsFavoritesStore
 import com.trackr.data.local.SharedPrefsRouteGroupStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.coroutines.EmptyCoroutineContext
 
-/**
- * 路线和收藏分组（旧接口 [IRouteGroupRepository]）。
- *
- * 仅作为一层转调：数据统一保存在 [DefaultFavoritesRepository]（收藏合一），与收藏车辆共用同一份数据。
- * 规划、路线详情、编辑收藏的 ViewModel 和 `RouteGroupSaver` 仍经 [IRouteGroupRepository] 读写路线，所以保留。
- */
-class RouteGroupRepository(private val favorites: DefaultFavoritesRepository) : IRouteGroupRepository {
+/** Android 负责存储初始化与错误日志，路线读写统一委托给共享仓库。 */
+class RouteGroupRepository(favorites: DefaultFavoritesRepository) :
+    IRouteGroupRepository by DefaultRouteGroupRepository(favorites) {
 
     /** 旧存储（SharedPreferences `trackr_prefs` + `trackr_route_groups`）；现有测试用 */
     constructor(context: Context, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
@@ -34,38 +26,6 @@ class RouteGroupRepository(private val favorites: DefaultFavoritesRepository) : 
      */
     constructor(store: FavoritesStore, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
         this(openFavoritesLoadingInline(store, ioDispatcher))
-
-    override val groups: StateFlow<List<TransitGroup>> get() = favorites.routes
-
-    override val favoriteGroups: StateFlow<List<FavoriteGroup>> get() = favorites.favoriteGroups
-
-    override suspend fun addGroup(group: TransitGroup) = favorites.saveRoute(group)
-
-    override suspend fun updateGroup(group: TransitGroup) = favorites.updateRoute(group)
-
-    override suspend fun deleteGroup(groupId: String) = favorites.removeRoute(groupId)
-
-    override suspend fun saveOrConvertTemporaryGroup(
-        groupId: String,
-        newName: String?,
-        newCategory: GroupCategory?,
-        customGroupId: String?
-    ) = favorites.saveOrConvertTemporaryRoute(groupId, newName, newCategory, customGroupId)
-
-    override suspend fun reorderGroups(groupOrderIds: List<String>) = favorites.reorderRoutes(groupOrderIds)
-
-    override fun getGroupById(groupId: String): TransitGroup? = favorites.getRoute(groupId)
-
-    override suspend fun createFavoriteGroup(name: String): FavoriteGroup = favorites.createGroup(name)
-
-    override suspend fun renameFavoriteGroup(groupId: String, newName: String) = favorites.renameGroup(groupId, newName)
-
-    override suspend fun deleteFavoriteGroup(groupId: String) = favorites.deleteGroup(groupId)
-
-    override suspend fun reorderFavoriteGroups(groupIds: List<String>) = favorites.reorderGroups(groupIds)
-
-    override suspend fun addCandidateLineToLeg(groupId: String, legIndex: Int, candidateLine: CandidateLine) =
-        favorites.addCandidateLineToLeg(groupId, legIndex, candidateLine)
 
     companion object {
         private const val TAG = "FavoritesRepository"

@@ -202,9 +202,9 @@ class TrackrBackupService(
             }
             reminderPlan.commit()
             restoredRemindersCount = accepted.size
-            overwritten += plan.preview.remindersOverwrittenCount
-            removed += plan.preview.remindersRemovedCount
-            skipped += plan.preview.remindersSkippedCount
+            overwritten += plan.reminderCounts.overwritten
+            removed += plan.reminderCounts.removed
+            skipped += plan.reminderCounts.skipped
         }
 
         // 4. 城市（恢复数据源或偏好时一并恢复，合并模式下仅当本机尚未选过城市时才覆盖）
@@ -259,6 +259,7 @@ class TrackrBackupService(
         val currentReminders: List<ScheduledReminder>,
         val acceptedReminders: List<ScheduledReminder>,
         val targetReminders: List<ScheduledReminder>,
+        val reminderCounts: CollectionCounts,
         val preview: BackupRestorePreview,
         val blockType: RestoreBlockType?,
     )
@@ -361,25 +362,12 @@ class TrackrBackupService(
         val targetPreferences = backup.preferences?.takeIf { options.restorePreferences }
 
         val preview = BackupRestorePreview(
-            mode = options.mode,
-            willRestoreDataSource = targetSource != null,
-            willRestoreCity = targetCity != null,
-            willRestoreFavorites = incomingFavs != null,
-            willRestoreReminders = incomingReminders != null,
-            willRestorePreferences = targetPreferences != null,
+            hasCollectionPreview = incomingFavs != null || incomingReminders != null,
             addedCount = favCounts.added + reminderCounts.added,
             overwrittenCount = favCounts.overwritten + reminderCounts.overwritten,
             skippedCount = favCounts.skipped + reminderCounts.skipped,
             removedCount = favCounts.removed + reminderCounts.removed,
             skippedOrphanedRemindersCount = skippedOrphanedRemindersCount,
-            favoritesAddedCount = favCounts.added,
-            favoritesOverwrittenCount = favCounts.overwritten,
-            favoritesSkippedCount = favCounts.skipped,
-            favoritesRemovedCount = favCounts.removed,
-            remindersAddedCount = reminderCounts.added,
-            remindersOverwrittenCount = reminderCounts.overwritten,
-            remindersSkippedCount = reminderCounts.skipped,
-            remindersRemovedCount = reminderCounts.removed,
             blockingError = blockingError,
         )
 
@@ -393,6 +381,7 @@ class TrackrBackupService(
             currentReminders = current,
             acceptedReminders = accepted,
             targetReminders = targetReminders,
+            reminderCounts = reminderCounts,
             preview = preview,
             blockType = blockType,
         )

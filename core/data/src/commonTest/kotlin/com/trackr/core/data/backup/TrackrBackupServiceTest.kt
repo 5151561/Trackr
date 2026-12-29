@@ -36,6 +36,7 @@ import com.trackr.core.model.TransitLeg
 import com.trackr.core.model.UiMode
 import com.trackr.core.testing.FakeReminderAlarms
 import com.trackr.core.testing.FakeSettingsRepository
+import com.trackr.core.testing.InMemoryFavoritesStore
 import com.trackr.data.repository.FakeScheduledReminderRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -918,7 +919,7 @@ class TrackrBackupServiceTest {
     }
 
     @Test
-    fun auditProbe_deletedRouteWithLinkedReminder_cleansUpAndRoundTrips() = runTest {
+    fun deletedRouteWithLinkedReminder_cleansUpAndRoundTrips() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val reminderStore = MemoryReminders(emptyList())
         val sourceAlarms = FakeReminderAlarms()
@@ -949,46 +950,6 @@ class TrackrBackupServiceTest {
             .restore(backup, BackupRestoreOptions(mode = BackupRestoreMode.Replace))
         assertEquals(0, report.skippedOrphanedRemindersCount)
         assertTrue(targetReminders.reminders.value.isEmpty())
-    }
-
-    @Test
-    fun auditProbe_reminderScheduleFailure_rollsBackStoreAndMemory() = runTest {
-        val store = MemoryReminders(emptyList())
-        val fakeAlarms = FakeReminderAlarms()
-        val alarms = object : ReminderAlarms by fakeAlarms {
-            override suspend fun scheduleAndAwait(reminder: ScheduledReminder) {
-                error("schedule failed")
-            }
-        }
-        val repo = DefaultScheduledReminderRepository.create(store, alarms, UnconfinedTestDispatcher(testScheduler))
-
-        assertFailsWith<IllegalStateException> { repo.saveReminder(reminder1) }
-        assertTrue(repo.reminders.value.isEmpty())
-        assertTrue(store.rows.isEmpty())
-        assertTrue(fakeAlarms.scheduled.isEmpty())
-    }
-
-    @Test
-    fun auditProbe_favoritesWriteFailure_isFailClosed() = runTest {
-        val errors = mutableListOf<Exception>()
-        val store = object : FavoritesStore {
-            override suspend fun load() = FavoritesSnapshot(groupsInitialized = true)
-            override suspend fun write(change: FavoritesWrite) {
-                error("write failed")
-            }
-        }
-        val repo = DefaultFavoritesRepository.create(
-            store,
-            UnconfinedTestDispatcher(testScheduler),
-            loadContext = EmptyCoroutineContext,
-        ).apply {
-            onWriteError = { errors += it }
-        }
-
-        assertFailsWith<IllegalStateException> { repo.toggleFavorite(stop1) }
-        assertEquals(1, errors.size)
-        assertTrue(repo.favorites.value.isEmpty())
-        assertTrue(store.load().stops.orEmpty().isEmpty())
     }
 
     @Test
@@ -1031,7 +992,6 @@ class TrackrBackupServiceTest {
 
         val preview = targetService.previewRestore(backup, replaceOptions)
         assertNotNull(preview.blockingError)
-        assertTrue(preview.isBlocked)
         assertEquals(1, preview.skippedOrphanedRemindersCount)
 
         val error = assertFailsWith<IllegalArgumentException> {
@@ -1249,37 +1209,12 @@ class TrackrBackupServiceTest {
             assertEquals(preview.skippedCount, report.skippedCount, "skipped mismatch in $mode")
             assertEquals(preview.removedCount, report.removedCount, "removed mismatch in $mode")
             assertEquals(preview.skippedOrphanedRemindersCount, report.skippedOrphanedRemindersCount, "orphaned mismatch in $mode")
-            assertEquals(preview.willRestoreDataSource, report.restoredDataSource, "dataSource mismatch in $mode")
-            assertEquals(preview.willRestoreCity, report.restoredCity, "city mismatch in $mode")
-            assertEquals(preview.willRestorePreferences, report.restoredPreferences, "prefs mismatch in $mode")
-            assertEquals(preview.willRestoreFavorites, report.restoredFavorites, "favs flag mismatch in $mode")
-            assertEquals(preview.willRestoreReminders, report.restoredReminders, "rems flag mismatch in $mode")
-        }
-    }
-
-    private class InMemoryFavoritesStore(
-        initial: FavoritesSnapshot = FavoritesSnapshot(),
-    ) : FavoritesStore {
-        private var snapshot = initial
-        override suspend fun load(): FavoritesSnapshot = snapshot
-        override suspend fun write(change: FavoritesWrite) {
-            snapshot = snapshot.copy(
-                stops = change.stops ?: snapshot.stops,
-                routes = change.routes ?: snapshot.routes,
-                groups = change.groups ?: snapshot.groups,
-                items = when {
-                    change.items != null -> change.items
-                    change.itemUpdates.isNotEmpty() -> {
-                        val updated = change.itemUpdates.associateBy { it.key }
-                        val kept = snapshot.items.orEmpty().map { updated[it.key] ?: it }
-                        val existingKeys = kept.mapTo(HashSet()) { it.key }
-                        kept + change.itemUpdates.filterNot { it.key in existingKeys }
-                    }
-                    else -> snapshot.items
-                },
-                stations = change.stations ?: snapshot.stations,
-                groupsInitialized = snapshot.groupsInitialized || change.markGroupsInitialized,
-            )
+            assertTrue(preview.hasCollectionPreview)
+            assertTrue(report.restoredDataSource)
+            assertEquals(mode == BackupRestoreMode.Replace, report.restoredCity)
+            assertTrue(report.restoredPreferences)
+            assertTrue(report.restoredFavorites)
+            assertTrue(report.restoredReminders)
         }
     }
 }

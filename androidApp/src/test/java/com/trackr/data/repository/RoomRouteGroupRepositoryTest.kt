@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.trackr.core.data.local.RoomFavoritesStore
 import com.trackr.core.data.local.toRows
+import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.database.TrackrDatabase
 import com.trackr.core.database.createInMemoryTrackrDatabase
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.DataSourceType
+import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitGroup
@@ -118,12 +120,13 @@ class RoomRouteGroupRepositoryTest {
 
     @Test
     fun deleteFavoriteGroup_detachesRoutesInSameWrite() = runBlocking {
-        val repository = newRepository()
+        val favorites = DefaultFavoritesRepository.create(RoomFavoritesStore(db), Dispatchers.IO)
+        val repository = RouteGroupRepository(favorites)
         val fav = repository.createFavoriteGroup("外勤出行")
         repository.addGroup(transferRoute("field", groupId = fav.id))
         repository.addGroup(transferRoute("other", groupId = "home"))
 
-        repository.deleteFavoriteGroup(fav.id)
+        favorites.deleteGroup(fav.id)
 
         val reloaded = newRepository()
         assertNull(reloaded.favoriteGroups.value.find { it.id == fav.id })
@@ -134,10 +137,11 @@ class RoomRouteGroupRepositoryTest {
 
     @Test
     fun reorderAndCandidateChanges_persist() = runBlocking {
-        val repository = newRepository()
+        val favorites = DefaultFavoritesRepository.create(RoomFavoritesStore(db), Dispatchers.IO)
+        val repository = RouteGroupRepository(favorites)
         repository.addGroup(transferRoute("g1"))
         repository.addGroup(transferRoute("g2"))
-        repository.reorderGroups(listOf("g2", "g1"))
+        favorites.move(listOf(FavoriteItem.routeKey("g2"), FavoriteItem.routeKey("g1")))
         repository.addCandidateLineToLeg("g1", 1, CandidateLine(cityId = "051", lineId = "l99", lineName = "99路"))
 
         val reloaded = newRepository()

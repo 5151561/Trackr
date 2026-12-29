@@ -112,33 +112,14 @@ sealed interface BackupParseResult {
 
 /** 恢复前预计算的变更明细与拦截原因，与 [TrackrBackupService.restore] 共用校验与计数逻辑 */
 data class BackupRestorePreview(
-    val mode: BackupRestoreMode = BackupRestoreMode.Replace,
-    val willRestoreDataSource: Boolean = false,
-    val willRestoreCity: Boolean = false,
-    val willRestoreFavorites: Boolean = false,
-    val willRestoreReminders: Boolean = false,
-    val willRestorePreferences: Boolean = false,
+    val hasCollectionPreview: Boolean = false,
     val addedCount: Int = 0,
     val overwrittenCount: Int = 0,
     val skippedCount: Int = 0,
     val removedCount: Int = 0,
     val skippedOrphanedRemindersCount: Int = 0,
-    val favoritesAddedCount: Int = 0,
-    val favoritesOverwrittenCount: Int = 0,
-    val favoritesSkippedCount: Int = 0,
-    val favoritesRemovedCount: Int = 0,
-    val remindersAddedCount: Int = 0,
-    val remindersOverwrittenCount: Int = 0,
-    val remindersSkippedCount: Int = 0,
-    val remindersRemovedCount: Int = 0,
     val blockingError: String? = null,
-) {
-    val isBlocked: Boolean
-        get() = blockingError != null
-
-    val hasCollectionPreview: Boolean
-        get() = willRestoreFavorites || willRestoreReminders
-}
+)
 
 /** 恢复完成后返回给 UI 展示的结果摘要 */
 data class BackupRestoreReport(

@@ -38,7 +38,7 @@ import kotlin.uuid.Uuid
  * 多步改动（删分组同时改路线和索引）交给 [FavoritesStore.write] 一次写完，新存储里是一个事务。
  *
  * 不变式：索引里每辆车、每条路线正好一行；内存里的车和路线都按索引的顺序排，路线的 `customGroupId` 和索引的分组一致
- * （保持与旧存储模型兼容）。路线自己的 `sortOrder` 保持旧仓库的含义（只在路线之间排，新路线 = 最大值 + 1，[reorderRoutes] 改成 0、1、2…），
+ * （保持与旧存储模型兼容）。路线自己的 `sortOrder` 保持旧仓库的含义（只在路线之间排，新路线 = 最大值 + 1，[move] 调整路线时改成 0、1、2…），
  * 和索引里路线之间的先后一致，旧版本读旧存储的 JSON 时靠它排序。
  */
 class DefaultFavoritesRepository private constructor(
@@ -242,25 +242,6 @@ class DefaultFavoritesRepository private constructor(
         )
         val existing = state.items.first { it.key == FavoriteItem.routeKey(routeId) }
         replaceRoute(converted, existing)
-    }
-
-    /**
-     * 只排路线：[routeIds] 按给的先后占用路线原来的位置，没列出的路线排在它们后面（保持原来的先后）。车的位置不动。
-     */
-    suspend fun reorderRoutes(routeIds: List<String>) = locked {
-        val current = state.routes
-        val byId = current.associateBy { it.id }
-        val ordered = routeIds.distinct().mapNotNull { byId[it] } + current.filterNot { it.id in routeIds }
-        val records = state.items.associateBy { it.key }
-        val slots = current.map { records.getValue(FavoriteItem.routeKey(it.id)).sortOrder }.sorted()
-        val reassigned = ordered.mapIndexed { index, route ->
-            records.getValue(FavoriteItem.routeKey(route.id)).copy(sortOrder = slots[index])
-        }.filter { it.sortOrder != records.getValue(it.key).sortOrder }
-        // 路线自己的 sortOrder 和旧版一样改成 0、1、2…
-        val renumbered = ordered.mapIndexed { index, route -> route.copy(sortOrder = index) }
-        val updatedByKey = reassigned.associateBy { it.key }
-        val next = rebuild(routes = renumbered, items = state.items.map { updatedByKey[it.key] ?: it })
-        commit(next, FavoritesWrite(routes = next.routes, itemUpdates = reassigned))
     }
 
     /** 给某条路线的某一程加一条候选线；已有同 lineId 的不重复加（逻辑同旧版） */

@@ -2,11 +2,13 @@ package com.trackr.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.trackr.core.data.repository.DefaultFavoritesRepository
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
+import com.trackr.data.local.SharedPrefsFavoritesStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,9 +58,10 @@ class RouteGroupRepositoryTest {
 
     @Test
     fun testDeleteDefaultFavoriteGroupsStaysDeleted() = runTest(testDispatcher) {
-        repository.deleteFavoriteGroup("commute")
-        repository.deleteFavoriteGroup("home")
-        assertTrue(repository.favoriteGroups.value.isEmpty())
+        val favorites = DefaultFavoritesRepository.create(SharedPrefsFavoritesStore(context), testDispatcher)
+        favorites.deleteGroup("commute")
+        favorites.deleteGroup("home")
+        assertTrue(favorites.favoriteGroups.value.isEmpty())
 
         // 重启（重开仓库）后不再补默认分组（issue #24）
         val reloaded = RouteGroupRepository(context, testDispatcher)

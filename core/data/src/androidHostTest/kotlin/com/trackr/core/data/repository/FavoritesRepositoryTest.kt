@@ -684,6 +684,7 @@ class FavoritesRepositoryTest {
         assertEquals(routesBefore, repo.routes.value)
         assertEquals(groupsBefore, repo.favoriteGroups.value)
         assertEquals(itemsBefore, repo.favoriteItems.value)
+        assertEquals(itemsBefore, open().favoriteItems.value)
     }
 
     @Test

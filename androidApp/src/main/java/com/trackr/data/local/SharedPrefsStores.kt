@@ -290,42 +290,12 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
         }
     }
 
-    fun saveGroups(list: List<TransitGroup>) {
-        check(prefs.edit().putString(KEY_GROUPS_JSON, legacyJson.encodeToString(list)).commit()) {
-            "Failed to commit route groups"
-        }
-    }
-
-    fun saveFavoriteGroups(list: List<FavoriteGroup>) {
-        check(prefs.edit().putString(KEY_FAVORITE_GROUPS_JSON, legacyJson.encodeToString(list)).commit()) {
-            "Failed to commit favorite groups"
-        }
-    }
-
     /** 分组建过没有（写过默认分组，或者用户自己建过 / 删过分组）；和 `favorite_groups_list_json` 一起写 */
     fun hasFavoriteGroupsInitialized(): Boolean = prefs.getBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, false)
-
-    fun markFavoriteGroupsInitialized() {
-        check(prefs.edit().putBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, true).commit()) {
-            "Failed to commit favorite groups initialized flag"
-        }
-    }
 
     /** 收藏的站（issue #47）；没存过或坏了是空列表 */
     fun loadFavoriteStations(): List<FavoriteStation> =
         decodeOrEmpty(prefs.getString(KEY_FAVORITE_STATIONS, null))
-
-    fun saveFavoriteStations(list: List<FavoriteStation>) {
-        check(prefs.edit().putString(KEY_FAVORITE_STATIONS, legacyJson.encodeToString(list)).commit()) {
-            "Failed to commit favorite stations"
-        }
-    }
-
-    fun saveFavoriteItems(list: List<FavoriteItemRecord>) {
-        check(prefs.edit().putString(KEY_FAVORITE_ITEMS, legacyJson.encodeToString(list)).commit()) {
-            "Failed to commit favorite items"
-        }
-    }
 
     /** 单次原子提交 `trackr_route_groups` 中的多项改动，任一字段写入失败则整体失败并抛出异常 */
     internal fun saveBatch(

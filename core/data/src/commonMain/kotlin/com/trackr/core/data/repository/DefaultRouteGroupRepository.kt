@@ -26,19 +26,10 @@ class DefaultRouteGroupRepository(private val favorites: DefaultFavoritesReposit
         customGroupId: String?
     ) = favorites.saveOrConvertTemporaryRoute(groupId, newName, newCategory, customGroupId)
 
-    override suspend fun reorderGroups(groupOrderIds: List<String>) = favorites.reorderRoutes(groupOrderIds)
-
     override fun getGroupById(groupId: String): TransitGroup? = favorites.getRoute(groupId)
 
     override suspend fun createFavoriteGroup(name: String): FavoriteGroup = favorites.createGroup(name)
 
-    override suspend fun renameFavoriteGroup(groupId: String, newName: String) = favorites.renameGroup(groupId, newName)
-
-    override suspend fun deleteFavoriteGroup(groupId: String) = favorites.deleteGroup(groupId)
-
-    override suspend fun reorderFavoriteGroups(groupIds: List<String>) = favorites.reorderGroups(groupIds)
-
     override suspend fun addCandidateLineToLeg(groupId: String, legIndex: Int, candidateLine: CandidateLine) =
         favorites.addCandidateLineToLeg(groupId, legIndex, candidateLine)
-
 }

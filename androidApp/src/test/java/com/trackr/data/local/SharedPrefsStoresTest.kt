@@ -63,43 +63,6 @@ class SharedPrefsStoresTest {
     }
 
     @Test
-    fun routeGroupStore_saveMethodsThrowWhenCommitReturnsFalse() {
-        val prefs = FakeSharedPreferences().apply { failCommit = true }
-        val store = SharedPrefsRouteGroupStore(prefs)
-
-        assertThrows<IllegalStateException> { store.saveGroups(listOf(sampleRoute("r1"))) }
-        assertThrows<IllegalStateException> { store.saveFavoriteGroups(listOf(FavoriteGroup("g1", "分组1", 0, false))) }
-        assertThrows<IllegalStateException> { store.markFavoriteGroupsInitialized() }
-        assertThrows<IllegalStateException> { store.saveFavoriteStations(listOf(sampleStation("st1"))) }
-        assertThrows<IllegalStateException> {
-            store.saveFavoriteItems(listOf(FavoriteItemRecord(FavoriteItemType.ROUTE, "r1", null, 0)))
-        }
-
-        assertEquals(5, prefs.commitCount)
-        assertEquals(0, prefs.applyCount)
-        assertTrue(prefs.all.isEmpty())
-    }
-
-    @Test
-    fun routeGroupStore_saveMethodsPropagateCommitException() {
-        val boom = RuntimeException("disk full")
-        val prefs = FakeSharedPreferences().apply { commitError = boom }
-        val store = SharedPrefsRouteGroupStore(prefs)
-
-        assertSame(boom, assertThrows<RuntimeException> { store.saveGroups(listOf(sampleRoute("r1"))) })
-        assertSame(boom, assertThrows<RuntimeException> { store.saveFavoriteGroups(listOf(FavoriteGroup("g1", "分组1", 0, false))) })
-        assertSame(boom, assertThrows<RuntimeException> { store.markFavoriteGroupsInitialized() })
-        assertSame(boom, assertThrows<RuntimeException> { store.saveFavoriteStations(listOf(sampleStation("st1"))) })
-        assertSame(
-            boom,
-            assertThrows<RuntimeException> {
-                store.saveFavoriteItems(listOf(FavoriteItemRecord(FavoriteItemType.ROUTE, "r1", null, 0)))
-            }
-        )
-        assertEquals(0, prefs.applyCount)
-    }
-
-    @Test
     fun favoritesStore_writeCommitsRouteGroupChangesAtomicallyInSingleCommit() = runTest {
         val transitPrefs = FakeSharedPreferences()
         val routeGroupPrefs = FakeSharedPreferences()
