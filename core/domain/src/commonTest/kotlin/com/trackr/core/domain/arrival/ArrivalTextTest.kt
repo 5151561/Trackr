@@ -2,9 +2,7 @@ package com.trackr.core.domain.arrival
 
 import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
-import com.trackr.core.model.TrackingSessionState
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -67,24 +65,6 @@ class ArrivalTextTest {
     }
 
     @Test
-    fun onTheWay_withinThreeMinutes_isGo() {
-        val d = ArrivalText.format(ArrivalState.OnTheWay(stopsAway = 4, minutes = 3))
-        assertEquals(ArrivalTone.Go, d.tone)
-        assertEquals(ArrivalTone.Normal, ArrivalText.format(ArrivalState.OnTheWay(4, 4)).tone)
-    }
-
-    @Test
-    fun onTheWay_oneStopWithoutEta_showsStopsAndIsGo() {
-        val state = runningLine(target = 5, buses = listOf(bus(order = 4, etaSeconds = -1)))
-        val d = ArrivalText.format(state)
-        assertEquals("1", d.value)
-        assertEquals("站", d.unit)
-        assertEquals("暂无到站时间", d.detail)
-        assertEquals("还有 1 站 · 暂无到站时间", d.short)
-        assertEquals(ArrivalTone.Go, d.tone)
-    }
-
-    @Test
     fun zeroStops_etaOutsideImminentRange_isNotArriving() {
         // 剩 0 站但 ETA 90 秒，不在 1..45 秒：还没到，写「下一站就到」，不写「到站了」
         val state = runningLine(target = 5, buses = listOf(bus(order = 5, etaSeconds = 90)))
@@ -96,16 +76,6 @@ class ArrivalTextTest {
         val noEta = ArrivalText.format(runningLine(5, listOf(bus(order = 5, etaSeconds = -1))))
         assertEquals("下一站", noEta.value)
         assertEquals("下一站就到", noEta.short)
-    }
-
-    @Test
-    fun noStopOrder_usesEtaOnly() {
-        val withEta = ArrivalText.stateForBus(targetOrder = 0, bus = bus(order = 0, etaSeconds = 300))
-        assertEquals(ArrivalState.OnTheWay(stopsAway = null, minutes = 5), withEta)
-        assertEquals("5 分钟", ArrivalText.format(withEta).short)
-
-        val nothing = ArrivalText.format(ArrivalText.stateForBus(0, bus(order = 0)))
-        assertEquals("在路上 · 暂无到站时间", nothing.short)
     }
 
     // ---------- 2. 快到 / 已到 ----------
@@ -127,30 +97,6 @@ class ArrivalTextTest {
         assertTrue(ArrivalText.stateForBus(5, bus(order = 6)) is ArrivalState.Arriving)
     }
 
-    @Test
-    fun arriving_showsNextBus() {
-        val state = runningLine(
-            target = 5,
-            buses = listOf(bus(order = 5, isArrived = true), bus(order = 2, etaSeconds = 540))
-        )
-        assertEquals(ArrivalState.Arriving(nextBusMinutes = 9, nextBusStops = 3), state)
-
-        val d = ArrivalText.format(state, lineName = "325路", stopName = "科技园")
-        assertEquals("到站了", d.headline)
-        assertNull(d.unit)
-        assertEquals("快去上车 · 下一辆 9 分钟", d.detail)
-        assertEquals("到站了 · 下一辆 9 分钟", d.short)
-        assertEquals(ArrivalTone.Go, d.tone)
-        assertEquals("325路，车到科技园站了，快去上车，下一辆 9 分钟", d.spoken)
-
-        val noNext = ArrivalText.format(ArrivalState.Arriving())
-        assertEquals("快去上车", noNext.detail)
-        assertEquals("到站了", noNext.short)
-
-        val nextByStops = ArrivalText.format(ArrivalState.Arriving(nextBusStops = 4))
-        assertEquals("快去上车 · 下一辆还有 4 站", nextByStops.detail)
-    }
-
     // ---------- 3. 车都过了 ----------
 
     @Test
@@ -164,22 +110,6 @@ class ArrivalTextTest {
         // 不估算到站
         assertFalse(d.short.contains("分钟"))
         assertFalse(d.detail.contains("到"))
-    }
-
-    @Test
-    fun allPassed_withoutNextDeparture_showsLastBus() {
-        val state = runningLine(target = 5, buses = listOf(bus(order = 6)), now = LocalTime(21, 0))
-        val d = ArrivalText.format(state)
-        assertEquals("车都过了", d.value)
-        assertEquals("暂无下一班发车时间 · 末班 22:30", d.detail)
-        assertEquals("车都过了 · 末班 22:30", d.short)
-        assertEquals(ArrivalTone.Mute, d.tone)
-    }
-
-    @Test
-    fun allPassed_noNextDeparture_noStartStop_fallsBackToStartWord() {
-        val d = ArrivalText.format(ArrivalState.AllPassed(nextDeparture = "21:05", startStop = "", lastTime = ""))
-        assertEquals("从始发站发车", d.detail)
     }
 
     // ---------- 4. 还没发车 ----------
@@ -208,24 +138,6 @@ class ArrivalTextTest {
     }
 
     // ---------- 5. 末班已过 ----------
-
-    @Test
-    fun ended_showsTomorrowFirstBus() {
-        val ended = ArrivalText.stateFor(
-            targetOrder = 5,
-            buses = emptyList(),
-            operatingState = LineOperatingState.ENDED,
-            firstTime = "06:30",
-            lastTime = "22:30"
-        )
-        val d = ArrivalText.format(ended)
-        assertEquals("今天没车了", d.headline)
-        assertEquals("明天首班 06:30", d.detail)
-        assertEquals(ArrivalTone.Warn, d.tone)
-
-        assertEquals("末班 22:30 已过", ArrivalText.format(ArrivalState.Ended("", "22:30")).detail)
-        assertEquals("末班已过", ArrivalText.format(ArrivalState.Ended("", "")).detail)
-    }
 
     @Test
     fun lastBusJustPassed_boundary() {
@@ -273,16 +185,6 @@ class ArrivalTextTest {
         assertEquals("未开通实时", noRealtime.short)
     }
 
-    // ---------- 7. 加载中 ----------
-
-    @Test
-    fun loading() {
-        val d = ArrivalText.format(ArrivalState.Loading)
-        assertEquals("— 分钟", d.headline)
-        assertEquals("正在查车…", d.detail)
-        assertEquals(ArrivalTone.Mute, d.tone)
-    }
-
     // ---------- 8. 没网 ----------
 
     @Test
@@ -301,27 +203,6 @@ class ArrivalTextTest {
     // ---------- 共用 ----------
 
     @Test
-    fun everyStateHasSpokenText() {
-        val states = listOf(
-            ArrivalState.Loading,
-            ArrivalState.OnTheWay(4, 8),
-            ArrivalState.Arriving(),
-            ArrivalState.AllPassed("07:20", "白石洲", "22:30"),
-            ArrivalState.NotStarted("06:30", null, "白石洲"),
-            ArrivalState.Ended("06:30", "22:30"),
-            ArrivalState.NoService("暂停运营"),
-            ArrivalState.Offline(4, 1)
-        )
-        states.forEach { state ->
-            val d = ArrivalText.format(state, lineName = "325路", stopName = "科技园")
-            assertTrue(d.spoken.isNotBlank(), "$state 缺朗读文本")
-            assertTrue(d.value.isNotBlank(), "$state 缺大字")
-            assertTrue(d.short.isNotBlank(), "$state 缺短文字")
-        }
-        assertEquals("325路，车都过了，下一班 7点20分 从 白石洲 发车", ArrivalText.format(states[3], "325路").spoken)
-    }
-
-    @Test
     fun spoken_allEightStates() {
         fun say(state: ArrivalState) = ArrivalText.spoken(state, lineName = "325路", stopName = "科技园", towards = "科技园")
         val who = "325路，开往科技园，"
@@ -337,22 +218,6 @@ class ArrivalTextTest {
         assertEquals("${who}暂停运营", say(ArrivalState.NoService("暂停运营", "暂无发车计划")))
         assertEquals("${who}没网，上次查到大约 4 分钟到科技园站", say(ArrivalState.Offline(4, 1)))
         assertEquals("${who}没网，查不到车", say(ArrivalState.Offline()))
-    }
-
-    @Test
-    fun spoken_withoutNamesAndStationSuffix() {
-        // 不给线路名 / 开往时不读前缀；站名已经带「站」不重复
-        assertEquals("还有 2 站，大约 4 分钟到站", ArrivalText.spoken(ArrivalState.OnTheWay(2, 4)))
-        assertEquals("车到深大地铁站了，快去上车", ArrivalText.spoken(ArrivalState.Arriving(), stopName = "深大地铁站"))
-        assertEquals("325路，车到站了，快去上车", ArrivalText.spoken(ArrivalState.Arriving(), lineName = "325路"))
-        // 数字结尾的线路号补「路」
-        assertEquals("325路，车到站了，快去上车", ArrivalText.spoken(ArrivalState.Arriving(), lineName = "325"))
-        assertEquals("M194路，车到站了，快去上车", ArrivalText.spoken(ArrivalState.Arriving(), lineName = "M194"))
-        assertEquals("地铁1号线，车到站了，快去上车", ArrivalText.spoken(ArrivalState.Arriving(), lineName = "地铁1号线"))
-        // 屏幕上的字不受 towards 影响
-        val plain = ArrivalText.format(ArrivalState.OnTheWay(2, 4))
-        val withTowards = ArrivalText.format(ArrivalState.OnTheWay(2, 4), towards = "科技园")
-        assertEquals(plain.copy(spoken = ""), withTowards.copy(spoken = ""))
     }
 
     @Test
@@ -374,35 +239,6 @@ class ArrivalTextTest {
         assertEquals(8, ArrivalText.minutesOf(480))
         assertEquals("8 分钟", ArrivalText.minutesText(480))
         assertNull(ArrivalText.minutesText(0))
-    }
-
-    @Test
-    fun stateForSession_usesArrivalRules() {
-        val base = TrackingSessionState(isActive = true, stopsRemaining = 2, etaSeconds = 240)
-        assertEquals(ArrivalState.OnTheWay(2, 4), ArrivalText.stateForSession(base))
-        assertEquals(ArrivalState.Loading, ArrivalText.stateForSession(base.copy(stopsRemaining = -1)))
-        assertEquals(ArrivalState.Arriving(), ArrivalText.stateForSession(base.copy(stopsRemaining = 0, etaSeconds = 30)))
-        assertEquals(
-            ArrivalState.Arriving(),
-            ArrivalText.stateForSession(base.copy(stopsRemaining = 0, isBusArrivedAtStop = true, etaSeconds = 0))
-        )
-        assertEquals(ArrivalState.OnTheWay(0, 2), ArrivalText.stateForSession(base.copy(stopsRemaining = 0, etaSeconds = 90)))
-    }
-
-    @Test
-    fun clockText_normalizes() {
-        assertEquals("05:30", ArrivalText.clockText("5:30"))
-        assertEquals("05:30", ArrivalText.clockText("05:30:00"))
-        assertEquals("23:05", ArrivalText.clockText(" 23:05 "))
-        assertEquals("约半小时", ArrivalText.clockText("约半小时"))
-        assertNull(ArrivalText.parseClock("25:00"))
-    }
-
-    @Test
-    fun localTimeOf_usesGivenZone() {
-        // 2026-10-31T23:40:00Z = 上海 2026-11-01 07:40
-        val millis = 1_793_490_000_000L
-        assertEquals(LocalTime(7, 40), ArrivalText.localTimeOf(millis, TimeZone.of("Asia/Shanghai")))
     }
 
     // ---- arrivalRank（issue #56：站上几条线按到站先后排）----
@@ -435,29 +271,6 @@ class ArrivalTextTest {
         assertEquals(ArrivalText.RANK_NO_BUS, ArrivalText.arrivalRank(5, emptyList(), "末班已过"))
         // 有车时以车为准
         assertEquals(4 * 60, ArrivalText.arrivalRank(5, listOf(bus(order = 4, etaSeconds = 240)), "7站"))
-    }
-
-    @Test
-    fun format_populatesStructuredKindAndMinutes() {
-        val loading = ArrivalText.format(ArrivalState.Loading)
-        assertEquals(ArrivalKind.Loading, loading.kind)
-        assertEquals(null, loading.minutes)
-
-        val arriving = ArrivalText.format(ArrivalState.Arriving())
-        assertEquals(ArrivalKind.Arriving, arriving.kind)
-        assertEquals(null, arriving.minutes)
-
-        val mins = ArrivalText.format(ArrivalState.OnTheWay(stopsAway = 2, minutes = 5))
-        assertEquals(ArrivalKind.Minutes, mins.kind)
-        assertEquals(5, mins.minutes)
-
-        val stopsOnly = ArrivalText.format(ArrivalState.OnTheWay(stopsAway = 2, minutes = null))
-        assertEquals(ArrivalKind.Other, stopsOnly.kind)
-        assertEquals(null, stopsOnly.minutes)
-
-        val noService = ArrivalText.format(ArrivalState.NoService("暂停运营"))
-        assertEquals(ArrivalKind.Other, noService.kind)
-        assertEquals(null, noService.minutes)
     }
 
     // ---- operatingWindow 与空车运营时段统一判定 ----

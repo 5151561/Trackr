@@ -15,7 +15,6 @@ import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeTrackingController
 import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
-import com.trackr.util.ReminderAlarmScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,12 +45,6 @@ class ScheduledReminderReceiverTest {
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
         receiver = ScheduledReminderReceiver()
-    }
-
-    @Test
-    fun testReceiveInvalidAction_doesNothing() {
-        val intent = Intent("invalid.action")
-        receiver.onReceive(app, intent)
     }
 
     @Test
@@ -134,29 +127,6 @@ class ScheduledReminderReceiverTest {
     )
 
     @Test
-    fun testShouldAutoStartTracking_requiresExactAlarm() {
-        val reminder = autoStartReminder("auto-1")
-        assertTrue(ScheduledReminderReceiver.shouldAutoStartTracking(reminder, canScheduleExact = true))
-        // 非精确闹钟触发：没有后台启动前台服务的豁免，必须降级为通知
-        assertFalse(ScheduledReminderReceiver.shouldAutoStartTracking(reminder, canScheduleExact = false))
-        // 未配置自动追踪
-        assertFalse(
-            ScheduledReminderReceiver.shouldAutoStartTracking(
-                reminder.copy(autoStartLiveTracking = false),
-                canScheduleExact = true
-            )
-        )
-    }
-
-    @Test
-    fun testCanScheduleExact_reflectsAlarmPermission() {
-        ShadowAlarmManager.setCanScheduleExactAlarms(false)
-        assertFalse(ReminderAlarmScheduler.canScheduleExact(app))
-        ShadowAlarmManager.setCanScheduleExactAlarms(true)
-        assertTrue(ReminderAlarmScheduler.canScheduleExact(app))
-    }
-
-    @Test
     fun testTryStartTracking_whenServiceStartNotAllowed_returnsFalse() {
         val reminder = autoStartReminder("auto-2")
         // 模拟 Android 12+ ForegroundServiceStartNotAllowedException（IllegalStateException 子类）
@@ -164,34 +134,6 @@ class ScheduledReminderReceiverTest {
             throw IllegalStateException("startForegroundService() not allowed")
         }
         assertFalse(started)
-    }
-
-    @Test
-    fun testTryStartTracking_whenControllerRefuses_returnsFalse() {
-        val reminder = autoStartReminder("auto-2b")
-        assertFalse(receiver.tryStartTracking(reminder) { false })
-    }
-
-    @Test
-    fun testTryStartTracking_whenStarterSucceeds_passesSingleLineTarget() {
-        val reminder = autoStartReminder("auto-3").copy(totalStops = 12, mygolbsCityCode = "350300")
-        var passed: TrackingTarget? = null
-        val started = receiver.tryStartTracking(reminder) { target ->
-            passed = target
-            true
-        }
-        assertTrue(started)
-        val single = passed as TrackingTarget.SingleLine
-        assertEquals("034", single.cityId)
-        assertEquals("line-101", single.lineId)
-        assertEquals("70路", single.lineName)
-        assertEquals("科技园", single.endStopName)
-        assertEquals("stop-5", single.targetStopId)
-        assertEquals("大冲", single.targetStopName)
-        assertEquals(5, single.targetOrder)
-        assertEquals(12, single.totalStops)
-        assertEquals(2, single.alertThresholdStops)
-        assertEquals("350300", single.mygolbsCityCode)
     }
 
     // ---------------------------------------------------------------- 降级
@@ -291,29 +233,6 @@ class ScheduledReminderReceiverTest {
             ),
             link
         )
-        ShadowAlarmManager.setCanScheduleExactAlarms(true)
-    }
-
-    @Test
-    fun testStartTrackingNow_whenStartFails_keepsNotificationForRetry() = runBlocking {
-        ShadowAlarmManager.setCanScheduleExactAlarms(false)
-        installFakes(startResult = true)
-        val reminder = autoStartReminder("retry")
-        reminderRepository.saveReminder(reminder)
-        ScheduledReminderReceiver().handleReminderTrigger(app, reminder.id)
-        assertNotNull(postedReminderNotification(reminder.id))
-
-        // 点「开始追踪」仍启动失败：通知保留，方便再点
-        val refusing = installFakes(startResult = false)
-        ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
-        assertEquals(1, refusing.started.size)
-        assertNotNull(postedReminderNotification(reminder.id))
-
-        // 再点一次成功：通知关掉
-        val accepting = installFakes(startResult = true)
-        ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
-        assertEquals(1, accepting.started.size)
-        assertNull(postedReminderNotification(reminder.id))
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
     }
 

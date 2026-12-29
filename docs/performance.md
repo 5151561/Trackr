@@ -130,7 +130,7 @@ Modifier.offset { IntOffset((4.dp + thumbOffsetState.value).roundToPx(), 0) }
 |---|---|
 | [LineLayoutIsolationTest](../feature/line/src/androidHostTest/kotlin/com/trackr/ui/screens/linedetail/LineLayoutIsolationTest.kt) | 主卡折叠时轨道高度不变。两套车辆列表在 360 dp 限高、24 辆车时仍能选中正确车辆 |
 | [HorizontalRouteRailUiTest](../feature/line/src/androidHostTest/kotlin/com/trackr/ui/components/HorizontalRouteRailUiTest.kt) | 屏外站点滚入后出现，大字体下选中站和条件标签滚出时高度稳定 |
-| [TrackrSharedElementsTest](../core/ui/src/androidHostTest/kotlin/com/trackr/ui/motion/TrackrSharedElementsTest.kt) | 按键隔离重组、预激活后同帧启动、取消与离开组合清理 |
+| [TrackrSharedElementsTest](../core/ui/src/androidHostTest/kotlin/com/trackr/ui/motion/TrackrSharedElementsTest.kt) | 共享来源消歧、快速切车时隔离状态、取消与离开组合清理 |
 
 ### 再确认减少了哪些工作
 

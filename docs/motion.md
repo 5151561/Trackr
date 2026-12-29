@@ -130,7 +130,7 @@ TrackrPanelTransition(
 | 导航 | `TrackrTransitionsTest`。比较点击页签与系统返回，检查冷启动深链、栈恢复及预测性返回取消 |
 | 面板 | `TrackrMotionContainersTest`、`LinePanelTransitionTest`。暂停 Compose 测试时钟，检查开始、中间帧和结束，覆盖快速切车、车辆消失、返回、禁用尺寸动画 |
 | 实时数据 | 用 Fake 仓库注入连续两轮数据，确认数值更新、面板不重进、退场车辆不串号。涉及轮询的 ViewModel 测试关闭自动轮询 |
-| 主题切换与微交互 | `ThemeTransitionHostTest`、`ThemeSettingsScreenTest`、`StationArrivalContentTest`、`BusHomeScreenTest`、`FavoriteStarIconTest`、`TrackrSharedElementsTest`。覆盖快照中间帧、50ms 打断、捕获失败/超时/取消、原生底栏/地图降级、语义锚点保持、跨站 ETA 退场保留、共享元素来源消歧与目标消失降级 |
+| 主题切换与微交互 | `ThemeTransitionHostTest`、`ThemeSettingsScreenTest`、`StationArrivalContentTest`、`BusHomeScreenTest`、`TrackrSharedElementsTest`。覆盖快照中间帧、50ms 打断、捕获失败/超时/取消、语义锚点保持、跨站 ETA 退场保留、共享元素来源消歧与取消清理 |
 
 编译和链接无法验证手势、画面与帧耗时。双端实测时分别检查普通模式和弱动效，并重点对比根级快照图层在以下场景的帧耗时与内存：首页长列表滑动、线路详情持续刷新、横向走向条车辆移动、连续切换主题、低端设备内存占用。Android 可复用 [ScrollBenchmark](../baselineprofile/src/main/java/com/trackr/baselineprofile/ScrollBenchmark.kt) 对比首页滚动与页签切换，用 [LineDetailBenchmark](../baselineprofile/src/main/java/com/trackr/baselineprofile/LineDetailBenchmark.kt) 对比线路详情与面板切换。iOS 用 Instruments 检查相同操作。
 

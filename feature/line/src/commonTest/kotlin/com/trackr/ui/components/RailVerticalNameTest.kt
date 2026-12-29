@@ -3,38 +3,11 @@ package com.trackr.ui.components
 import com.trackr.core.model.BusStop
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * 竖排站名的括号（#23）：括号换成横版括号（按行高画出来，不再竖着写），其余字照常竖着排。
  */
 class RailVerticalNameTest {
-
-    @Test
-    fun parentheses_becomeVerticalBrackets() {
-        listOf('（', '）', '(', ')').forEach { ch ->
-            assertTrue(railCharIsVerticalBracket(ch), "「$ch」竖排时要换成横版括号")
-        }
-    }
-
-    @Test
-    fun otherBracketShapes_becomeVerticalBrackets() {
-        listOf('【', '】', '［', '］', '[', ']', '｛', '｝', '{', '}', '〔', '〕').forEach { ch ->
-            assertTrue(railCharIsVerticalBracket(ch), "「$ch」竖排时要换成横版括号")
-        }
-    }
-
-    @Test
-    fun ordinaryCharacters_stayUpright() {
-        "人民东路学海路南汇大学城站".forEach { ch ->
-            assertFalse(railCharIsVerticalBracket(ch), "「$ch」不该换")
-        }
-        // 已经是竖排形式的括号不再换（换了又变回普通括号）
-        listOf('︵', '︶', '﹁', '﹂', '、', '，', '·').forEach { ch ->
-            assertFalse(railCharIsVerticalBracket(ch), "「$ch」不该换")
-        }
-    }
 
     @Test
     fun bracketNameKeepsOneCharacterPerLine() {

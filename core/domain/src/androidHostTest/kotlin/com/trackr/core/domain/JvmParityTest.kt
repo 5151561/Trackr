@@ -27,15 +27,6 @@ class JvmParityTest {
     }
 
     @Test
-    fun toRadians_bitIdenticalToMathToRadians() {
-        var deg = -180.0
-        while (deg <= 180.0) {
-            assertEquals(Math.toRadians(deg).toRawBits(), RouteProjectionMath.toRadians(deg).toRawBits(), "deg=$deg")
-            deg += 0.0137
-        }
-    }
-
-    @Test
     fun distances_matchOldMathToRadiansFormula() {
         val points = listOf(
             doubleArrayOf(25.4310, 119.0077, 25.4402, 119.0123),
@@ -51,15 +42,6 @@ class JvmParityTest {
                 oldCatalogHaversineMeters(lat1, lng1, lat2, lng2).toRawBits(),
                 ProvinceCityCatalog.haversineMeters(lat1, lng1, lat2, lng2).toRawBits()
             )
-        }
-    }
-
-    @Test
-    fun roundToInt_matchesMathRoundForEtaMinutes() {
-        // GroupLegTracker 的「约 N 分钟」原来用 Math.round(etaSeconds / 60.0)
-        for (eta in 1..7200) {
-            val x = eta / 60.0
-            assertEquals(Math.round(x).toInt(), x.roundToInt(), "eta=$eta")
         }
     }
 

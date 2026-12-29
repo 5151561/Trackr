@@ -6,30 +6,15 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import com.trackr.TrackrApp
 import com.trackr.core.model.DataSourceType
-import com.trackr.app.di.platformUiModule
-import com.trackr.app.di.appShellModule
-import com.trackr.app.di.routeDataModule
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.network.provider.ITransitProvider
 import com.trackr.ui.screens.linedetail.LineDetailViewModel
 import com.trackr.ui.screens.search.SearchViewModel
 import com.trackr.ui.screens.stopdetail.ChooseBoardedBusViewModel
 import com.trackr.ui.screens.stopdetail.StopDetailViewModel
-import com.trackr.feature.bus.busModule
-import com.trackr.feature.datasource.dataSourceModule
-import com.trackr.feature.favorites.favoritesModule
-import com.trackr.feature.line.lineModule
-import com.trackr.feature.me.meModule
-import com.trackr.feature.reminders.remindersModule
-import com.trackr.feature.route.routeAndroidModule
-import com.trackr.feature.route.routeModule
-import com.trackr.feature.search.searchModule
-import com.trackr.feature.stop.stopModule
-import com.trackr.feature.theme.themeModule
 import kotlinx.coroutines.CoroutineDispatcher
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +22,6 @@ import com.trackr.ui.screens.me.ReminderEditViewModel
 import org.junit.runner.RunWith
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.context.GlobalContext
-import org.koin.core.module.Module
 import org.koin.core.parameter.ParametersHolder
 import org.koin.core.parameter.emptyParametersHolder
 import org.koin.core.parameter.parametersOf
@@ -49,7 +33,7 @@ import kotlin.reflect.KClass
 
 /**
  * Koin 没有编译期检查，缺绑定只会在运行时崩。这里两层把关：
- * 1. 静态：对 [appModules] 里每个模块跑 `verify()`，检查每个定义的构造参数都有绑定；
+ * 1. 静态：对完整的 [appModules] 跑 `verify()`，检查每个定义的构造参数都有绑定；
  * 2. 运行时：在 Robolectric 里用 App 启动时装好的真实 Koin 图，把每个模块的每个定义都实际取一次。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -78,73 +62,9 @@ class KoinGraphVerifyTest {
         SavedStateHandle::class
     )
 
-    /** 静态校验某个模块：别的模块的定义也算可用绑定 */
-    private fun verifyModule(target: Module) {
-        val others = appModules.filter { it !== target }
-        module { includes(listOf(target) + others) }.verify(extraTypes = extraTypes)
-    }
-
     @Test
-    fun appModule_verify() = verifyModule(appModule)
-
-    @Test
-    fun platformBridgeModule_verify() = verifyModule(platformBridgeModule)
-
-    // 各功能模块与路线数据模块，逐个校验
-    @Test
-    fun routeDataModule_verify() = verifyModule(routeDataModule)
-
-    // 根级壳状态（界面模式）
-    @Test
-    fun appShellModule_verify() = verifyModule(appShellModule)
-
-    @Test
-    fun busModule_verify() = verifyModule(busModule)
-
-    @Test
-    fun searchModule_verify() = verifyModule(searchModule)
-
-    @Test
-    fun stopModule_verify() = verifyModule(stopModule)
-
-    @Test
-    fun lineModule_verify() = verifyModule(lineModule)
-
-    @Test
-    fun routeModule_verify() = verifyModule(routeModule)
-
-    @Test
-    fun routeAndroidModule_verify() = verifyModule(routeAndroidModule)
-
-    @Test
-    fun favoritesModule_verify() = verifyModule(favoritesModule)
-
-    @Test
-    fun meModule_verify() = verifyModule(meModule)
-
-    @Test
-    fun remindersModule_verify() = verifyModule(remindersModule)
-
-    @Test
-    fun dataSourceModule_verify() = verifyModule(dataSourceModule)
-
-    @Test
-    fun themeModule_verify() = verifyModule(themeModule)
-
-    @Test
-    fun platformUiModule_verify() = verifyModule(platformUiModule)
-
-    @Test
-    fun appModules_containsEveryModuleUnderTest() {
-        // 新加模块时要在上面补一条 verify 用例，这里提醒一下
-        assertEquals(
-            listOf(
-                appModule, platformBridgeModule, routeDataModule, appShellModule, busModule, searchModule, stopModule,
-                lineModule, routeModule, favoritesModule, meModule, remindersModule, dataSourceModule, themeModule,
-                routeAndroidModule, platformUiModule
-            ),
-            appModules
-        )
+    fun appModules_verifyTogether() {
+        module { includes(appModules) }.verify(extraTypes = extraTypes)
     }
 
     /** 带参数的定义：按类型给一份样例参数 */

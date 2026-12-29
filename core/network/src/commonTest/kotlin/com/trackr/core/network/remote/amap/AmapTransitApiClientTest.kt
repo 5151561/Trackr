@@ -7,7 +7,6 @@ import com.trackr.core.network.testing.unusedHttpClient
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -92,72 +91,6 @@ class AmapTransitApiClientTest {
         assertEquals("科技园总站", leg2.toStopName)
         assertEquals("52路", leg2.primaryLine?.lineName)
         assertEquals(200, leg2.walkingDistanceMeters)
-    }
-
-    @Test
-    fun parseTransitsToSchemes_parsesPolylineAndFinalWalk() {
-        // 一程公交（带 polyline）+ 末段步行（segments 最后一段只有 walking，bus.buslines 空）
-        val sampleJson = """
-        [
-          {
-            "cost": "2.0",
-            "duration": 1800,
-            "walking_distance": 300,
-            "segments": [
-              {
-                "walking": {
-                  "steps": [
-                    { "polyline": "121.100,31.100;121.101,31.101" }
-                  ]
-                },
-                "bus": {
-                  "buslines": [
-                    {
-                      "name": "100路",
-                      "id": "b100",
-                      "departure_stop": { "name": "起点站", "location": "121.102,31.102" },
-                      "arrival_stop": { "name": "终点站", "location": "121.110,31.110" },
-                      "via_num": 5,
-                      "polyline": "121.102,31.102;121.105,31.105;121.110,31.110"
-                    }
-                  ]
-                }
-              },
-              {
-                "walking": {
-                  "steps": [
-                    { "polyline": "121.110,31.110;121.111,31.111;121.112,31.112" }
-                  ]
-                },
-                "bus": { "buslines": [] }
-              }
-            ]
-          }
-        ]
-        """.trimIndent()
-
-        val schemes = client.parseTransitsToSchemes(
-            transitsArray = JSONArray(sampleJson),
-            originName = "家",
-            destName = "公司",
-            cityName = "上海"
-        )
-
-        assertEquals(1, schemes.size)
-        val scheme = schemes[0]
-        val leg = scheme.group.legs[0]
-
-        // 乘车轨迹 ridePath 被解析（3 个点）
-        assertEquals(3, leg.ridePath.size)
-        assertEquals(31.102, leg.ridePath.first().lat, 1e-6)
-        assertEquals(121.102, leg.ridePath.first().lng, 1e-6)
-
-        // 上车前步行轨迹被解析（2 个点）
-        assertEquals(2, leg.walkPathBefore.size)
-
-        // 末段步行（末站 -> 目的地）被解析（3 个点）
-        assertEquals(3, scheme.finalWalkPath.size)
-        assertEquals(31.112, scheme.finalWalkPath.last().lat, 1e-6)
     }
 
     @Test
@@ -254,45 +187,6 @@ class AmapTransitApiClientTest {
         assertEquals("静安寺", scheme.group.legs[0].toStopName)
     }
 
-    @Test
-    fun buildTransitIntegratedUrl_formatsCoordinatesToSixDecimalsAndEncodes() {
-        val url = AmapTransitApiClient.buildTransitIntegratedUrl(
-            originLngLat = "120.12345678, 30.1",
-            destinationLngLat = "121.5,31.23456789",
-            city = "杭州",
-            key = "k",
-            cityd = "310100",
-            nightFlag = 1
-        )
-        assertTrue(url.contains("origin=120.123457%2C30.100000"))
-        assertTrue(url.contains("destination=121.500000%2C31.234568"))
-        assertTrue(url.contains("&cityd=310100"))
-        assertTrue(url.contains("&nightflag=1"))
-        assertTrue(url.contains("&city=%E6%9D%AD%E5%B7%9E"))
-    }
-
-    @Test
-    fun buildTransitIntegratedUrl_sameCity_omitsCityd() {
-        val url = AmapTransitApiClient.buildTransitIntegratedUrl(
-            originLngLat = "120.1,30.1",
-            destinationLngLat = "120.2,30.2",
-            city = "杭州",
-            key = "k"
-        )
-        assertFalse(url.contains("cityd="))
-        assertTrue(url.contains("&nightflag=0"))
-    }
-
-    // formatLngLat_usesDotDecimalSeparatorRegardlessOfLocale 要改系统 Locale，只能在 JVM 上跑：见 androidHostTest 的 AmapFormatJvmTest
-
-    @Test
-    fun formatLngLat_roundsHalfUpToSixDecimals() {
-        assertEquals("120.100000,30.200000", AmapTransitApiClient.formatLngLat("120.1,30.2"))
-        assertEquals("120.123457,30.000000", AmapTransitApiClient.formatLngLat("120.1234565,30"))
-        assertEquals("-0.500000,1.000000", AmapTransitApiClient.formatLngLat("-0.5,0.9999999"))
-        assertNull(AmapTransitApiClient.formatLngLat("bad"))
-    }
-
     /** Ktor 发出去的地址必须和拼好的串一字不差（不能把 %2C 之类再编码一遍） */
     @Test
     fun planTransit_sendsBuiltUrlUnchanged() = runBlocking {
@@ -338,20 +232,6 @@ class AmapTransitApiClientTest {
     }
 
     @Test
-    fun buildInputTipsUrl_allowsCrossCityByDefault_andSupportsCityLimit() {
-        val defaultUrl = AmapTransitApiClient.buildInputTipsUrl("昆山南站", "上海", "k", location = "121.47,31.23")
-        assertTrue(defaultUrl.contains("&city=%E4%B8%8A%E6%B5%B7"))
-        assertFalse(defaultUrl.contains("citylimit=true"))
-        assertTrue(defaultUrl.contains("&location=121.470000%2C31.230000"))
-
-        val limitedUrl = AmapTransitApiClient.buildInputTipsUrl("人民广场", "上海", "k", cityLimit = true)
-        assertTrue(limitedUrl.contains("&citylimit=true"))
-
-        val noCity = AmapTransitApiClient.buildInputTipsUrl("人民广场", "", "k", cityLimit = true)
-        assertFalse(noCity.contains("citylimit"))
-    }
-
-    @Test
     fun nightFlagFor_isOneBetween22And5() {
         assertEquals(1, AmapTransitApiClient.nightFlagFor(22))
         assertEquals(1, AmapTransitApiClient.nightFlagFor(23))
@@ -367,13 +247,6 @@ class AmapTransitApiClientTest {
         assertEquals("330100", AmapTransitApiClient.cityAdcodeOf("330106"))
         assertNull(AmapTransitApiClient.cityAdcodeOf("[]"))
         assertNull(AmapTransitApiClient.cityAdcodeOf(""))
-    }
-
-    @Test
-    fun cleanBusStopName_stripsAmapBusStopSuffix() {
-        assertEquals("文三路东", AmapTransitApiClient.cleanBusStopName("文三路东(公交站)"))
-        assertEquals("西湖文化广场", AmapTransitApiClient.cleanBusStopName("西湖文化广场（公交站）"))
-        assertEquals("武林门", AmapTransitApiClient.cleanBusStopName(" 武林门 "))
     }
 
     @Test

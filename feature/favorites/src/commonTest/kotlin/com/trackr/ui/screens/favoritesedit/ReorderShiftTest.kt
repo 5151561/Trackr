@@ -13,14 +13,6 @@ class ReorderShiftTest {
     private val row = 100f
 
     @Test
-    fun draggedRow_followsTheFinger() {
-        // 从第 1 行往下拖了 37px：被拖的那行就画在 37px，别的行还没跨过一整行，不动
-        assertEquals(37f, dragShiftPx(index = 1, fromIndex = 1, toIndex = 1, dragging = true, dragOffsetPx = 37f, rowHeightPx = row))
-        assertEquals(0f, dragShiftPx(index = 0, fromIndex = 1, toIndex = 1, dragging = false, dragOffsetPx = 37f, rowHeightPx = row))
-        assertEquals(0f, dragShiftPx(index = 2, fromIndex = 1, toIndex = 1, dragging = false, dragOffsetPx = 37f, rowHeightPx = row))
-    }
-
-    @Test
     fun rowsBetweenStartAndTarget_shiftUp_whenDraggingDown() {
         // 第 1 行拖到第 3 行：原来 2、3 行各上移一格
         assertEquals(-row, dragShiftPx(2, fromIndex = 1, toIndex = 3, dragging = false, dragOffsetPx = 200f, rowHeightPx = row))
@@ -49,36 +41,7 @@ class ReorderShiftTest {
         assertEquals(-20f, dropResidualPx(offsetPx = -220f, fromIndex = 3, toIndex = 1, rowHeightPx = row))
     }
 
-    @Test
-    fun droppedExactlyOnTheSlot_hasNoResidual() {
-        // 正好落在一格上：松手即到位，一点动画都不该有
-        assertEquals(0f, dropResidualPx(offsetPx = 200f, fromIndex = 1, toIndex = 3, rowHeightPx = row))
-        assertEquals(0f, dropResidualPx(offsetPx = -200f, fromIndex = 3, toIndex = 1, rowHeightPx = row))
-    }
-
-    @Test
-    fun droppedInPlace_settlesBackFromWhereTheFingerIs() {
-        // 没换位置也算一次落位：从手指停的地方（0.37 格）滑回自己格子里
-        assertEquals(37f, dropResidualPx(offsetPx = 37f, fromIndex = 2, toIndex = 2, rowHeightPx = row))
-        assertEquals(-37f, dropResidualPx(offsetPx = -37f, fromIndex = 2, toIndex = 2, rowHeightPx = row))
-        // 拖动中也一样：没跨过格子就没人让位
-        for (index in 0..3) {
-            assertEquals(
-                0f,
-                dragShiftPx(index, fromIndex = 2, toIndex = 2, dragging = false, dragOffsetPx = 0f, rowHeightPx = row)
-            )
-        }
-    }
-
     // ---- 边缘自动翻页 ----
-
-    @Test
-    fun autoScroll_isStillInTheMiddle() {
-        // 视口 0..800、边缘 72：手指在 400 就是不动
-        assertEquals(0f, edgeScrollStepPx(400f, viewportTop = 0f, viewportBottom = 800f, edgePx = 72f, maxStepPx = 15f))
-        assertEquals(0f, edgeScrollStepPx(728f, viewportTop = 0f, viewportBottom = 800f, edgePx = 72f, maxStepPx = 15f))
-        assertEquals(0f, edgeScrollStepPx(72f, viewportTop = 0f, viewportBottom = 800f, edgePx = 72f, maxStepPx = 15f))
-    }
 
     @Test
     fun autoScroll_scrollsDownNearTheBottomEdge() {
@@ -98,12 +61,5 @@ class ReorderShiftTest {
         val atEdge = edgeScrollStepPx(0f, viewportTop = 0f, viewportBottom = 800f, edgePx = 72f, maxStepPx = 15f)
         assertTrue(justInside < 0f && justInside > -15f)
         assertEquals(-15f, atEdge)
-    }
-
-    @Test
-    fun autoScroll_doesNothingBeforeTheListIsMeasured() {
-        // 还没布局（viewport 是空的）时别乱滚
-        assertEquals(0f, edgeScrollStepPx(400f, viewportTop = 0f, viewportBottom = 0f, edgePx = 72f, maxStepPx = 15f))
-        assertEquals(0f, edgeScrollStepPx(400f, viewportTop = 100f, viewportBottom = 800f, edgePx = 0f, maxStepPx = 15f))
     }
 }

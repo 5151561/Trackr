@@ -29,7 +29,16 @@ val checkSuspendRunCatching = tasks.register<Exec>("checkSuspendRunCatching") {
     group = "verification"
     commandLine("python3", "tests/code-checks/check_suspend_runcatching.py")
 }
+val recordScreenshots = providers.gradleProperty("recordScreenshots").map { it.toBoolean() }.orElse(false)
 subprojects {
+    tasks.withType<Test>().configureEach {
+        if (recordScreenshots.get()) {
+            systemProperty("trackr.recordScreenshots", "true")
+        } else {
+            filter.excludeTestsMatching("com.trackr.ui.ScreenshotGeneratorTest")
+        }
+    }
+
     tasks.matching { it.name == "testAndroidHostTest" }.configureEach {
         dependsOn(checkThemeContracts, checkSuspendRunCatching)
     }

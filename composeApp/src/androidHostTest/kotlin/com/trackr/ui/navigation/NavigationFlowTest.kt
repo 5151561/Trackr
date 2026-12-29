@@ -1,18 +1,12 @@
 package com.trackr.ui.navigation
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.trackr.core.data.repository.AmapKeyDefaults
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.navigation.NavigationState
 import com.trackr.core.navigation.Navigator
@@ -25,10 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/**
- * 高德 Key 两槽 → `hasMapKey` → 底栏页签 → [Navigator]，走的是和 [TrackrRoot] 一样的 [rememberVisibleTabs]。
- * 有 / 无 Key、只有 Web Key、只有 Android Key，以及停在「路线规划」时 Key 被清空。
- */
+/** Key 的组合规则由 AmapKeyRepositoryTest 覆盖，这里只检查页签变化和返回栈。 */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class NavigationFlowTest {
@@ -54,69 +45,22 @@ class NavigationFlowTest {
     /** 最近一次组合时 [rememberVisibleTabs] 返回的页签 */
     private var visibleTabs: List<ScreenKey> = emptyList()
 
-    /** 把底栏渲染成一排带 testTag 的文字，返回导航状态 */
     private fun render(amapKeys: FakeAmapKeyRepository, state: NavigationState = newState()): NavigationState {
         composeTestRule.setContent {
             val navigator = remember { Navigator(state) }
-            val tabs = rememberVisibleTabs(amapKeys, navigator)
-            visibleTabs = tabs
-            Column {
-                tabs.forEach { key -> Text(key.toString(), Modifier.testTag("tab_$key")) }
-            }
+            visibleTabs = rememberVisibleTabs(amapKeys, navigator)
         }
         composeTestRule.waitForIdle()
         return state
     }
 
-    /** 底栏 4 个页签（公交、路线、定时、我的），「收藏」不再是页签；没 Key 时剩公交、定时、我的 */
     private fun assertRouteTabShown(shown: Boolean) {
-        val node = composeTestRule.onNodeWithTag("tab_${ScreenKey.RoutePlan}")
-        if (shown) node.assertExists() else node.assertDoesNotExist()
-        composeTestRule.onNodeWithTag("tab_${ScreenKey.Home}").assertExists()
-        composeTestRule.onNodeWithTag("tab_${ScreenKey.Reminders}").assertExists()
-        composeTestRule.onNodeWithTag("tab_${ScreenKey.More}").assertExists()
-        composeTestRule.onNodeWithTag("tab_${ScreenKey.FavoritesGroup}").assertDoesNotExist()
         val expected = if (shown) {
             listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
         } else {
             listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More)
         }
         composeTestRule.runOnIdle { assertEquals(expected, visibleTabs) }
-    }
-
-    @Test
-    fun noKey_hidesRoutePlanTab() {
-        render(FakeAmapKeyRepository())
-        assertRouteTabShown(false)
-    }
-
-    @Test
-    fun bothKeys_showRoutePlanTab() {
-        render(FakeAmapKeyRepository(androidKey = "and", webKey = "web"))
-        assertRouteTabShown(true)
-    }
-
-    @Test
-    fun onlyWebKey_showsRoutePlanTab() {
-        // 只有 Web Key 也显示（能搜能算，不画地图）
-        val keys = FakeAmapKeyRepository(webKey = "web")
-        render(keys)
-        assertRouteTabShown(true)
-        assertEquals(false, keys.canShowMap.value)
-    }
-
-    @Test
-    fun onlyAndroidKey_showsRoutePlanTab() {
-        val keys = FakeAmapKeyRepository(androidKey = "and")
-        render(keys)
-        assertRouteTabShown(true)
-        assertEquals(true, keys.canShowMap.value)
-    }
-
-    @Test
-    fun buildTimeKeyOnly_showsRoutePlanTab() {
-        render(FakeAmapKeyRepository(defaults = AmapKeyDefaults(webKey = "build_web")))
-        assertRouteTabShown(true)
     }
 
     @Test

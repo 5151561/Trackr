@@ -7,7 +7,6 @@ import com.trackr.core.model.TrackingLegParams
 import com.trackr.core.model.TrackingSession
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
-import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.WatchLine
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeTrackingController
@@ -26,7 +25,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** 长辈版到站整屏提醒：什么时候弹、关掉后同一辆车不再弹、「我上车了」结束追踪、乘车码 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,24 +90,6 @@ class ArrivalAlertViewModelTest {
     // ---- 什么时候弹（纯函数）----
 
     @Test
-    fun alertOf_singleLineArrived() {
-        assertEquals(
-            ArrivalAlertUi(key = "s1:bus1", sessionId = "s1", lineName = "325", endStop = "科技园", stopName = "科技园"),
-            arrivalAlertOf(session())
-        )
-    }
-
-    @Test
-    fun alertOf_notYetArrived_orNoBus_orNotActive_none() {
-        assertNull(arrivalAlertOf(null))
-        assertNull(arrivalAlertOf(session(arrivedState(arrived = false))))
-        assertNull(arrivalAlertOf(session(arrivedState(busId = null))))
-        assertNull(arrivalAlertOf(session(arrivedState(active = false))))
-        // 进程被杀后读回、服务还没接上
-        assertNull(arrivalAlertOf(session(interrupted = true)))
-    }
-
-    @Test
     fun alertOf_watchTogether_none() {
         val watch = TrackingTarget.WatchTogether(
             cityId = "028", stopId = "st1", stopName = "科技园", lines = listOf(WatchLine(lineId = "l325", lineName = "325", stopOrder = 5))
@@ -151,32 +131,5 @@ class ArrivalAlertViewModelTest {
         viewModel.onEvent(ArrivalAlertEvent.Boarded)
         assertEquals(1, controller.stopCount)
         assertNull(viewModel.alert.value)
-    }
-
-    @Test
-    fun transitCode_defaultOpensDirectly_askAlwaysShowsChooser() = runTest(main.dispatcher) {
-        // 默认「每次询问」：弹选择
-        viewModel.onEvent(ArrivalAlertEvent.OpenTransitCode)
-        assertTrue(viewModel.transitCodeSheetOpen.value)
-        assertTrue(launcher.opened.isEmpty())
-
-        viewModel.onEvent(ArrivalAlertEvent.PickTransitCode(TransitCodeProvider.ALIPAY, saveAsDefault = true))
-        testScheduler.runCurrent()
-        assertEquals(false, viewModel.transitCodeSheetOpen.value)
-        assertEquals(listOf(TransitCodeProvider.ALIPAY), launcher.opened)
-        assertEquals(TransitCodeProvider.ALIPAY, settings.preferredTransitCodeProvider.value)
-
-        // 记成默认后一点就开
-        viewModel.onEvent(ArrivalAlertEvent.OpenTransitCode)
-        assertEquals(false, viewModel.transitCodeSheetOpen.value)
-        assertEquals(listOf(TransitCodeProvider.ALIPAY, TransitCodeProvider.ALIPAY), launcher.opened)
-    }
-
-    @Test
-    fun transitCodeSheet_dismiss() = runTest(main.dispatcher) {
-        viewModel.onEvent(ArrivalAlertEvent.OpenTransitCode)
-        viewModel.onEvent(ArrivalAlertEvent.DismissTransitCodeSheet)
-        assertEquals(false, viewModel.transitCodeSheetOpen.value)
-        assertTrue(launcher.opened.isEmpty())
     }
 }

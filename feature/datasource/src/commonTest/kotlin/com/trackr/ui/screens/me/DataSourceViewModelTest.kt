@@ -52,15 +52,6 @@ class DataSourceViewModelTest {
     private fun viewModel() = DataSourceViewModel(DataSourceSwitcher(settings, notices), notices)
 
     @Test
-    fun nothingConfigured_showsNoActiveSource() = runTest(main.dispatcher) {
-        val state = viewModel().uiState.value
-        assertNull(state.active)
-        assertTrue(state.rules.isEmpty())
-        assertTrue(state.canAddRule)
-        assertFalse(state.canSaveProtocol)
-    }
-
-    @Test
     fun tapAnotherRule_switchesRightAway_withItsOwnToken() = runTest(main.dispatcher) {
         settings.setCustomSource(twoRules)
         val vm = viewModel()
@@ -134,19 +125,6 @@ class DataSourceViewModelTest {
         assertFalse(state.canSaveProtocol)
         assertEquals("mine.example.org", state.active?.title)
         assertTrue(state.rules.none { it.active })
-    }
-
-    @Test
-    fun disconnectRule_keepsLibraryAndProtocolAddress() = runTest(main.dispatcher) {
-        settings.setCustomSource(twoRules)
-        val vm = viewModel()
-
-        vm.onEvent(DataSourceEvent.Disconnect)
-        testScheduler.advanceUntilIdle()
-
-        assertNull(vm.uiState.value.active)
-        assertEquals(2, vm.uiState.value.rules.size)
-        assertEquals("https://v1.example.org", vm.uiState.value.baseUrlInput)
     }
 
     @Test

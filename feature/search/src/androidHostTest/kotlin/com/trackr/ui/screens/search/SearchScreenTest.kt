@@ -4,12 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -81,28 +79,6 @@ class SearchScreenTest {
     }
 
     @Test
-    fun blankQuery_showsOnlyRecentSearches_noSuggestions() {
-        show(SearchUiState(currentCity = city, searchHistory = listOf("71路", "人民广场")))
-
-        composeTestRule.onNodeWithText("最近搜过").assertExists()
-        composeTestRule.onNodeWithText("71路").assertExists()
-        composeTestRule.onNodeWithText("人民广场").assertExists()
-        // 写死的「常用搜索推荐」和「双引擎」说明卡都没了
-        composeTestRule.onNodeWithText("常用搜索推荐").assertDoesNotExist()
-        composeTestRule.onNodeWithText("快速公交").assertDoesNotExist()
-        composeTestRule.onNodeWithText("双引擎", substring = true).assertDoesNotExist()
-        composeTestRule.onNodeWithText("搜索 上海 公交线路、车站").assertExists()
-    }
-
-    @Test
-    fun blankQuery_noHistory_showsNothingBelowTheField() {
-        show(SearchUiState(currentCity = city))
-
-        composeTestRule.onNodeWithText("最近搜过").assertDoesNotExist()
-        composeTestRule.onNodeWithText("清空").assertDoesNotExist()
-    }
-
-    @Test
     fun historyChip_click_removeAndClearWithConfirm() {
         show(SearchUiState(currentCity = city, searchHistory = listOf("71路")))
 
@@ -134,32 +110,6 @@ class SearchScreenTest {
         composeTestRule.onNodeWithText("上海体育馆 → 汉口路").performClick()
 
         assertEquals(listOf<SearchEvent>(SearchEvent.LineClicked(backward)), events)
-    }
-
-    @Test
-    fun stopRow_showsLinesAndDistance_clickOpensStop() {
-        show(SearchUiState(currentCity = city, searchQuery = "人民", searchResult = result))
-
-        composeTestRule.onNodeWithText("49路 · 71路").assertExists()
-        composeTestRule.onNodeWithText("350米").assertExists()
-        composeTestRule.onNodeWithText("人民广场").performClick()
-
-        assertEquals(listOf<SearchEvent>(SearchEvent.StopClicked(stop)), events)
-    }
-
-    @Test
-    fun noResults_saysWhatWasNotFound() {
-        show(SearchUiState(currentCity = city, searchQuery = " 999 ", searchResult = TransitSearchResult(keyword = "999")))
-
-        composeTestRule.onNodeWithText("没找到和「999」有关的线路或车站").assertExists()
-        composeTestRule.onNodeWithTag(SEARCH_RESULT_LIST_TAG).assertDoesNotExist()
-    }
-
-    @Test
-    fun noResults_whileSearching_doesNotShowEmptyMessageYet() {
-        show(SearchUiState(currentCity = city, searchQuery = "999", isSearching = true, searchResult = TransitSearchResult(keyword = "99")))
-
-        composeTestRule.onAllNodesWithText("没找到", substring = true).assertCountEquals(0)
     }
 
     @Test

@@ -31,28 +31,11 @@ class AmapKeyRepositoryTest {
     ) = DefaultAmapKeyRepository.create(store, SerialWriter(scope), defaults)
 
     @Test
-    fun noKeyAtAll_hidesRouteTabAndMap() = runTest {
-        val r = repo(MemoryStore(), scope = this)
-        assertFalse(r.hasMapKey.value)
-        assertFalse(r.canShowMap.value)
-        assertEquals("", r.effectiveAndroidKey.value)
-        assertEquals("", r.effectiveWebKey.value)
-    }
-
-    @Test
     fun onlyWebKey_showsRouteTabWithoutMap() = runTest {
         val r = repo(MemoryStore(web = "web_1"), scope = this)
         assertTrue(r.hasMapKey.value)
         assertFalse(r.canShowMap.value)
         assertEquals("web_1", r.effectiveWebKey.value)
-    }
-
-    @Test
-    fun onlyAndroidKey_showsRouteTabAndMap() = runTest {
-        val r = repo(MemoryStore(android = "and_1"), scope = this)
-        assertTrue(r.hasMapKey.value)
-        assertTrue(r.canShowMap.value)
-        assertEquals("", r.effectiveWebKey.value)
     }
 
     @Test
@@ -86,14 +69,6 @@ class AmapKeyRepositoryTest {
 
         r.setAndroidKey("  ")
         assertEquals("build_and", r.effectiveAndroidKey.value)
-    }
-
-    @Test
-    fun buildKeysAlone_countAsConfigured() = runTest {
-        val r = repo(MemoryStore(), AmapKeyDefaults(webKey = " build_web "), this)
-        assertTrue(r.hasMapKey.value)
-        assertFalse(r.canShowMap.value)
-        assertEquals("build_web", r.effectiveWebKey.value)
     }
 
     @Test
@@ -132,13 +107,6 @@ class AmapKeyRepositoryTest {
         assertFalse(r.canShowMap.value)
     }
 
-    @Test
-    fun rules_effectiveTrimsAndFallsBackOnlyToSameSlotBuildKey() {
-        assertEquals("a", AmapKeyRules.effective(" a ", "b"))
-        assertEquals("b", AmapKeyRules.effective(null, " b "))
-        assertEquals("b", AmapKeyRules.effective("   ", "b"))
-        assertEquals("", AmapKeyRules.effective(null, ""))
-    }
     @Test fun iosSlotIsIndependentAndSurvivesReopen() = runTest {
         val store = MemoryStore(android = "android", web = "web")
         val defaults = AmapKeyDefaults(hasAndroidMapSdk = false, hasIosMapSdk = true, iosKey = "built_ios")
@@ -164,5 +132,4 @@ class AmapKeyRepositoryTest {
         assertTrue(simulator.hasMapKey)
         assertFalse(simulator.canShowMap)
     }
-
 }

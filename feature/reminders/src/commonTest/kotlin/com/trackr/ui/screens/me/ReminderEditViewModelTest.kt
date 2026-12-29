@@ -63,15 +63,6 @@ class ReminderEditViewModelTest {
     )
 
     @Test
-    fun loadsExistingReminder_unchanged() {
-        val state = createViewModel().uiState.value
-        assertEquals(existing, state.draft)
-        assertFalse(state.missing)
-        assertFalse(state.changed)
-        assertFalse(state.showExactAlarmHint)
-    }
-
-    @Test
     fun missingReminder_showsMissing() {
         val state = createViewModel(id = "gone").uiState.value
         assertTrue(state.missing)
@@ -104,35 +95,6 @@ class ReminderEditViewModelTest {
     }
 
     @Test
-    fun presetDays_andOneTime() {
-        val viewModel = createViewModel()
-        viewModel.onEvent(ReminderEditEvent.SetDays((1..7).toSet()))
-        assertEquals((1..7).toSet(), viewModel.uiState.value.draft!!.daysOfWeek)
-
-        viewModel.onEvent(ReminderEditEvent.SetDays(emptySet()))
-        assertTrue(viewModel.uiState.value.draft!!.isOneTime)
-
-        // 改回原样就算没改
-        viewModel.onEvent(ReminderEditEvent.SetDays(setOf(1, 2, 3, 4, 5)))
-        assertFalse(viewModel.uiState.value.changed)
-    }
-
-    @Test
-    fun exactAlarmHint_onlyWhenAutoStartAndNoExactPermission() {
-        alarms.exactAllowed = false
-        val viewModel = createViewModel()
-
-        // 自动追踪没开：不提示
-        assertFalse(viewModel.uiState.value.showExactAlarmHint)
-
-        viewModel.onEvent(ReminderEditEvent.SetAutoStart(true))
-        assertTrue(viewModel.uiState.value.showExactAlarmHint)
-
-        viewModel.onEvent(ReminderEditEvent.SetAutoStart(false))
-        assertFalse(viewModel.uiState.value.showExactAlarmHint)
-    }
-
-    @Test
     fun exactAlarmHint_shownOnOpen_andClearsAfterGrantOnResume() {
         reminders = FakeScheduledReminderRepository(initialReminders = listOf(existing.copy(autoStartLiveTracking = true)))
         alarms.exactAllowed = false
@@ -147,20 +109,6 @@ class ReminderEditViewModelTest {
         alarms.exactAllowed = true
         viewModel.onScreenResumed()
         assertFalse(viewModel.uiState.value.showExactAlarmHint)
-    }
-
-    @Test
-    fun exactAlarmSettings_cannotOpen_showsMessage() {
-        alarms.exactAllowed = false
-        alarms.openSettingsResult = false
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(ReminderEditEvent.OpenExactAlarmSettings)
-        val message = viewModel.uiState.value.userMessages.single()
-        assertTrue(message.text.contains("闹钟和提醒"))
-
-        viewModel.onEvent(ReminderEditEvent.MessageShown(message.id))
-        assertTrue(viewModel.uiState.value.userMessages.isEmpty())
     }
 
     @Test

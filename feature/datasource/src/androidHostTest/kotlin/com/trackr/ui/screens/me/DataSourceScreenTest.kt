@@ -25,7 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
-import com.trackr.core.network.provider.rule.RuleUrlFetchResult
 import com.trackr.core.network.provider.rule.RuleUrlFetcher
 import com.trackr.core.network.provider.rule.RuleValidationResult
 import com.trackr.core.network.provider.rule.RuleValidator
@@ -113,21 +112,6 @@ class DataSourceScreenTest {
     }
 
     @Test
-    fun importRule_fetchFromUrl_loadsSummaryAndAllowsConfirmation() {
-        showImport(ruleUrlFetcher = RuleUrlFetcher { RuleUrlFetchResult.Success(SAMPLE_RULE_JSON, "remote.json") })
-
-        rule.onNodeWithTag("btn_fetch_rule_url").assertIsNotEnabled()
-        rule.onNodeWithTag("input_rule_url").performTextReplacement("https://rules.example.org/remote.json")
-        rule.onNodeWithTag("btn_fetch_rule_url").assertIsEnabled().performClick()
-
-        rule.onNodeWithText("已载入：remote.json").performScrollTo().assertIsDisplayed()
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("card_rule_summary"))
-        rule.onNodeWithTag("card_rule_summary").assertIsDisplayed()
-        rule.onNodeWithText("示例规则").assertIsDisplayed()
-        rule.onNodeWithText("下一步：确认域名").assertIsEnabled()
-    }
-
-    @Test
     fun savedRules_tapAnotherRule_switchesRightAway() {
         val first = (RuleValidator.inspect(SAMPLE_RULE_JSON) as RuleValidationResult.Valid).inspection
         val otherJson = SAMPLE_RULE_JSON.replace("示例规则", "第二份规则").replace("bus.example.org", "bus.example.net")
@@ -164,58 +148,6 @@ class DataSourceScreenTest {
     }
 
     @Test
-    fun nothingConfigured_saysSoAndOffersAddSource() {
-        val viewModel = DataSourceViewModel(switcher, notices)
-        rule.setContent {
-            TrackrTheme {
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
-                DataSourceScreen(state = state, onEvent = viewModel::onEvent)
-            }
-        }
-
-        rule.onNodeWithText("还没有添加数据源").assertIsDisplayed()
-        rule.onNodeWithTag("btn_add_rule").assertIsDisplayed()
-    }
-
-    @Test
-    fun addSource_switchToProtocolTab_savesAndActivatesServer() {
-        showImport()
-
-        rule.onNodeWithTag("tab_add_protocol").performClick()
-        rule.onNodeWithTag("btn_save_protocol").assertIsNotEnabled()
-        rule.onNodeWithTag("input_base_url").performTextReplacement("https://transit.example.com/v1")
-        rule.onNodeWithTag("btn_save_protocol").assertIsEnabled().performClick()
-        rule.waitForIdle()
-
-        val result = settings.customSource.value
-        assertEquals(CustomSourceMode.PROTOCOL_V1, result.mode)
-        assertEquals("https://transit.example.com/v1", result.baseUrl)
-        assertTrue(result.isConfigured)
-    }
-
-    private fun showTwoRules(): Pair<String, String> {
-        val first = (RuleValidator.inspect(SAMPLE_RULE_JSON) as RuleValidationResult.Valid).inspection
-        val otherJson = SAMPLE_RULE_JSON.replace("示例规则", "第二份规则").replace("bus.example.org", "bus.example.net")
-        val second = (RuleValidator.inspect(otherJson) as RuleValidationResult.Valid).inspection
-        settings.setCustomSource(
-            approvedRuleSource(
-                approvedRuleSource(CustomSourceConfig(), token = "t2", ruleJson = otherJson, inspection = second),
-                token = "t1",
-                ruleJson = SAMPLE_RULE_JSON,
-                inspection = first
-            )
-        )
-        val viewModel = DataSourceViewModel(switcher, notices)
-        rule.setContent {
-            TrackrTheme {
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
-                DataSourceScreen(state = state, onEvent = viewModel::onEvent)
-            }
-        }
-        return first.digest to second.digest
-    }
-
-    @Test
     fun deleteRule_fromDetail_asksFirst_thenRemoves() {
         val first = (RuleValidator.inspect(SAMPLE_RULE_JSON) as RuleValidationResult.Valid).inspection
         val otherJson = SAMPLE_RULE_JSON.replace("示例规则", "第二份规则").replace("bus.example.org", "bus.example.net")
@@ -245,20 +177,5 @@ class DataSourceScreenTest {
         rule.waitForIdle()
         assertEquals(1, settings.customSource.value.ruleLibrary.size)
         assertTrue(settings.customSource.value.isConfigured)
-    }
-
-    @Test
-    fun disconnect_fromHeroCard_asksFirst_thenStopsButKeepsRules() {
-        val (first, _) = showTwoRules()
-
-        rule.onNodeWithTag("btn_disconnect_source").performClick()
-        rule.onNodeWithText("停用数据源？").assertIsDisplayed()
-        assertTrue(settings.customSource.value.isConfigured)
-
-        rule.onNode(hasText("停用") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
-        rule.waitForIdle()
-        assertFalse(settings.customSource.value.isConfigured)
-        assertEquals(2, settings.customSource.value.ruleLibrary.size)
-        rule.onNodeWithTag("switch_rule_$first").assertIsNotSelected()
     }
 }

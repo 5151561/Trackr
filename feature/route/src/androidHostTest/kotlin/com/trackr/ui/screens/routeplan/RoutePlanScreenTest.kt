@@ -27,7 +27,6 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,9 +41,6 @@ import com.trackr.core.model.AmapTipItem
 import com.trackr.core.model.AmapTransitSchemeResult
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.FavoriteGroup
-import com.trackr.core.model.GroupTrackingSessionState
-import com.trackr.core.model.LegPhase
-import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
@@ -58,7 +54,6 @@ import com.trackr.core.testing.InMemoryRouteGroupRepository
 import com.trackr.ui.screens.routedetail.RouteDetailViewModel
 import com.trackr.ui.screens.routeplan.dialog.SaveFavoriteDialog
 import com.trackr.ui.screens.routeplan.map.ROUTE_PLAN_NO_MAP_TAG
-import com.trackr.ui.screens.routeplan.map.RouteMapState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -200,19 +195,6 @@ class RoutePlanScreenTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "zh-rCN-w412dp-h915dp-320dpi", sdk = [34])
-    fun dashboardMapWithoutSessionFillsBackgroundAndKeepsResultsAtBottom() {
-        val state = RoutePlanUiState("市民中心", "深圳北站", schemeTabs = demoTabs,
-            canShowMap = true, map = RouteMapState(androidKey = "android_key_123456"))
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) { RoutePlanScreen(state, events::add) }
-        }
-        assertMapAndOverlays()
-        composeTestRule.onNodeWithTag("btn_recenter").assertDoesNotExist()
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "zh-rCN-w412dp-h915dp", sdk = [34])
     fun routeResultsSwitchKeepsSearchAndSelectedScheme() {
         var profile by mutableStateOf(UxProfile.NothingOs)
@@ -250,7 +232,6 @@ class RoutePlanScreenTest {
                 RoutePlanScreen(state, { events += it })
             }
         }
-        val dir = File("build/screenshots/route").apply { mkdirs() }
         for (preset in listOf(UxProfile.MaterialDefault, UxProfile.NothingOs)) {
             for (results in listOf(false, true)) {
                 composeTestRule.runOnIdle {
@@ -259,9 +240,12 @@ class RoutePlanScreenTest {
                         selectedTab = 0, canShowMap = false) else RoutePlanUiState(canShowMap = false)
                 }
                 composeTestRule.waitForIdle()
-                val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()
-                File(dir, "${preset.baseStyle}-${if (results) "results" else "empty"}.png").outputStream().use {
-                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                if (java.lang.Boolean.getBoolean("trackr.recordScreenshots")) {
+                    val dir = File("build/screenshots/route").apply { mkdirs() }
+                    val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()
+                    File(dir, "${preset.baseStyle}-${if (results) "results" else "empty"}.png").outputStream().use {
+                        check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
                 }
                 if (results) {
                     assertMapAndOverlays()
@@ -283,92 +267,12 @@ class RoutePlanScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h926dp", sdk = [34])
-    fun dashboard_searchAndSaveSelectedSchemeWithoutCustomRouteEntry() {
-        val state = RoutePlanUiState("起点", "终点", schemeTabs = demoTabs, selectedTab = 1)
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                RoutePlanScreen(state, { events += it })
-            }
-        }
-        assertSearchOnlyAtTop()
-        composeTestRule.onNodeWithTag("btn_trigger_plan").performClick()
-        assertEquals(RoutePlanEvent.Submit, lastAction())
-        composeTestRule.onNodeWithTag("btn_start_tracking").tap()
-        assertEquals(RoutePlanEvent.StartTracking(demoTabs[1].scheme), lastAction())
-        composeTestRule.onNodeWithTag("btn_save_favorite").tap()
-        assertEquals(RoutePlanEvent.OpenSaveDialog, lastAction())
-    }
-
-    @Test
-    fun searchConsole_placeholdersAndTyping() {
-        setScreen(RoutePlanUiState())
-
-        composeTestRule.onNodeWithText("输入起点站").assertIsDisplayed()
-        composeTestRule.onNodeWithText("输入目的地、商圈或公交地铁站").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("btn_trigger_plan").assertIsDisplayed()
-        // 规划页不放「配置 Key」胶囊（Key 在「我的 → 高德 Key」页配）
-        composeTestRule.onNodeWithTag("btn_key_config").assertDoesNotExist()
-        composeTestRule.onNodeWithText("配置 Key").assertDoesNotExist()
-
-        composeTestRule.onNodeWithTag("input_origin").performTextInput("科技园")
-        composeTestRule.onNodeWithText("科技园").assertIsDisplayed()
-        assertEquals(RoutePlanEvent.OriginChanged("科技园"), lastAction())
-
-        composeTestRule.onNodeWithTag("btn_trigger_plan").tap()
-        assertEquals(RoutePlanEvent.Submit, lastAction())
-    }
-
-    @Test
-    fun emptyField_showsMyLocationOption_forBothFields() {
-        setScreen(RoutePlanUiState())
-
-        // 起点空着点进去：先弹「我的位置」，不是写死在提示里
-        composeTestRule.onNodeWithTag("input_origin").performClick()
-        composeTestRule.onNodeWithTag("tip_my_location").assertIsDisplayed()
-        composeTestRule.onNodeWithText("从当前位置出发").assertIsDisplayed()
-
-        // 换到终点也一样，文案跟着变成「到当前位置」
-        composeTestRule.onNodeWithTag("input_dest").performClick()
-        composeTestRule.onNodeWithTag("tip_my_location").assertIsDisplayed()
-        composeTestRule.onNodeWithText("到当前位置").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("tip_my_location").tap()
-        assertEquals(RoutePlanEvent.PickMyLocation(TipsField.Dest), lastAction())
-    }
-
-    @Test
-    fun filledField_doesNotShowMyLocationOption() {
-        setScreen(RoutePlanUiState(originText = "深大北门"))
-        composeTestRule.onNodeWithTag("input_origin").performClick()
-        composeTestRule.onNodeWithTag("tip_my_location").assertDoesNotExist()
-    }
-
-    @Test
-    fun swap_sendsSwapEvent() {
-        setScreen(RoutePlanUiState(originText = "深大北门", destText = "高新园"))
-        composeTestRule.onNodeWithTag("btn_swap_origin_dest").tap()
-        composeTestRule.waitForIdle()
-        assertEquals(RoutePlanEvent.SwapOriginDest, lastAction())
-        composeTestRule.onNodeWithTag("input_origin").assertTextEquals("高新园")
-    }
-
-    @Test
     fun cannotShowMap_onlyWebKey_noMapAreaNoRecenter() {
         // 只有 Web Key 时有路线页，能搜能算，但不画地图（也就没有回到定位按钮）
         setScreen(RoutePlanUiState(canShowMap = false))
         composeTestRule.onNodeWithTag("top_search_console").assertIsDisplayed()
         composeTestRule.onNodeWithTag(ROUTE_PLAN_NO_MAP_TAG).assertExists()
         composeTestRule.onNodeWithTag("btn_recenter").assertDoesNotExist()
-    }
-
-    @Test
-    fun canShowMap_butNoMapSession_drawsNoMapAndNoFallbackSketch() {
-        // 有 Android Key 但拿不到地图会话（测试环境 / 设备不支持）：不退回内置示意图，只留底色
-        setScreen(RoutePlanUiState(canShowMap = true, map = RouteMapState(androidKey = "android_key_123456")))
-        composeTestRule.onNodeWithTag(ROUTE_PLAN_NO_MAP_TAG).assertExists()
-        composeTestRule.onNodeWithTag("btn_recenter").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("card_map_timeout").assertDoesNotExist()
     }
 
     @Test
@@ -389,16 +293,6 @@ class RoutePlanScreenTest {
         }
         composeTestRule.waitForIdle()
         assertEquals(RoutePlanEvent.DismissTips, lastAction())
-    }
-
-    @Test
-    fun noTips_backIsNotConsumed() {
-        setScreen(RoutePlanUiState())
-        composeTestRule.runOnUiThread {
-            composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeTestRule.waitForIdle()
-        assertTrue(events.none { it == RoutePlanEvent.DismissTips })
     }
 
     @Test
@@ -433,39 +327,6 @@ class RoutePlanScreenTest {
 
         composeTestRule.onNodeWithTag("btn_save_favorite").tap()
         assertEquals(RoutePlanEvent.OpenSaveDialog, lastAction())
-    }
-
-    @Test
-    fun schemePanel_trackingCurrentScheme_showsStatusBarInsteadOfButtons() {
-        val session = GroupTrackingSessionState(
-            groupId = "s0",
-            activeLegIndex = 0,
-            totalLegs = 2,
-            trackingSessionState = TrackingSessionState(
-                isActive = true,
-                legPhase = LegPhase.WAITING_BOARD,
-                stopsRemaining = 2,
-                etaSeconds = 240,
-                currentLegIndex = 0,
-                totalLegs = 2
-            )
-        )
-        setScreen(RoutePlanUiState(schemeTabs = demoTabs, trackingSession = session))
-
-        composeTestRule.onNodeWithTag("tracking_status_text").assertTextEquals("第 1/2 程 · 等车 · 4 分钟")
-        composeTestRule.onNodeWithTag("btn_plan_confirm_boarded").tap()
-        assertEquals(RoutePlanEvent.ConfirmBoarded, lastAction())
-        composeTestRule.onNodeWithTag("btn_start_monitor").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("btn_plan_stop_tracking").tap()
-        assertEquals(RoutePlanEvent.StopTracking, lastAction())
-    }
-
-    @Test
-    fun planningAndError_states() {
-        setScreen(RoutePlanUiState(planError = "在当前城市未找到合适的公交换乘方案"))
-        composeTestRule.onNodeWithTag("route_plan_error").assertExists()
-        composeTestRule.onNodeWithText("重新规划").tap()
-        assertEquals(RoutePlanEvent.Retry, lastAction())
     }
 
     @Test

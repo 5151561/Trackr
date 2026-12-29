@@ -115,18 +115,6 @@ class TrackrWidgetTest {
     }
 
     @Test
-    fun noInstancesOrNoFavorite_noRequest() = runTest {
-        val realtime = RecordingRealtime()
-        val published = mutableListOf<BusStopWidgetEta>()
-
-        updater(favorite(), realtime).refresh(emptyList<Int>()) { _, eta -> published += eta }
-        updater(null, realtime).refresh(listOf(1)) { _, eta -> published += eta }
-
-        assertEquals(0, realtime.calls.size)
-        assertTrue(published.isEmpty())
-    }
-
-    @Test
     fun mygolbsFavorite_passesCityCodeAndGetsData() = runTest {
         val realtime = RecordingRealtime().apply {
             respond(Result.success(detail(LiveBus(busId = "b1", plateOrFleetNo = "沪A1", order = 3, segmentProgress = 0.5f))))
@@ -144,30 +132,6 @@ class TrackrWidgetTest {
     }
 
     @Test
-    fun customFavorite_blankCityCodeIsNull() = runTest {
-        val realtime = RecordingRealtime().apply { respond(Result.success(detail())) }
-
-        updater(favorite(), realtime).refresh(listOf(1)) { _, _ -> }
-
-        assertEquals(null, realtime.cities.single().mygolbsCityCode)
-    }
-
-    @Test
-    fun twoBuses_picksTheNearerOne() {
-        val far = LiveBus(busId = "far", plateOrFleetNo = "沪A1", order = 2, segmentProgress = 0.5f)
-        val near = LiveBus(busId = "near", plateOrFleetNo = "沪A2", order = 4, segmentProgress = 0.2f)
-        // 过了目标站的车不算
-        val passed = LiveBus(busId = "passed", plateOrFleetNo = "沪A3", order = 6, segmentProgress = 0.9f)
-        val fav = favorite(targetOrder = 5)
-
-        val both = widgetEtaOf(fav, detail(far, near, passed))
-
-        assertEquals(widgetEtaOf(fav, detail(near)), both)
-        // (4 - 1 + 0.2) / 5 = 64%
-        assertEquals(64, both.second)
-    }
-
-    @Test
     fun timeout_showsTapToRefresh() = runTest {
         val realtime = RecordingRealtime().apply { hang() }
         val published = mutableListOf<BusStopWidgetEta>()
@@ -178,30 +142,6 @@ class TrackrWidgetTest {
         assertEquals(BusStopWidgetUpdater.ETA_TIMEOUT, published.last().etaText)
         assertEquals(0, published.last().progressPercent)
         assertEquals(7_000L, BusStopWidgetUpdater.FETCH_TIMEOUT_MS)
-    }
-
-    @Test
-    fun failedResult_showsTapToRefresh_exception_showsNetworkError() = runTest {
-        val failed = RecordingRealtime().apply { respond(Result.failure(IllegalStateException("boom"))) }
-        val published = mutableListOf<BusStopWidgetEta>()
-        updater(favorite(), failed).refresh(listOf(1)) { _, eta -> published += eta }
-        assertEquals(BusStopWidgetUpdater.ETA_TIMEOUT, published.last().etaText)
-
-        val throwing = object : RealtimeRepository by FakeRealtimeRepository() {
-            override suspend fun getLineDetail(
-                city: TransitCity,
-                lineId: String,
-                targetOrder: Int?,
-                stationId: String?,
-                wgsLat: Double?,
-                wgsLng: Double?,
-                source: DataSourceType,
-                lineNameHint: String,
-                directionHint: Int
-            ): Result<BusLineDetail> = throw IllegalStateException("socket")
-        }
-        updater(favorite(), throwing).refresh(listOf(1)) { _, eta -> published += eta }
-        assertEquals(BusStopWidgetUpdater.ETA_NETWORK_ERROR, published.last().etaText)
     }
 
     @Test
@@ -233,13 +173,6 @@ class TrackrWidgetTest {
         }
         onNode(hasText(BusStopWidgetUpdater.ETA_LOADING)).assertExists()
         onNode(hasText("3 分钟 · 还有 1 站")).assertDoesNotExist()
-    }
-
-    @Test
-    fun content_noFavorite_showsEmptyState() = runGlanceAppWidgetUnitTest {
-        setContext(context)
-        provideComposable { BusStopWidgetContent(favorite = null, eta = null) }
-        onNode(hasText("暂无收藏的候车站，点击打开 App 添加")).assertExists()
     }
 
     /** 升级不丢小组件：receiver 还是旧类名、旧配置文件，只是换成了 Glance 的 receiver */

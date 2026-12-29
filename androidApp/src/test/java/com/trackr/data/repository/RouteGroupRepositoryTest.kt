@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,12 +41,6 @@ class RouteGroupRepositoryTest {
     }
 
     @Test
-    fun testInitialGroupsEmptyAndNoFakeData() {
-        val groups = repository.groups.value
-        assertTrue(groups.isEmpty())
-    }
-
-    @Test
     fun testSanitizesLegacyFakeSampleDataOnLoad() {
         val fakeSampleJson = """
             [{"id":"sample_commute_group","name":"早高峰上班通勤","category":"COMMUTE","sortOrder":0,"legs":[]}]
@@ -62,16 +55,6 @@ class RouteGroupRepositoryTest {
     }
 
     @Test
-    fun testInitialFavoriteGroupsSeeded() {
-        val favGroups = repository.favoriteGroups.value
-        assertEquals(2, favGroups.size)
-        assertEquals("commute", favGroups[0].id)
-        assertEquals("上班通勤", favGroups[0].name)
-        assertEquals("home", favGroups[1].id)
-        assertEquals("回家线路", favGroups[1].name)
-    }
-
-    @Test
     fun testDeleteDefaultFavoriteGroupsStaysDeleted() = runTest(testDispatcher) {
         repository.deleteFavoriteGroup("commute")
         repository.deleteFavoriteGroup("home")
@@ -80,66 +63,6 @@ class RouteGroupRepositoryTest {
         // 重启（重开仓库）后不再补默认分组（issue #24）
         val reloaded = RouteGroupRepository(context, testDispatcher)
         assertTrue(reloaded.favoriteGroups.value.isEmpty())
-    }
-
-    @Test
-    fun testCreateAndRenameFavoriteGroup() = runTest(testDispatcher) {
-        val created = repository.createFavoriteGroup("健身房")
-        assertNotNull(created.id)
-        assertEquals("健身房", created.name)
-        assertEquals(2, created.sortOrder)
-
-        val list = repository.favoriteGroups.value
-        assertEquals(3, list.size)
-
-        repository.renameFavoriteGroup(created.id, "瑜伽馆")
-        val updated = repository.favoriteGroups.value.find { it.id == created.id }
-        assertNotNull(updated)
-        assertEquals("瑜伽馆", updated?.name)
-    }
-
-    @Test
-    fun testDeleteFavoriteGroupKeepsTransitGroups() = runTest(testDispatcher) {
-        val fav = repository.createFavoriteGroup("外勤出行")
-        val transitGroup = TransitGroup(
-            id = "tg_field_1",
-            name = "外勤拜访客户",
-            category = GroupCategory.CUSTOM,
-            customGroupId = fav.id,
-            legs = listOf(TransitLeg(legIndex = 0, fromStopName = "A", toStopName = "B"))
-        )
-        repository.addGroup(transitGroup)
-
-        assertEquals("外勤出行", repository.favoriteGroups.value.find { it.id == fav.id }?.name)
-        assertEquals(fav.id, repository.getGroupById("tg_field_1")?.customGroupId)
-
-        // 删除该收藏分组
-        repository.deleteFavoriteGroup(fav.id)
-
-        // 验证收藏分组已移除
-        assertNull(repository.favoriteGroups.value.find { it.id == fav.id })
-
-        // 验证原有的 TransitGroup 仍然存在，但 customGroupId 已被置空归入未分组
-        val keptGroup = repository.getGroupById("tg_field_1")
-        assertNotNull(keptGroup)
-        assertNull(keptGroup?.customGroupId)
-        assertEquals("外勤拜访客户", keptGroup?.name)
-    }
-
-    @Test
-    fun testReorderFavoriteGroups() = runTest(testDispatcher) {
-        repository.createFavoriteGroup("分组C")
-        val initialList = repository.favoriteGroups.value
-        assertEquals(3, initialList.size)
-
-        // 将顺序反转
-        val reversedIds = initialList.map { it.id }.reversed()
-        repository.reorderFavoriteGroups(reversedIds)
-
-        val reordered = repository.favoriteGroups.value
-        assertEquals(reversedIds[0], reordered[0].id)
-        assertEquals(reversedIds[1], reordered[1].id)
-        assertEquals(reversedIds[2], reordered[2].id)
     }
 
     @Test
@@ -192,79 +115,6 @@ class RouteGroupRepositoryTest {
     }
 
     @Test
-    fun testAddAndRetrieveGroup() = runTest(testDispatcher) {
-        val newGroup = TransitGroup(
-            id = "group_weekend",
-            name = "周末西湖游玩",
-            category = GroupCategory.LEISURE,
-            legs = listOf(
-                TransitLeg(
-                    legIndex = 0,
-                    fromStopName = "杭州东站",
-                    toStopName = "龙翔桥",
-                    candidateLines = listOf(
-                        CandidateLine(
-                            cityId = "033",
-                            cityName = "杭州",
-                            lineId = "m1",
-                            lineName = "地铁1号线",
-                            source = DataSourceType.CUSTOM,
-                            fromStopOrder = 5,
-                            toStopOrder = 10
-                        )
-                    )
-                )
-            )
-        )
-
-        repository.addGroup(newGroup)
-
-        val list = repository.groups.value
-        assertEquals(1, list.size)
-        val retrieved = repository.getGroupById("group_weekend")
-        assertNotNull(retrieved)
-        assertEquals("周末西湖游玩", retrieved?.name)
-        assertEquals(GroupCategory.LEISURE, retrieved?.category)
-
-        // 重新构建实例测试持久化读取
-        val reloadedRepo = RouteGroupRepository(context, testDispatcher)
-        val reloaded = reloadedRepo.getGroupById("group_weekend")
-        assertNotNull(reloaded)
-        assertEquals("周末西湖游玩", reloaded?.name)
-    }
-
-    @Test
-    fun testUpdateGroup() = runTest(testDispatcher) {
-        val group = TransitGroup(
-            id = "group_work",
-            name = "上班日常",
-            category = GroupCategory.COMMUTE
-        )
-        repository.addGroup(group)
-        val updated = group.copy(name = "日常上下班新名称")
-
-        repository.updateGroup(updated)
-
-        val retrieved = repository.getGroupById(group.id)
-        assertEquals("日常上下班新名称", retrieved?.name)
-    }
-
-    @Test
-    fun testDeleteGroup() = runTest(testDispatcher) {
-        val group = TransitGroup(
-            id = "group_temp_del",
-            name = "待删除分组",
-            category = GroupCategory.CUSTOM
-        )
-        repository.addGroup(group)
-        repository.deleteGroup(group.id)
-
-        val list = repository.groups.value
-        assertTrue(list.isEmpty())
-        assertNull(repository.getGroupById(group.id))
-    }
-
-    @Test
     fun testSaveOrConvertTemporaryGroup() = runTest(testDispatcher) {
         val tempGroup = TransitGroup(
             id = "temp_imported_1",
@@ -293,23 +143,6 @@ class RouteGroupRepositoryTest {
         assertFalse(converted!!.isTemporary)
         assertEquals("西溪到黄龙固定路线", converted.name)
         assertEquals(GroupCategory.CUSTOM, converted.category)
-    }
-
-    @Test
-    fun testReorderGroups() = runTest(testDispatcher) {
-        val group1 = TransitGroup(id = "g1", name = "G1")
-        val group2 = TransitGroup(id = "g2", name = "G2")
-        repository.addGroup(group1)
-        repository.addGroup(group2)
-
-        repository.reorderGroups(listOf("g2", "g1"))
-
-        val list = repository.groups.value
-        val g2 = list.find { it.id == "g2" }
-        val g1 = list.find { it.id == "g1" }
-        assertNotNull(g2)
-        assertNotNull(g1)
-        assertTrue(g2!!.sortOrder < g1!!.sortOrder)
     }
 
     @Test

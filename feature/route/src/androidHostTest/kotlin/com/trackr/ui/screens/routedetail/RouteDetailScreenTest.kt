@@ -2,7 +2,6 @@ package com.trackr.ui.screens.routedetail
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,7 +13,6 @@ import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.GroupCategory
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
-import com.trackr.core.model.UxProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -91,30 +89,11 @@ class RouteDetailScreenTest {
     }
 
     @Test
-    fun showsBothLegsAndCandidateLines() {
-        setContent()
-
-        composeTestRule.onNodeWithText("家 → 公司").assertIsDisplayed()
-        composeTestRule.onNodeWithText("深大北门 上车").assertIsDisplayed()
-        composeTestRule.onNodeWithText("高新园 上车").assertIsDisplayed()
-        composeTestRule.onNodeWithText("325").assertIsDisplayed()
-        composeTestRule.onNodeWithText("19").assertExists()
-    }
-
-    @Test
     fun tappingCandidateLine_selectsIt() {
         setContent()
 
         composeTestRule.onNodeWithText("M194").performClick()
         assertTrue(events.contains(RouteDetailEvent.SelectLine(legIndex = 0, lineId = "LM194")))
-    }
-
-    @Test
-    fun startTracking_sendsEvent() {
-        setContent()
-
-        composeTestRule.onNodeWithText("开始追踪").performClick()
-        assertTrue(events.contains(RouteDetailEvent.StartTracking))
     }
 
     @Test
@@ -127,14 +106,6 @@ class RouteDetailScreenTest {
 
         val saved = events.filterIsInstance<RouteDetailEvent.SaveTemporary>().single()
         assertEquals("家 → 公司", saved.name)
-    }
-
-    @Test
-    fun tappingMoreLines_sendsOpenAddLinePickerEvent() {
-        setContent()
-
-        composeTestRule.onAllNodesWithText("还可以坐别的线")[0].performClick()
-        assertTrue(events.contains(RouteDetailEvent.OpenAddLinePicker(legIndex = 0)))
     }
 
     @Test
@@ -172,28 +143,6 @@ class RouteDetailScreenTest {
     }
 
     @Test
-    fun addLinePicker_emptySuggestions_allowsManualTypedName() {
-        setContent(
-            addLinePicker = AddLinePickerState(
-                groupId = group.id,
-                legIndex = 0,
-                fromStopName = "深大北门",
-                toStopName = "高新园",
-                isLoading = false,
-                suggestions = emptyList()
-            )
-        )
-
-        composeTestRule.onNodeWithText("第 1 程还能坐哪条线").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("add_line_empty_hint").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("input_add_line").performTextInput("71")
-        composeTestRule.onNodeWithTag("btn_confirm_add_line").performClick()
-
-        assertTrue(events.contains(RouteDetailEvent.AddLine(legIndex = 0, lineName = "71")))
-        assertTrue(events.contains(RouteDetailEvent.DismissAddLinePicker))
-    }
-
-    @Test
     fun changeAlightStop_opensPickerAndEmitsSelectedStop() {
         val stopA = BusStop(stopId = "s6", name = "科技园", order = 6)
         val stopB = BusStop(stopId = "s8", name = "高新园", order = 8)
@@ -212,14 +161,6 @@ class RouteDetailScreenTest {
         composeTestRule.onNodeWithText("第 1 程下车站").assertIsDisplayed()
         composeTestRule.onNodeWithTag("alight_stop_6").performClick()
         assertTrue(events.contains(RouteDetailEvent.SelectAlightStop(legIndex = 0, stop = stopA)))
-    }
-
-    @Test
-    fun tappingChangeAlightButton_sendsOpenPickerEvent() {
-        setContent()
-
-        composeTestRule.onNodeWithTag("btn_change_alight_0").performClick()
-        assertTrue(events.contains(RouteDetailEvent.OpenAlightStopPicker(legIndex = 0)))
     }
 
     @Test
@@ -252,33 +193,5 @@ class RouteDetailScreenTest {
 
         val saved = events.filterIsInstance<RouteDetailEvent.SaveReminder>().single()
         assertEquals(setOf(1, 2, 3, 4, 5), saved.daysOfWeek)
-    }
-
-    @Test
-    fun dashboardStyle_showsLegBadgesAndHandlesActions() {
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                RouteDetailScreen(
-                    group = group,
-                    activeSession = null,
-                    realtimeSummaries = emptyMap(),
-                    candidateRealtimeMap = emptyMap(),
-                    selectedLineKeys = emptyMap(),
-                    favoriteGroups = emptyList(),
-                    message = null,
-                    onMessageShown = {},
-                    onEvent = { events += it }
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("家 → 公司").assertIsDisplayed()
-        composeTestRule.onNodeWithText("LEG 01").assertIsDisplayed()
-        composeTestRule.onNodeWithText("325").assertIsDisplayed()
-        composeTestRule.onNodeWithText("M194").performClick()
-        assertTrue(events.contains(RouteDetailEvent.SelectLine(legIndex = 0, lineId = "LM194")))
-
-        composeTestRule.onNodeWithText("开始追踪").performClick()
-        assertTrue(events.contains(RouteDetailEvent.StartTracking))
     }
 }

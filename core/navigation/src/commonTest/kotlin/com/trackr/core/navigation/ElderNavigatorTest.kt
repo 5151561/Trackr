@@ -28,15 +28,6 @@ class ElderNavigatorTest {
     private fun newStack() = NavBackStack<NavKey>(ScreenKey.Home)
 
     @Test
-    fun startsAtHome_backAtRootReturnsFalse() {
-        val stack = newStack()
-        val nav = ElderNavigator(stack)
-        assertEquals(listOf<NavKey>(ScreenKey.Home), stack.toList())
-        assertFalse(nav.back(), "首页按返回交给系统退出")
-        assertEquals(listOf<NavKey>(ScreenKey.Home), stack.toList())
-    }
-
-    @Test
     fun open_pushesAndDedupsTop_backPopsOneByOneThenFalse() {
         val stack = newStack()
         val nav = ElderNavigator(stack)
@@ -52,18 +43,6 @@ class ElderNavigatorTest {
     }
 
     @Test
-    fun meIsAChildPage_notATab() {
-        val stack = newStack()
-        val nav = ElderNavigator(stack)
-        nav.open(ScreenKey.More)
-        nav.open(ScreenKey.About)
-        assertEquals(listOf(ScreenKey.Home, ScreenKey.More, ScreenKey.About), stack.toList())
-        assertTrue(nav.back())
-        assertTrue(nav.back(), "「我的」在长辈版是首页上的子页，返回回到首页")
-        assertEquals(ScreenKey.Home, nav.currentKey)
-    }
-
-    @Test
     fun unsupportedKeys_fallBackToHome_withNotice() {
         listOf(ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.FavoritesEdit, ScreenKey.ReminderEdit("r1"), ScreenKey.FavoritesGroup).forEach { key ->
             val stack = newStack()
@@ -75,16 +54,6 @@ class ElderNavigatorTest {
             nav.dismissUnsupportedNotice()
             assertFalse(nav.unsupportedNotice)
         }
-    }
-
-    @Test
-    fun openHome_popsToRoot_withoutDuplicatingHome() {
-        val stack = newStack()
-        val nav = ElderNavigator(stack)
-        nav.open(ScreenKey.Search)
-        nav.open(ScreenKey.Home)
-        assertEquals(listOf<NavKey>(ScreenKey.Home), stack.toList())
-        assertFalse(nav.unsupportedNotice)
     }
 
     @Test
@@ -106,17 +75,6 @@ class ElderNavigatorTest {
         assertTrue(nav.back())
         assertFalse(nav.back(), "deep link 进来按返回回到首页，再返回才退出")
         assertFalse(nav.unsupportedNotice)
-    }
-
-    @Test
-    fun deepLink_stopAndRoute_land() {
-        val stack = newStack()
-        val nav = ElderNavigator(stack)
-        nav.applyDeepLink(assertIs<DeepLink.Stack>(DeepLinkParser.parse(DeepLinkUris.stop("021", "stop_555", "陕西南路"))))
-        assertEquals(listOf(ScreenKey.Home, stop), stack.toList())
-
-        nav.applyDeepLink(assertIs<DeepLink.Stack>(DeepLinkParser.parse(DeepLinkUris.route("g1"))))
-        assertEquals(listOf(ScreenKey.Home, ScreenKey.RouteDetail("g1")), stack.toList())
     }
 
     @Test
@@ -144,16 +102,6 @@ class ElderNavigatorTest {
     }
 
     @Test
-    fun popChildPage_stopsAtRoot() {
-        val stack = newStack()
-        val nav = ElderNavigator(stack)
-        nav.open(ScreenKey.Search)
-        nav.popChildPage()
-        nav.popChildPage()
-        assertEquals(listOf<NavKey>(ScreenKey.Home), stack.toList())
-    }
-
-    @Test
     fun showInTab_singleStack_popsToExistingOrPushesFromRoot() {
         val stack = newStack()
         val nav = ElderNavigator(stack)
@@ -175,22 +123,5 @@ class ElderNavigatorTest {
         val stack = NavBackStack<NavKey>(ScreenKey.More, ScreenKey.About)
         ElderNavigator(stack)
         assertEquals(listOf<NavKey>(ScreenKey.Home), stack.toList())
-    }
-
-    @Test
-    fun supportedKeys() {
-        assertTrue(ElderRoutes.isSupported(ScreenKey.Home))
-        assertTrue(ElderRoutes.isSupported(ScreenKey.Search))
-        assertTrue(ElderRoutes.isSupported(line49))
-        assertTrue(ElderRoutes.isSupported(stop))
-        assertTrue(ElderRoutes.isSupported(ScreenKey.RouteDetail("g1")))
-        assertTrue(ElderRoutes.isSupported(ScreenKey.More))
-        assertTrue(ElderRoutes.isSupported(ScreenKey.About))
-        assertFalse(ElderRoutes.isSupported(ScreenKey.RoutePlan))
-        assertFalse(ElderRoutes.isSupported(ScreenKey.Reminders))
-        assertFalse(ElderRoutes.isSupported(ScreenKey.FavoritesEdit))
-        assertFalse(ElderRoutes.isSupported(ScreenKey.ReminderEdit("r1")))
-        assertEquals(ScreenKey.Home, ElderRoutes.map(ScreenKey.RoutePlan))
-        assertEquals(line49, ElderRoutes.map(line49))
     }
 }

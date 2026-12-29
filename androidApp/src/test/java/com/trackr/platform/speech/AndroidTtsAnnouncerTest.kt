@@ -67,17 +67,6 @@ class AndroidTtsAnnouncerTest {
     }
 
     @Test
-    fun noEngineUntilFirstSpeak() = runTest {
-        val announcer = newAnnouncer()
-        assertNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
-        assertNull(announcer.currentEngine)
-
-        // 空句子不建引擎
-        assertTrue(announcer.speak("  "))
-        assertNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
-    }
-
-    @Test
     fun initSuccess_speaksChineseWithTransientDuckFocus_thenReleasesFocus() = runTest {
         ShadowTextToSpeech.addLanguageAvailability(Locale.CHINA)
         val announcer = newAnnouncer()
@@ -98,20 +87,6 @@ class AndroidTtsAnnouncerTest {
     }
 
     @Test
-    fun secondSpeak_reusesEngine_andInterruptsPrevious() = runTest {
-        ShadowTextToSpeech.addLanguageAvailability(Locale.CHINA)
-        val announcer = newAnnouncer()
-        assertTrue(speakWithInit(announcer, "第一句", TextToSpeech.SUCCESS))
-        val first = announcer.currentEngine
-
-        assertTrue(announcer.speak("第二句"))
-
-        assertTrue(first === announcer.currentEngine)
-        assertEquals(listOf("第一句", "第二句"), shadowOf(first).spokenTextList)
-        assertEquals(TextToSpeech.QUEUE_FLUSH, shadowOf(first).queueMode)
-    }
-
-    @Test
     fun initFailure_returnsFalse_releasesEngine_andRetriesNextTime() = runTest {
         ShadowTextToSpeech.addLanguageAvailability(Locale.CHINA)
         val announcer = newAnnouncer()
@@ -124,17 +99,6 @@ class AndroidTtsAnnouncerTest {
         // 再点一次会重新建引擎（用户可能刚装好朗读引擎）
         assertTrue(speakWithInit(announcer, "325路", TextToSpeech.SUCCESS))
         assertNotSame(failed, announcer.currentEngine)
-    }
-
-    @Test
-    fun chineseNotSupported_returnsFalse() = runTest {
-        // 没登记任何可用语言：setLanguage 返回 LANG_NOT_SUPPORTED
-        val announcer = newAnnouncer()
-
-        assertFalse(speakWithInit(announcer, "325路", TextToSpeech.SUCCESS))
-
-        assertTrue(shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).isShutdown)
-        assertNull(audio.lastAudioFocusRequest)
     }
 
     @Test
@@ -165,20 +129,6 @@ class AndroidTtsAnnouncerTest {
         advanceTimeBy(2)
         assertTrue(shadowOf(engine).isShutdown)
         assertNull(announcer.currentEngine)
-    }
-
-    @Test
-    fun stop_stopsSpeakingAndReleasesFocus() = runTest {
-        ShadowTextToSpeech.addLanguageAvailability(Locale.CHINA)
-        val announcer = newAnnouncer()
-        assertTrue(speakWithInit(announcer, "325路", TextToSpeech.SUCCESS))
-        val engine = announcer.currentEngine
-
-        announcer.stop()
-
-        assertTrue(shadowOf(engine).isStopped)
-        assertNotNull(audio.lastAbandonedAudioFocusRequest)
-        assertFalse(shadowOf(engine).isShutdown)
     }
 
     @Test

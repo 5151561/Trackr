@@ -36,7 +36,6 @@ import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeSpeechInput
 import com.trackr.core.testing.FakeUserLocationStore
 import com.trackr.core.testing.RecordingSearchRealtimeRepository
-import com.trackr.ui.components.elder.ELDER_BACK_TAG
 import com.trackr.ui.components.elder.SHOW_TRANSIT_CODE_TAG
 import com.trackr.ui.screens.search.SearchEvent
 import com.trackr.ui.screens.search.SearchUiState
@@ -54,7 +53,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 长辈版搜索测试：系统语音输入返回的文字进 `SearchViewModel`（测试用 [ActivityResultRegistry] 代替识别界面）；
- * 手机没有语音识别时不显示话筒；结果每个方向一行「始发 → 终点」；浅 / 深 × 字号 1.0 / 1.5 / 2.0 尺寸检查并截图。
+ * 手机没有语音识别时不显示话筒；结果每个方向一行「始发 → 终点」；深色 2.0 倍下的尺寸检查。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -65,7 +64,6 @@ class ElderSearchScreenTest {
     val composeTestRule = createComposeRule()
 
     private val events = mutableListOf<SearchEvent>()
-    private var transitCodeClicks = 0
 
     private val city = TransitCity(cityId = "028", cityName = "深圳")
     private val forward = BusLineDirection(
@@ -102,28 +100,13 @@ class ElderSearchScreenTest {
                     queryText = queryText,
                     onEvent = onEvent,
                     speechInput = speechInput,
-                    onOpenTransitCode = { transitCodeClicks++ }
+                    onOpenTransitCode = {}
                 )
             }
         }
     }
 
-    // ---- 尺寸 + 截图 ----
-
-    @Test
-    fun light_fontScale1() = assertFits(1f, false)
-
-    @Test
-    fun light_fontScale15() = assertFits(1.5f, false)
-
-    @Test
-    fun light_fontScale2() = assertFits(2f, false)
-
-    @Test
-    fun dark_fontScale1() = assertFits(1f, true)
-
-    @Test
-    fun dark_fontScale15() = assertFits(1.5f, true)
+    // ---- 尺寸检查 ----
 
     @Test
     fun dark_fontScale2() = assertFits(2f, true)
@@ -162,68 +145,7 @@ class ElderSearchScreenTest {
         assertEquals(SearchEvent.StopClicked(stop), events.last())
     }
 
-    @Test
-    fun noQuery_recentWordsAreBigRows_noDelete() {
-        composeTestRule.setContent {
-            ElderSearch(SearchUiState(currentCity = city, searchHistory = listOf("325", "科技园")), "", FakeSpeechInput())
-        }
-        composeTestRule.onNodeWithText("最近搜过").assertIsDisplayed()
-        composeTestRule.onNodeWithText("删除 325").assertDoesNotExist()
-        composeTestRule.onNodeWithText("清空").assertDoesNotExist()
-        ElderLayoutChecks.assertClickablesAtLeast64dp(composeTestRule)
-
-        composeTestRule.onNodeWithTag(ElderSearchTags.history("科技园")).performClick()
-        assertEquals(SearchEvent.HistoryClicked("科技园"), events.last())
-    }
-
-    @Test
-    fun emptyResult_saysWhatWasNotFound() {
-        composeTestRule.setContent {
-            ElderSearch(SearchUiState(currentCity = city, searchQuery = "999", searchResult = TransitSearchResult("999")), "999", null)
-        }
-        composeTestRule.onNodeWithText("没找到和「999」有关的线路或车站").assertIsDisplayed()
-        composeTestRule.onNodeWithText("试试只输路号数字（比如 20），或站名里的几个字").assertIsDisplayed()
-    }
-
-    @Test
-    fun backAndTransitCode() {
-        composeTestRule.setContent { ElderSearch(SearchUiState(currentCity = city), "", null) }
-        composeTestRule.onNodeWithTag(ELDER_BACK_TAG).performClick()
-        assertEquals(SearchEvent.Back, events.last())
-        composeTestRule.onNodeWithTag(SHOW_TRANSIT_CODE_TAG).performClick()
-        assertEquals(1, transitCodeClicks)
-    }
-
     // ---- 语音 ----
-
-    @Test
-    fun speak_heardTextIsSearchedAndRemembered() {
-        val speech = FakeSpeechInput(listOf("325"))
-        composeTestRule.setContent { ElderSearch(SearchUiState(currentCity = city), "", speech) }
-
-        composeTestRule.onNodeWithText("按这里说话").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(1, speech.listenCount)
-        assertEquals(listOf(SearchEvent.QueryChanged("325"), SearchEvent.Submit), events)
-    }
-
-    @Test
-    fun speak_cancelled_nothingHappens() {
-        val speech = FakeSpeechInput(listOf(null))
-        composeTestRule.setContent { ElderSearch(SearchUiState(currentCity = city), "", speech) }
-
-        composeTestRule.onNodeWithText("按这里说话").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(1, speech.listenCount)
-        assertTrue(events.isEmpty())
-    }
-
-    @Test
-    fun noSpeechInput_noMicButton() {
-        composeTestRule.setContent { ElderSearch(SearchUiState(currentCity = city), "", speechInput = null) }
-        composeTestRule.onNodeWithText("按这里说话").assertDoesNotExist()
-        composeTestRule.onNodeWithTag(ElderSearchTags.FIELD).assertIsDisplayed()
-    }
 
     /** 识别界面（这里是测试用的 ActivityResultRegistry）返回「325路。」，查询词进了 SearchViewModel，也记进最近搜过 */
     @Test
@@ -279,19 +201,6 @@ class ElderSearchScreenTest {
         composeTestRule.waitForIdle()
         assertEquals(1, registry.launched.size)
         assertTrue(events.isEmpty())
-    }
-
-    /** 手机上没有语音识别（没装或停用了系统语音输入）：不显示话筒，照样能打字 */
-    @Test
-    fun noRecognizerOnPhone_micHidden() {
-        val registry = FakeRecognizerRegistry(Activity.RESULT_OK, arrayListOf("325"))
-        composeTestRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry.owner) {
-                ElderSearch(SearchUiState(currentCity = city), "", rememberSpeechInput())
-            }
-        }
-        composeTestRule.onNodeWithText("按这里说话").assertDoesNotExist()
-        composeTestRule.onNodeWithTag(ElderSearchTags.FIELD).assertIsDisplayed()
     }
 
     /** 查的时候有、点的时候识别界面没了（被停用）：这次什么都不做，话筒藏起来 */

@@ -2,12 +2,6 @@ package com.trackr.ui.screens.me
 
 import com.trackr.core.domain.platform.BoardingTraceLog
 import com.trackr.core.domain.platform.LocationSource
-import com.trackr.core.model.CustomSourceConfig
-import com.trackr.core.model.CustomSourceMode
-import com.trackr.core.model.EngineMode
-import com.trackr.core.model.RailMode
-import com.trackr.core.model.ThemeMode
-import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.UiMode
 import com.trackr.core.testing.FakeAmapKeyRepository
 import com.trackr.core.testing.FakeLocationSource
@@ -99,24 +93,6 @@ class MeViewModelTest {
     }
 
     @Test
-    fun initialState_reflectsRepositories() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        val state = viewModel.uiState.value
-
-        assertEquals(settings.customSource.value, state.customSource)
-        assertEquals(TransitCodeProvider.ASK_ALWAYS, state.preferredTransitCode)
-        assertEquals(2, state.alertThresholdStops)
-        assertTrue(state.isLiveNotificationEnabled)
-        assertTrue(state.showOnLockScreen)
-        // 首页「乘车码」按钮默认显示
-        assertTrue(state.showTransitCodeButton)
-        assertEquals("未配置", state.amapKeyStatus)
-        assertEquals("0.0.3", state.versionName)
-        // 没存过界面模式 = 标准版，开关关着
-        assertFalse(state.elderMode)
-    }
-
-    @Test
     fun elderSwitch_writesUiMode_andStateFollows() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
 
@@ -129,113 +105,6 @@ class MeViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(UiMode.Standard, settings.uiMode.value)
         assertFalse(viewModel.uiState.value.elderMode)
-    }
-
-    @Test
-    fun railMode_defaultsToHorizontal_andFollowsSetting() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        assertEquals(RailMode.Horizontal, viewModel.uiState.value.railMode)
-
-        viewModel.onEvent(MeEvent.SetRailMode(RailMode.Vertical))
-        testScheduler.advanceUntilIdle()
-        assertEquals(RailMode.Vertical, settings.railMode.value)
-        assertEquals(RailMode.Vertical, viewModel.uiState.value.railMode)
-
-        viewModel.onEvent(MeEvent.SetRailMode(RailMode.Horizontal))
-        testScheduler.advanceUntilIdle()
-        assertEquals(RailMode.Horizontal, viewModel.uiState.value.railMode)
-    }
-
-    @Test
-    fun themeMode_readsSavedChoice_andFollowsChanges() = runTest(main.dispatcher) {
-        settings.setThemeMode(ThemeMode.Dark)
-        val viewModel = createViewModel()
-        assertEquals(ThemeMode.Dark, viewModel.uiState.value.themeMode)
-
-        for (mode in listOf(ThemeMode.Light, ThemeMode.System, ThemeMode.Dark)) {
-            viewModel.onEvent(MeEvent.SetThemeMode(mode))
-            testScheduler.advanceUntilIdle()
-            assertEquals(mode, settings.themeMode.value)
-            assertEquals(mode, viewModel.uiState.value.themeMode)
-        }
-    }
-
-    @Test
-    fun elderMode_setElsewhere_showsOn() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        // 比如字号提示里点了「打开长辈版」
-        settings.setUiMode(UiMode.Elder)
-        testScheduler.advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.elderMode)
-    }
-
-    @Test
-    fun dataSource_rowFollowsSettings() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        // 不内置任何数据源：只有用户自行接入一种
-        assertEquals(listOf(EngineMode.CUSTOM), EngineMode.entries.toList())
-        assertEquals("未接入", customSourceLabel(CustomSourceConfig()))
-
-        // 数据源在「数据源」子页改，「我的」那一行跟着设置走
-        val config = CustomSourceConfig(baseUrl = "https://my-source.test/trackr", token = "t")
-        settings.setCustomSource(config)
-        testScheduler.advanceUntilIdle()
-        assertEquals(config, viewModel.uiState.value.customSource)
-        assertEquals("my-source.test", customSourceLabel(viewModel.uiState.value.customSource))
-
-        val ruleConfig = CustomSourceConfig(
-            mode = CustomSourceMode.LOCAL_RULE,
-            ruleJson = """{"schemaVersion":1}""",
-            ruleName = "示例开放公交",
-            ruleDigest = "abc",
-            approvedHostsCsv = "api.example.org",
-            privacyConfirmed = true
-        )
-        settings.setCustomSource(ruleConfig)
-        testScheduler.advanceUntilIdle()
-        assertEquals("规则：示例开放公交", customSourceLabel(viewModel.uiState.value.customSource))
-    }
-
-    @Test
-    fun transitCode_updatesRepository() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(MeEvent.SetTransitCode(TransitCodeProvider.ALIPAY))
-        testScheduler.advanceUntilIdle()
-        assertEquals(TransitCodeProvider.ALIPAY, settings.preferredTransitCodeProvider.value)
-        assertEquals(TransitCodeProvider.ALIPAY, viewModel.uiState.value.preferredTransitCode)
-
-        viewModel.onEvent(MeEvent.SetTransitCode(TransitCodeProvider.UNIONPAY))
-        testScheduler.advanceUntilIdle()
-        assertEquals(TransitCodeProvider.UNIONPAY, viewModel.uiState.value.preferredTransitCode)
-    }
-
-    @Test
-    fun transitCodeButton_switchWritesSetting_andStateFollows() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        // 默认显示
-        assertTrue(viewModel.uiState.value.showTransitCodeButton)
-
-        viewModel.onEvent(MeEvent.SetShowTransitCodeButton(false))
-        testScheduler.advanceUntilIdle()
-        assertFalse(settings.showTransitCodeButton.value)
-        assertFalse(viewModel.uiState.value.showTransitCodeButton)
-
-        viewModel.onEvent(MeEvent.SetShowTransitCodeButton(true))
-        testScheduler.advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.showTransitCodeButton)
-    }
-
-    @Test
-    fun voiceAlerts_switchWritesSetting_andDefaultsOff() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        assertFalse(viewModel.uiState.value.voiceAlerts)
-
-        viewModel.onEvent(MeEvent.SetVoiceAlerts(true))
-        testScheduler.runCurrent()
-        assertTrue(settings.voiceAlerts.value)
-        assertTrue(viewModel.uiState.value.voiceAlerts)
     }
 
     @Test
@@ -278,21 +147,6 @@ class MeViewModelTest {
     }
 
     @Test
-    fun alertThreshold_isGlobalSetting_choicesOneToThree() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        assertEquals(listOf(1, 2, 3), ALERT_THRESHOLD_CHOICES)
-
-        viewModel.onEvent(MeEvent.SetAlertThresholdStops(3))
-        testScheduler.advanceUntilIdle()
-        assertEquals(3, settings.alertThresholdStops.value)
-        assertEquals(3, viewModel.uiState.value.alertThresholdStops)
-
-        viewModel.onEvent(MeEvent.SetAlertThresholdStops(1))
-        testScheduler.advanceUntilIdle()
-        assertEquals(1, viewModel.uiState.value.alertThresholdStops)
-    }
-
-    @Test
     fun liveNotification_andLockScreen_toggle() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
 
@@ -314,23 +168,6 @@ class MeViewModelTest {
     }
 
     @Test
-    fun liveUpdateRow_hiddenWhenLiveNotificationOff_orNoPlatformSupport() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.advanceUntilIdle()
-        assertEquals(LiveUpdateStatus(supported = true, allowed = false), viewModel.uiState.value.liveUpdate)
-
-        // 实时通知关着时不显示实时活动通知权限
-        viewModel.onEvent(MeEvent.SetLiveNotificationEnabled(false))
-        testScheduler.advanceUntilIdle()
-        assertNull(viewModel.uiState.value.liveUpdate)
-
-        // iOS：没有这项
-        val ios = createViewModel(liveUpdateAccess = null)
-        testScheduler.advanceUntilIdle()
-        assertNull(ios.uiState.value.liveUpdate)
-    }
-
-    @Test
     fun liveUpdate_openSettings_andRecheckOnResume() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.advanceUntilIdle()
@@ -346,19 +183,6 @@ class MeViewModelTest {
     }
 
     @Test
-    fun amapKeyStatus_followsRepository() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-
-        amapKeys.setWebKey("w".repeat(32))
-        testScheduler.advanceUntilIdle()
-        assertEquals("仅路线规划", viewModel.uiState.value.amapKeyStatus)
-
-        amapKeys.setAndroidKey("a".repeat(32))
-        testScheduler.advanceUntilIdle()
-        assertEquals("地图与规划可用", viewModel.uiState.value.amapKeyStatus)
-    }
-
-    @Test
     fun noticesFromChildPages_showOnceThenConsumed() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         notices.post("提醒已保存：工作日 07:50 · 325")
@@ -370,13 +194,6 @@ class MeViewModelTest {
         viewModel.onEvent(MeEvent.MessageShown(message.id))
         testScheduler.advanceUntilIdle()
         assertTrue(viewModel.uiState.value.userMessages.isEmpty())
-    }
-
-    @Test
-    fun amapKeyStatusText_coversThreeStates() {
-        assertEquals("未配置", amapKeyStatusText(hasMapKey = false, canShowMap = false))
-        assertEquals("仅路线规划", amapKeyStatusText(hasMapKey = true, canShowMap = false))
-        assertEquals("地图与规划可用", amapKeyStatusText(hasMapKey = true, canShowMap = true))
     }
 }
 

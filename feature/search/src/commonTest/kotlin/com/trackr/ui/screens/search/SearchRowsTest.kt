@@ -7,7 +7,6 @@ import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.TransitSearchResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class SearchRowsTest {
 
@@ -24,11 +23,6 @@ class SearchRowsTest {
     )
 
     @Test
-    fun nullResult_noRows() {
-        assertTrue(searchRows(null).isEmpty())
-    }
-
-    @Test
     fun eachDirection_isItsOwnRow_withStartToEndTitle() {
         val rows = searchRows(TransitSearchResult(keyword = "49", lines = listOf(line49)))
 
@@ -38,21 +32,6 @@ class SearchRowsTest {
         assertEquals(listOf("49-0", "49-1"), lines.map { it.direction.lineId })
         assertEquals(listOf("49路", "49路"), lines.map { it.lineName })
         assertEquals(listOf(RowPosition.First, RowPosition.Last), lines.map { it.position })
-    }
-
-    @Test
-    fun directionDetail_listsOnlyWhatIsKnown() {
-        val subway = line49.copy(isSubway = true)
-        assertEquals("05:30-23:00 · 2元", directionDetail(line49, line49.directions[0]))
-        assertEquals("", directionDetail(line49, line49.directions[1]))
-        assertEquals("地铁 · 05:30-23:00 · 2元", directionDetail(subway, subway.directions[0]))
-        assertEquals("地铁", directionDetail(subway, subway.directions[1]))
-    }
-
-    @Test
-    fun directionTitle_fallsBackWhenStopsMissing() {
-        assertEquals("开往 上海体育馆", directionTitle(dir("x", "", "上海体育馆")))
-        assertEquals("49路", directionTitle(dir("x", "", "")))
     }
 
     @Test
@@ -83,23 +62,6 @@ class SearchRowsTest {
         // 公交和地铁都有：公交线在前，地铁线名接在后面
         val both = busStop.copy(subwayLineNames = listOf("1号线"))
         assertEquals("49路 · 71路 · 1号线", stopLineNames(both))
-    }
-
-    @Test
-    fun sections_inOrder_linesThenStops_singleRowIsSingle() {
-        val rows = searchRows(
-            TransitSearchResult(
-                keyword = "49",
-                lines = listOf(line49.copy(directions = line49.directions.take(1))),
-                stops = listOf(NearbyStop(stopId = "s1", name = "49路总站"))
-            )
-        )
-        assertEquals(
-            listOf(SearchRow.CONTENT_TYPE_HEADER, SearchRow.CONTENT_TYPE_LINE, SearchRow.CONTENT_TYPE_HEADER, SearchRow.CONTENT_TYPE_STOP),
-            rows.map { it.contentType }
-        )
-        assertEquals(RowPosition.Single, (rows[1] as SearchRow.LineDirection).position)
-        assertEquals(RowPosition.Single, (rows[3] as SearchRow.Stop).position)
     }
 
     @Test

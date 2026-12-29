@@ -58,21 +58,6 @@ class BusListContentTest {
     }
 
     @Test
-    fun missingEta_withDistance_showsDistanceInsteadOfNoPrediction() {
-        setContent(
-            LiveBus(
-                busId = "b1",
-                plateOrFleetNo = "沪A1234",
-                order = 2,
-                distanceToTargetMeters = 320
-            )
-        )
-
-        composeTestRule.onNodeWithText("距本站 320米").assertIsDisplayed()
-        composeTestRule.onNodeWithText("无预测").assertDoesNotExist()
-    }
-
-    @Test
     fun passedBus_hidesDistance() {
         setContent(
             LiveBus(

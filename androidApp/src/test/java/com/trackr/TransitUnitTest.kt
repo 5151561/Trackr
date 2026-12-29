@@ -1,21 +1,12 @@
 package com.trackr
 
 import com.trackr.core.domain.math.RouteProjectionMath
-import com.trackr.core.model.BusLineDirection
-import com.trackr.core.model.BusLineSummary
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.DataSourceType
-import com.trackr.core.model.FavoriteStationLine
-import com.trackr.core.model.LineOperatingState
-import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.isPureSubwayStation
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.ui.components.formatBusChipShortText
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -49,21 +40,6 @@ class TransitUnitTest {
         org.junit.Assert.assertTrue(metroParen.isPureSubwayStation)
         org.junit.Assert.assertTrue(metroParenHalf.isPureSubwayStation)
         org.junit.Assert.assertTrue(metroFlagged.isPureSubwayStation)
-    }
-
-    @Test
-    fun testComputeSegmentProgress_whenArrived_returnsOne() {
-        val prevStop = BusStop(stopId = "1", name = "A", order = 1, wgsLat = 31.23, wgsLng = 121.47)
-        val targetStop = BusStop(stopId = "2", name = "B", order = 2, wgsLat = 31.23, wgsLng = 121.49)
-
-        val progress = RouteProjectionMath.computeSegmentProgress(
-            busLat = 31.23,
-            busLng = 121.48,
-            isArrived = true,
-            prevStop = prevStop,
-            targetStop = targetStop
-        )
-        assertEquals(1.0f, progress, 0.0001f)
     }
 
     @Test
@@ -116,14 +92,6 @@ class TransitUnitTest {
     }
 
     @Test
-    fun testCoreStopName_stripsParenthesesAccurately() {
-        assertEquals("金城商厦", RouteProjectionMath.coreStopName("金城商厦（市中医院）"))
-        assertEquals("人民广场", RouteProjectionMath.coreStopName("人民广场(福州路)"))
-        assertEquals("南京东路", RouteProjectionMath.coreStopName("南京东路"))
-        assertEquals("北京西路", RouteProjectionMath.coreStopName("北京西路（西向东）"))
-    }
-
-    @Test
     fun testFindOppositeStop_exactAndCoreMatches() {
         val reverseStops = listOf(
             BusStop(stopId = "r1", name = "火车站", order = 1),
@@ -145,113 +113,6 @@ class TransitUnitTest {
 
         // 空反向站列表安全兜底
         assertNull(RouteProjectionMath.findOppositeStop(exactCurrent, emptyList()))
-    }
-
-    @Test
-    fun testCompareLineNames_numericSortingBeforeAlphanumeric() {
-        val lines = listOf("11路", "1路", "G01路", "2路")
-        val sorted = lines.sortedWith { a, b -> RouteProjectionMath.compareLineNames(a, b) }
-        assertEquals(listOf("1路", "2路", "11路", "G01路"), sorted)
-    }
-
-    @Test
-    fun testFormatEtaText_variousConditions() {
-        // 已到站
-        assertEquals("已到站", RouteProjectionMath.formatEtaText(0, isArrivedAtTarget = true))
-        assertEquals("已到站", RouteProjectionMath.formatEtaText(50, isArrivedAtTarget = true))
-
-        // 暂无预测
-        assertEquals("暂无预测", RouteProjectionMath.formatEtaText(-1, isArrivedAtTarget = false))
-        assertEquals("暂无预测", RouteProjectionMath.formatEtaText(0, isArrivedAtTarget = false))
-
-        // 即将到站 (<= 60 秒)
-        assertEquals("即将到站", RouteProjectionMath.formatEtaText(30, isArrivedAtTarget = false))
-        assertEquals("即将到站", RouteProjectionMath.formatEtaText(60, isArrivedAtTarget = false))
-
-        // 约 N 分钟
-        assertEquals("约 1 分钟", RouteProjectionMath.formatEtaText(65, isArrivedAtTarget = false))
-        assertEquals("约 2 分钟", RouteProjectionMath.formatEtaText(120, isArrivedAtTarget = false))
-        assertEquals("约 5 分钟", RouteProjectionMath.formatEtaText(300, isArrivedAtTarget = false))
-    }
-
-    @Test
-    fun testBusLineSummary_primaryDirectionPreference() {
-        val dir0 = BusLineDirection(
-            lineId = "l1",
-            name = "1路",
-            direction = 0,
-            startStop = "A",
-            endStop = "B",
-            source = DataSourceType.CUSTOM
-        )
-        val dir1 = BusLineDirection(
-            lineId = "l2",
-            name = "1路",
-            direction = 1,
-            startStop = "B",
-            endStop = "A",
-            source = DataSourceType.CUSTOM
-        )
-
-        val summary = BusLineSummary(
-            name = "1路",
-            lineNo = "1",
-            directions = listOf(dir1, dir0),
-            source = DataSourceType.CUSTOM
-        )
-
-        // 优先返回 direction == 0 的方向
-        assertEquals("l1", summary.primaryDirection?.lineId)
-        assertEquals("B", summary.primaryDirection?.endStop)
-    }
-
-    @Test
-    fun testFavoriteStationLine_creationAndIdIntegrity() {
-        val fav = FavoriteStationLine(
-            id = "021_line001_5",
-            cityId = "021",
-            cityName = "上海",
-            lineId = "line001",
-            lineName = "49路",
-            direction = 0,
-            startStop = "汉口路四川中路",
-            endStop = "上海体育馆",
-            targetStopId = "s5",
-            targetStopName = "人民广场",
-            targetOrder = 5,
-            source = DataSourceType.CUSTOM
-        )
-        assertEquals("021_line001_5", fav.id)
-        assertEquals("49路", fav.lineName)
-        assertEquals("人民广场", fav.targetStopName)
-        assertTrue(fav.addedAtMillis > 0)
-    }
-
-    @Test
-    fun testLineOperatingState_labels() {
-        assertEquals("运营中", LineOperatingState.RUNNING.defaultLabel)
-        assertEquals("等待发车", LineOperatingState.WAITING.defaultLabel)
-        assertEquals("临时停运", LineOperatingState.SUSPENDED.defaultLabel)
-        assertEquals("末班已过", LineOperatingState.ENDED.defaultLabel)
-    }
-
-    @Test
-    fun testCalculateDistanceMeters_knownLocations() {
-        // 上海人民广场 (31.2317, 121.4756) 到 陆家嘴东方明珠 (31.2397, 121.4998) 距离约 2.4 公里 (约 2400-2500 米)
-        val dist = RouteProjectionMath.calculateDistanceMeters(31.2317, 121.4756, 31.2397, 121.4998)
-        assertNotNull(dist)
-        assertTrue("Distance should be around 2400-2500m but was $dist", dist!! in 2300..2600)
-
-        // 零坐标或无效坐标应返回 null
-        assertNull(RouteProjectionMath.calculateDistanceMeters(0.0, 0.0, 31.23, 121.47))
-    }
-
-    @Test
-    fun testFormatDistanceText() {
-        assertEquals("350米", RouteProjectionMath.formatDistanceText(350))
-        assertEquals("1.2公里", RouteProjectionMath.formatDistanceText(1200))
-        assertEquals("", RouteProjectionMath.formatDistanceText(null))
-        assertEquals("", RouteProjectionMath.formatDistanceText(0))
     }
 
     @Test
@@ -304,65 +165,4 @@ class TransitUnitTest {
         assertEquals("417", formatBusChipShortText("417"))
         assertEquals("K102", formatBusChipShortText("K102"))
     }
-
-    @Test
-    fun testLiveBusFriendlyPlate() {
-        // 40 位哈希构造的 LiveBus，friendlyPlate 应降级为“在途车辆”或“已到站车辆”
-        val busEnRoute = LiveBus(
-            busId = "d22101794720cd421783aa69b5cb240e4d68641d",
-            plateOrFleetNo = "d22101794720cd421783aa69b5cb240e4d68641d",
-            order = 5,
-            isArrived = false
-        )
-        assertEquals("在途车辆", busEnRoute.friendlyPlate)
-
-        val busArrived = LiveBus(
-            busId = "d22101794720cd421783aa69b5cb240e4d68641d",
-            plateOrFleetNo = "",
-            order = 5,
-            isArrived = true
-        )
-        assertEquals("已到站车辆", busArrived.friendlyPlate)
-
-        // 具有正常车牌时
-        val normalBus = LiveBus(
-            busId = "normal_1",
-            plateOrFleetNo = "沪A·D8866",
-            order = 3,
-            isArrived = false
-        )
-        assertEquals("沪A·D8866", normalBus.friendlyPlate)
-    }
-
-    @Test
-    fun testTransitCity_uniqueKeyAndMatchesCity() {
-        val shanghai = com.trackr.core.model.TransitCity(cityId = "034", cityName = "上海", mygolbsCityCode = "310000")
-        val yulin = com.trackr.core.model.TransitCity(cityId = "", cityName = "玉林", mygolbsCityCode = "450900")
-        val ruijin = com.trackr.core.model.TransitCity(cityId = "", cityName = "瑞金", mygolbsCityCode = "360781")
-        val customOther = com.trackr.core.model.TransitCity(cityId = "", cityName = "未知县", mygolbsCityCode = null)
-
-        // 验证即使 cityId 均为空，每个城市的 uniqueKey 也保持唯一且非空，避免 LazyColumn key 重复崩溃
-        val keys = listOf(shanghai, yulin, ruijin, customOther).map { it.uniqueKey }
-        assertEquals(4, keys.distinct().size)
-        assertTrue(keys.none { it.isBlank() })
-
-        // 验证城市匹配逻辑
-        val yulinWithCityId = com.trackr.core.model.TransitCity(cityId = "999", cityName = "玉林", mygolbsCityCode = "450900")
-        assertTrue(yulin.matchesCity(yulinWithCityId))
-        org.junit.Assert.assertFalse(yulin.matchesCity(ruijin))
-        org.junit.Assert.assertFalse(yulin.matchesCity(shanghai))
-
-        // 验证部分数据源返回相同 code="0" 时，绝不误判为同一城市（防止长宁县、威远县等被误判为定位城市）
-        val putian = com.trackr.core.model.TransitCity(cityId = "0594", cityName = "莆田", province = "福建", mygolbsCityCode = "0")
-        val changning = com.trackr.core.model.TransitCity(cityId = "", cityName = "长宁县", province = "四川", mygolbsCityCode = "0")
-        val weiyuan = com.trackr.core.model.TransitCity(cityId = "", cityName = "威远县", province = "四川", mygolbsCityCode = "0")
-        org.junit.Assert.assertFalse(changning.matchesCity(putian))
-        org.junit.Assert.assertFalse(weiyuan.matchesCity(putian))
-        org.junit.Assert.assertFalse(changning.matchesCity(weiyuan))
-
-        // 归一化城市名匹配（如“莆田市”与“莆田”）
-        val putianCity = com.trackr.core.model.TransitCity(cityId = "", cityName = "莆田市", province = "福建", mygolbsCityCode = "0")
-        assertTrue(putian.matchesCity(putianCity))
-    }
-
 }

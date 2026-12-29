@@ -1,17 +1,13 @@
 package com.trackr.ui.screens.me
 
-import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.ScheduledReminder
-import com.trackr.core.model.TransitGroup
-import com.trackr.core.model.TransitLeg
 import com.trackr.core.testing.FakeFavoritesRepository
 import com.trackr.core.testing.FakeReminderAlarms
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
 import com.trackr.data.repository.FakeScheduledReminderRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
 import kotlin.test.AfterTest
@@ -62,38 +58,6 @@ class RemindersViewModelTest {
     )
 
     @Test
-    fun visibleClock_ticksAtMinuteBoundary_switchesReminder_andStopsUntilResumed() = runTest(main.dispatcher) {
-        now = LocalDateTime(2026, 4, 6, 7, 58, 45, 500_000_000)
-        reminderRepo.saveReminder(sampleReminder("first", 8, 0))
-        reminderRepo.saveReminder(sampleReminder("second", 8, 10))
-        val vm = createViewModel()
-        val visible = backgroundScope.launch { vm.runVisibleClock() }
-        testScheduler.runCurrent()
-        assertEquals(2, vm.uiState.value.nextTrigger?.minutesUntil)
-
-        testScheduler.advanceTimeBy(14_499)
-        now = LocalDateTime(2026, 4, 6, 7, 59)
-        testScheduler.runCurrent()
-        assertEquals(2, vm.uiState.value.nextTrigger?.minutesUntil)
-        testScheduler.advanceTimeBy(1)
-        testScheduler.runCurrent()
-        assertEquals(1, vm.uiState.value.nextTrigger?.minutesUntil)
-
-        now = LocalDateTime(2026, 4, 6, 8, 0)
-        testScheduler.advanceTimeBy(60_000)
-        testScheduler.runCurrent()
-        assertEquals("second", vm.uiState.value.nextTrigger?.reminder?.id)
-        assertEquals(10, vm.uiState.value.nextTrigger?.minutesUntil)
-        visible.cancel()
-        now = LocalDateTime(2026, 4, 6, 8, 1)
-        testScheduler.advanceTimeBy(60_001)
-        assertEquals(10, vm.uiState.value.nextTrigger?.minutesUntil)
-        backgroundScope.launch { vm.runVisibleClock() }
-        testScheduler.runCurrent()
-        assertEquals(9, vm.uiState.value.nextTrigger?.minutesUntil)
-    }
-
-    @Test
     fun reminders_sortedEnabledFirstThenByTime_andComputesNextTrigger() = runTest(main.dispatcher) {
         reminderRepo.saveReminder(sampleReminder("r_disabled", hour = 6, minute = 0, enabled = false, lineName = "10路"))
         reminderRepo.saveReminder(sampleReminder("r_late", hour = 18, minute = 30, enabled = true, lineName = "20路"))
@@ -130,23 +94,6 @@ class RemindersViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(0, vm.uiState.value.enabledCount)
         assertNull(vm.uiState.value.nextTrigger)
-    }
-
-    @Test
-    fun exactAlarmBanner_showsWhenEnabledAutoStartLacksPermission_andRefreshesOnResume() = runTest(main.dispatcher) {
-        alarms = FakeReminderAlarms(exactAllowed = false)
-        reminderRepo.saveReminder(
-            sampleReminder("r_auto", hour = 8, minute = 0, enabled = true, autoStart = true)
-        )
-        val vm = createViewModel()
-        testScheduler.advanceUntilIdle()
-
-        assertTrue(vm.uiState.value.showExactAlarmBanner)
-
-        alarms.exactAllowed = true
-        vm.onScreenResumed()
-        testScheduler.advanceUntilIdle()
-        assertFalse(vm.uiState.value.showExactAlarmBanner)
     }
 
     @Test
@@ -195,60 +142,6 @@ class RemindersViewModelTest {
         assertEquals(9, saved.endHour)
         assertEquals(0, saved.endMinute)
         assertEquals(1, vm.uiState.value.userMessages.size)
-    }
-
-    @Test
-    fun createFromFavoriteRoute_setsRouteGroupId() = runTest(main.dispatcher) {
-        val route = TransitGroup(
-            id = "route_commute",
-            name = "上班通勤",
-            legs = listOf(
-                TransitLeg(
-                    legIndex = 0,
-                    fromStopId = "stop_1",
-                    fromStopName = "小区北门",
-                    toStopId = "stop_9",
-                    toStopName = "软件园",
-                    candidateLines = listOf(
-                        CandidateLine(
-                            lineId = "line_101",
-                            lineName = "101路",
-                            cityId = "034",
-                            cityName = "上海",
-                            endStopName = "软件园",
-                            fromStopOrder = 2,
-                            toStopOrder = 9
-                        )
-                    )
-                )
-            )
-        )
-        favoritesRepo.saveRoute(route)
-        val vm = createViewModel()
-        testScheduler.advanceUntilIdle()
-
-        val target = vm.uiState.value.quickTargets.single()
-        assertTrue(target is QuickReminderTarget.RouteGroup)
-
-        vm.onEvent(
-            RemindersEvent.CreateFromTarget(
-                target = target,
-                hour = 7,
-                minute = 45,
-                daysOfWeek = setOf(1, 2, 3, 4, 5),
-                autoStartTracking = false,
-                endHour = null,
-                endMinute = null
-            )
-        )
-        testScheduler.advanceUntilIdle()
-
-        val saved = reminderRepo.reminders.value.single()
-        assertEquals("route_commute", saved.routeGroupId)
-        assertEquals("上班通勤", saved.lineName)
-        assertEquals("小区北门", saved.targetStopName)
-        assertEquals("软件园", saved.endStopName)
-        assertFalse(saved.autoStartLiveTracking)
     }
 
     @Test

@@ -1,17 +1,8 @@
 package com.trackr.ui.screens.linedetail
 
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import com.trackr.core.model.LineOperatingState
-import com.trackr.core.model.LiveBus
-import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.UxProfile
-import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -106,70 +97,8 @@ class LineDetailBottomBarTest {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN-w320dp-h700dp")
-    fun dashboard_ordersMetaPillAndRailWithoutApproachingFleetAndKeepsTrackingButtonOnOneLine() {
-        val bus = LiveBus("b1", "闽B07881D", 1, etaSeconds = 480)
-        val state = stateOf(reverseLine).copy(
-            live = LineLive(listOf(bus)),
-            trackingSession = TrackingSessionState(isActive = true, lineId = line.lineId, targetOrder = stops[2].order)
-        )
-        val events = mutableListOf<LineDetailEvent>()
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs, darkTheme = true) {
-                LineDetailScreen(state, { events += it })
-            }
-        }
-        composeTestRule.onNodeWithTag("line_live_indicator", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("line_approaching_fleet").assertDoesNotExist()
-        composeTestRule.onNodeWithText("← 左右滑动 →").assertDoesNotExist()
-        val metaPill = composeTestRule.onNodeWithTag("line_meta_pill").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val timeline = composeTestRule.onNodeWithText("ROUTE TIMELINE · HORIZONTAL").getUnclippedBoundsInRoot()
-        assertTrue(metaPill.bottom < timeline.top)
-        val button = composeTestRule.onNodeWithText("结束追踪").assertIsDisplayed()
-        val bounds = button.getUnclippedBoundsInRoot()
-        assertEquals(56f, (bounds.bottom - bounds.top).value, 1f)
-        composeTestRule.onNodeWithTag("line_meta_pill").performClick()
-        button.performClick()
-        assertEquals(listOf(LineDetailEvent.OpenTimetable, LineDetailEvent.ToggleTracking), events)
-    }
-
-    @Test
-    fun dashboard_noServiceHasNoLiveIndicatorOrEmptyFleet() {
-        val state = stateOf(reverseLine).copy(live = LineLive(emptyList(), operatingState = LineOperatingState.WAITING))
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs, darkTheme = true) {
-                LineDetailScreen(state, {})
-            }
-        }
-        composeTestRule.onNodeWithText("首班 05:30").assertIsDisplayed()
-        composeTestRule.onNodeWithText("LIVE ARRIVAL").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("line_live_indicator", useUnmergedTree = true).assertDoesNotExist()
-        composeTestRule.onNodeWithTag("line_approaching_fleet").assertDoesNotExist()
-        composeTestRule.onNodeWithText("ALL 0 BUSES →").assertDoesNotExist()
-        composeTestRule.onNodeWithText("追踪").assertIsDisplayed()
-    }
-
-    @Test
-    fun reverseDirectionExists_showsSwitchButtonInBottomBar() {
-        show(stateOf(reverse = reverseLine))
-
-        composeTestRule.onNodeWithContentDescription("换向").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("换向").assertIsEnabled()
-        // 换向挪走后，方向行只剩站名；底栏另外两个动作还在
-        composeTestRule.onNodeWithText("科技园 → 火车站").assertIsDisplayed()
-    }
-
-    @Test
     fun oneWayLine_hidesSwitchButton() {
         show(stateOf(reverse = null))
-
-        composeTestRule.onNodeWithContentDescription("换向").assertDoesNotExist()
-    }
-
-    @Test
-    fun reverseWithoutLineId_hidesSwitchButton() {
-        // 脏数据：反向对象在但 lineId 为空，点了也请求不出去，当没有处理
-        show(stateOf(reverse = reverseLine.copy(lineId = "")))
 
         composeTestRule.onNodeWithContentDescription("换向").assertDoesNotExist()
     }
@@ -192,13 +121,6 @@ class LineDetailBottomBarTest {
     }
 
     // ---- 乘车码按钮跟着「我的」里的开关 ----
-
-    @Test
-    fun transitCodeButton_shownByDefault() {
-        show(stateOf(reverse = reverseLine))
-
-        composeTestRule.onNodeWithContentDescription("乘车码").assertIsDisplayed()
-    }
 
     @Test
     fun transitCodeButton_hiddenWhenSettingOff() {

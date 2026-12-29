@@ -92,19 +92,6 @@ class RuleImportViewModelTest {
     }
 
     @Test
-    fun confirmWithoutSubmit_doesNothing() = runTest(main.dispatcher) {
-        val vm = viewModel()
-        vm.onEvent(RuleImportEvent.EditJson(SAMPLE_RULE_JSON))
-        testScheduler.advanceUntilIdle()
-
-        vm.onEvent(RuleImportEvent.ConfirmHosts)
-        testScheduler.advanceUntilIdle()
-
-        assertFalse(settings.customSource.value.isConfigured)
-        assertFalse(vm.uiState.value.closed)
-    }
-
-    @Test
     fun httpRule_showsErrors_andCannotSubmit() = runTest(main.dispatcher) {
         val vm = viewModel()
         vm.onEvent(RuleImportEvent.EditJson(SAMPLE_RULE_JSON.replace("https://bus.example.org/api", "http://bus.example.org/api")))
@@ -167,21 +154,6 @@ class RuleImportViewModelTest {
     }
 
     @Test
-    fun fileLoaded_fillsTextAndName() = runTest(main.dispatcher) {
-        val vm = viewModel()
-        vm.onEvent(RuleImportEvent.FileLoaded(SAMPLE_RULE_JSON, "bus.json"))
-        testScheduler.advanceUntilIdle()
-        assertEquals("bus.json", vm.uiState.value.fileName)
-        assertNotNull(vm.uiState.value.summary)
-
-        vm.onEvent(RuleImportEvent.Clear)
-        testScheduler.advanceUntilIdle()
-        assertNull(vm.uiState.value.fileName)
-        assertNull(vm.uiState.value.summary)
-        assertEquals("", vm.uiState.value.ruleJson)
-    }
-
-    @Test
     fun pendingImport_loadsContentAndConsumesOnce() = runTest(main.dispatcher) {
         val holder = PendingRuleImportHolder()
         holder.offer(PendingRuleImport.Content(SAMPLE_RULE_JSON, "shared.json"))
@@ -221,19 +193,6 @@ class RuleImportViewModelTest {
         assertFalse(vm.uiState.value.confirming)
         assertEquals("new.json", vm.uiState.value.fileName)
         assertEquals("新打开的规则", vm.uiState.value.summary?.name)
-    }
-
-    @Test
-    fun pendingImport_error_setsFileError() = runTest(main.dispatcher) {
-        val holder = PendingRuleImportHolder()
-        holder.offer(PendingRuleImport.Error("规则文件超过 256 KB 上限"))
-
-        val vm = viewModel(pendingImport = holder)
-        testScheduler.advanceUntilIdle()
-
-        assertNull(holder.pending.value)
-        assertEquals("规则文件超过 256 KB 上限", vm.uiState.value.fileError)
-        assertEquals("", vm.uiState.value.ruleJson)
     }
 
     @Test

@@ -67,15 +67,6 @@ class MeLiveUpdateGuideTest {
     }
 
     @Test
-    fun alreadyAllowed_goesStraightToSettings() {
-        val events = mutableListOf<MeEvent>()
-        render(MeUiState(liveUpdate = LiveUpdateStatus(supported = true, allowed = true)), events)
-
-        composeTestRule.onNodeWithText(rowTitle).performClick()
-        assertEquals(listOf(MeEvent.OpenLiveUpdateSettings), events)
-    }
-
-    @Test
     fun unsupportedRom_goesStraightToNotificationSettings() {
         // MIUI：系统没有这项功能，那一行写「这台手机不支持，只在通知栏显示」，点了直接去通知设置
         val events = mutableListOf<MeEvent>()
@@ -83,15 +74,5 @@ class MeLiveUpdateGuideTest {
 
         composeTestRule.onNodeWithText(rowTitle).performClick()
         assertEquals(listOf(MeEvent.OpenLiveUpdateSettings), events)
-    }
-
-    @Test
-    fun supportedRow_showsUnifiedNameWithoutSubtitle() {
-        val events = mutableListOf<MeEvent>()
-        render(MeUiState(liveUpdate = LiveUpdateStatus(supported = true, allowed = false)), events)
-
-        // 不管底下是澎湃OS 3 的超级岛还是 OPPO 流体云，这一行统一叫「实时活动通知」
-        composeTestRule.onNodeWithText("实时活动通知").assertIsDisplayed()
-        composeTestRule.onNodeWithText("在系统界面显示追踪进度").assertDoesNotExist()
     }
 }

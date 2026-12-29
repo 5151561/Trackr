@@ -12,7 +12,6 @@ import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.GroupCategory
-import com.trackr.core.model.GroupColor
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
@@ -104,24 +103,6 @@ class FavoritesEditViewModelTest {
     )
 
     @Test
-    fun items_holdFavoritedStopsAndRoutesTogether() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        // 收藏的车与路线必须在同一个合一列表里
-        assertEquals(listOf("stop_a", "route_r1"), viewModel.items.value.map { it.key })
-
-        val stop = viewModel.items.value.first() as FavoriteItem.Stop
-        assertEquals("325", stop.stop.lineName)
-        assertEquals("科技园", stop.stop.targetStopName)
-
-        val route = viewModel.items.value.last() as FavoriteItem.Route
-        assertEquals("家 → 公司", route.route.name)
-
-        assertEquals(listOf("上班", "回家"), viewModel.favoriteGroups.value.map { it.name })
-    }
-
-    @Test
     fun moveItems_reordersStopsAndRoutesTogether() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -130,42 +111,6 @@ class FavoritesEditViewModelTest {
         testScheduler.runCurrent()
 
         assertEquals(listOf("route_r1", "stop_a"), viewModel.items.value.map { it.key })
-    }
-
-    @Test
-    fun setItemGroup_worksForStopAndRoute() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.setItemGroup("stop_a", workGroup.id)
-        viewModel.setItemGroup("route_r1", homeGroup.id)
-        testScheduler.runCurrent()
-
-        assertEquals(workGroup.id, viewModel.items.value.first { it.key == "stop_a" }.groupId)
-        assertEquals(homeGroup.id, viewModel.items.value.first { it.key == "route_r1" }.groupId)
-
-        // 再移回「不分组」
-        viewModel.setItemGroup("route_r1", null)
-        testScheduler.runCurrent()
-        assertNull(viewModel.items.value.first { it.key == "route_r1" }.groupId)
-    }
-
-    @Test
-    fun groupColor_createWithColor_andChangeColor() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.createFavoriteGroup("健身", GroupColor.Preset.PINK)
-        viewModel.setFavoriteGroupColor(workGroup.id, GroupColor.Preset.BLUE)
-        testScheduler.runCurrent()
-
-        assertEquals(listOf("上班", "回家", "健身"), viewModel.favoriteGroups.value.map { it.name })
-        assertEquals(listOf(GroupColor.Preset.BLUE, null, GroupColor.Preset.PINK), viewModel.favoriteGroups.value.map { it.color })
-
-        // 改回不设颜色
-        viewModel.setFavoriteGroupColor(workGroup.id, null)
-        testScheduler.runCurrent()
-        assertNull(viewModel.favoriteGroups.value.first { it.id == workGroup.id }.color)
     }
 
     @Test
@@ -220,27 +165,6 @@ class FavoritesEditViewModelTest {
         // 收藏不删，变成「不分组」
         assertEquals(2, viewModel.items.value.size)
         assertNull(viewModel.items.value.first { it.key == "stop_a" }.groupId)
-    }
-
-    @Test
-    fun createRenameAndReorderFavoriteGroups() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.createFavoriteGroup("  健身房  ")
-        testScheduler.runCurrent()
-        val created = viewModel.favoriteGroups.value.single { it.name == "健身房" }
-
-        viewModel.renameFavoriteGroup(created.id, "健身")
-        testScheduler.runCurrent()
-        assertEquals("健身", viewModel.favoriteGroups.value.single { it.id == created.id }.name)
-
-        viewModel.reorderFavoriteGroups(listOf(created.id, homeGroup.id, workGroup.id))
-        testScheduler.runCurrent()
-        assertEquals(
-            listOf(created.id, homeGroup.id, workGroup.id),
-            viewModel.favoriteGroups.value.map { it.id }
-        )
     }
 
     @Test

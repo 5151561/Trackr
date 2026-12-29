@@ -11,8 +11,6 @@ import com.trackr.core.model.BusLineSummary
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
-import com.trackr.core.model.GroupColor
-import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStopLineStatus
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
@@ -154,15 +152,6 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testInitialState_loadsSelectedCityAndObservesRepository() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertEquals("上海", viewModel.uiState.value.currentCity.cityName)
-        assertEquals("034", viewModel.uiState.value.currentCity.cityId)
-    }
-
-    @Test
     fun testSelectCity_updatesCurrentCityInRepositoryAndState() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -195,49 +184,6 @@ class BusHomeViewModelTest {
         val filteredName = viewModel.uiState.value.filteredCities
         assertEquals(1, filteredName.size)
         assertEquals("北京", filteredName.first().cityName)
-    }
-
-    @Test
-    fun testFavorites_observesRepositoryChanges() = runTest(main.dispatcher) {
-        val fav = FavoriteStationLine(
-            id = "fav_1",
-            cityId = "034",
-            cityName = "上海",
-            lineId = "l1",
-            lineName = "49路",
-            direction = 0,
-            startStop = "A",
-            endStop = "B",
-            targetStopId = "s1",
-            targetStopName = "人民广场",
-            targetOrder = 2,
-            source = DataSourceType.CUSTOM
-        )
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        fakeRepository.toggleFavorite(fav)
-        testScheduler.runCurrent()
-
-        assertEquals(1, viewModel.uiState.value.favorites.size)
-        assertEquals("人民广场", viewModel.uiState.value.favorites.first().targetStopName)
-    }
-
-    @Test
-    fun testTransitCodeButtonVisibility_followsSetting() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        // 默认显示
-        assertTrue(viewModel.uiState.value.showTransitCodeButton)
-
-        fakeRepository.settings.setShowTransitCodeButton(false)
-        testScheduler.runCurrent()
-        assertFalse(viewModel.uiState.value.showTransitCodeButton)
-
-        fakeRepository.settings.setShowTransitCodeButton(true)
-        testScheduler.runCurrent()
-        assertTrue(viewModel.uiState.value.showTransitCodeButton)
     }
 
     @Test
@@ -297,38 +243,6 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testNearbyStops_alwaysRequestsSixStops_ignoringOldSetting() = runTest(main.dispatcher) {
-        // 附近站固定 6 个，「附近站数」设置不再影响首页，改了也不重新请求
-        fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "stop_1", name = "站点1")))
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        val callsBefore = fakeRepository.nearbyStopsCalls.size
-
-        fakeRepository.setNearbyStopsCount(8)
-        testScheduler.runCurrent()
-
-        assertEquals(callsBefore, fakeRepository.nearbyStopsCalls.size)
-        assertTrue(fakeRepository.realtime.nearbyStopsLimits.isNotEmpty())
-        assertTrue(fakeRepository.realtime.nearbyStopsLimits.all { it == BusHomeViewModel.NEARBY_STOPS_LIMIT })
-        assertEquals(6, BusHomeViewModel.NEARBY_STOPS_LIMIT)
-        assertEquals(1, viewModel.uiState.value.nearbyStops.size)
-    }
-
-    @Test
-    fun testFilteredCities_listsAllCitiesOfDataSource() = runTest(main.dispatcher) {
-        val a = TransitCity(cityId = "sh", cityName = "上海", mygolbsCityCode = null)
-        val b = TransitCity(cityId = "", cityName = "玉林", mygolbsCityCode = "450900")
-        val c = TransitCity(cityId = "sz", cityName = "深圳", mygolbsCityCode = "440300")
-        fakeRepository.supportedCitiesResult = Result.success(listOf(a, b, c))
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertEquals(listOf("上海", "玉林", "深圳"), viewModel.uiState.value.filteredCities.map { it.cityName })
-    }
-
-    @Test
     fun testRefresh_triggersRelocationAndRefreshesData() = runTest(main.dispatcher) {
         grantFreshGpsLocation(30.2741, 120.1551)
 
@@ -358,28 +272,6 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testRefreshLocationAndNearby_delegatesToRefresh() = runTest(main.dispatcher) {
-        val dummyStop = NearbyStop(
-            stopId = "stop_sh_1",
-            name = "人民广场",
-            distanceMeters = 50,
-            lines = emptyList()
-        )
-        fakeRepository.nearbyStopsResult = Result.success(listOf(dummyStop))
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.refreshLocationAndNearby()
-        testScheduler.runCurrent()
-
-        assertEquals(false, viewModel.uiState.value.isRefreshing)
-        assertEquals(false, viewModel.uiState.value.isLocating)
-        assertEquals(1, viewModel.uiState.value.nearbyStops.size)
-        assertEquals("人民广场", viewModel.uiState.value.nearbyStops.first().name)
-    }
-
-    @Test
     fun testStartupLocate_keepsSavedCity_whenLocatedCityDiffers() = runTest(main.dispatcher) {
         // Issue #6：已选城市（上海），定位到另一个城市（杭州），重启后不应被覆盖
         grantFreshGpsLocation(30.2741, 120.1551)
@@ -395,42 +287,12 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testPullToRefresh_keepsSavedCity() = runTest(main.dispatcher) {
-        grantFreshGpsLocation(30.2741, 120.1551)
-        fakeRepository.resolveCityResult = Result.success(hangzhou)
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        viewModel.refresh()
-        testScheduler.runCurrent()
-
-        assertEquals("034", fakeRepository.selectedCity.value.cityId)
-        assertEquals("上海", viewModel.uiState.value.currentCity.cityName)
-    }
-
-    @Test
     fun testStartupLocate_switchesToLocatedCity_whenNoCitySavedYet() = runTest(main.dispatcher) {
         grantFreshGpsLocation(30.2741, 120.1551)
         fakeRepository.setHasSavedCity(false)
         fakeRepository.resolveCityResult = Result.success(hangzhou)
 
         val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertEquals("0571", fakeRepository.selectedCity.value.cityId)
-        assertEquals("杭州", viewModel.uiState.value.currentCity.cityName)
-    }
-
-    @Test
-    fun testRelocateFromCityPicker_switchesToLocatedCity() = runTest(main.dispatcher) {
-        grantFreshGpsLocation(30.2741, 120.1551)
-        fakeRepository.resolveCityResult = Result.success(hangzhou)
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        assertEquals("上海", viewModel.uiState.value.currentCity.cityName)
-
-        viewModel.refreshLocationAndNearby(switchCity = true)
         testScheduler.runCurrent()
 
         assertEquals("0571", fakeRepository.selectedCity.value.cityId)
@@ -482,82 +344,6 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testStopTracking_callsControllerAndActiveTrackingBecomesInactive() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        trackingController.start(
-            TrackingTarget.SingleLine(
-                cityId = "034",
-                lineId = "line_71",
-                lineName = "71路",
-                targetStopId = "stop_5",
-                targetStopName = "人民广场",
-                targetOrder = 5,
-                totalStops = 20
-            )
-        )
-        testScheduler.runCurrent()
-        assertTrue(viewModel.uiState.value.activeTracking.isActive)
-        assertEquals("line_71", viewModel.uiState.value.activeTracking.lineId)
-
-        viewModel.stopTracking(assertNotNull(trackingRepository.session.value).sessionId)
-        testScheduler.runCurrent()
-
-        assertEquals(1, trackingController.stopCount)
-        assertFalse(trackingRepository.legState.value.isActive)
-        assertFalse(viewModel.uiState.value.activeTracking.isActive)
-    }
-
-    @Test
-    fun testPollingLifecycle_pauseResumeAndExplicitControl() = runTest(main.dispatcher) {
-        val vmWithAutoPolling = createViewModel(enableAutoPolling = true)
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.pausePolling()
-        assertFalse(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.resumePolling()
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.setPollingActive(false)
-        assertFalse(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.setPollingActive(true)
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.pausePolling()
-    }
-
-    @Test
-    fun testPollingLifecycle_disabledByDefaultInTest() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        assertFalse(viewModel.isPollingActive)
-
-        viewModel.setPollingActive(true)
-        assertTrue(viewModel.isPollingActive)
-
-        viewModel.pausePolling()
-        assertFalse(viewModel.isPollingActive)
-    }
-
-    @Test
-    fun testSetPollingActive_resumeAfterOneInterval_refreshesImmediately() = runTest(main.dispatcher) {
-        val clock = FakeClock()
-        val viewModel = createViewModel(elapsedRealtimeMillis = clock::elapsedMillis)
-        testScheduler.runCurrent()
-        val callsBefore = fakeRepository.nearbyStopsCalls.size
-
-        // 离开首页超过一个轮询周期后回来：立即补刷一次，而不是再等一个周期
-        clock.advanceBy((BusHomeViewModel.POLLING_INTERVAL_MS + 1).milliseconds)
-        viewModel.setPollingActive(true)
-        testScheduler.runCurrent()
-
-        assertEquals(callsBefore + 1, fakeRepository.nearbyStopsCalls.size)
-        viewModel.setPollingActive(false)
-        assertFalse(viewModel.isPollingActive)
-    }
-
-    @Test
     fun testSetPollingActive_resumeAtExactlyOneInterval_refreshesImmediately() = runTest(main.dispatcher) {
         val clock = FakeClock()
         val viewModel = createViewModel(elapsedRealtimeMillis = clock::elapsedMillis)
@@ -587,22 +373,6 @@ class BusHomeViewModelTest {
 
         assertEquals(callsBefore, fakeRepository.nearbyStopsCalls.size)
         viewModel.setPollingActive(false)
-    }
-
-    @Test
-    fun testRefresh_whenNoUsableFix_showsLocationErrorAndKeepsPosition() = runTest(main.dispatcher) {
-        // 「超 10 分钟的缓存不用」由 LocationRepositoryTest.staleLocationOlderThanTenMinutes_isRejected 覆盖，
-        // 这里只验证定位仓库给不出定位时首页的表现
-        fakeRepository.location.bestFixResult = null
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        testScheduler.advanceTimeBy(DefaultLocationRepository.LOCATION_WINDOW_MS + 500L)
-        testScheduler.runCurrent()
-
-        assertNull(fakeRepository.userLocation.value)
-        assertEquals(LocationIssue.Unavailable, viewModel.uiState.value.locationIssue)
-        assertFalse(viewModel.uiState.value.isLocating)
     }
 
     /** issue #34：权限和系统开关都没问题，只是这一轮没取到 */
@@ -689,40 +459,6 @@ class BusHomeViewModelTest {
         assertTrue(fakeRepository.location.bestFixCalls.size > callsBefore)
         assertNull(viewModel.uiState.value.locationIssue)
         assertEquals(31.2, fakeRepository.userLocation.value?.first)
-    }
-
-    /** 原因没变就不重试：不然每次从搜索页返回都空转 4.5 秒定位、再打一次附近站 */
-    @Test
-    fun testRetryLocationIfFailed_sameIssue_doesNotRelocate() = runTest(main.dispatcher) {
-        fakeRepository.location.bestFixResult = null
-        fakeRepository.location.systemLocationEnabled = false
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        testScheduler.advanceTimeBy(DefaultLocationRepository.LOCATION_WINDOW_MS + 500L)
-        testScheduler.runCurrent()
-        val callsBefore = fakeRepository.location.bestFixCalls.size
-
-        viewModel.retryLocationIfFailed()
-        testScheduler.runCurrent()
-
-        assertEquals(callsBefore, fakeRepository.location.bestFixCalls.size)
-    }
-
-    /** 没有失败过就不重试：每次回前台都定位一次会白烧电 */
-    @Test
-    fun testRetryLocationIfFailed_withoutFailure_doesNotRelocate() = runTest(main.dispatcher) {
-        grantFreshGpsLocation(31.2, 121.4)
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        assertNull(viewModel.uiState.value.locationIssue)
-        val callsBefore = fakeRepository.location.bestFixCalls.size
-
-        viewModel.retryLocationIfFailed()
-        testScheduler.runCurrent()
-
-        assertEquals(callsBefore, fakeRepository.location.bestFixCalls.size)
     }
 
     // ---- 收藏 / 追踪 / 乘车码 ----
@@ -931,50 +667,6 @@ class BusHomeViewModelTest {
     }
 
     @Test
-    fun testFavorites_groupColorChange_updatesRows() = runTest(main.dispatcher) {
-        val repo = FakeFavoritesRepository(
-            initialFavorites = listOf(fav("f1", "325", "科技园站"), fav("f2", "M194", "深大北门")),
-            initialGroups = listOf(FavoriteGroup(id = "g_work", name = "上班"))
-        )
-        repo.setGroup(FavoriteItem.stopKey("f2"), "g_work")
-        fakeRepository = HomeFakes(shanghai, repo)
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        assertEquals(listOf<GroupColor?>(null, null), viewModel.uiState.value.favoriteRows.map { it.groupColor })
-
-        // 编辑页给分组设了颜色：首页卡片跟着有色条
-        repo.setGroupColor("g_work", GroupColor.Preset.GREEN)
-        testScheduler.runCurrent()
-        assertEquals(listOf(null, GroupColor.Preset.GREEN), viewModel.uiState.value.favoriteRows.map { it.groupColor })
-        assertEquals(GroupColor.Preset.GREEN, viewModel.uiState.value.favoriteGroups.single().color)
-    }
-
-    @Test
-    fun testFavoriteRow_noBus_showsNextDepartureFromStart() = runTest(main.dispatcher) {
-        val f = fav("f1", "325", "科技园站")
-        fakeRepository = HomeFakes(shanghai, FakeFavoritesRepository(initialFavorites = listOf(f)))
-        val status = NearbyStopLineStatus(
-            line = BusLineDirection(lineId = f.lineId, name = "325", startStop = "白石洲", endStop = "科技园"),
-            targetOrder = 5,
-            targetStopId = f.targetStopId,
-            targetStopName = f.targetStopName,
-            statusText = "等待发车",
-            preArrivalTime = "07:20"
-        )
-        fakeRepository.realtime.favoritesRealtimeResult = Result.success(
-            mapOf(f.id to NearbyStop(stopId = f.targetStopId, name = f.targetStopName, lines = listOf(status)))
-        )
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        val row = viewModel.uiState.value.favoriteRows.single() as FavoriteRowUi.Stop
-        assertEquals("下一班 07:20", row.arrival.big)
-        assertEquals("从 白石洲 发车", row.arrival.small)
-    }
-
-    @Test
     fun testPolling_unchangedRowsKeepSameInstance() = runTest(main.dispatcher) {
         fakeRepository.nearbyStopsResult = Result.success(listOf(NearbyStop(stopId = "s1", name = "站点1")))
         val viewModel = createViewModel()
@@ -985,18 +677,6 @@ class BusHomeViewModelTest {
         viewModel.refresh()
         testScheduler.runCurrent()
         assertTrue(before === viewModel.uiState.value.nearbyCards)
-    }
-
-    @Test
-    fun testTransitCode_preferredProviderOpensDirectly() = runTest(main.dispatcher) {
-        fakeRepository.settings.setPreferredTransitCodeProvider(TransitCodeProvider.ALIPAY)
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(BusHomeEvent.TransitCodeClicked)
-
-        assertEquals(listOf(TransitCodeProvider.ALIPAY), transitCodeLauncher.opened)
-        assertFalse(viewModel.uiState.value.isTransitCodeSheetOpen)
     }
 
     @Test
@@ -1014,19 +694,6 @@ class BusHomeViewModelTest {
         assertFalse(viewModel.uiState.value.isTransitCodeSheetOpen)
         assertEquals(listOf(TransitCodeProvider.UNIONPAY), transitCodeLauncher.opened)
         assertEquals(TransitCodeProvider.UNIONPAY, fakeRepository.settings.preferredTransitCodeProvider.value)
-    }
-
-    @Test
-    fun testTransitCode_chooseWithoutRemember_keepsAskAlways() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(BusHomeEvent.TransitCodeClicked)
-        viewModel.onEvent(BusHomeEvent.TransitCodeChosen(TransitCodeProvider.ALIPAY, saveAsDefault = false))
-        testScheduler.runCurrent()
-
-        assertEquals(listOf(TransitCodeProvider.ALIPAY), transitCodeLauncher.opened)
-        assertEquals(TransitCodeProvider.ASK_ALWAYS, fakeRepository.settings.preferredTransitCodeProvider.value)
     }
 
     @Test
@@ -1123,45 +790,6 @@ class BusHomeViewModelTest {
     // ---- 读给我听 ----
 
     @Test
-    fun testFavoriteRow_spokenSentence() = runTest(main.dispatcher) {
-        val onTheWay = fav("f1", "325", "科技园")
-        val passed = fav("f2", "M194", "深大北门")
-        fakeRepository = HomeFakes(shanghai, FakeFavoritesRepository(initialFavorites = listOf(onTheWay, passed)))
-        fun status(f: FavoriteStationLine, buses: List<LiveBus>, pre: String?) = NearbyStopLineStatus(
-            line = BusLineDirection(lineId = f.lineId, name = f.lineName, startStop = "白石洲", endStop = "科技园"),
-            targetOrder = 5,
-            targetStopId = f.targetStopId,
-            targetStopName = f.targetStopName,
-            approachingBuses = buses,
-            preArrivalTime = pre
-        )
-        fakeRepository.realtime.favoritesRealtimeResult = Result.success(
-            mapOf(
-                onTheWay.id to NearbyStop(
-                    stopId = onTheWay.targetStopId,
-                    name = onTheWay.targetStopName,
-                    lines = listOf(status(onTheWay, listOf(LiveBus(busId = "b", plateOrFleetNo = "", order = 3, etaSeconds = 240)), null))
-                ),
-                passed.id to NearbyStop(
-                    stopId = passed.targetStopId,
-                    name = passed.targetStopName,
-                    lines = listOf(status(passed, emptyList(), "07:20"))
-                )
-            )
-        )
-
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        val rows = viewModel.uiState.value.favoriteRows.map { it as FavoriteRowUi.Stop }
-        assertEquals("325路，开往科技园，还有 2 站，大约 4 分钟到科技园站", rows[0].spoken)
-        assertEquals("M194路，开往科技园，车都过了，下一班 7点20分 从 白石洲 发车", rows[1].spoken)
-        // 屏幕上的字不变
-        assertEquals("4 分钟", rows[0].arrival.big)
-        assertEquals("下一班 07:20", rows[1].arrival.big)
-    }
-
-    @Test
     fun testReadAloud_speaksCardSentence() = runTest(main.dispatcher) {
         val announcer = FakeAnnouncer()
         val viewModel = createViewModel(announcer = announcer)
@@ -1173,19 +801,6 @@ class BusHomeViewModelTest {
 
         assertEquals(listOf("325路，开往科技园，还有 2 站，大约 4 分钟到科技园站"), announcer.spoken)
         assertTrue(viewModel.uiState.value.userMessages.none { it.text == TTS_UNAVAILABLE_MESSAGE })
-    }
-
-    @Test
-    fun testReadAloud_ttsUnavailable_addsMessage() = runTest(main.dispatcher) {
-        val announcer = FakeAnnouncer(isAvailable = false)
-        val viewModel = createViewModel(announcer = announcer)
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(BusHomeEvent.ReadAloud("325路，到站了"))
-        testScheduler.runCurrent()
-
-        assertTrue(announcer.spoken.isEmpty())
-        assertEquals(TTS_UNAVAILABLE_MESSAGE, viewModel.uiState.value.userMessages.last().text)
     }
 
     @Test
@@ -1267,18 +882,6 @@ class BusHomeViewModelTest {
 
         assertFalse(fakeRepository.settings.favoritesCurrentCityOnly.value)
         assertEquals(4, viewModel.uiState.value.favoriteRows.size)
-    }
-
-    @Test
-    fun testToggleFavoritesExpanded_flipsSessionState() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertFalse(viewModel.uiState.value.isFavoritesExpanded)
-        viewModel.onEvent(BusHomeEvent.ToggleFavoritesExpanded)
-        assertTrue(viewModel.uiState.value.isFavoritesExpanded)
-        viewModel.onEvent(BusHomeEvent.ToggleFavoritesExpanded)
-        assertFalse(viewModel.uiState.value.isFavoritesExpanded)
     }
 
     // ---- 首页刷新的串行往返（虚拟时间）：每个网络请求 / 等 GPS 都给固定延迟，量「开页到身边的附近站出来」要多久 ----

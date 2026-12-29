@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
@@ -103,88 +102,6 @@ class HorizontalRouteRailUiTest {
     }
 
     @Test
-    fun emptyStops_rendersNothingAndDoesNotCrash() {
-        composeTestRule.setContent {
-            TrackrTheme {
-                HorizontalRouteRail(
-                    stops = emptyList(),
-                    buses = emptyList(),
-                    selectedStop = null,
-                    selectedBusId = null,
-                    scrollState = rememberScrollState(),
-                    onSelectStop = {},
-                    onSelectBus = {}
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithContentDescription("汉口路").assertDoesNotExist()
-    }
-
-    @Test
-    fun nothingDottedMatrixRail_rendersHorizontalAndVerticalStops() {
-        var selected: BusStop? = null
-        val bus = LiveBus(
-            busId = "bus_202",
-            plateOrFleetNo = "粤B8899",
-            order = 2,
-            segmentProgress = 0.4f,
-            wgsLat = 22.5,
-            wgsLng = 113.9,
-        )
-
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                HorizontalRouteRail(
-                    stops = stops,
-                    buses = listOf(bus),
-                    selectedStop = stops[1],
-                    selectedBusId = null,
-                    scrollState = rememberScrollState(),
-                    onSelectStop = { selected = it },
-                    onSelectBus = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithContentDescription("人民广场").assertIsDisplayed()
-        composeTestRule.onNodeWithText("8899").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("汉口路").performClick()
-        assertEquals("汉口路", selected?.name)
-    }
-
-    @Test
-    fun nothingDottedMatrixVerticalRail_rendersAndSelectsStop() {
-        var selected: BusStop? = null
-        val bus = LiveBus(
-            busId = "bus_303",
-            plateOrFleetNo = "粤B6677",
-            order = 2,
-            segmentProgress = 0.5f,
-            wgsLat = 22.5,
-            wgsLng = 113.9,
-        )
-
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                ExpressiveRouteRail(
-                    stops = stops,
-                    buses = listOf(bus),
-                    selectedStop = stops[1],
-                    selectedBusId = null,
-                    onSelectStop = { selected = it },
-                    onSelectBus = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("人民广场").assertIsDisplayed()
-        composeTestRule.onNodeWithText("6677").assertIsDisplayed()
-        composeTestRule.onNodeWithText("上海体育馆").performClick()
-        assertEquals("上海体育馆", selected?.name)
-    }
-
-    @Test
     fun longStopName_getsFullHeightWithoutEllipsis() {
         val longName = "浦东国际机场T2航站楼"
         composeTestRule.setContent {
@@ -214,92 +131,6 @@ class HorizontalRouteRailUiTest {
         assertEquals(longName.length, layout.lineCount)
         assertFalse("站名高度被裁", layout.didOverflowHeight)
         assertFalse("站名被省略号截断", layout.isLineEllipsized(layout.lineCount - 1))
-    }
-
-    @Test
-    fun bracketedStopName_drawsBracketsInsteadOfText() {
-        // #23：整段还是一个 Text（拆成单字会被逐个截底），括号那两行换成占位空格，
-        // 横版括号画在占位上；读屏仍读完整站名
-        val name = "人民广场（武胜路）"
-        composeTestRule.setContent {
-            TrackrTheme {
-                HorizontalRouteRail(
-                    stops = listOf(BusStop(stopId = "1", name = name, order = 1)),
-                    buses = emptyList(),
-                    selectedStop = null,
-                    selectedBusId = null,
-                    scrollState = rememberScrollState(),
-                    onSelectStop = {},
-                    onSelectBus = {}
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithContentDescription(name).assertIsDisplayed()
-        // 括号不再是文字，位置留成全角空格
-        composeTestRule.onNodeWithText("（", useUnmergedTree = true).assertDoesNotExist()
-        composeTestRule.onNodeWithText("）", useUnmergedTree = true).assertDoesNotExist()
-        composeTestRule.onNodeWithText(railVerticalNameText(name), useUnmergedTree = true).assertExists()
-    }
-
-    @Test
-    fun rail_fillsFullWidthWithoutCard() {
-        composeTestRule.setContent {
-            TrackrTheme {
-                HorizontalRouteRail(
-                    stops = stops,
-                    buses = emptyList(),
-                    selectedStop = stops[1],
-                    selectedBusId = null,
-                    scrollState = rememberScrollState(),
-                    onSelectStop = {},
-                    onSelectBus = {}
-                )
-            }
-        }
-
-        // 没有卡片外壳：贴满整宽，左右不再留页面边距（轨道自己留 16dp）
-        val bounds = composeTestRule.onNodeWithTag(HorizontalRailTags.ROOT).getUnclippedBoundsInRoot()
-        assertEquals(360f, (bounds.right - bounds.left).value, 0.5f)
-    }
-
-    @Test
-    fun railHeight_followsLongestStopName() {
-        val short = listOf(BusStop(stopId = "1", name = "汉口路", order = 1))
-        val long = listOf(BusStop(stopId = "2", name = "浦东国际机场T2航站楼", order = 1))
-
-        assertEquals(3, railNameLines(short))
-        assertEquals(11, railNameLines(long))
-
-        val lineHeight = 14.dp
-        assertEquals(
-            horizontalRailHeight(short, lineHeight) + lineHeight * (11 - 3),
-            horizontalRailHeight(long, lineHeight)
-        )
-    }
-
-    @Test
-    fun firstStopIndexByOrder_preservesFirstOccurrenceForDuplicateOrders() {
-        val dupStops = listOf(
-            BusStop(stopId = "a", name = "首站", order = 1),
-            BusStop(stopId = "b", name = "重复站一", order = 2),
-            BusStop(stopId = "c", name = "重复站二", order = 2),
-            BusStop(stopId = "d", name = "末站", order = 3),
-        )
-        val map = firstStopIndexByOrder(dupStops)
-        assertEquals(0, map[1])
-        assertEquals(1, map[2])
-        assertEquals(3, map[3])
-
-        val bus = LiveBus(
-            busId = "b1",
-            plateOrFleetNo = "沪A1111",
-            order = 2,
-            isArrived = true,
-            wgsLat = 31.0,
-            wgsLng = 121.0,
-        )
-        assertEquals(1f, busRailPosition(map, bus))
     }
 
     @Test

@@ -61,6 +61,7 @@ internal object ElderLayoutChecks {
 /** 截图：只生成，不比对（和 androidApp 的 ScreenshotGeneratorTest 一样，工程没有截图比对库） */
 internal object ElderScreenshots {
     fun capture(rule: ComposeContentTestRule, page: String, scale: Float, darkTheme: Boolean) {
+        if (!java.lang.Boolean.getBoolean("trackr.recordScreenshots")) return
         val dir = File("build/screenshots/elder").apply { mkdirs() }
         val name = "${page}_${if (darkTheme) "dark" else "light"}_x$scale.png"
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()

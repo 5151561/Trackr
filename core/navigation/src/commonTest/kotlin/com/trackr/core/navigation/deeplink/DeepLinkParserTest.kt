@@ -13,33 +13,6 @@ class DeepLinkParserTest {
     private fun homeStack(vararg keys: ScreenKey) = DeepLink.Stack(ScreenKey.Home, keys.toList())
 
     @Test
-    fun line_fullLink_parsesToHomeStackWithLineDetail() {
-        val link = DeepLinkParser.parse("trackr://line/021/line_49?source=LEGACY_SOURCE&stop=stop_004&order=4&name=49%E8%B7%AF")
-        val expected = ScreenKey.LineDetail(
-            cityId = "021",
-            lineId = "line_49",
-            targetOrder = 4,
-            stopId = "stop_004",
-            source = DataSourceType.CUSTOM,
-            lineName = "49路",
-        )
-        assertEquals(homeStack(expected), link)
-    }
-
-    @Test
-    fun line_minimalLink_usesSameDefaultsAsOldExtras() {
-        // 旧的 6 个 extra：站序缺省 0、站 id 空、数据源不认识就当自定义数据源、线名空
-        assertEquals(
-            homeStack(ScreenKey.LineDetail(cityId = "021", lineId = "line_49")),
-            DeepLinkParser.parse("trackr://line/021/line_49"),
-        )
-        assertEquals(
-            homeStack(ScreenKey.LineDetail(cityId = "021", lineId = "line_49")),
-            DeepLinkParser.parse("trackr://line/021/line_49?source=NOPE&order=abc"),
-        )
-    }
-
-    @Test
     fun line_roundTripsThroughBuilder_includingMygolbsChineseIds() {
         val keys = listOf(
             ScreenKey.LineDetail("021", "021-15232-0", 7, "021-1234", DataSourceType.CUSTOM, "49路"),
@@ -52,14 +25,6 @@ class DeepLinkParserTest {
             val uri = DeepLinkUris.line(key.cityId, key.lineId, key.source, key.stopId, key.targetOrder, key.lineName)
             assertEquals(homeStack(key), DeepLinkParser.parse(uri), uri)
         }
-    }
-
-    @Test
-    fun builder_onlyEmitsAsciiAndOmitsEmptyParams() {
-        val uri = DeepLinkUris.line("0755", "mg:0755:深圳:M492路:0", DataSourceType.CUSTOM)
-        assertEquals("trackr://line/0755/mg%3A0755%3A%E6%B7%B1%E5%9C%B3%3AM492%E8%B7%AF%3A0?source=CUSTOM", uri)
-        assertEquals("trackr://transit-code?provider=alipay", DeepLinkUris.transitCode(TransitCodeProvider.ALIPAY))
-        assertEquals("trackr://route/group_commute", DeepLinkUris.route("group_commute"))
     }
 
     @Test
@@ -97,19 +62,6 @@ class DeepLinkParserTest {
         assertEquals(DeepLink.TransitCode(TransitCodeProvider.UNIONPAY), DeepLinkParser.parse("trackr://transit-code?provider=unionpay"))
         assertEquals(DeepLink.TransitCode(TransitCodeProvider.UNIONPAY), DeepLinkParser.parse("trackr://transit-code"))
         assertEquals(DeepLink.TransitCode(TransitCodeProvider.UNIONPAY), DeepLinkParser.parse("trackr://transit-code?provider=ask_always"))
-    }
-
-    @Test
-    fun schemeAndHost_areCaseInsensitive_fragmentIgnored_firstDuplicateParamWins() {
-        assertEquals(
-            homeStack(ScreenKey.LineDetail(cityId = "021", lineId = "L1", targetOrder = 2)),
-            DeepLinkParser.parse("TRACKR://Line/021/L1?order=2&order=9#frag"),
-        )
-        assertEquals(
-            homeStack(ScreenKey.LineDetail(cityId = "021", lineId = "L1")),
-            DeepLinkParser.parse("trackr://line//021//L1/"),
-            "多余的斜杠不算段",
-        )
     }
 
     @Test

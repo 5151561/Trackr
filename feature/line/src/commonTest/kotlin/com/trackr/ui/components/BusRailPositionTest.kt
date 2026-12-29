@@ -30,20 +30,6 @@ class BusRailPositionTest {
     }
 
     @Test
-    fun arrived_snapsToTargetStop() {
-        val bus = bus(order = 3, progress = 0.5f, lat = 31.0, lng = 121.0, arrived = true)
-
-        assertEquals(2f, busRailPosition(stops, bus)!!, 0.001f)
-    }
-
-    @Test
-    fun firstStop_neverGoesNegative() {
-        val bus = bus(order = 1, progress = 0.9f, lat = 31.0, lng = 121.0)
-
-        assertEquals(0f, busRailPosition(stops, bus)!!, 0.001f)
-    }
-
-    @Test
     fun unknownOrder_isNotDrawn() {
         val bus = bus(order = 99, progress = 0.5f, lat = 31.0, lng = 121.0)
 

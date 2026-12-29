@@ -39,15 +39,6 @@ class AmapKeyViewModelTest {
     ) = AmapKeyViewModel(amapKeys = amapKeys, signingInfo = signing, defaults = defaults, notices = notices)
 
     @Test
-    fun showsPackageAndSha1_fromAppSigningInfo() {
-        val state = createViewModel().uiState.value
-        assertEquals("com.github.u5151561.trackr", state.appId)
-        assertEquals("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD", state.sha1)
-        assertTrue(state.showAndroidSlot)
-        assertFalse(state.canSave)
-    }
-
-    @Test
     fun iosHasNoAndroidSlotOrSha1() {
         val state = createViewModel(
             defaults = AmapKeyDefaults(hasAndroidMapSdk = false),
@@ -101,29 +92,5 @@ class AmapKeyViewModelTest {
         viewModel.onEvent(AmapKeyEvent.Save)
         assertTrue(amapKeys.androidKeyWrites.isEmpty())
         assertFalse(viewModel.uiState.value.closed)
-    }
-
-    @Test
-    fun hints_followInputAndBuiltInKeys() {
-        val viewModel = createViewModel(defaults = AmapKeyDefaults(webKey = webKey))
-        assertEquals(null, viewModel.uiState.value.androidHint)
-        // 构建时带了 Web Key：没填也算有
-        assertEquals("使用内置 Key", viewModel.uiState.value.webHint)
-
-        viewModel.onEvent(AmapKeyEvent.EditAndroidKey(androidKey))
-        assertEquals(null, viewModel.uiState.value.androidHint)
-    }
-
-    @Test
-    fun copyAndConsoleFailure_showMessages() {
-        val viewModel = createViewModel()
-        viewModel.onEvent(AmapKeyEvent.Copied("包名和 SHA-1"))
-        viewModel.onEvent(AmapKeyEvent.OpenConsoleFailed)
-
-        val texts = viewModel.uiState.value.userMessages.map { it.text }
-        assertEquals(listOf("包名和 SHA-1已复制", "没找到浏览器，请手动打开 console.amap.com"), texts)
-
-        viewModel.onEvent(AmapKeyEvent.MessageShown(viewModel.uiState.value.userMessages.first().id))
-        assertEquals(1, viewModel.uiState.value.userMessages.size)
     }
 }

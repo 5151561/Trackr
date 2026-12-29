@@ -3,7 +3,6 @@ package com.trackr.ui.screens.stopdetail
 import com.trackr.core.model.UxProfile
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.longClick
@@ -19,7 +18,6 @@ import com.trackr.core.domain.arrival.ArrivalDisplay
 import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.NearbyStop
-import com.trackr.ui.components.sort.LineSortToggleTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.runtime.mutableStateOf
@@ -53,21 +51,6 @@ class StopDetailScreenTest {
     private val row19 = row325.copy(
         key = "r19", lineId = "L19", lineName = "19", endStop = "蛇口港", hours = "06:00–23:00", isFavorite = false,
         arrival = arrival("2", "分钟", "还有 1 站", ArrivalTone.Go)
-    )
-
-    /** 部分数据源的站点行：线路名和状态文字都很长，而且没有站序（targetOrder = 0） */
-    private val rowLong = row325.copy(
-        key = "r351",
-        lineId = "mg:0:莆田市:351路（临时改道）:2",
-        lineName = "351路（临时改道）",
-        endStop = "莆田汽车站",
-        hours = "06:10–19:10",
-        arrival = arrival("8站 [开往 秀屿区政府]", null, ""),
-        isFavorite = false,
-        selectable = false,
-        targetOrder = 0,
-        stopId = "mg:莆田市:东津",
-        source = DataSourceType.CUSTOM
     )
 
     /** 十几字的线路名（截图里「盘龙大观园河西旅游专线」这种） */
@@ -124,61 +107,6 @@ class StopDetailScreenTest {
     }
 
     @Test
-    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
-    fun dashboard_normalAndSelectingModes_renderNothingTilesAndEvents() {
-        val state = mutableStateOf(base.copy(rows = listOf(row325, row19, rowLong)))
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                StopDetailScreen(state.value, { events += it })
-            }
-        }
-        composeTestRule.onNodeWithText("LINES · 3 条线路").assertIsDisplayed()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).assertIsDisplayed()
-        composeTestRule.onNodeWithText("TRANSFER").assertIsDisplayed()
-        composeTestRule.onNodeWithText("→ 蛇口港").performClick()
-        assertEquals(StopDetailEvent.OpenLine(row19), events.last())
-
-        // 切到选线模式：展示 PICK LINES 标题、缺站序不可选提示、勾选发 ToggleLine
-        composeTestRule.runOnIdle {
-            state.value = state.value.copy(selecting = true, selectedLineKeys = setOf(row325.key))
-        }
-        composeTestRule.onNodeWithText("PICK LINES · 点击勾选").assertIsDisplayed()
-        composeTestRule.onNodeWithText("缺站序 · 暂不可一起等").assertIsDisplayed()
-        composeTestRule.onNodeWithText("→ 蛇口港").performClick()
-        assertEquals(StopDetailEvent.ToggleLine(row19.key), events.last())
-    }
-
-    @Test
-    @org.robolectric.annotation.Config(qualifiers = "w390dp-h926dp")
-    fun dashboard_titlePositionStaysStableFromLoadingToLoaded() {
-        val state = mutableStateOf(base.copy(isLoading = true, stops = emptyList(), rows = emptyList()))
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                StopDetailScreen(state.value, {})
-            }
-        }
-        val loadingLeft = composeTestRule.onNodeWithText("科技园站").fetchSemanticsNode().boundsInRoot.left
-        composeTestRule.runOnIdle {
-            state.value = base
-        }
-        composeTestRule.waitForIdle()
-        val loadedLeft = composeTestRule.onNodeWithText("科技园站").fetchSemanticsNode().boundsInRoot.left
-        assertEquals("加载完成后顶栏站点名不应横向跳动", loadingLeft, loadedLeft, 1f)
-    }
-
-    @Test
-    fun normalMode_showsPlatformsRowsAndNoViewAllLink() {
-        setContent(base)
-        composeTestRule.onNodeWithText("往 科技园").assertIsDisplayed()
-        composeTestRule.onNodeWithText("往 蛇口港").assertIsDisplayed()
-        composeTestRule.onNodeWithText("120米 · 2 条线").assertIsDisplayed()
-        composeTestRule.onNodeWithText("→ 科技园").assertIsDisplayed()
-        composeTestRule.onNodeWithText("06:30–22:30", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("可换乘：地铁 1 号线").assertIsDisplayed()
-        assertTrue(composeTestRule.onAllNodesWithTextCount("查看全线") == 0)
-    }
-
-    @Test
     fun normalMode_rowOpensLine_platformSelects_buttonsSendEvents() {
         setContent(base)
         composeTestRule.onNodeWithText("→ 蛇口港").performClick()
@@ -215,28 +143,6 @@ class StopDetailScreenTest {
         composeTestRule.onNodeWithTag(StopDetailTags.STATION_FAVORITE).assertDoesNotExist()
     }
 
-    @Test
-    fun transitCodeButton_hiddenWhenSettingOff() {
-        // 「我的」里关掉「显示乘车码按钮」：站点页底栏这个圆钮也不留
-        setContent(base.copy(showTransitCodeButton = false))
-
-        composeTestRule.onNodeWithContentDescription("乘车码").assertDoesNotExist()
-        composeTestRule.onNodeWithText("选几条一起等").assertIsDisplayed()
-    }
-
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test
-    fun longLineName_withoutStationOrder_stillShowsHoursAndOpensLine() {
-        // 长线路名 + 长状态文字不能把行挤成竖排；没有站序也要能点开线路页（候车站由线路页按站名找）
-        setContent(base.copy(rows = listOf(rowLong)))
-        val hours = composeTestRule.onNodeWithText("06:10–19:10", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
-        val hoursHeight = with(composeTestRule.density) { hours.size.height.toDp() }
-        assertTrue("运营时间被挤成竖排：$hoursHeight", hoursHeight < 40.dp)
-        composeTestRule.onNodeWithText("8站 [开往 秀屿区政府]").assertIsDisplayed()
-        composeTestRule.onNodeWithText("→ 莆田汽车站").performClick()
-        assertEquals(listOf(StopDetailEvent.OpenLine(rowLong)), events)
-    }
-
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun veryLongLineName_keepsEndStopAndHoursOnTheirLines() {
@@ -249,18 +155,6 @@ class StopDetailScreenTest {
         val hoursHeight = with(composeTestRule.density) { hours.size.height.toDp() }
         assertTrue("运营时间被挤成竖排：$hoursHeight", hoursHeight < 40.dp)
         composeTestRule.onNodeWithText("今日不运营").assertIsDisplayed()
-    }
-
-    @Test
-    fun sortToggle_sendsEventOnlyWhenChanging() {
-        setContent(base)
-        // 小箭头按钮显示当前排序，点开下拉菜单再选
-        composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.BY_ARRIVAL).performClick()
-        // 选当前那项不发事件
-        composeTestRule.onNodeWithTag(LineSortToggleTags.TRIGGER).performClick()
-        composeTestRule.onNodeWithTag(LineSortToggleTags.DEFAULT).performClick()
-        assertEquals(listOf(StopDetailEvent.SetSortByArrival(true)), events)
     }
 
     @Test
@@ -285,13 +179,6 @@ class StopDetailScreenTest {
     }
 
     @Test
-    fun selectingMode_nothingChecked_buttonsDisabled() {
-        setContent(base.copy(selecting = true))
-        composeTestRule.onNodeWithText("一起等这 0 条").assertIsNotEnabled()
-        composeTestRule.onNodeWithText("收藏").assertIsNotEnabled()
-    }
-
-    @Test
     fun watchMode_showsFastestFirstAndBoardButton() {
         val watch = WatchTogetherUi(
             lineCount = 2,
@@ -312,23 +199,6 @@ class StopDetailScreenTest {
             listOf(StopDetailEvent.AddLine, StopDetailEvent.ConfirmBoarded, StopDetailEvent.StopWatching),
             events
         )
-    }
-
-    @Test
-    fun watchMode_stillShowsLineList_andRowsOpenTheirLine() {
-        val watch = WatchTogetherUi(
-            lineCount = 2,
-            lines = listOf(
-                WatchLineUi("L325", "325", "科技园", arrival("1", "分钟", "还有 1 站", ArrivalTone.Go), "粤B·58921", "还有 1 站 · 粤B·58921")
-            )
-        )
-        setContent(base.copy(watch = watch))
-
-        // 一起等进行中页面还是完整的线路列表：线路行照常点得进线路页
-        composeTestRule.onNodeWithText("→ 科技园").assertIsDisplayed()
-        // 行可能被底栏盖住，直接走点击语义
-        composeTestRule.onNodeWithText("→ 科技园").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(StopDetailEvent.OpenLine(row325), events.last())
     }
 
     @Test

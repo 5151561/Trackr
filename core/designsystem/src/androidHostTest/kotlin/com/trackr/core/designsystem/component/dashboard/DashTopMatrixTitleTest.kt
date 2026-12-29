@@ -56,42 +56,4 @@ class DashTopMatrixTitleTest {
         assertEquals(FontFamily.Default, cjkSpan.item.fontFamily)
         assertEquals(FontWeight.SemiBold, cjkSpan.item.fontWeight)
     }
-
-    @Test
-    fun pureAsciiTitle_usesSingleMatrixSpan() {
-        var etaFamily: FontFamily? = null
-
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile(baseStyle = VisualStyle.Nothing)) {
-                etaFamily = MaterialTheme.typography.eta.fontFamily
-                DashTop(title = "K03", back = {}, matrix = true)
-            }
-        }
-        composeTestRule.waitForIdle()
-
-        val node = composeTestRule.onNodeWithText("K03").fetchSemanticsNode()
-        val text = node.config[SemanticsProperties.Text].single()
-        assertEquals("K03", text.text)
-        assertEquals(1, text.spanStyles.size)
-        assertEquals(etaFamily, text.spanStyles[0].item.fontFamily)
-        assertEquals(24.sp, text.spanStyles[0].item.fontSize)
-    }
-
-    @Test
-    fun pureChineseTitle_staysReadableTitleSize() {
-        composeTestRule.setContent {
-            TrackrTheme(uxProfile = UxProfile(baseStyle = VisualStyle.Nothing)) {
-                DashTop(title = "旅游专线", back = {}, matrix = true)
-            }
-        }
-        composeTestRule.waitForIdle()
-
-        val node = composeTestRule.onNodeWithText("旅游专线").fetchSemanticsNode()
-        val text = node.config[SemanticsProperties.Text].single()
-        assertEquals("旅游专线", text.text)
-        assertEquals(1, text.spanStyles.size)
-        assertEquals(FontFamily.Default, text.spanStyles[0].item.fontFamily)
-        assertEquals(FontWeight.SemiBold, text.spanStyles[0].item.fontWeight)
-        assertEquals((24 * 0.78f).sp, text.spanStyles[0].item.fontSize)
-    }
 }

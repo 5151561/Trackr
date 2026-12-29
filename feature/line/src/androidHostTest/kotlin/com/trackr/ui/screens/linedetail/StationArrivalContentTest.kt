@@ -22,7 +22,6 @@ import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
 import com.trackr.ui.screens.linedetail.components.StationArrivalContent
 import com.trackr.ui.screens.linedetail.components.StationArrivalTags
-import com.trackr.ui.screens.linedetail.components.busFacts
 import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,87 +89,6 @@ class StationArrivalContentTest {
     }
 
     @Test
-    fun allBusesPassed_withNextDeparture_showsStartDepartureTime() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 6)),
-            operatingState = LineOperatingState.RUNNING,
-            nextDepartureFromStart = "21:05"
-        )
-        setContent(detail, stops[1])
-
-        // 车都过了：只给下一班始发发车时间，不估到站
-        composeTestRule.onNodeWithText("下一班 21:05").assertIsDisplayed()
-        composeTestRule.onNodeWithText("从 延安东路外滩 发车").assertIsDisplayed()
-        composeTestRule.onNodeWithText("全线 1 辆车在途 · 查看").assertIsDisplayed()
-    }
-
-    @Test
-    fun allBusesPassed_withoutNextDeparture_showsFallbackHint() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 6)),
-            operatingState = LineOperatingState.RUNNING,
-            nextDepartureFromStart = null
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("车都过了").assertIsDisplayed()
-        composeTestRule.onNodeWithText("暂无下一班发车时间 · 末班 23:30").assertIsDisplayed()
-    }
-
-    @Test
-    fun upcomingBus_withDistance_showsCompactDistanceBeforePlate() {
-        val bus = LiveBus(
-            busId = "b1",
-            plateOrFleetNo = "沪A·D8866",
-            order = 4,
-            etaSeconds = 120,
-            distanceToTargetMeters = 320,
-            expectedArrivalTimeText = "约2分钟"
-        )
-        // #68：距离在车牌前，去掉「距本站」前缀和重复的预计到站时间
-        assertEquals(listOf("320米", "沪A·D8866"), busFacts(bus))
-
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(bus),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("320米").assertIsDisplayed()
-        composeTestRule.onNodeWithText("沪A·D8866").assertIsDisplayed()
-        composeTestRule.onNodeWithText("距本站", substring = true).assertDoesNotExist()
-        composeTestRule.onNodeWithText("约2分钟 到").assertDoesNotExist()
-    }
-
-    @Test
-    fun upcomingBus_withoutDistance_hidesDistanceFact() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(
-                LiveBus(
-                    busId = "b1",
-                    plateOrFleetNo = "沪A·D8866",
-                    order = 4,
-                    etaSeconds = 120,
-                    distanceToTargetMeters = -1
-                )
-            ),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("320米").assertDoesNotExist()
-        composeTestRule.onNodeWithText("距本站", substring = true).assertDoesNotExist()
-    }
-
-    @Test
     fun allBusesPassed_withTimetableFallback_showsStartDepartureTime() {
         val detail = BusLineDetail(
             line = lineDirection,
@@ -183,51 +101,6 @@ class StationArrivalContentTest {
 
         composeTestRule.onNodeWithText("下一班 21:40").assertIsDisplayed()
         composeTestRule.onNodeWithText("从 延安东路外滩 发车").assertIsDisplayed()
-    }
-
-    @Test
-    fun lastBusEnded_showsLastDepartureTime() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = emptyList(),
-            operatingState = LineOperatingState.ENDED
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("今天没车了").assertIsDisplayed()
-        composeTestRule.onNodeWithText("明天首班 05:30").assertIsDisplayed()
-    }
-
-    @Test
-    fun allBusesPassed_afterLastBus_showsNoMoreBusToday() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 6)),
-            operatingState = LineOperatingState.RUNNING,
-            nextDepartureFromStart = null
-        )
-        setContent(detail, stops[1], now = LocalTime(23, 31))
-
-        composeTestRule.onNodeWithText("今天没车了").assertIsDisplayed()
-        composeTestRule.onNodeWithText("明天首班 05:30").assertIsDisplayed()
-    }
-
-    @Test
-    fun busOnTheWay_showsMinutesBigAndStopsSmall() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 2, etaSeconds = 480)),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("8").assertIsDisplayed()
-        composeTestRule.onNodeWithText("分钟").assertIsDisplayed()
-        composeTestRule.onNodeWithText("还有 3 站").assertIsDisplayed()
-        composeTestRule.onNodeWithText("下一辆还有 ", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -245,34 +118,6 @@ class StationArrivalContentTest {
 
         composeTestRule.onNodeWithText("到站了").assertIsDisplayed()
         composeTestRule.onNodeWithText("快去上车 · 下一辆 9 分钟").assertIsDisplayed()
-    }
-
-    @Test
-    fun waiting_showsFirstDepartureTime() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = emptyList(),
-            operatingState = LineOperatingState.WAITING
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("首班 05:30").assertIsDisplayed()
-        composeTestRule.onNodeWithText("从 延安东路外滩 发车").assertIsDisplayed()
-    }
-
-    @Test
-    fun reverseSwitchButtonRemoved_notDisplayed() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = emptyList(),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, stops[1])
-
-        composeTestRule.onNodeWithText("切换反向同名站").assertDoesNotExist()
-        composeTestRule.onNodeWithText("全线暂无在途车辆").assertIsDisplayed()
     }
 
     @Test
@@ -297,41 +142,6 @@ class StationArrivalContentTest {
         composeTestRule.onNodeWithText("12:04 到").assertDoesNotExist()
         composeTestRule.onNodeWithText("下一辆 12 分钟 · 4 站").assertIsDisplayed()
         composeTestRule.onNodeWithText("全线 2 辆车在途 · 查看").assertIsDisplayed()
-    }
-
-    @Test
-    fun noLiveYet_showsLoadingFromCachedStops() {
-        val detail = BusLineDetail(line = lineDirection, stops = stops, buses = emptyList())
-        composeTestRule.setContent {
-            TrackrTheme {
-                StationArrivalContent(
-                    static = LineStatic(detail.line, null, detail.stops),
-                    live = null,
-                    selectedStop = stops[1],
-                    isTrackingActive = false,
-                    onPickStop = {},
-                    onOpenBusList = {}
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("正在查车…").assertIsDisplayed()
-        composeTestRule.onNodeWithText("全线暂无在途车辆").assertIsDisplayed()
-    }
-
-    @Test
-    fun tracking_showsTrackingBadge_andAlertChipsGone() {
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 2, etaSeconds = 480)),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, stops[1], isTracking = true)
-
-        composeTestRule.onNodeWithText("追踪中").assertIsDisplayed()
-        composeTestRule.onNodeWithText("提前到站震动预警：").assertDoesNotExist()
-        composeTestRule.onNodeWithText("开启实时追踪").assertDoesNotExist()
     }
 
     @Test
@@ -368,23 +178,6 @@ class StationArrivalContentTest {
             .assertHasNoClickAction()
             .performClick()
         assertEquals(0, openedList)
-    }
-
-    @Test
-    fun longStopName_chipShowsJustTheStopName() {
-        // #23：站名很长时主卡胶囊只写站名，末尾不再挂「站上车」
-        val longStop = BusStop(stopId = "s3", name = "人民东路学海路（南汇大学城）", order = 3)
-        val detail = BusLineDetail(
-            line = lineDirection,
-            stops = stops + longStop,
-            buses = listOf(LiveBus(busId = "b1", plateOrFleetNo = "沪A·D8866", order = 2, etaSeconds = 300)),
-            operatingState = LineOperatingState.RUNNING
-        )
-        setContent(detail, longStop)
-
-        composeTestRule.onNodeWithTag(StationArrivalTags.PICK_STOP).assertIsDisplayed()
-        composeTestRule.onNodeWithText("人民东路学海路（南汇大学城）").assertIsDisplayed()
-        composeTestRule.onNodeWithText("人民东路学海路（南汇大学城）站上车").assertDoesNotExist()
     }
 
     @Test

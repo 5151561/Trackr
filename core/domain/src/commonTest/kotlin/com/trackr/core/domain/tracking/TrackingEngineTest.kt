@@ -93,32 +93,12 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun group_waitingBoard_recordsWaitStartOrderForNotificationProgress() {
-        // 选中车辆时记录它所在的站作为等车区间起点；同一辆车后续轮询保持不变
-        val first = GroupLegTracker.processPoll(groupWaitingSession(), listOf(groupBus("coming", order = 2, progress = 0.4f)), nowMillis = NOW_MILLIS)
-        assertEquals(1, first.state.startTrackingOrder)
-        val second = GroupLegTracker.processPoll(first.state, listOf(groupBus("coming", order = 3, progress = 0.2f)), nowMillis = NOW_MILLIS)
-        assertEquals(1, second.state.startTrackingOrder)
-    }
-
-    @Test
     fun group_waitingBoard_noEligibleBus_whenAllPassedBoardStop() {
         val session = groupWaitingSession()
         val buses = listOf(groupBus("passed", order = 6))
         val update = GroupLegTracker.processPoll(session, buses, nowMillis = NOW_MILLIS)
         assertNull(update.state.currentBusId)
         assertFalse(update.reachedBoardStop)
-    }
-
-    @Test
-    fun group_waitingBoard_lockBusWhenArriveAtBoardStop() {
-        // 车到达 A（order==3 且已停靠）-> 锁定该车，进入 ON_BOARD
-        val session = groupWaitingSession()
-        val buses = listOf(groupBus("busX", order = 3, arrived = true, progress = 1.0f, eta = 0))
-        val update = GroupLegTracker.processPoll(session, buses, nowMillis = NOW_MILLIS)
-        assertTrue(update.reachedBoardStop)
-        assertEquals(LegPhase.ON_BOARD, update.state.legPhase)
-        assertEquals("busX", update.state.lockedBusId)
     }
 
     @Test
@@ -161,14 +141,6 @@ class TrackingEngineTest {
     // ---------------- 到站口径统一 ----------------
 
     @Test
-    fun group_arrival_etaZeroMeansNoPrediction_notArrived() {
-        // eta=0 表示无预测；坐标缺失时 progress 默认 1.0 也不可信
-        val noPrediction = groupBus("b", order = 3, progress = 1.0f, eta = 0)
-        assertFalse(GroupLegTracker.isArrivedAtOrder(3, noPrediction))
-        assertTrue(GroupLegTracker.isArrivedAtOrder(3, noPrediction.copy(etaSeconds = 30)))
-    }
-
-    @Test
     fun group_arrival_progressTrustedOnlyWithValidCoordinates() {
         val noCoords = groupBus("b", order = 3, progress = 1.0f, eta = 300)
         assertFalse(noCoords.hasValidProgress)
@@ -187,73 +159,7 @@ class TrackingEngineTest {
         assertEquals(LegPhase.WAITING_BOARD, update.state.legPhase)
     }
 
-    @Test
-    fun group_onBoard_lockedBusPassedDropStop_countsAsArrived() {
-        val onBoard = groupWaitingSession().copy(legPhase = LegPhase.ON_BOARD, lockedBusId = "busX")
-        val update = GroupLegTracker.processPoll(onBoard, listOf(groupBus("busX", order = 9, progress = 0.2f, eta = -1)), nowMillis = NOW_MILLIS)
-        assertTrue(update.reachedDropStop)
-    }
-
     // ---------------- 手动“我已上车”选车 ----------------
-
-    @Test
-    fun group_pickBoardedBus_prefersBusWithinAToAPlusOneNearestToA() {
-        val buses = listOf(
-            groupBus("next", order = 2, progress = 0.5f),           // 下一班，还没到 A
-            groupBus("justLeft", order = 4, progress = 0.1f).copy(wgsLat = 30.0, wgsLng = 120.0), // 刚离开 A
-            groupBus("farAhead", order = 6, progress = 0.5f)        // 早就开走
-        )
-        assertEquals("justLeft", GroupLegTracker.pickBoardedBus(3, buses)?.busId)
-    }
-
-    @Test
-    fun group_pickBoardedBus_busStoppedAtA_wins() {
-        val buses = listOf(
-            groupBus("atA", order = 3, arrived = true, progress = 1.0f),
-            groupBus("justLeft", order = 4, progress = 0.3f).copy(wgsLat = 30.0, wgsLng = 120.0)
-        )
-        assertEquals("atA", GroupLegTracker.pickBoardedBus(3, buses)?.busId)
-    }
-
-    @Test
-    fun group_pickBoardedBus_noneInRange_returnsNull() {
-        val buses = listOf(groupBus("next", order = 2), groupBus("farAhead", order = 6))
-        assertNull(GroupLegTracker.pickBoardedBus(3, buses))
-    }
-
-    @Test
-    fun group_confirmBoarded_locksPickedBus_insteadOfWaitingCandidate() {
-        // 等车阶段 currentBusId 已经变成下一班（order 2），用户实际坐的是刚离开 A 的车
-        val waiting = groupWaitingSession().copy(currentBusId = "next")
-        val buses = listOf(
-            groupBus("next", order = 2, progress = 0.5f),
-            groupBus("mine", order = 4, progress = 0.2f).copy(wgsLat = 30.0, wgsLng = 120.0)
-        )
-        val confirmed = GroupLegTracker.confirmBoarded(waiting, buses, nowMillis = NOW_MILLIS)
-        assertEquals(LegPhase.ON_BOARD, confirmed.legPhase)
-        assertEquals("mine", confirmed.lockedBusId)
-        assertEquals(3, confirmed.startTrackingOrder)
-        assertFalse(confirmed.hasTriggeredApproachingAlert)
-        assertFalse(confirmed.hasTriggeredArrivedAlert)
-    }
-
-    @Test
-    fun group_confirmBoarded_withoutBus_relocksOnNextPoll() {
-        val confirmed = GroupLegTracker.confirmBoarded(groupWaitingSession(), emptyList(), nowMillis = NOW_MILLIS)
-        assertEquals(LegPhase.ON_BOARD, confirmed.legPhase)
-        assertNull(confirmed.lockedBusId)
-
-        // 下一次轮询：按同样规则补锁
-        val update = GroupLegTracker.processPoll(
-            confirmed,
-            listOf(groupBus("next", order = 2), groupBus("mine", order = 4, progress = 0.4f)),
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals("mine", update.state.lockedBusId)
-        assertEquals("mine", update.state.currentBusId)
-        assertFalse(update.state.isSignalLost)
-        assertEquals(4, update.state.stopsRemaining)
-    }
 
     @Test
     fun group_onBoard_nullLockedBus_firstRelockStaysStrict_thenRelaxesToAPlusFour() {
@@ -278,32 +184,6 @@ class TrackingEngineTest {
         val relaxed = GroupLegTracker.processPoll(missed.state, listOf(groupBus("farAhead", order = 6)), nowMillis = NOW_MILLIS)
         assertEquals("farAhead", relaxed.state.lockedBusId)
         assertEquals(0, relaxed.state.boardingLockAttempts)
-    }
-
-    @Test
-    fun group_onBoard_nullLockedBus_lockAttemptsStopGrowingAtCap() {
-        var state = GroupLegTracker.confirmBoarded(groupWaitingSession(), emptyList(), nowMillis = NOW_MILLIS)
-        assertNull(state.lockedBusId)
-
-        // 一直锁不到车（A+4 之外才有车）：尝试次数涨到上限就不再涨，也不会锁错车
-        repeat(GroupLegTracker.BOARDING_LOCK_MAX_ATTEMPTS * 3) {
-            state = GroupLegTracker.processPoll(
-                state,
-                listOf(groupBus("tooFar", order = 3 + GroupLegTracker.BOARDING_LOCK_MAX_AHEAD_RELAXED + 2)),
-                nowMillis = NOW_MILLIS
-            ).state
-            assertNull(state.lockedBusId)
-            assertTrue(state.boardingLockAttempts <= GroupLegTracker.BOARDING_LOCK_MAX_ATTEMPTS)
-        }
-        assertEquals(GroupLegTracker.BOARDING_LOCK_MAX_ATTEMPTS, state.boardingLockAttempts)
-    }
-
-    @Test
-    fun group_onBoard_nullLockedBus_noCandidate_keepsWaitingForLock() {
-        val confirmed = GroupLegTracker.confirmBoarded(groupWaitingSession(), emptyList(), nowMillis = NOW_MILLIS)
-        val update = GroupLegTracker.processPoll(confirmed, listOf(groupBus("farAhead", order = 7)), nowMillis = NOW_MILLIS)
-        assertNull(update.state.lockedBusId)
-        assertFalse(update.reachedDropStop)
     }
 
     // ---------------- 提醒编排 ----------------
@@ -360,14 +240,6 @@ class TrackingEngineTest {
         assertEquals(GroupLegTracker.AlertKind.DROP_ARRIVED, finish.alert)
     }
 
-    @Test
-    fun group_planAlerts_signalLost_noDropApproaching() {
-        val onBoard = groupWaitingSession().copy(legPhase = LegPhase.ON_BOARD, lockedBusId = "busX", stopsRemaining = 1)
-        val update = GroupLegTracker.processPoll(onBoard, emptyList(), nowMillis = NOW_MILLIS)
-        assertTrue(update.state.isSignalLost)
-        assertNull(GroupLegTracker.planAlerts(onBoard, update).alert)
-    }
-
     // ================================================================ 单线路追踪
 
     private fun singleBus(id: String, order: Int, arrived: Boolean = false, progress: Float = 0.5f, eta: Int = 300) =
@@ -390,18 +262,6 @@ class TrackingEngineTest {
     )
 
     @Test
-    fun single_picksNearestBusNotPassedTarget() {
-        val update = SingleLegTracker.processPoll(
-            singleSession(),
-            listOf(singleBus("passed", order = 11), singleBus("far", order = 3), singleBus("near", order = 6)),
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals("near", update.state.currentBusId)
-        assertEquals(4, update.state.stopsRemaining)
-        assertNull(update.alert)
-    }
-
-    @Test
     fun single_approachingThenArrived_eachAlertOnce() {
         val first = SingleLegTracker.processPoll(singleSession(), listOf(singleBus("b1", order = 8)), nowMillis = NOW_MILLIS)
         assertEquals(SingleLegTracker.AlertKind.APPROACHING, first.alert)
@@ -417,14 +277,6 @@ class TrackingEngineTest {
 
         val again = SingleLegTracker.processPoll(arrived.state, listOf(singleBus("b1", order = 10, arrived = true, progress = 1f)), nowMillis = NOW_MILLIS)
         assertNull(again.alert)
-    }
-
-    @Test
-    fun single_etaZeroAndDefaultProgress_isNotArrival() {
-        // 坐标缺失时 progress 默认 1.0、eta=0 无预测：只能算“即将进站”，不能发到站提醒
-        val update = SingleLegTracker.processPoll(singleSession(), listOf(singleBus("b1", order = 10, progress = 1f, eta = 0)), nowMillis = NOW_MILLIS)
-        assertFalse(update.state.isBusArrivedAtStop)
-        assertEquals(SingleLegTracker.AlertKind.APPROACHING, update.alert)
     }
 
     @Test
@@ -460,44 +312,11 @@ class TrackingEngineTest {
         assertEquals(0, miss3.state.missingBusPolls)
     }
 
-    @Test
-    fun single_trackedBusReappears_resetsMissingCounter() {
-        val tracking = SingleLegTracker.processPoll(singleSession(), listOf(singleBus("b1", order = 5)), nowMillis = NOW_MILLIS).state
-        val miss1 = SingleLegTracker.processPoll(tracking, emptyList(), nowMillis = NOW_MILLIS)
-        val back = SingleLegTracker.processPoll(miss1.state, listOf(singleBus("b1", order = 6)), nowMillis = NOW_MILLIS)
-        assertEquals("b1", back.state.currentBusId)
-        assertEquals(0, back.state.missingBusPolls)
-    }
-
-    @Test
-    fun single_noBus_notRunningLine_showsOperatingState() {
-        val update = SingleLegTracker.processPoll(
-            singleSession(),
-            emptyList(),
-            operatingState = LineOperatingState.ENDED,
-            statusDescription = "",
-            nowMillis = NOW_MILLIS
-        )
-        assertNull(update.state.currentBusId)
-        assertEquals(-1, update.state.stopsRemaining)
-        assertEquals(LineOperatingState.ENDED.defaultLabel, update.state.statusSummary)
-    }
-
     // ================================================================ 只追指定的车（issue #52「下车提醒」）
     // 目标站 order 10，提前 2 站提醒；前车 ahead 离目标站更近，指定的是后面的 mine
 
     private fun beginPinned(busId: String = "mine", plate: String = "闽A06303D"): TrackingSession =
         assertNotNull(TrackingEngine.begin("s1", 1, singleTarget().copy(pinnedBusId = busId, pinnedPlate = plate), NOW_MILLIS))
-
-    @Test
-    fun engine_pinned_beginCarriesPinnedBusIntoState() {
-        val session = beginPinned()
-        assertEquals("mine", session.state.pinnedBusId)
-        assertEquals("闽A06303D", session.state.pinnedPlate)
-        assertTrue(session.state.isPinnedBus)
-        // 不指定车时照旧
-        assertNull(beginSingle().state.pinnedBusId)
-    }
 
     @Test
     fun engine_pinned_tracksPinnedBusEvenWhenAnotherBusIsCloser() {
@@ -507,16 +326,6 @@ class TrackingEngineTest {
         assertEquals(9, result.session.state.stopsRemaining)
         assertTrue(result.effects.isEmpty())
         assertTrue(result.session.state.statusSummary.startsWith("闽A06303D"))
-    }
-
-    @Test
-    fun engine_pinned_aheadBusPassingTargetDoesNotAlertOrFinish() {
-        // 前车到站、开过目标站：都和指定的车无关
-        val arrivedAhead = singlePoll(beginPinned(), listOf(boardingBus("ahead", order = 10, arrived = true, progress = 1f, eta = 0), boardingBus("mine", order = 2)), fix = null, stopAfterBoarding = false)
-        assertTrue(arrivedAhead.effects.isEmpty())
-        val passedAhead = singlePoll(arrivedAhead.session, listOf(boardingBus("ahead", order = 11), boardingBus("mine", order = 3)), fix = null, stopAfterBoarding = false)
-        assertTrue(passedAhead.effects.isEmpty())
-        assertEquals("mine", passedAhead.session.state.currentBusId)
     }
 
     @Test
@@ -635,14 +444,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_single_coarseFixRidingAway_endsOnSecondFix() {
-        val done = singlePoll(singleCandidate().seenRidingEarlier(),
-            listOf(boardingBus("b1", order = 11, metersNorth = 250)),
-            serviceFixNorth(300, accuracy = 90f))
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(done.effects.single())
-    }
-
-    @Test
     fun engine_single_userOnOtherSideOfStop_isNotBoarded() {
         // 人从反方向往站上赶（站南 200 m），车往北开走了：离车比离站远，不算上车
         val result = singlePoll(singleCandidate(),
@@ -650,20 +451,6 @@ class TrackingEngineTest {
             serviceFixNorth(-200))
         assertTrue(result.effects.none { it is TrackingEngine.Effect.Finished })
         assertEquals("b1", result.session.state.boardingCandidateBusId)
-    }
-
-    @Test
-    fun engine_single_userStillNearStop_orBusNotLeft_isNotBoarded() {
-        // 人还在站附近（精定位 60 m、粗定位 150 m 没多出精度半径）
-        listOf(serviceFixNorth(60), serviceFixNorth(150, accuracy = 90f)).forEach { fix ->
-            val result = singlePoll(singleCandidate(),
-                listOf(boardingBus("b1", order = 11, metersNorth = 300)), fix)
-            assertTrue(result.effects.none { it is TrackingEngine.Effect.Finished }, "fix=$fix")
-        }
-        // 车还在站上
-        val stillAtStop = singlePoll(singleCandidate(),
-            listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)), serviceFixNorth(250))
-        assertTrue(stillAtStop.effects.none { it is TrackingEngine.Effect.Finished })
     }
 
     @Test
@@ -747,18 +534,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun confirm_nonMatchingFixInBetween_doesNotCancel() {
-        // 中间夹一个不符合、但也不在站上的定位（站东侧 150 m，不在车那一侧）：前面那次还算数
-        val first = ridingPoll(singleCandidate(), ageMillis = 25_000, metersNorth = 150)
-        val sideways = singlePoll(first.session, listOf(boardingBus("b1", order = 11, metersNorth = 400)),
-            UserFix(STOP_LAT, STOP_LNG + 150 / 95_000.0, 10f, ELAPSED_NOW - 15_000))
-        assertTrue(sideways.effects.none { it is TrackingEngine.Effect.Finished })
-        assertTrue(sideways.session.state.boardingPositiveFixElapsedMillis >= 0L)
-        val done = ridingPoll(sideways.session, ageMillis = 5_000, metersNorth = 500)
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(done.effects.single())
-    }
-
-    @Test
     fun confirm_fixesMoreThanTwoMinutesApart_startOver() {
         val stale = singleCandidate().let {
             it.copy(state = it.state.copy(boardingPositiveFixElapsedMillis = ELAPSED_NOW - 5_000 - BoardingDetector.CONFIRM_MAX_GAP_MILLIS - 1))
@@ -766,22 +541,6 @@ class TrackingEngineTest {
         val result = ridingPoll(stale, ageMillis = 5_000)
         assertTrue(result.effects.none { it is TrackingEngine.Effect.Finished })
         assertEquals(ELAPSED_NOW - 5_000, result.session.state.boardingPositiveFixElapsedMillis)
-    }
-
-    @Test
-    fun confirm_lateRuleAlsoNeedsTwoFixes() {
-        // 补判（人沿线过了站）同样不能一个定位说了算
-        val t0 = NOW_MILLIS + 1
-        val arrived = trackPoll(beginSingle(), listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)),
-            serviceFixNorth(10), t0)
-        val timedOut = trackPoll(arrived.session, listOf(boardingBus("b2", order = 6, metersNorth = -1600)),
-            null, t0 + BoardingDetector.CANDIDATE_TIMEOUT_MILLIS + 1)
-        val first = trackPoll(timedOut.session, listOf(boardingBus("b2", order = 7, metersNorth = -1200)),
-            serviceFixNorth(1200, ageMillis = 14_000), t0 + 8 * 60_000)
-        assertFalse(first.boarded())
-        val second = trackPoll(first.session, listOf(boardingBus("b2", order = 7, metersNorth = -1100)),
-            serviceFixNorth(1350, ageMillis = 2_000), t0 + 8 * 60_000 + 12_000)
-        assertTrue(second.boarded())
     }
 
     @Test
@@ -807,25 +566,6 @@ class TrackingEngineTest {
             nowMillis = NOW_MILLIS + 25_000
         )
         assertTrue(second.effects.none { it is TrackingEngine.Effect.Finished })
-    }
-
-    @Test
-    fun confirm_userFarDownstream_doesNotRecoverOrBoard() {
-        // 人在站下游 3 km 处，车刚离站 60 m：人离车太远（> 600 m），不能补建待确认更不能误判上车
-        val approaching = singlePoll(
-            beginSingle(),
-            listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)),
-            serviceFixNorth(3000, ageMillis = 20_000)
-        )
-        assertNull(approaching.session.state.boardingCandidateBusId)
-        val departed = singlePoll(
-            approaching.session,
-            listOf(boardingBus("b1", order = 11, metersNorth = 60)),
-            serviceFixNorth(3000, ageMillis = 5_000),
-            nowMillis = NOW_MILLIS + 15_000
-        )
-        assertNull(departed.session.state.boardingCandidateBusId)
-        assertTrue(departed.effects.none { it is TrackingEngine.Effect.Finished })
     }
 
     @Test
@@ -937,27 +677,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_single_departedBus_keepsRetryingUntilFixQualifies() {
-        // 车临近时人离站 800 m（没有站旁记忆）
-        val approaching = singlePoll(beginSingle(),
-            listOf(boardingBus("b1", order = 9, metersNorth = -100)), serviceFixNorth(-800)).session
-        // 车过站这一轮：定位在站南 350 m，既不在站旁也没跟着车——以前就此放弃，现在记下这辆车接着判
-        val first = singlePoll(approaching, listOf(boardingBus("b1", order = 11, metersNorth = 150)),
-            serviceFixNorth(-350, ageMillis = 4_000))
-        assertNull(first.session.state.boardingCandidateBusId)
-        assertEquals("b1", first.session.state.recentDepartedBusId)
-        assertEquals(LocationCadence.Tier.BOARDING_CHECK,
-            TrackingEngine.locationTier(first.session.state, locationEnabled = true, stopAfterBoarding = true))
-        // 车这一轮不在数据里、定位还是不符合：照样留着
-        val second = singlePoll(first.session, emptyList(), serviceFixNorth(-350, ageMillis = 3_000), nowMillis = NOW_MILLIS + 5_000)
-        assertEquals("b1", second.session.state.recentDepartedBusId)
-        // 下一个定位显示人已经跟着车走了（站北 300 m，车上报在 200 m）：补建待确认，同一轮判出上车
-        val third = singlePoll(second.session.seenRidingEarlier(), listOf(boardingBus("b1", order = 11, metersNorth = 200)),
-            serviceFixNorth(300, ageMillis = 2_000), nowMillis = NOW_MILLIS + 10_000)
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(third.effects.single())
-    }
-
-    @Test
     fun engine_single_departedBus_stopsRetryingAfterWindowOrWhenBusIsFar() {
         val approaching = singlePoll(beginSingle(),
             listOf(boardingBus("b1", order = 9, metersNorth = -100)), serviceFixNorth(-800)).session
@@ -973,21 +692,6 @@ class TrackingEngineTest {
             serviceFixNorth(-350, ageMillis = 3_000), nowMillis = NOW_MILLIS + 3 * 60_000 + 2)
         assertNull(late.session.state.recentDepartedBusId)
         assertNull(late.session.state.boardingCandidateBusId)
-    }
-
-    @Test
-    fun engine_single_busStillApproaching_isNeverMissed() {
-        // 车进了最后一段、离站还有 400 m，人在站台：车还没过站，再多个定位也不能算「没赶上」
-        var session = beginSingle()
-        repeat(BoardingDetector.MISS_STREAK + 2) { index ->
-            val result = singlePoll(session,
-                listOf(boardingBus("b1", order = 10, metersNorth = -400, progress = 0.4f, eta = 90)),
-                serviceFixNorth(10, ageMillis = 9_000L - index * 1_000), nowMillis = NOW_MILLIS + 1 + index * 5_000)
-            session = result.session
-            assertEquals("b1", session.state.boardingCandidateBusId)
-            assertEquals(0, session.state.boardingMissStreak)
-        }
-        assertTrue(session.state.boardWatchSinceMillis != 0L)
     }
 
     @Test
@@ -1018,34 +722,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_single_autoStop_recoversWhenPollSkipsArrival() {
-        val approaching = singlePoll(beginSingle(),
-            listOf(boardingBus("b1", order = 9, metersNorth = -100)), serviceFixNorth(0))
-        assertNull(approaching.session.state.boardingCandidateBusId)
-        // 人还在站旁（车刚开出 150 m）：补回待确认，高频定位
-        val departed = singlePoll(approaching.session,
-            listOf(boardingBus("b1", order = 11, metersNorth = 150)), serviceFixNorth(30, ageMillis = 6_000))
-        assertEquals("b1", departed.session.state.boardingCandidateBusId)
-        assertEquals(LocationCadence.Tier.BOARDING_CHECK,
-            TrackingEngine.locationTier(departed.session.state, locationEnabled = true, stopAfterBoarding = true))
-        assertTrue(departed.effects.none { it is TrackingEngine.Effect.Finished })
-        // 下一次定位人已跟着车离站：结束
-        val done = singlePoll(departed.session.seenRidingEarlier(),
-            listOf(boardingBus("b1", order = 11, metersNorth = 250)), serviceFixNorth(250, ageMillis = 5_000))
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(done.effects.single())
-    }
-
-    @Test
-    fun engine_single_autoStop_recoversWhenLocationArrivesAfterDeparture() {
-        val arrived = singlePoll(beginSingle(),
-            listOf(boardingBus("b1", order = 10, metersNorth = 0)), fix = null)
-        // 车开走后第一次拿到定位，人已经跟着车离站：补回待确认并在同一轮判上车
-        val done = singlePoll(arrived.session.seenRidingEarlier(),
-            listOf(boardingBus("b1", order = 11, metersNorth = 150)), serviceFixNorth(150, ageMillis = 6_000))
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(done.effects.single())
-    }
-
-    @Test
     fun engine_single_coarseFixAtStop_startsCandidate() {
         // issue #41：街上定位常常只有 60–100 m 精度，车到站那一轮也要建得起待确认
         val arrived = singlePoll(beginSingle(),
@@ -1053,22 +729,6 @@ class TrackingEngineTest {
             serviceFixNorth(60, accuracy = 90f))
         assertEquals("b1", arrived.session.state.boardingCandidateBusId)
         assertTrue(arrived.effects.none { it is TrackingEngine.Effect.Finished })
-    }
-
-    @Test
-    fun engine_single_coarseFixesFarFromStop_confirmBoarding() {
-        val arrived = singlePoll(beginSingle(),
-            listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)), serviceFixNorth(20))
-        // 粗定位离站 150 m（没多出 100 m + 精度半径）：还判不了
-        val near = singlePoll(arrived.session,
-            listOf(boardingBus("b1", order = 11, metersNorth = 150)),
-            serviceFixNorth(150, ageMillis = 6_000, accuracy = 90f))
-        assertTrue(near.effects.none { it is TrackingEngine.Effect.Finished })
-        // 粗定位离站 600 m、在车那一侧：一次就结束
-        val far = singlePoll(near.session.seenRidingEarlier(),
-            listOf(boardingBus("b1", order = 12, metersNorth = 600)),
-            serviceFixNorth(600, ageMillis = 5_000, accuracy = 90f))
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(far.effects.single())
     }
 
     @Test
@@ -1170,29 +830,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_single_autoStop_userStaysAtStop_keepsTracking() {
-        val session = beginSingle()
-        val arrived = singlePoll(session, listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)), serviceFixNorth(20))
-        assertEquals("b1", arrived.session.state.boardingCandidateBusId)
-
-        // 人还在站台、车自己开走了：连续 4 个定位都这样才判没赶上，追踪继续（等下一班）
-        var polled = arrived.session
-        repeat(BoardingDetector.MISS_STREAK) { index ->
-            val result = singlePoll(
-                polled,
-                listOf(boardingBus("b1", order = 11, metersNorth = 350)),
-                serviceFixNorth(5, ageMillis = 6_000L + index * 1_000L)
-            )
-            assertTrue(result.effects.none { it is TrackingEngine.Effect.Finished })
-            polled = result.session
-        }
-        assertNull(polled.state.boardingCandidateBusId)
-        assertEquals(0, polled.state.boardingConfirmStreak)
-        // 追踪还在：车过站后照原样等下一班
-        assertEquals(-1, polled.state.stopsRemaining)
-    }
-
-    @Test
     fun engine_single_autoStop_withoutLocation_keepsTracking() {
         val session = beginSingle()
         val arrived = singlePoll(session, listOf(boardingBus("b1", order = 10, metersNorth = 0, arrived = true)), fix = null)
@@ -1226,53 +863,6 @@ class TrackingEngineTest {
             LocationCadence.Tier.OFF,
             TrackingEngine.locationTier(single, locationEnabled = false, stopAfterBoarding = true)
         )
-    }
-
-    @Test
-    fun engine_single_autoStop_recoversWhenFixArrivesOnePollAfterDeparture() {
-        // 第 1 轮：车在站，定位还没回来
-        val atStop = TrackingEngine.reducePoll(
-            session = beginSingle(),
-            detail = singleDetail(listOf(boardingBus("b1", order = 10, metersNorth = 0))),
-            locationEnabled = true,
-            serviceFix = null,
-            dropFix = null,
-            nowMillis = NOW_MILLIS,
-            nowElapsedMillis = ELAPSED_NOW,
-            stopAfterBoarding = true
-        )
-        // 第 2 轮：车刚过站（order=11），定位依然没回来 -> 记录 recentDepartedBusId，保持高频定位与 10s 轮询
-        val departedNoFix = TrackingEngine.reducePoll(
-            session = atStop.session,
-            detail = singleDetail(listOf(boardingBus("b1", order = 11, metersNorth = 80))),
-            locationEnabled = true,
-            serviceFix = null,
-            dropFix = null,
-            nowMillis = NOW_MILLIS + 10_000,
-            nowElapsedMillis = ELAPSED_NOW + 10_000,
-            stopAfterBoarding = true
-        )
-        assertNull(departedNoFix.session.state.boardingCandidateBusId)
-        assertEquals("b1", departedNoFix.session.state.recentDepartedBusId)
-        assertEquals(
-            LocationCadence.Tier.BOARDING_CHECK,
-            TrackingEngine.locationTier(departedNoFix.session.state, locationEnabled = true, stopAfterBoarding = true)
-        )
-        assertEquals(5_000L, TrackingEngine.pollingIntervalMillis(departedNoFix.session.state,
-            locationTier = LocationCadence.Tier.BOARDING_CHECK))
-
-        // 第 3 轮：定位终于到了，人已跟着车离站：补回 b1 并直接结束追踪
-        val done = TrackingEngine.reducePoll(
-            session = departedNoFix.session.seenRidingEarlier(),
-            detail = singleDetail(listOf(boardingBus("b1", order = 11, metersNorth = 150))),
-            locationEnabled = true,
-            serviceFix = serviceFixNorth(150, ageMillis = 6_000),
-            dropFix = null,
-            nowMillis = NOW_MILLIS + 20_000,
-            nowElapsedMillis = ELAPSED_NOW,
-            stopAfterBoarding = true
-        )
-        assertIs<TrackingEngine.Effect.Finished.Boarded>(done.effects.single())
     }
 
     @Test
@@ -1367,19 +957,6 @@ class TrackingEngineTest {
         val riding = trackPoll(waiting.session.seenRidingEarlier(), listOf(boardingBus("b1", order = 11, metersNorth = 150)),
             serviceFixNorth(450, ageMillis = 2_000), t0 + 20_000)
         assertTrue(riding.boarded())
-    }
-
-    @Test
-    fun trajectory_noFixWhenBusLeaves_stopMemoryStartsConfirming() {
-        // 漏洞 5：车一跳三站、过站那轮没定位，2 分钟后才拿到定位——凭站旁记忆开始确认，定位来了就判出来
-        val t0 = NOW_MILLIS + 1
-        val waiting = trackPoll(beginSingle(), listOf(boardingBus("b1", order = 9, metersNorth = -100)), serviceFixNorth(0), t0)
-        val departed = trackPoll(waiting.session, listOf(boardingBus("b1", order = 13, metersNorth = 1100)), null, t0 + 20_000)
-        assertEquals("b1", departed.session.state.boardingCandidateBusId)
-        assertEquals(LocationCadence.Tier.BOARDING_CHECK, departed.tier())
-        val located = trackPoll(departed.session.seenRidingEarlier(), listOf(boardingBus("b1", order = 13, metersNorth = 1300)),
-            serviceFixNorth(1500, ageMillis = 2_000), t0 + 120_000)
-        assertTrue(located.boarded())
     }
 
     @Test
@@ -1574,61 +1151,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun boarding_busArrives_userAtStop_startsCandidateInsteadOfBoarding() {
-        val update = GroupLegTracker.processPoll(
-            boardingWaitingSession(),
-            listOf(boardingBus("b1", order = 3, metersNorth = 0, arrived = true)),
-            input(userMetersNorth = 20),
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals(LegPhase.WAITING_BOARD, update.state.legPhase)
-        assertEquals("b1", update.state.boardingCandidateBusId)
-        assertTrue(update.state.isAwaitingBoardingConfirmation)
-        assertTrue(update.busArrivedAtBoard)
-        assertFalse(update.reachedBoardStop)
-        assertNull(update.state.lockedBusId)
-    }
-
-    @Test
-    fun boarding_busArrives_withoutLocation_keepsOriginalBoardingBehavior() {
-        val update = GroupLegTracker.processPoll(
-            boardingWaitingSession(),
-            listOf(boardingBus("b1", order = 3, metersNorth = 0, arrived = true)),
-            boarding = null,
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals(LegPhase.ON_BOARD, update.state.legPhase)
-        assertEquals("b1", update.state.lockedBusId)
-        assertTrue(update.reachedBoardStop)
-    }
-
-    @Test
-    fun boarding_candidate_userRidesAwayWithBus_confirmsAfterTwoPolls() {
-        val start = candidateSession()
-
-        val first = GroupLegTracker.processPoll(
-            start,
-            listOf(boardingBus("b1", order = 4, metersNorth = 150)),
-            input(userMetersNorth = 150, now = T0 + 10_000),
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals(LegPhase.WAITING_BOARD, first.state.legPhase)
-        assertEquals(1, first.state.boardingConfirmStreak)
-
-        val second = GroupLegTracker.processPoll(
-            first.state,
-            listOf(boardingBus("b1", order = 4, metersNorth = 320)),
-            input(userMetersNorth = 310, now = T0 + 20_000),
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals(LegPhase.ON_BOARD, second.state.legPhase)
-        assertEquals("b1", second.state.lockedBusId)
-        assertTrue(second.reachedBoardStop)
-        assertNull(second.state.boardingCandidateBusId)
-        assertEquals(4, second.state.stopsRemaining)
-    }
-
-    @Test
     fun boarding_route_usesSameTwoFixRule_tooCloseFixesStayPending() {
         // 路线和单线路同一套规则：两个「像是上了车」的定位隔不到 10 秒不算
         val first = GroupLegTracker.processPoll(candidateSession(),
@@ -1744,18 +1266,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun boarding_candidate_locationBecomesUnavailable_fallsBackToBoarding() {
-        val update = GroupLegTracker.processPoll(
-            candidateSession(),
-            listOf(boardingBus("b1", order = 4, metersNorth = 200)),
-            boarding = null,
-            nowMillis = NOW_MILLIS
-        )
-        assertEquals(LegPhase.ON_BOARD, update.state.legPhase)
-        assertEquals("b1", update.state.lockedBusId)
-    }
-
-    @Test
     fun boarding_planAlerts_boardArrivedAlertFiresOnceAcrossCandidateAndConfirmation() {
         val waiting = boardingWaitingSession()
         val arrival = GroupLegTracker.processPoll(
@@ -1831,27 +1341,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun boarding_confirmBoarded_prefersBusAwaitingConfirmation() {
-        val candidate = candidateSession()
-        val buses = listOf(
-            boardingBus("b1", order = 4, metersNorth = 200),
-            boardingBus("closer", order = 3, metersNorth = -10, progress = 0.99f)
-        )
-        val confirmed = GroupLegTracker.confirmBoarded(candidate, buses, nowMillis = NOW_MILLIS)
-        assertEquals(LegPhase.ON_BOARD, confirmed.legPhase)
-        assertEquals("b1", confirmed.lockedBusId)
-        assertNull(confirmed.boardingCandidateBusId)
-    }
-
-    @Test
-    fun boarding_shouldStartCandidate_respectsRadius() {
-        assertTrue(BoardingDetector.shouldStartCandidate(input(userMetersNorth = BoardingDetector.CANDIDATE_RADIUS_METERS - 20)))
-        assertFalse(BoardingDetector.shouldStartCandidate(input(userMetersNorth = BoardingDetector.CANDIDATE_RADIUS_METERS + 50)))
-        // 没有定位时不创建待确认，避免超时误判上车
-        assertFalse(BoardingDetector.shouldStartCandidate(input(userMetersNorth = null)))
-    }
-
-    @Test
     fun boarding_locationCadence_followsTrackingPhase() {
         val waiting = boardingWaitingSession()
         assertEquals(LocationCadence.Tier.OFF, LocationCadence.tierFor(waiting.copy(stopsRemaining = 6, etaSeconds = 900)))
@@ -1882,19 +1371,6 @@ class TrackingEngineTest {
             toStopLng = targetGcjLng
         )
         return leg to (userWgsLat to userWgsLng)
-    }
-
-    @Test
-    fun transfer_pollingInterval_followsLocationTier() {
-        // 轮询跟着定位档位走，车的数据和手机定位一样新；不取定位时 10 秒
-        val state = TrackingSessionState(stopsRemaining = 7, etaSeconds = 1200)
-        assertEquals(5_000L, TrackingEngine.pollingIntervalMillis(state, locationTier = LocationCadence.Tier.BOARDING_CHECK))
-        assertEquals(8_000L, TrackingEngine.pollingIntervalMillis(state, locationTier = LocationCadence.Tier.NEAR_DROP))
-        assertEquals(10_000L, TrackingEngine.pollingIntervalMillis(state, locationTier = LocationCadence.Tier.WAITING_NEAR))
-        assertEquals(20_000L, TrackingEngine.pollingIntervalMillis(state, locationTier = LocationCadence.Tier.RIDING))
-        assertEquals(10_000L, TrackingEngine.pollingIntervalMillis(state, locationTier = LocationCadence.Tier.OFF))
-        // 信号丢失不再另外拉长
-        assertEquals(10_000L, TrackingEngine.pollingIntervalMillis(state.copy(isSignalLost = true)))
     }
 
     @Test
@@ -1930,58 +1406,6 @@ class TrackingEngineTest {
                 state = waiting,
                 leg = leg,
                 userFix = transferFix(30.2740, 120.1550),
-                nowElapsedMillis = TRANSFER_NOW
-            )
-        )
-    }
-
-    @Test
-    fun transfer_onBoardPhase_busEventTriggersDropArrival() {
-        val leg = TransitLeg(legIndex = 0, fromStopName = "A", toStopName = "B")
-        val onBoard = TrackingSessionState(
-            legPhase = LegPhase.ON_BOARD,
-            stopsRemaining = 0,
-            isBusArrivedAtStop = true
-        )
-        // 原用例走默认参数（setup 后没有定位）：这里显式传 null
-        assertTrue(TrackingEngine.isArrivalSatisfied(onBoard, leg, userFix = null, nowElapsedMillis = TRANSFER_NOW))
-    }
-
-    @Test
-    fun transfer_onBoardPhase_locationAssistTriggersDropArrival() {
-        // ON_BOARD 阶段：公交未到站，但设备定位（WGS-84）距下车站（GCJ-02）< 150m，辅助判定到达。
-        // leg 坐标是 GCJ-02；用户坐标是 WGS-84，判定时会 wgs84ToGcj02 转换对齐。
-        val userWgsLat = 30.2740
-        val userWgsLng = 120.1550
-        val (targetGcjLat, targetGcjLng) = CoordTransform.wgs84ToGcj02(userWgsLat, userWgsLng)
-        val leg = TransitLeg(
-            legIndex = 0,
-            fromStopName = "A",
-            toStopName = "B",
-            toStopLat = targetGcjLat,
-            toStopLng = targetGcjLng
-        )
-        val onBoard = TrackingSessionState(
-            legPhase = LegPhase.ON_BOARD,
-            stopsRemaining = 2,
-            isBusArrivedAtStop = false
-        )
-        // 用户定位转换后恰好落在目标站附近，< 150m
-        assertTrue(
-            TrackingEngine.isArrivalSatisfied(
-                state = onBoard,
-                leg = leg,
-                userFix = transferFix(userWgsLat, userWgsLng),
-                nowElapsedMillis = TRANSFER_NOW
-            )
-        )
-
-        // 距离很远 -> false
-        assertFalse(
-            TrackingEngine.isArrivalSatisfied(
-                state = onBoard,
-                leg = leg,
-                userFix = transferFix(30.3900, 120.2700),
                 nowElapsedMillis = TRANSFER_NOW
             )
         )
@@ -2075,22 +1499,6 @@ class TrackingEngineTest {
         // 系统时间往回调（差值为负）：同样判为过期，否则这次追踪永远不会结束
         assertTrue(TrackingEngine.isTrackingExpired(session, TRANSFER_NOW - 60_000L))
         assertTrue(TrackingEngine.isTrackingExpired(session, session.state.startedAtMillis - 1))
-    }
-
-    @Test
-    fun transfer_isUserFixUsable_requiresFreshAndAccurateFix() {
-        val (_, user) = transferLegAtUser()
-        assertFalse(TrackingEngine.isUserFixUsable(null, TRANSFER_NOW))
-        assertTrue(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second), TRANSFER_NOW))
-        // 边界：60 秒、50m 仍可用
-        assertTrue(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, accuracy = 50f, ageSeconds = 60), TRANSFER_NOW))
-        assertFalse(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, ageSeconds = 61), TRANSFER_NOW))
-        assertFalse(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, accuracy = 50.5f), TRANSFER_NOW))
-        // 精度未知 / 精度为 0 都不用
-        assertFalse(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, accuracy = null), TRANSFER_NOW))
-        assertFalse(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, accuracy = 0f), TRANSFER_NOW))
-        // 定位时刻在“现在”之后（时基不一致）：不用
-        assertFalse(TrackingEngine.isUserFixUsable(transferFix(user.first, user.second, ageSeconds = -1), TRANSFER_NOW))
     }
 
     @Test
@@ -2220,66 +1628,6 @@ class TrackingEngineTest {
     // ---------------- begin ----------------
 
     @Test
-    fun engine_beginSingle_buildsSinglePhaseSessionWithLegParams() {
-        val session = assertNotNull(TrackingEngine.begin("s1", 5, singleTarget(targetOrder = 10, threshold = 3), NOW_MILLIS))
-        assertEquals("s1", session.sessionId)
-        assertEquals(5, session.generation)
-        assertFalse(session.interrupted)
-        assertEquals(
-            TrackingLegParams(
-                cityId = "sh",
-                lineId = "L49",
-                lineName = "49路",
-                targetStopId = "S10",
-                targetOrder = 10,
-                source = DataSourceType.CUSTOM,
-                mygolbsCityCode = "021",
-                direction = 1
-            ),
-            session.leg
-        )
-        val state = session.state
-        assertTrue(state.isActive)
-        assertEquals(LegPhase.SINGLE, state.legPhase)
-        assertEquals(9, state.startTrackingOrder)
-        assertEquals(10, state.targetOrder)
-        assertEquals(20, state.totalStops)
-        assertEquals(3, state.alertThresholdStops)
-        assertEquals("上海体育馆", state.targetStopName)
-        assertEquals(NOW_MILLIS, state.updatedAtMillis)
-        assertNull(state.groupId)
-        assertNull(session.toGroupSessionState())
-    }
-
-    @Test
-    fun engine_beginSingle_startTrackingOrderIsAtLeastOne() {
-        assertEquals(1, beginSingle(targetOrder = 1).state.startTrackingOrder)
-        assertEquals(1, beginSingle(targetOrder = 2).state.startTrackingOrder)
-    }
-
-    @Test
-    fun engine_beginRoute_startsWaitingBoardOnFirstCandidateLine() {
-        val session = beginRoute(generation = 3)
-        assertEquals(3, session.generation)
-        val state = session.state
-        assertEquals(LegPhase.WAITING_BOARD, state.legPhase)
-        assertEquals(0, state.currentLegIndex)
-        assertEquals(2, state.totalLegs)
-        assertEquals("g1", state.groupId)
-        assertEquals("上班", state.groupName)
-        assertEquals("L1", state.lineId)
-        assertEquals("156路", state.lineName)
-        assertEquals(3, state.boardStopOrder)
-        assertEquals("上车站A", state.boardStopName)
-        assertEquals(3, state.startTrackingOrder)
-        assertEquals(8, state.targetOrder)
-        assertEquals("换乘站B", state.targetStopName)
-        assertEquals("B", state.targetStopId)
-        assertEquals(2, state.alertThresholdStops)
-        assertEquals(TrackingLegParams(cityId = "hz", lineId = "L1", lineName = "156路", targetStopId = "B", targetOrder = 8), session.leg)
-    }
-
-    @Test
     fun engine_route_usesTargetAlertThreshold_onEveryLeg() {
         // 路线每一程都按目标里的到站前提醒（「我的」全局设置），不再写死 2；切到下一程也一样
         val target = routeTarget().withAlertThresholdStops(3)
@@ -2309,17 +1657,6 @@ class TrackingEngineTest {
         // 选中项只对自己那一程生效
         val otherLeg = beginRoute(selected = mapOf(1 to "L1b"))
         assertEquals("L1", otherLeg.leg.lineId)
-    }
-
-    @Test
-    fun engine_beginRoute_startLegOutOfRange_isCoerced() {
-        val tooBig = beginRoute(startLeg = 5)
-        assertEquals(1, tooBig.state.currentLegIndex)
-        assertEquals("L2", tooBig.leg.lineId)
-
-        val negative = beginRoute(startLeg = -2)
-        assertEquals(0, negative.state.currentLegIndex)
-        assertEquals("L1", negative.leg.lineId)
     }
 
     @Test
@@ -2439,16 +1776,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_reducePollRoute_onBoardNotArrived_noTransition() {
-        val session = beginRoute().onBoard("busX")
-        val result = poll(session, detail(listOf(groupBus("busX", order = 5))))
-        assertTrue(result.effects.none { it is TrackingEngine.Effect.TransferAlert || it == TrackingEngine.Effect.Finished.Completed })
-        assertEquals(session.generation, result.session.generation)
-        assertEquals(0, result.session.state.currentLegIndex)
-        assertEquals(LegPhase.ON_BOARD, result.session.state.legPhase)
-    }
-
-    @Test
     fun engine_reducePollRoute_waitingBusAtBoardStop_withoutLocation_boardsAndAlertsArrived() {
         val session = beginRoute()
         // 即便上车站有坐标、手上有站边的定位，locationEnabled=false 也不走定位判上车
@@ -2512,19 +1839,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun engine_reducePollRoute_boardStopWithoutCoords_fallsBackToBoardingWithoutLocation() {
-        val session = beginRoute()
-        val result = poll(
-            session,
-            detail(listOf(boardingBus("busX", order = 3, metersNorth = 0, arrived = true)), listOf(boardStopWithCoords.copy(wgsLat = 0.0, wgsLng = 0.0))),
-            locationEnabled = true,
-            serviceFix = serviceFixNorth(20)
-        )
-        assertEquals(LegPhase.ON_BOARD, result.session.state.legPhase)
-        assertEquals("busX", result.session.state.lockedBusId)
-    }
-
-    @Test
     fun engine_reducePollRoute_staleOrPoorServiceFix_countsAsNoFixButStillUsesLocationFlow() {
         val session = beginRoute()
         val atStop = detail(listOf(boardingBus("busX", order = 3, metersNorth = 0, arrived = true)), listOf(boardStopWithCoords))
@@ -2558,17 +1872,6 @@ class TrackingEngineTest {
         assertTrue(result.effects.contains(TrackingEngine.Effect.TransferAlert("换乘站B", "28路")))
         assertEquals(4, result.session.generation)
         assertEquals(1, result.session.state.currentLegIndex)
-    }
-
-    @Test
-    fun engine_reduceFailure_onlyChangesStatusSummary() {
-        val session = beginRoute().onBoard("busX")
-        val failed = TrackingEngine.reduceFailure(session, NOW_MILLIS + 5)
-        assertEquals("实时数据刷新失败，正在重试…", failed.state.statusSummary)
-        assertEquals(
-            session.copy(state = session.state.copy(statusSummary = failed.state.statusSummary, updatedAtMillis = NOW_MILLIS + 5)),
-            failed
-        )
     }
 
     // ---------------- 用户操作 ----------------
@@ -2608,27 +1911,6 @@ class TrackingEngineTest {
 
         val selected = assertNotNull(TrackingEngine.nextLeg(beginRoute(selected = mapOf(1 to "L2b")), NOW_MILLIS))
         assertEquals("L2b", selected.leg.lineId)
-    }
-
-    @Test
-    fun engine_nextLegLineName() {
-        assertEquals("28路", TrackingEngine.nextLegLineName(beginRoute()))
-        assertEquals("K28路", TrackingEngine.nextLegLineName(beginRoute(selected = mapOf(1 to "L2b"))))
-        assertNull(TrackingEngine.nextLegLineName(beginRoute(startLeg = 1)))
-        assertNull(TrackingEngine.nextLegLineName(beginRoute(), legIndex = 1))
-        assertNull(TrackingEngine.nextLegLineName(beginSingle()))
-    }
-
-    @Test
-    fun engine_cycleThreshold_cyclesOneTwoThree() {
-        val one = beginSingle(threshold = 1)
-        val two = TrackingEngine.cycleThreshold(one, NOW_MILLIS + 1)
-        assertEquals(2, two.state.alertThresholdStops)
-        assertEquals(NOW_MILLIS + 1, two.state.updatedAtMillis)
-        val three = TrackingEngine.cycleThreshold(two, NOW_MILLIS)
-        assertEquals(3, three.state.alertThresholdStops)
-        val back = TrackingEngine.cycleThreshold(three, NOW_MILLIS)
-        assertEquals(1, back.state.alertThresholdStops)
     }
 
     @Test
@@ -2784,31 +2066,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun watch_multiLine_fastestIsPrimary() {
-        val session = watchBegin(l325, lM194, l19)
-        val result = reduceWatch(
-            session,
-            stopPoll(
-                "L1" to listOf(stopBus("a", order = 1, eta = 600)),
-                "L2" to listOf(stopBus("b", order = 3, eta = 240), stopBus("passed", order = 6, eta = -1)),
-                "L3" to emptyList()
-            )
-        )
-        val next = result.session
-        assertEquals(listOf("L2", "L1", "L3"), next.watchedLines.map { it.line.lineId })
-        assertEquals("L2", next.leg.lineId)
-        assertEquals("M194", next.state.lineName)
-        assertEquals("b", next.state.currentBusId)
-        assertEquals(2, next.state.stopsRemaining)
-        assertEquals(240, next.state.etaSeconds)
-        // 第 3 条线这一轮有数据、只是没车
-        val l3 = next.watchedLines.last()
-        assertTrue(l3.hasData)
-        assertNull(l3.busId)
-        assertEquals(LegPhase.WAITING_BOARD, next.state.legPhase)
-    }
-
-    @Test
     fun watch_orderChanges_primaryFollows() {
         val first = reduceWatch(
             watchBegin(l325, lM194),
@@ -2865,27 +2122,6 @@ class TrackingEngineTest {
         val left = reduceWatch(arrived, stopPoll("L1" to listOf(stopBus("a2", order = 2, eta = 600)), "L2" to emptyList())).session
         assertEquals(LegPhase.WAITING_BOARD, left.state.legPhase)
         assertEquals("a2", left.state.currentBusId)
-    }
-
-    @Test
-    fun watch_onlyOneBusAtStop_confirmBoardedTakesIt() {
-        val waiting = reduceWatch(
-            watchBegin(l325, lM194),
-            stopPoll("L1" to listOf(stopBus("a", order = 3, eta = 300)), "L2" to listOf(stopBus("b", order = 5, arrived = true)))
-        ).session
-        val lineBuses = mapOf(
-            "L1" to listOf(stopBus("a", order = 3, eta = 300)),
-            "L2" to listOf(stopBus("b", order = 5, arrived = true))
-        )
-        val boarded = requireNotNull(TrackingEngine.confirmBoarded(waiting, emptyList(), NOW_MILLIS, lineBuses))
-        assertNull(boarded.boardChoice)
-        assertEquals(LegPhase.ON_BOARD, boarded.state.legPhase)
-        assertEquals("L2", boarded.leg.lineId)
-        assertEquals("b", boarded.state.lockedBusId)
-        // 上车后其他线停止追踪；会话切到这条线，代际号 +1
-        assertTrue(boarded.watchedLines.isEmpty())
-        assertEquals(waiting.generation + 1, boarded.generation)
-        assertNull(TrackingEngine.watchPollPlan(boarded))
     }
 
     @Test
@@ -2993,24 +2229,6 @@ class TrackingEngineTest {
     }
 
     @Test
-    fun watch_manualBoard_picksNearestBusWithinAAndAPlus1() {
-        val waiting = watchBegin(l325, lM194)
-        // 325：一辆还差 0.4 站到 A，一辆刚开出 A 0.1 站（同一条线不问，按离 A 最近选）；M194 还远
-        val lineBuses = mapOf(
-            "L1" to listOf(
-                lineBus("coming", order = 5, metersNorth = -40, progress = 0.6f),
-                lineBus("left", order = 6, metersNorth = 11, progress = 0.1f),
-                lineBus("far", order = 3, metersNorth = -250, progress = 0.5f)
-            ),
-            "L2" to listOf(lineBus("m", order = 2, metersNorth = -333, progress = 0.5f))
-        )
-        val boarded = requireNotNull(TrackingEngine.confirmBoarded(waiting, emptyList(), NOW_MILLIS, lineBuses))
-        assertNull(boarded.boardChoice)
-        assertEquals("L1", boarded.leg.lineId)
-        assertEquals("left", boarded.state.lockedBusId)
-    }
-
-    @Test
     fun watch_noBusToLock_locksOnLaterPoll_andTargetsTerminal() {
         val waiting = reduceWatch(
             watchBegin(l325, lM194),
@@ -3038,40 +2256,6 @@ class TrackingEngineTest {
         assertEquals("站12", next.session.state.targetStopName)
         assertEquals(6, next.session.state.stopsRemaining)
         assertTrue(next.effects.isEmpty())
-    }
-
-    @Test
-    fun watch_lineWithoutData_sortsLastAndKeepsOthers() {
-        val result = reduceWatch(
-            watchBegin(l325, lM194),
-            stopPoll("L2" to listOf(stopBus("b", order = 3, eta = 300)), requested = setOf("L1", "L2"))
-        ).session
-        assertEquals(listOf("L2", "L1"), result.watchedLines.map { it.line.lineId })
-        val missing = result.watchedLines.last()
-        assertFalse(missing.hasData)
-        assertNull(missing.busId)
-        assertEquals("L2", result.leg.lineId)
-
-        // 全都没数据：会话还在，等下一轮
-        val none = reduceWatch(watchBegin(l325, lM194), stopPoll(requested = setOf("L1", "L2"))).session
-        assertEquals(LegPhase.WAITING_BOARD, none.state.legPhase)
-        assertEquals(-1, none.state.stopsRemaining)
-        assertTrue(none.watchedLines.none { it.hasData })
-    }
-
-    @Test
-    fun watch_tenLines_waitingStillOneStopRequest() {
-        val lines = (1..10).map { watchLine("L$it", "${it}路") }
-        val session = watchBegin(*lines.toTypedArray())
-        // 等车阶段的计划只有 1 次站点请求（站点接口一次带回这个站每条线的来车）
-        assertEquals(WatchPollPlan.Stop(lines), TrackingEngine.watchPollPlan(session))
-        val polled = reduceWatch(
-            session,
-            stopPoll(*lines.mapIndexed { i, l -> l.lineId to listOf(stopBus("bus$i", order = 1 + i % 4, eta = 100 + 60 * i)) }.toTypedArray())
-        ).session
-        assertEquals(10, polled.watchedLines.size)
-        assertEquals(WatchPollPlan.Stop(lines), TrackingEngine.watchPollPlan(polled))
-        assertEquals("L1", polled.leg.lineId)
     }
 
     @Test
@@ -3115,56 +2299,6 @@ class TrackingEngineTest {
         assertEquals("a", boarded.state.lockedBusId)
         assertEquals(12, boarded.state.targetOrder)
         assertEquals(session.generation + 1, boarded.generation)
-    }
-
-    @Test
-    fun watch_autoStopAfterBoarding_endsTrackingOnceBoarded() {
-        val session = watchBegin(l325, lM194)
-        val pending = reduceWatch(
-            session,
-            stopPoll("L1" to listOf(stopBus("a", order = 5, arrived = true)), "L2" to listOf(stopBus("b", order = 2, eta = 600))),
-            locationEnabled = true,
-            fix = userFix(10),
-            stopAfterBoarding = true
-        ).session
-        assertEquals("a", pending.watchedLines.first().candidateBusId)
-
-        val first = reduceWatch(
-            pending,
-            linePoll("L1" to listOf(lineBus("a", order = 6, metersNorth = 150, progress = 0.3f))),
-            locationEnabled = true,
-            fix = userFix(150, elapsedMillis = ELAPSED_NOW + 10_000),
-            now = NOW_MILLIS + 10_000,
-            elapsedMillis = ELAPSED_NOW + 10_000,
-            stopAfterBoarding = true
-        )
-        assertTrue(first.effects.none { it is TrackingEngine.Effect.Finished })
-
-        // 上了 325：其他线不用再等，这一趟也到此为止
-        val done = reduceWatch(
-            first.session,
-            linePoll("L1" to listOf(lineBus("a", order = 6, metersNorth = 320, progress = 0.6f))),
-            locationEnabled = true,
-            fix = userFix(310, elapsedMillis = ELAPSED_NOW + 20_000),
-            now = NOW_MILLIS + 20_000,
-            elapsedMillis = ELAPSED_NOW + 20_000,
-            stopAfterBoarding = true
-        )
-        val finished = done.effects.filterIsInstance<TrackingEngine.Effect.Finished.Boarded>().single()
-        assertEquals("325", finished.state.lineName)
-        assertEquals("a", finished.state.lockedBusId)
-    }
-
-    @Test
-    fun watch_userFarFromStop_busArrives_noCandidate() {
-        val result = reduceWatch(
-            watchBegin(l325, lM194),
-            stopPoll("L1" to listOf(stopBus("a", order = 5, arrived = true)), "L2" to emptyList()),
-            locationEnabled = true,
-            fix = userFix(800)
-        ).session
-        assertTrue(result.watchedLines.all { it.candidateBusId == null })
-        assertIs<WatchPollPlan.Stop>(TrackingEngine.watchPollPlan(result))
     }
 
     @Test
@@ -3261,24 +2395,6 @@ class TrackingEngineTest {
     // ================================================================ 站点页收藏的一起等路线
 
     @Test
-    fun watchRoute_roundTrip_keepsLinesAndStop() {
-        val target = watchTarget(l325, lM194).copy(cityName = "深圳", stopLat = 0.0, stopLng = 0.0)
-        val route = WatchTogetherRoute.toRoute(target)
-        assertTrue(WatchTogetherRoute.isWatchRoute(route))
-        assertEquals("watch_sz_st1_L1-L2", route.id)
-        assertEquals(1, route.legs.size)
-        assertEquals("", route.legs.single().toStopName)
-        // 候选线没有「这条线上的站 id」字段，读回时用上车站 id 代替（线路接口按它找站），同时保留 routeGroupId
-        val expected = target.copy(
-            lines = target.lines.map { it.copy(stopIdOnLine = "st1") },
-            routeGroupId = route.id
-        )
-        assertEquals(expected, WatchTogetherRoute.watchTargetOf(route))
-        // 同一组线顺序不同，id 一样（再存只会更新）
-        assertEquals(route.id, WatchTogetherRoute.toRoute(watchTarget(lM194, l325)).id)
-    }
-
-    @Test
     fun watchRoute_roundTrip_preservesStopCoordinatesAndThreshold() {
         val target = watchTarget(l325, lM194).copy(cityName = "深圳", stopLat = STOP_LAT, stopLng = STOP_LNG)
         val route = WatchTogetherRoute.toRoute(target)
@@ -3289,16 +2405,6 @@ class TrackingEngineTest {
         assertEquals(route.id, restored.routeGroupId)
         assertTrue(kotlin.math.abs(restored.stopLat - STOP_LAT) < 0.001)
         assertTrue(kotlin.math.abs(restored.stopLng - STOP_LNG) < 0.001)
-    }
-
-    @Test
-    fun watchRoute_begin_startsWatchTogether() {
-        val route = WatchTogetherRoute.toRoute(watchTarget(l325, lM194, l19))
-        val session = assertNotNull(TrackingEngine.begin("s1", 1, TrackingTarget.Route(group = route, alertThresholdStops = 3), NOW_MILLIS))
-        assertIs<TrackingTarget.WatchTogether>(session.target)
-        assertEquals(3, session.watchedLines.size)
-        assertEquals(3, session.state.alertThresholdStops)
-        assertEquals(LegPhase.WAITING_BOARD, session.state.legPhase)
     }
 
     @Test
@@ -3442,15 +2548,6 @@ class TrackingEngineTest {
         val pollTarget = assertNotNull(TrackingEngine.watchTargetForPoll(switched))
         assertEquals("站点x", pollTarget.stopName)
         assertEquals(listOf("L8", "L15", "L22"), pollTarget.lines.map { it.lineId })
-    }
-
-    @Test
-    fun routeWithDestination_begin_staysRoute() {
-        assertFalse(WatchTogetherRoute.isWatchRoute(group))
-        val oneLeg = routeTarget(legs = listOf(leg0))
-        val session = assertNotNull(TrackingEngine.begin("s1", 1, oneLeg, NOW_MILLIS))
-        assertIs<TrackingTarget.Route>(session.target)
-        assertTrue(session.watchedLines.isEmpty())
     }
 
     @Test

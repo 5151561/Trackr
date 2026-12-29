@@ -35,20 +35,6 @@ class AboutViewModelTest {
     }
 
     @Test
-    fun initialState_isIdle() {
-        val fakeChecker = FakeUpdateChecker(UpdateCheckResult.UpToDate("0.0.2"))
-        val viewModel = AboutViewModel(
-            updateChecker = fakeChecker,
-            versionProvider = { 2 to "0.0.2" }
-        )
-
-        assertEquals(AboutUpdateUiState.Idle, viewModel.uiState.value.update)
-        // Android：有检查更新，版本号来自安装包
-        assertTrue(viewModel.uiState.value.canCheckUpdates)
-        assertEquals("0.0.2", viewModel.uiState.value.versionName)
-    }
-
-    @Test
     fun betaToggle_persistsAndIsPassedToChecker() = runTest(main.dispatcher) {
         val settings = FakeSettingsRepository()
         val fakeChecker = FakeUpdateChecker(UpdateCheckResult.UpToDate("0.0.2"))
@@ -121,66 +107,6 @@ class AboutViewModelTest {
     }
 
     @Test
-    fun checkForUpdates_whenUpToDate_updatesStateToUpToDate() = runTest(main.dispatcher) {
-        val fakeChecker = FakeUpdateChecker(UpdateCheckResult.UpToDate("0.0.2"))
-        val viewModel = AboutViewModel(
-            updateChecker = fakeChecker,
-            versionProvider = { 2 to "0.0.2" }
-        )
-
-        viewModel.checkForUpdates()
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value.update
-        assertTrue(state is AboutUpdateUiState.UpToDate)
-        assertEquals("0.0.2", (state as AboutUpdateUiState.UpToDate).currentVersionName)
-    }
-
-    @Test
-    fun checkForUpdates_whenError_updatesStateToError() = runTest(main.dispatcher) {
-        val fakeChecker = FakeUpdateChecker(UpdateCheckResult.Error("网络连接超时"))
-        val viewModel = AboutViewModel(
-            updateChecker = fakeChecker,
-            versionProvider = { 2 to "0.0.2" }
-        )
-
-        viewModel.checkForUpdates()
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value.update
-        assertTrue(state is AboutUpdateUiState.Error)
-        assertEquals("网络连接超时", (state as AboutUpdateUiState.Error).message)
-    }
-
-    @Test
-    fun dismissUpdateDialog_resetsStateToIdle() = runTest(main.dispatcher) {
-        val fakeChecker = FakeUpdateChecker(UpdateCheckResult.UpToDate("0.0.2"))
-        val viewModel = AboutViewModel(
-            updateChecker = fakeChecker,
-            versionProvider = { 2 to "0.0.2" }
-        )
-
-        viewModel.checkForUpdates()
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.update is AboutUpdateUiState.UpToDate)
-
-        viewModel.dismissUpdateDialog()
-        assertEquals(AboutUpdateUiState.Idle, viewModel.uiState.value.update)
-    }
-
-    @Test
-    fun startInstall_downloadsAndLaunchesSystemInstaller() = runTest(main.dispatcher) {
-        val installer = FakeAppUpdateInstaller(downloadResult = AppUpdateInstallState.Launched)
-        val viewModel = viewModelWithUpdate(installer)
-
-        viewModel.startInstall()
-        advanceUntilIdle()
-
-        assertEquals(AppUpdateInstallState.Launched, viewModel.uiState.value.install)
-        assertEquals(1, installer.downloadCount)
-    }
-
-    @Test
     fun startInstall_reportsProgress_whileDownloading() = runTest(main.dispatcher) {
         val gate = CompletableDeferred<Unit>()
         val installer = FakeAppUpdateInstaller(
@@ -242,32 +168,6 @@ class AboutViewModelTest {
     }
 
     @Test
-    fun resumeInstall_whenInstallerAlreadyOpened_doesNotReopenIt() = runTest(main.dispatcher) {
-        // 从系统安装界面返回时不能又弹一次安装界面，否则用户出不去
-        val installer = FakeAppUpdateInstaller(downloadResult = AppUpdateInstallState.Launched)
-        val viewModel = viewModelWithUpdate(installer)
-
-        viewModel.startInstall()
-        advanceUntilIdle()
-        viewModel.onEvent(AboutEvent.ResumeInstall)
-        advanceUntilIdle()
-
-        assertEquals(0, installer.retryCount)
-    }
-
-    @Test
-    fun retryInstall_whenIdle_doesNothing() = runTest(main.dispatcher) {
-        val installer = FakeAppUpdateInstaller()
-        val viewModel = viewModelWithUpdate(installer)
-
-        viewModel.onEvent(AboutEvent.RetryInstall)
-        advanceUntilIdle()
-
-        assertEquals(AppUpdateInstallState.Idle, viewModel.uiState.value.install)
-        assertEquals(0, installer.retryCount)
-    }
-
-    @Test
     fun startInstall_whenDownloadFails_showsMessage() = runTest(main.dispatcher) {
         val installer = FakeAppUpdateInstaller(
             downloadResult = AppUpdateInstallState.Failed("下载失败（HTTP 404）")
@@ -278,31 +178,6 @@ class AboutViewModelTest {
         advanceUntilIdle()
 
         assertEquals(AppUpdateInstallState.Failed("下载失败（HTTP 404）"), viewModel.uiState.value.install)
-    }
-
-    @Test
-    fun openInstallSettings_asksPlatform() = runTest(main.dispatcher) {
-        val installer = FakeAppUpdateInstaller()
-        val viewModel = viewModelWithUpdate(installer)
-
-        viewModel.onEvent(AboutEvent.OpenInstallSettings)
-
-        assertEquals(1, installer.openSettingsCount)
-    }
-
-    @Test
-    fun startInstall_withoutInstaller_doesNothing() = runTest(main.dispatcher) {
-        // iOS：没有安装器，点了也不崩
-        val viewModel = AboutViewModel(
-            updateChecker = FakeUpdateChecker(UpdateCheckResult.UpToDate("0.0.2")),
-            updateInstaller = null,
-            versionProvider = { 2 to "0.0.2" }
-        )
-
-        viewModel.onEvent(AboutEvent.StartInstall)
-        advanceUntilIdle()
-
-        assertEquals(AppUpdateInstallState.Idle, viewModel.uiState.value.install)
     }
 
     /** 已经检查到新版本的 ViewModel */

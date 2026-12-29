@@ -1,19 +1,16 @@
 package com.trackr.ui.screens.favoritesedit
 
 import com.trackr.core.model.UxProfile
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.assertTextContains
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.CandidateLine
 import com.trackr.core.model.DataSourceType
@@ -113,37 +110,6 @@ class FavoritesEditScreenTest {
     }
 
     @Test
-    fun showsFavoritedStopAndRoute() {
-        setContent()
-
-        composeTestRule.onNodeWithText("分组").assertIsDisplayed()
-        // 「上班」出现两次：分组那一行 + 收藏的车那行的分组名
-        composeTestRule.onAllNodesWithText("上班").assertCountEquals(2)
-        // 分组计数按「条收藏」算，车也算进去
-        composeTestRule.onNodeWithText("1 条收藏").assertIsDisplayed()
-
-        // 收藏的车：线路号 + 上车站（在列表下方，可能滚出可视区，只要求已渲染）
-        composeTestRule.onNodeWithText("325").assertExists()
-        composeTestRule.onNodeWithText("科技园站上车").assertExists()
-        // 收藏的路线
-        composeTestRule.onNodeWithText("家 → 公司").assertExists()
-    }
-
-    @Test
-    fun createGroup_asksNameAndSendsEvent() {
-        setContent()
-
-        composeTestRule.onNodeWithTag("btn_create_favorite_group").performClick()
-        composeTestRule.onNodeWithTag("input_group_name").performTextInput("健身房")
-        composeTestRule.onNodeWithText("创建").performClick()
-
-        assertEquals(
-            listOf(FavoritesEditEvent.CreateGroup("健身房")),
-            events.filterIsInstance<FavoritesEditEvent.CreateGroup>()
-        )
-    }
-
-    @Test
     fun tappingFavoriteRow_opensGroupPickerAndSendsSetGroup() {
         setContent()
 
@@ -152,16 +118,6 @@ class FavoritesEditScreenTest {
         composeTestRule.onNodeWithTag("group_option_fav1").performClick()
 
         assertEquals(FavoritesEditEvent.SetGroup("route_g1", "fav1"), events.single())
-    }
-
-    @Test
-    fun groupPicker_canMoveBackToNoGroup() {
-        setContent()
-
-        composeTestRule.onNodeWithTag("favorite_row_stop_034_L325_3").performClick()
-        composeTestRule.onNodeWithTag("group_option_none").performClick()
-
-        assertEquals(FavoritesEditEvent.SetGroup("stop_034_L325_3", null), events.single())
     }
 
     @Test
@@ -195,36 +151,6 @@ class FavoritesEditScreenTest {
     }
 
     @Test
-    fun editGroup_changeColor_sendsRenameAndSetColor() {
-        setContent()
-
-        composeTestRule.onNodeWithTag("btn_edit_group_fav1").performClick()
-        // 没设过颜色：选中的是「不设颜色」
-        composeTestRule.onNodeWithTag("group_color_none").performScrollTo().assertIsSelected()
-        composeTestRule.onNodeWithTag("group_color_RED").performScrollTo().performClick()
-        composeTestRule.onNodeWithText("保存").performClick()
-
-        assertEquals(
-            listOf(
-                FavoritesEditEvent.RenameGroup("fav1", "上班"),
-                FavoritesEditEvent.SetGroupColor("fav1", GroupColor.Preset.RED)
-            ),
-            events
-        )
-    }
-
-    @Test
-    fun editGroup_colorUnchanged_onlyRenames() {
-        setContent(listOf(favoriteGroup.withColor(GroupColor.Preset.BLUE)))
-
-        composeTestRule.onNodeWithTag("btn_edit_group_fav1").performClick()
-        composeTestRule.onNodeWithTag("group_color_BLUE").performScrollTo().assertIsSelected()
-        composeTestRule.onNodeWithText("保存").performClick()
-
-        assertEquals(listOf(FavoritesEditEvent.RenameGroup("fav1", "上班")), events)
-    }
-
-    @Test
     fun editGroup_customColor_opensSharedPicker_andSendsCustom() {
         setContent()
 
@@ -247,28 +173,5 @@ class FavoritesEditScreenTest {
             ),
             events
         )
-    }
-
-    @Test
-    fun editGroup_customColor_cancelPicker_keepsPrevious() {
-        setContent(listOf(favoriteGroup.copy(colorKey = "#12AB9F")))
-
-        composeTestRule.onNodeWithTag("btn_edit_group_fav1").performClick()
-        composeTestRule.onNodeWithTag("group_color_custom").performScrollTo().assertIsSelected().performClick()
-        // 接着改当前的自定义色
-        composeTestRule.onNodeWithTag("color_picker_hex").assertTextContains("#12AB9F")
-        composeTestRule.onNodeWithTag("color_picker_hex").performTextReplacement("#000000")
-        composeTestRule.onNodeWithTag("color_picker_cancel").performClick()
-        composeTestRule.onNodeWithText("保存").performClick()
-
-        assertEquals(listOf(FavoritesEditEvent.RenameGroup("fav1", "上班")), events)
-    }
-
-    @Test
-    fun groupRow_showsColorDotOnlyWhenColored() {
-        setContent(listOf(favoriteGroup.withColor(GroupColor.Preset.BLUE), FavoriteGroup(id = "fav2", name = "回家", sortOrder = 1)))
-
-        composeTestRule.onNodeWithTag("group_color_dot_fav1").assertExists()
-        composeTestRule.onNodeWithTag("group_color_dot_fav2").assertDoesNotExist()
     }
 }

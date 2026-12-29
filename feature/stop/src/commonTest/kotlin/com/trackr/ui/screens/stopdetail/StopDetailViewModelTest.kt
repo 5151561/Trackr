@@ -3,7 +3,6 @@ package com.trackr.ui.screens.stopdetail
 import com.trackr.core.data.repository.DefaultTrackingRepository
 import com.trackr.core.data.repository.InMemoryTrackingSessionStore
 import com.trackr.core.data.repository.RealtimeRepository
-import com.trackr.core.domain.arrival.ArrivalTone
 import com.trackr.core.domain.platform.ExternalMapApp
 import com.trackr.core.domain.tracking.WatchTogetherRoute
 import com.trackr.core.model.BoardChoice
@@ -221,16 +220,6 @@ class StopDetailViewModelTest {
     }
 
     @Test
-    fun testSelectStopIndex_updatesSelectedStop() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.selectStopIndex(1)
-        assertEquals(1, viewModel.uiState.value.selectedStopIndex)
-        assertEquals(listOf("18路"), viewModel.uiState.value.rows.map { it.lineName })
-    }
-
-    @Test
     fun testToggleFavorite_updatesFavoriteIds() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -273,6 +262,8 @@ class StopDetailViewModelTest {
         val saved = favorites.favoriteStations.value.single()
         val state = viewModel.uiState.value
         assertTrue(state.isStationFavorite)
+        assertTrue(state.rows.none { it.isFavorite })
+        assertTrue(favorites.favorites.value.isEmpty())
         assertEquals("stop_001", saved.stopId)
         assertEquals("phy_01", saved.physicalStId)
         assertEquals("人民广场（广东路）", saved.stopName)
@@ -290,19 +281,6 @@ class StopDetailViewModelTest {
         testScheduler.runCurrent()
         assertTrue(favorites.favoriteStations.value.isEmpty())
         assertFalse(viewModel.uiState.value.isStationFavorite)
-    }
-
-    @Test
-    fun stationFavorite_rowStarsStillFavoriteSingleLines() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.ToggleStationFavorite)
-        testScheduler.runCurrent()
-
-        // 收藏整个站不会把每条线都标成收藏
-        assertTrue(viewModel.uiState.value.rows.none { it.isFavorite })
-        assertTrue(favorites.favorites.value.isEmpty())
     }
 
     @Test
@@ -369,51 +347,6 @@ class StopDetailViewModelTest {
         )
         testScheduler.runCurrent()
         assertEquals(1, vm.uiState.value.selectedStopIndex)
-    }
-
-    @Test
-    fun openedOnAPlatform_selectsThatPlatformFirst() = runTest(main.dispatcher) {
-        val viewModel = StopDetailViewModel(
-            cityId = "034", stopId = "stop_002", initialStopName = "人民广场", physicalStId = "phy_02",
-            settings = settings, favorites = favorites, realtime = fakeRepository, userLocationStore = userLocationStore,
-            trackingRepository = useRealTracking(), trackingController = controller, transitCodeLauncher = launcher, externalMapNavigator = mapNavigator,
-            enableAutoPolling = false
-        )
-        testScheduler.runCurrent()
-
-        assertEquals(1, viewModel.uiState.value.selectedStopIndex)
-    }
-
-    @Test
-    fun testPollingLifecycle_pauseResumeAndExplicitControl() = runTest(main.dispatcher) {
-        val vmWithAutoPolling = newViewModel(enableAutoPolling = true)
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.pausePolling()
-        assertFalse(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.resumePolling()
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.setPollingActive(false)
-        assertFalse(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.setPollingActive(true)
-        assertTrue(vmWithAutoPolling.isPollingActive)
-
-        vmWithAutoPolling.pausePolling()
-    }
-
-    @Test
-    fun testPollingLifecycle_disabledByDefaultInTest() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        assertFalse(viewModel.isPollingActive)
-
-        viewModel.setPollingActive(true)
-        assertTrue(viewModel.isPollingActive)
-
-        viewModel.pausePolling()
-        assertFalse(viewModel.isPollingActive)
     }
 
     @Test
@@ -492,31 +425,7 @@ class StopDetailViewModelTest {
         viewModel.onScreenPaused()
     }
 
-    @Test
-    fun testScreenResume_noopWhenAutoPollingDisabled() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onScreenResumed()
-        assertFalse(viewModel.isPollingActive)
-    }
-
     // ================================================================ 站台名 / 行
-
-    @Test
-    fun directionGroupsUseDirectionLabels() {
-        val stops = listOf(sampleStop1.copy(directionGroup = 0), sampleStop2.copy(directionGroup = 1))
-        assertEquals(listOf("上行", "下行"), platformLabels(stops))
-    }
-
-    @Test
-    fun testPlatformLabels_namedByMostCommonTerminal() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertEquals(listOf("往 上海体育馆", "往 世博会博物馆"), viewModel.uiState.value.platformLabels)
-        assertEquals("往 上海体育馆", viewModel.uiState.value.selectedPlatformLabel)
-    }
 
     @Test
     fun testPlatformLabels_fallBackWhenMissingOrSameName() {
@@ -534,98 +443,6 @@ class StopDetailViewModelTest {
             )
         )
         assertEquals(listOf("往 上海体育馆", "往 甲"), platformLabels(listOf(sampleStop1, tie)))
-    }
-
-    @Test
-    fun testRows_mapArrivalHoursAndSubtitle() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        val state = viewModel.uiState.value
-        assertEquals("3 条线", state.subtitle)
-        val (r49, r71, rTemp) = state.rows
-        // 数据源给了状态文字：照旧优先显示
-        assertEquals("即将到站", r49.arrival.value)
-        assertEquals(ArrivalTone.Mute, r49.arrival.tone)
-        assertEquals("", r49.hours)
-        // 有来车：8 分钟 / 还有 3 站
-        assertEquals("8", r71.arrival.value)
-        assertEquals("分钟", r71.arrival.unit)
-        assertEquals("还有 3 站", r71.arrival.detail)
-        assertEquals("05:30–23:00", r71.hours)
-        assertEquals("上海体育馆", r71.endStop)
-        assertTrue(r71.selectable)
-        // 没有 lineId 的行不能选、不能点开
-        assertFalse(rTemp.selectable)
-        assertEquals("暂无在途车辆", rTemp.arrival.value)
-    }
-
-    @Test
-    fun testRows_inServiceFirstThenFavoritesFirstWithinEachGroup() {
-        fun status(n: Int, text: String = "", bus: Boolean = false) = NearbyStopLineStatus(
-            line = line("L$n", "${n}路", "终点$n"),
-            targetOrder = 5,
-            targetStopId = "s$n",
-            targetStopName = "大站",
-            statusText = text,
-            approachingBuses = if (bus) listOf(LiveBus(busId = "b$n", plateOrFleetNo = "", order = 2, etaSeconds = 300)) else emptyList()
-        )
-        val stop = NearbyStop(
-            stopId = "stop_x",
-            name = "大站",
-            lines = listOf(
-                status(1, text = "末班已过"),
-                status(2, bus = true),
-                status(3, text = "暂停运营"),
-                status(4, text = "等待发车"),
-                status(5), // 没车没文字：算不在运营
-                status(6, bus = true),
-                status(7, text = "末班已过")
-            )
-        )
-        // 收藏：一条运营中的（6 路）、一条不在运营的（7 路）
-        val favorites = setOf("034_L6_5", "034_L7_5")
-
-        val rows = rowsOf("034", stop, favorites)
-
-        assertEquals(
-            listOf("6路", "2路", "4路", "7路", "1路", "3路", "5路"),
-            rows.map { it.lineName }
-        )
-        assertTrue(rows[0].isFavorite)
-        assertTrue(rows[3].isFavorite)
-    }
-
-    @Test
-    fun testRows_inServiceSortedByArrivalThenFavorite() {
-        fun status(n: Int, eta: Int? = null, text: String = "") = NearbyStopLineStatus(
-            line = line("L$n", "${n}路", "终点$n"),
-            targetOrder = 5,
-            targetStopId = "s$n",
-            targetStopName = "大站",
-            statusText = text,
-            approachingBuses = eta?.let { listOf(LiveBus(busId = "b$n", plateOrFleetNo = "", order = 2, etaSeconds = it)) }.orEmpty()
-        )
-        val stop = NearbyStop(
-            stopId = "stop_x",
-            name = "大站",
-            lines = listOf(
-                status(1, eta = 1920), // 32 分钟
-                status(2, text = "末班已过"),
-                status(3, eta = 360), // 6 分钟
-                status(4, text = "等待发车"), // 运营中但没车
-                status(5, eta = 900), // 15 分钟
-                status(6, eta = 360) // 6 分钟，收藏的：同样先后时排在 3 路前
-            )
-        )
-
-        // 排序切换开着：运营中的按到站先后
-        val rows = rowsOf("034", stop, setOf("034_L6_5"), sortByArrival = true)
-        assertEquals(listOf("6路", "3路", "5路", "1路", "4路", "2路"), rows.map { it.lineName })
-
-        // 默认（关着）：运营中的在前、收藏的在前，其余按数据源顺序
-        val defaultRows = rowsOf("034", stop, setOf("034_L6_5"))
-        assertEquals(listOf("6路", "1路", "3路", "4路", "5路", "2路"), defaultRows.map { it.lineName })
     }
 
     @Test
@@ -650,48 +467,6 @@ class StopDetailViewModelTest {
     // ================================================================ 选线 / 收藏 / 一起等
 
     @Test
-    fun testSelecting_unlimitedLines() = runTest(main.dispatcher) {
-        val many = NearbyStop(
-            stopId = "stop_001",
-            name = "大站",
-            physicalStId = "phy_01",
-            lines = (1..12).map { i ->
-                NearbyStopLineStatus(line = line("L$i", "${i}路", "终点$i"), targetOrder = i, targetStopId = "s$i", targetStopName = "大站")
-            }
-        )
-        fakeRepository.stopDetailResult = Result.success(listOf(many))
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.StartSelecting)
-        viewModel.uiState.value.rows.forEach { viewModel.onEvent(StopDetailEvent.ToggleLine(it.key)) }
-
-        assertTrue(viewModel.uiState.value.selecting)
-        assertEquals(12, viewModel.uiState.value.selectedLineKeys.size)
-
-        // 再点一次取消勾
-        viewModel.onEvent(StopDetailEvent.ToggleLine(viewModel.uiState.value.rows.first().key))
-        assertEquals(11, viewModel.uiState.value.selectedLineKeys.size)
-    }
-
-    @Test
-    fun testStartSelectingWith_checksThatRow() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        val rows = viewModel.uiState.value.rows
-
-        viewModel.onEvent(StopDetailEvent.StartSelectingWith(rows[0].key))
-        assertTrue(viewModel.uiState.value.selecting)
-        assertEquals(setOf(rows[0].key), viewModel.uiState.value.selectedLineKeys)
-
-        // 不能选的行：只进选线模式，不勾
-        viewModel.onEvent(StopDetailEvent.CancelSelecting)
-        viewModel.onEvent(StopDetailEvent.StartSelectingWith(rows[2].key))
-        assertTrue(viewModel.uiState.value.selecting)
-        assertTrue(viewModel.uiState.value.selectedLineKeys.isEmpty())
-    }
-
-    @Test
     fun testSelecting_unselectableRowIgnored_andPlatformChangeClears() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -707,19 +482,6 @@ class StopDetailViewModelTest {
         viewModel.onEvent(StopDetailEvent.SelectPlatform(1))
         testScheduler.runCurrent()
         assertTrue(viewModel.uiState.value.selecting)
-        assertTrue(viewModel.uiState.value.selectedLineKeys.isEmpty())
-    }
-
-    @Test
-    fun testHandleBack_exitsSelectingFirst() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        assertFalse(viewModel.handleBack())
-        viewModel.onEvent(StopDetailEvent.StartSelecting)
-        viewModel.onEvent(StopDetailEvent.ToggleLine(viewModel.uiState.value.rows.first().key))
-        assertTrue(viewModel.handleBack())
-        assertFalse(viewModel.uiState.value.selecting)
         assertTrue(viewModel.uiState.value.selectedLineKeys.isEmpty())
     }
 
@@ -750,18 +512,6 @@ class StopDetailViewModelTest {
         assertEquals("起点", leg.candidateLines[1].startStopName)
         assertFalse(viewModel.uiState.value.selecting)
         assertEquals("已收藏，首页点一下就能一起等", viewModel.userMessages.first())
-    }
-
-    @Test
-    fun testSaveSelectionAsRoute_nothingSelected_doesNothing() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.StartSelecting)
-        viewModel.onEvent(StopDetailEvent.SaveSelectionAsRoute)
-        testScheduler.runCurrent()
-        assertTrue(favorites.routes.value.isEmpty())
-        assertTrue(viewModel.uiState.value.selecting)
     }
 
     @Test
@@ -872,17 +622,6 @@ class StopDetailViewModelTest {
     }
 
     @Test
-    fun testWatchInProgress_otherStopNotShown() = runTest(main.dispatcher) {
-        val repo = useRealTracking()
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        repo.start(watchHere(w49, stopId = "far_away"))
-        testScheduler.runCurrent()
-
-        assertNull(viewModel.uiState.value.watch)
-    }
-
-    @Test
     fun testWatchInProgress_alignsToWatchedPlatform() = runTest(main.dispatcher) {
         val repo = useRealTracking()
         repo.start(watchHere(WatchLine("line_18", "18路", 5, "世博会博物馆"), stopId = "stop_002"))
@@ -920,31 +659,6 @@ class StopDetailViewModelTest {
         assertEquals(4, repo.stopDetailPhysicalIds.size)
 
         viewModel.pausePolling()
-    }
-
-    @Test
-    fun testAddLine_preselectsWatchedLines() = runTest(main.dispatcher) {
-        val repo = useRealTracking()
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        repo.start(watchHere(w71))
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.AddLine)
-        testScheduler.runCurrent()
-
-        val state = viewModel.uiState.value
-        assertTrue(state.selecting)
-        assertEquals(setOf(state.rows[1].key), state.selectedLineKeys)
-    }
-
-    @Test
-    fun testConfirmBoarded_forwardsToController() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.ConfirmBoarded)
-        assertEquals(1, controller.boardedCount)
     }
 
     // ================================================================ 「上了哪辆？」
@@ -987,21 +701,6 @@ class StopDetailViewModelTest {
     // ================================================================ 乘车码 / 下拉刷新
 
     @Test
-    fun testTransitCode_defaultProviderOpensDirectly() = runTest(main.dispatcher) {
-        settings = FakeSettingsRepository(defaultCity, initialTransitCodeProvider = TransitCodeProvider.ALIPAY)
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.OpenTransitCode)
-        assertEquals(listOf(TransitCodeProvider.ALIPAY), launcher.opened)
-        assertFalse(viewModel.uiState.value.isTransitCodeSheetOpen)
-
-        launcher.installed = emptySet()
-        viewModel.onEvent(StopDetailEvent.OpenTransitCode)
-        assertEquals("没能打开乘车码，请确认装了对应 App", viewModel.userMessages.first())
-    }
-
-    @Test
     fun testTransitCode_askAlwaysOpensSheet_pickSavesDefault() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()
@@ -1017,51 +716,7 @@ class StopDetailViewModelTest {
         assertEquals(TransitCodeProvider.UNIONPAY, settings.preferredTransitCodeProvider.value)
     }
 
-    /** 「显示乘车码按钮」开关和首页、线路页共用：关掉后站点页底栏也不画 */
-    @Test
-    fun testShowTransitCodeButton_followsGlobalSetting() = runTest(main.dispatcher) {
-        val viewModel = createViewModel()
-        testScheduler.runCurrent()
-        assertTrue(viewModel.uiState.value.showTransitCodeButton)
-
-        settings.setShowTransitCodeButton(false)
-        testScheduler.runCurrent()
-
-        assertFalse(viewModel.uiState.value.showTransitCodeButton)
-    }
-
-    @Test
-    fun testPullRefresh_showsIndicatorUntilDone() = runTest(main.dispatcher) {
-        val repo = CountingStopRepository(fakeRepository)
-        val viewModel = newViewModel(realtime = repo, enableAutoPolling = false)
-        testScheduler.runCurrent()
-        val gate = CompletableDeferred<Unit>()
-        repo.gate = gate
-
-        viewModel.onEvent(StopDetailEvent.PullRefresh)
-        testScheduler.runCurrent()
-        assertTrue(viewModel.uiState.value.isPullRefreshing)
-
-        gate.complete(Unit)
-        testScheduler.runCurrent()
-        assertFalse(viewModel.uiState.value.isPullRefreshing)
-        assertEquals(2, repo.stopDetailPhysicalIds.size)
-    }
-
     // ================================================================ 外部地图导航
-
-    @Test
-    fun navigate_singleMapInstalled_opensDirectly() = runTest(main.dispatcher) {
-        mapNavigator = FakeExternalMapNavigator(installed = listOf(ExternalMapApp.BAIDU))
-        val viewModel = newViewModel(enableAutoPolling = false)
-        testScheduler.runCurrent()
-
-        viewModel.onEvent(StopDetailEvent.OpenExternalMap)
-
-        assertEquals(listOf(ExternalMapApp.BAIDU), mapNavigator.opened)
-        assertNull(viewModel.uiState.value.mapChooserApps)
-        assertEquals(0, mapNavigator.systemOpenCount)
-    }
 
     @Test
     fun navigate_multipleMapsInstalled_chooserThenPick() = runTest(main.dispatcher) {

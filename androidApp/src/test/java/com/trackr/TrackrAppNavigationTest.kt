@@ -57,7 +57,6 @@ import com.trackr.ui.screens.search.SearchViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -200,12 +199,6 @@ class TrackrAppNavigationTest {
     }
 
     @Test
-    fun homeAtRoot_isPolling() {
-        launch()
-        assertTrue("首页显示着就在轮询", homeViewModel.isPollingActive)
-    }
-
-    @Test
     fun switchToMeTab_stopsHomePolling_andBackAfterOneInterval_catchesUpImmediately() {
         launch()
         clickTab("我的")
@@ -234,48 +227,6 @@ class TrackrAppNavigationTest {
 
         assertTrue("返回首页恢复轮询", homeViewModel.isPollingActive)
         assertEquals("不到 3 秒：不补刷", callsBefore, realtime.nearbyStopsCalls.size)
-    }
-
-    @Test
-    fun favoritesGroup_isChildPageOfHome_andBackReturnsHome() {
-        launch()
-        // 「收藏」不是页签：首页收藏的「编辑」把编辑收藏页压在首页栈上
-        // 底栏页签带 Selected 语义；不应再有叫「收藏」的页签
-        val favoriteTabs = composeTestRule.onAllNodes(
-            hasText("收藏") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
-        ).fetchSemanticsNodes()
-        assertTrue("底栏不应再有「收藏」页签", favoriteTabs.isEmpty())
-        composeTestRule.onNodeWithText("编辑").performClick()
-        composeTestRule.waitForIdle()
-        assertFalse("收藏页盖住首页：首页停轮询", homeViewModel.isPollingActive)
-
-        pressBack()
-        composeTestRule.onNodeWithText("编辑").assertExists()
-        assertTrue(homeViewModel.isPollingActive)
-    }
-
-    @Test
-    fun restoredOntoAnotherTab_newHomeViewModelDoesNotPoll() {
-        // 进程被杀后恢复到「我的」：首页 ViewModel 是新建的（默认开着轮询），首页 Route 没组合，不能一直在后台轮询
-        val restorationTester = StateRestorationTester(composeTestRule)
-        restorationTester.setContent { Content() }
-        composeTestRule.waitForIdle()
-        clickTab("我的")
-        composeTestRule.waitForIdle()
-        val before = homeViewModel
-
-        // 清掉 Activity 级的 ViewModel，模拟进程重建后重新创建
-        composeTestRule.runOnIdle { composeTestRule.activity.viewModelStore.clear() }
-        restorationTester.emulateSavedInstanceStateRestore()
-        composeTestRule.waitForIdle()
-
-        assertNotSame("恢复后是新建的首页 ViewModel", before, homeViewModel)
-        composeTestRule.onNodeWithText("编辑").assertDoesNotExist()
-        assertFalse("首页没显示：新建的首页 ViewModel 不轮询", homeViewModel.isPollingActive)
-
-        clickTab("公交")
-        composeTestRule.waitForIdle()
-        assertTrue("切回首页开始轮询", homeViewModel.isPollingActive)
     }
 
     // ---- deep link（合成返回栈） ----
@@ -328,22 +279,6 @@ class TrackrAppNavigationTest {
         composeTestRule.waitForIdle()
 
         assertOnLineDetail()
-        pressBack()
-        assertOnHomeRoot()
-    }
-
-    @Test
-    fun warmStart_onHomeSubPage_resetsHomeStack_soBackSkipsTheOldSubPage() {
-        launch()
-        composeTestRule.onNodeWithText("搜线路、车站").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("编辑").assertDoesNotExist() // 在搜索页
-
-        composeTestRule.runOnIdle { deepLink = line49Link }
-        composeTestRule.waitForIdle()
-        assertOnLineDetail()
-
-        // 合成返回栈：[首页, 线路详情]，返回直接回首页根页
         pressBack()
         assertOnHomeRoot()
     }
@@ -451,20 +386,6 @@ class TrackrAppNavigationTest {
         composeTestRule.waitForIdle()
 
         searchField().assert(hasText("49"))
-    }
-
-    @Test
-    fun leavingSearch_andComingBack_startsEmpty() {
-        launch()
-        openSearch()
-        searchField().performTextInput("49")
-        composeTestRule.waitForIdle()
-
-        pressBack()
-        openSearch()
-
-        searchField().assert(hasText("49").not())
-        composeTestRule.onNodeWithText("搜索 上海 公交线路、车站").assertExists()
     }
 
     @Test

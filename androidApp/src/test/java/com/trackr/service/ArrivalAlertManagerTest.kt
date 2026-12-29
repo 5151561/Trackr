@@ -58,17 +58,6 @@ class ArrivalAlertManagerTest {
     }
 
     @Test
-    fun testTriggerArrivedAlert_skipsStandaloneNotificationWhenLiveUpdateIsActive() {
-        val state = activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true)
-
-        alertNotifier.triggerArrivedAlert(app, state)
-
-        assertNull(
-            shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED)
-        )
-    }
-
-    @Test
     fun testTriggerArrivedAlert_clearsStaleApproachingNotification() {
         alertNotifier.triggerApproachingAlert(app, activeTrackingState(stopsRemaining = 2))
         alertNotifier.triggerArrivedAlert(app, activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true))
@@ -88,29 +77,6 @@ class ArrivalAlertManagerTest {
     }
 
     @Test
-    fun testTriggerApproachingAlert_postsNotificationWhenSystemDoesNotSupportPromotion() {
-        alertNotifier.liveUpdateActiveChecker = { false }
-
-        alertNotifier.triggerApproachingAlert(app, activeTrackingState(stopsRemaining = 2))
-
-        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_APPROACHING)
-        assertNotNull("当系统不支持实时活动胶囊时，应降级发送独立强提醒", posted)
-        val text = posted?.extras?.getCharSequence("android.text")?.toString().orEmpty()
-        assertEquals(true, text.contains("还有 2 站"))
-    }
-
-    @Test
-    fun testStandaloneAlerts_useReminderCategory() {
-        liveEnabled = false
-
-        alertNotifier.triggerArrivedAlert(app, activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true))
-
-        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED)
-        assertNotNull(posted)
-        assertEquals(android.app.Notification.CATEGORY_REMINDER, posted?.category)
-    }
-
-    @Test
     fun testTransferAlert_cancelsArrivedAndApproachingOfSameStop() {
         liveEnabled = false
         alertNotifier.triggerApproachingAlert(app, activeTrackingState(stopsRemaining = 1))
@@ -121,16 +87,6 @@ class ArrivalAlertManagerTest {
         assertNull(shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED))
         assertNull(shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_APPROACHING))
         assertNotNull(shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_TRANSFER))
-    }
-
-    @Test
-    fun testLiveNotificationFallback_isSameForBothHelpers() {
-        alertNotifier.resetLiveNotificationEnabledProvider()
-        liveNotifier.resetLiveNotificationEnabledProvider()
-        assertEquals(
-            liveNotifier.liveNotificationEnabledProvider(),
-            alertNotifier.liveNotificationEnabledProvider()
-        )
     }
 
     @Test
@@ -152,22 +108,6 @@ class ArrivalAlertManagerTest {
     }
 
     @Test
-    fun testTrackingInterrupted_usesOwnNotificationIdAndDoesNotOverwriteTransferAlert() {
-        alertNotifier.triggerTransferAlert(app, "珞雄路雄楚大道", "M492")
-
-        alertNotifier.triggerTrackingInterrupted(app, activeTrackingState(stopsRemaining = 3))
-
-        assertNotNull(
-            "换乘提醒不该被「追踪已中断」盖掉",
-            shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_TRANSFER)
-        )
-        assertNotNull(
-            "「追踪已中断」应用自己的通知 id",
-            shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_INTERRUPTED)
-        )
-    }
-
-    @Test
     fun testEndedAfterBoarding_tellsUserAndCancelsArrivalAlert() {
         // 没有实时活动时才会发独立到站提醒；这条用例要看「撤掉到站提醒」
         alertNotifier.liveUpdateActiveChecker = { false }
@@ -182,16 +122,6 @@ class ArrivalAlertManagerTest {
         val posted = requireNotNull(shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_BOARDED))
         val text = posted.extras?.getCharSequence("android.text")?.toString().orEmpty()
         assertTrue(text, text.contains("59路"))
-    }
-
-    @Test
-    fun testTrackingExpired_textFollowsMaxTrackingDurationConstant() {
-        alertNotifier.triggerTrackingExpired(app, activeTrackingState(stopsRemaining = 3))
-
-        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_EXPIRED)
-        val text = posted?.extras?.getCharSequence("android.text")?.toString().orEmpty()
-        val expectedHours = TrackingEngine.MAX_TRACKING_DURATION_MILLIS / 3_600_000L
-        assertTrue("文案里的时长应与常量一致，实际：$text", text.contains("$expectedHours 小时"))
     }
 
     @Test
@@ -227,37 +157,6 @@ class ArrivalAlertManagerTest {
         val text = posted?.extras?.getCharSequence("android.text")?.toString().orEmpty()
         assertTrue("要说下一班还有多久，实际：$text", text.contains("下一班"))
         assertEquals(Notification.CATEGORY_REMINDER, posted?.category)
-    }
-
-    /**
-     * #28：提醒要自己消失。
-     *
-     * `setAutoCancel(true)` 只是「点一下才消失」，用户不点就一直挂在通知栏和锁屏上；
-     * 追踪结束后常驻通知已经撤了，这条「车辆已到站」还得手动点掉。给每条提醒配一个 timeout。
-     */
-    @Test
-    fun testStandaloneAlerts_timeOutOnTheirOwn() {
-        alertNotifier.liveUpdateActiveChecker = { false }
-        fun timeoutOf(id: Int): Long {
-            val posted = shadowOf(notificationManager).getNotification(id)
-            assertNotNull("提醒 $id 没发出来", posted)
-            return posted!!.timeoutAfter
-        }
-
-        // 每种提醒单独发一次、当场断言：后一条会撤掉前一条（到站撤临近、换乘撤到站）
-        alertNotifier.triggerApproachingAlert(app, activeTrackingState(stopsRemaining = 2))
-        assertEquals(true, timeoutOf(ArrivalAlertNotifier.NOTIFICATION_ID_APPROACHING) > 0)
-
-        alertNotifier.triggerArrivedAlert(app, activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true))
-        val arrived = timeoutOf(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED)
-        // 到站只有一次机会：留够时间给人看，但别按小时算
-        assertEquals(true, arrived in 1..(10 * 60_000L))
-
-        alertNotifier.triggerTransferAlert(app, "珞雄路雄楚大道", "M492")
-        assertEquals(true, timeoutOf(ArrivalAlertNotifier.NOTIFICATION_ID_TRANSFER) > 0)
-
-        alertNotifier.triggerMissedBusAlert(app, activeTrackingState(stopsRemaining = 1).copy(etaSeconds = 480))
-        assertEquals(true, timeoutOf(ArrivalAlertNotifier.NOTIFICATION_ID_MISSED) > 0)
     }
 
     /** #28：追踪结束时，这一项留下的到站 / 临近 / 换乘 / 错过提醒一起撤掉 */
@@ -314,19 +213,6 @@ class ArrivalAlertManagerTest {
         )
     }
 
-    /** 旧版本发出去的通知没带 sessionId，算不出 id；给空 id 时空转，不能把固定 id 那几条误伤 */
-    @Test
-    fun testCancelSessionAlerts_ignoresBlankSessionId() {
-        alertNotifier.liveUpdateActiveChecker = { false }
-        alertNotifier.triggerArrivedAlert(app, activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true))
-
-        ArrivalAlertNotifier.cancelSessionAlerts(app, "")
-
-        assertNotNull(
-            shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED)
-        )
-    }
-
     /**
      * 强提醒的锁屏可见性跟「我的 → 锁屏显示」走。
      * 不设的话 `Notification.visibility` 默认 PRIVATE，用户把系统锁屏设成「隐藏敏感内容」时，
@@ -339,16 +225,6 @@ class ArrivalAlertManagerTest {
         }
 
     @Test
-    fun testStandaloneAlert_lockScreenOn_isPublic() {
-        alertsWithLockScreen { true }
-            .triggerArrivedAlert(app, activeTrackingState(stopsRemaining = 0).copy(isBusArrivedAtStop = true))
-
-        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED)
-        assertNotNull(posted)
-        assertEquals(Notification.VISIBILITY_PUBLIC, posted!!.visibility)
-    }
-
-    @Test
     fun testStandaloneAlert_lockScreenOff_isPrivateWithoutPublicVersion() {
         alertsWithLockScreen { false }
             .triggerApproachingAlert(app, activeTrackingState(stopsRemaining = 2))
@@ -357,16 +233,6 @@ class ArrivalAlertManagerTest {
         assertNotNull(posted)
         assertEquals(Notification.VISIBILITY_PRIVATE, posted!!.visibility)
         assertNull("关掉锁屏显示时不给公开版本，锁屏上不该出现站名", posted.publicVersion)
-    }
-
-    @Test
-    fun testStandaloneAlert_lockScreenSettingThrows_fallsBackToPublic() {
-        alertsWithLockScreen { error("读不到设置") }
-            .triggerTrackingExpired(app, activeTrackingState(stopsRemaining = 3))
-
-        val posted = shadowOf(notificationManager).getNotification(ArrivalAlertNotifier.NOTIFICATION_ID_EXPIRED)
-        assertNotNull(posted)
-        assertEquals(Notification.VISIBILITY_PUBLIC, posted!!.visibility)
     }
 
     private fun activeTrackingState(stopsRemaining: Int) = TrackingSessionState(

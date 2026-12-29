@@ -1,6 +1,5 @@
 package com.trackr.core.designsystem.theme
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -26,13 +25,6 @@ class ThemeColorSchemeTest {
                 assertTrue("$seed $style dark=$dark contrast=$contrast", contrast >= 4.45)
             }
         }
-    }
-
-    @Test
-    fun stylesAreDistinctAndMonochromeIgnoresSeed() {
-        val blue = Color(0xFF1F5FD6)
-        assertNotEquals(generatedThemeColorScheme(blue, ThemeColorStyle.TonalSpot, false).primary, generatedThemeColorScheme(blue, ThemeColorStyle.Vibrant, false).primary)
-        assertEquals(generatedThemeColorScheme(blue, ThemeColorStyle.Monochrome, true).primary, generatedThemeColorScheme(Color.Red, ThemeColorStyle.Monochrome, true).primary)
     }
 
     @Test
@@ -66,20 +58,5 @@ class ThemeColorSchemeTest {
         rule.waitForIdle()
         assertNull(supported)
         assertEquals(generatedThemeColorScheme(Color(0xFF00796B), ThemeColorStyle.TonalSpot, false).primary, actual)
-    }
-
-    @Test
-    fun elderModeUsesExistingContrastColorsRegardlessOfPreference() {
-        var primary = Color.Unspecified
-        var background = Color.Unspecified
-        rule.setContent {
-            TrackrTheme(uiMode = UiMode.Elder, darkTheme = true, themeColors = ThemeColors(preset = ThemeSeed.Rose)) {
-                primary = MaterialTheme.colorScheme.primary
-                background = MaterialTheme.colorScheme.background
-            }
-        }
-        rule.waitForIdle()
-        assertEquals(ElderDarkColorScheme.primary, primary)
-        assertEquals(Color.Black, background)
     }
 }

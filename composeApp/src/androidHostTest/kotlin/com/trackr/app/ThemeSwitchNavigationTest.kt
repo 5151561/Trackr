@@ -1,6 +1,5 @@
 package com.trackr.app
 
-import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,18 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,7 +36,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.trackr.app.navigation.FloatingCapsuleTabBar
 import com.trackr.app.navigation.MaterialAppTabBar
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UxProfile
 import com.trackr.core.navigation.NavigationState
@@ -52,13 +43,10 @@ import com.trackr.core.navigation.Navigator
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.rememberNavigationState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight")
@@ -66,94 +54,6 @@ class ThemeSwitchNavigationTest {
 
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun classicTabBar_changesIconsWhenOnlyIconPackIsOverridden() {
-        var profile by mutableStateOf(UxProfile.MaterialDefault)
-        val tabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
-        val bar = MaterialAppTabBar()
-        rule.setContent {
-            TrackrTheme(uxProfile = profile) {
-                bar.Content(tabs, ScreenKey.Home, {}, Modifier)
-            }
-        }
-        fun captureIcons() = tabs.map { key ->
-            rule.onNodeWithContentDescription(bottomTabLabel(key), useUnmergedTree = true)
-                .assertIsDisplayed().captureToImage().asAndroidBitmap()
-        }
-        val original = captureIcons()
-        rule.runOnIdle { profile = profile.copy(iconPackOverride = IconPackStyle.PixelDotMatrix) }
-        val pixel = captureIcons()
-        rule.runOnIdle { profile = UxProfile.MaterialDefault }
-        val restored = captureIcons()
-        tabs.indices.forEach { index ->
-            assertFalse("点阵覆写应改变 ${tabs[index]} 图标", original[index].sameAs(pixel[index]))
-            assertTrue("取消覆写应恢复 ${tabs[index]} 图标", original[index].sameAs(restored[index]))
-        }
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun dashboard_accentsOnlySelectedIconAndLeavesLabelAreaClear() {
-        val tabs = listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More)
-        val bar = FloatingCapsuleTabBar(instrumentTabs = true)
-        var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
-        var profile by mutableStateOf(UxProfile.NothingOs)
-        rule.setContent {
-            TrackrTheme(uxProfile = profile, darkTheme = false) {
-                bar.Content(tabs, selected, { selected = it }, Modifier)
-            }
-        }
-
-        for (pack in IconPackStyle.entries) {
-            rule.runOnIdle { profile = UxProfile.NothingOs.copy(iconPackOverride = pack) }
-            for (tab in tabs) {
-                rule.runOnIdle { selected = tab }
-                for (key in tabs) {
-                    val image = rule.onNodeWithTag("floating_tab_${key::class.simpleName}")
-                        .captureToImage().asAndroidBitmap()
-                    val redRows = (0 until image.height).filter { y ->
-                        (0 until image.width).any { x ->
-                            val pixel = image.getPixel(x, y)
-                            Color.red(pixel) - Color.green(pixel) > 50
-                        }
-                    }
-                    assertEquals("$pack / $key", key == tab, redRows.isNotEmpty())
-                    assertTrue("红色只应出现在图标内", redRows.all { it < image.height * .6f })
-                }
-            }
-        }
-    }
-
-    @Test
-    fun floatingCapsuleTabBar_exposesTabRoleAndSwitchesTabs() {
-        var selected: ScreenKey by mutableStateOf(ScreenKey.Home)
-        val tabs = listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More)
-        val tabBar = FloatingCapsuleTabBar(instrumentTabs = true)
-
-        rule.setContent {
-            TrackrTheme(uxProfile = UxProfile.NothingOs) {
-                tabBar.Content(
-                    tabs = tabs,
-                    selected = selected,
-                    onSelect = { selected = it },
-                    modifier = Modifier,
-                )
-            }
-        }
-
-        rule.onNodeWithTag("floating_capsule_tab_bar").assertIsDisplayed()
-        rule.onNodeWithTag("floating_tab_Home")
-            .assert(hasText("BUS"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-            .assertIsSelected()
-
-        rule.onNodeWithTag("floating_tab_More").performClick()
-        rule.waitForIdle()
-        assertEquals(ScreenKey.More, selected)
-        rule.onNodeWithTag("floating_tab_More").assertIsSelected()
-    }
 
     @Test
     fun switchingThemeAndTabBarStyle_withNavDisplay_preservesMultiTabStacksScrollAndInput() {

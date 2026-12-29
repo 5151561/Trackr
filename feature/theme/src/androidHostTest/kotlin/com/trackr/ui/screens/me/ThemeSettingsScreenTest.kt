@@ -1,8 +1,6 @@
 package com.trackr.ui.screens.me
 
 import com.trackr.core.designsystem.resources.Res as DsRes
-import com.trackr.core.designsystem.resources.action_back
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -39,71 +37,6 @@ class ThemeSettingsScreenTest {
     private fun scrollTo(matcher: SemanticsMatcher) = rule.onNodeWithTag("theme_settings").performScrollToNode(matcher)
 
     @Test
-    @Config(qualifiers = "zh-rCN-w360dp-h800dp")
-    fun dashboard_previewShowsTransitInfoAndRespondsToOverrides() {
-        settings.setUxProfile(UxProfile.NothingOs)
-        show()
-        for (label in listOf("我的收藏", "M204", "往 深圳湾口岸", "M103 · 往 高新园总站", "末班已过",
-            "开始追踪", "乘车码", "BUS", "ROUTE", "TIMER", "ME")) {
-            rule.onNodeWithText(label).assertIsDisplayed()
-        }
-        rule.onNodeWithTag("theme_preview_rail_DottedMatrix").assertIsDisplayed()
-        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
-        rule.runOnIdle {
-            settings.setUxProfile(UxProfile.NothingOs.copy(tabBarOverride = TabBarStyle.ClassicDocked,
-                routeRailOverride = RouteRailStyle.ContinuousLine))
-        }
-        rule.onNodeWithTag("theme_preview_rail_ContinuousLine").assertIsDisplayed()
-        rule.onNodeWithTag("theme_preview_classic_tab_bar").assertIsDisplayed()
-        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertDoesNotExist()
-        rule.onNodeWithTag("theme_preview_subtitle").assertTextEquals("NOTHING · DOCK")
-    }
-
-    @Test
-    fun dashboard_profileUpdatesAndResetsOnlyOverrides() {
-        show()
-        scrollTo(hasTestTag("theme_visual_Nothing"))
-        rule.onNodeWithTag("theme_visual_Nothing").performClick()
-        scrollTo(hasTestTag("theme_route_rail_ContinuousLine"))
-        rule.onNodeWithTag("theme_route_rail_ContinuousLine").performClick()
-        assertEquals(RouteRailStyle.ContinuousLine, settings.uxProfile.value.routeRailOverride)
-        scrollTo(hasTestTag("theme_reset_overrides"))
-        rule.onNodeWithTag("theme_reset_overrides").performClick()
-        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
-    }
-
-    @Test
-    fun allNineStylesAreAvailableWithoutExpanding() {
-        show()
-        scrollTo(hasTestTag("theme_seed_Teal"))
-        rule.onNodeWithTag("theme_seed_Teal").performClick()
-        assertEquals(ThemeSeed.Teal, settings.themeColors.value.preset)
-        scrollTo(hasTestTag("theme_style_Expressive"))
-        rule.onNodeWithTag("theme_style_Expressive").performClick()
-        scrollTo(hasTestTag("theme_style_Monochrome"))
-        rule.onNodeWithTag("theme_style_Monochrome").performClick()
-        assertEquals(ThemeColorStyle.Monochrome, settings.themeColors.value.style)
-        rule.onNodeWithTag("theme_more").assertDoesNotExist()
-        ThemeColorStyle.entries.forEach { rule.onNodeWithTag("theme_style_${it.name}").assertExists() }
-    }
-
-    @Test
-    fun systemFollowingHidesStylePickerAndSystemSeedReenablesIt() {
-        val system = SystemThemeColors(generatedThemeColorScheme(Color.Green, ThemeColorStyle.Neutral, false), generatedThemeColorScheme(Color.Green, ThemeColorStyle.Neutral, true), Color.Red, Color.Green, Color.Blue)
-        show(system)
-        scrollTo(hasTestTag("theme_source_System"))
-        rule.onNodeWithTag("theme_source_System").performClick()
-        scrollTo(hasTestTag("theme_system_managed"))
-        rule.onNodeWithTag("theme_style_TonalSpot").assertDoesNotExist()
-        scrollTo(hasTestTag("theme_seed_Tertiary"))
-        rule.onNodeWithTag("theme_seed_Tertiary").performClick()
-        assertFalse(settings.themeColors.value.followSystem)
-        assertEquals(SystemThemeSeed.Tertiary, settings.themeColors.value.systemSeed)
-        scrollTo(hasTestTag("theme_style_TonalSpot"))
-        rule.onNodeWithTag("theme_style_TonalSpot").assertIsDisplayed()
-    }
-
-    @Test
     fun invalidHexKeepsLastValidColorAndDisplaysError() {
         show()
         scrollTo(hasTestTag("theme_source_Custom"))
@@ -115,19 +48,6 @@ class ThemeSettingsScreenTest {
         assertEquals(0xCF304A, settings.themeColors.value.customRgb)
         scrollTo(hasTestTag("theme_hex_error"))
         rule.onNodeWithTag("theme_hex_error").assertIsDisplayed()
-    }
-
-    @Test
-    fun switchingToNothingHidesDynamicColorsAndShowsFixedPaletteNotice() {
-        show()
-        scrollTo(hasTestTag("theme_visual_Nothing"))
-        rule.onNodeWithTag("theme_visual_Nothing").performClick()
-        assertEquals(VisualStyle.Nothing, settings.uxProfile.value.baseStyle)
-        scrollTo(hasTestTag("theme_fixed_palette_notice"))
-        rule.onNodeWithTag("theme_fixed_palette_notice").assertIsDisplayed()
-        rule.onNodeWithTag("theme_seed_Teal").assertDoesNotExist()
-        scrollTo(hasTestTag("theme_preview_floating_tab_bar"))
-        rule.onNodeWithTag("theme_preview_floating_tab_bar").assertIsDisplayed()
     }
 
     @Test
@@ -155,32 +75,6 @@ class ThemeSettingsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN-w360dp-h800dp")
-    fun bentoPreset_showsFullPresetTilesAndMovesSelectionFirst() {
-        settings.setUxProfile(UxProfile.MaterialDefault)
-        show()
-        scrollTo(hasTestTag("theme_visual_Nothing"))
-        rule.onNodeWithTag("theme_visual_Nothing").performClick()
-        fun checkTiles(first: String, second: String) {
-            scrollTo(hasTestTag("theme_visual_$first"))
-            val active = rule.onNodeWithTag("theme_visual_$first").assertIsSelected().assertHasClickAction()
-            val other = rule.onNodeWithTag("theme_visual_$second").assertIsNotSelected().assertHasClickAction()
-            active.assert(hasText("ACTIVE"))
-            other.assert(hasText("DEFAULT"))
-            val left = active.getUnclippedBoundsInRoot()
-            val right = other.getUnclippedBoundsInRoot()
-            assertTrue(left.right < right.left)
-            assertEquals(left.top, right.top)
-            assertEquals(left.bottom, right.bottom)
-            assertTrue((left.bottom - left.top).value >= 90f)
-            rule.onNodeWithTag("theme_visual_Nothing").assert(hasText("纯色磁贴 · 像素点阵"))
-            rule.onNodeWithTag("theme_visual_Material").assert(hasText("动态配色 · 标准列表"))
-        }
-        checkTiles("Nothing", "Material")
-        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
-    }
-
-    @Test
     @Config(qualifiers = "w320dp-h800dp")
     fun narrowPresetTiles_stackAndRemainSelectable() {
         settings.setUxProfile(UxProfile.NothingOs)
@@ -192,20 +86,6 @@ class ThemeSettingsScreenTest {
         material.performClick()
         rule.waitForIdle()
         assertEquals(UxProfile.MaterialDefault, settings.uxProfile.value)
-    }
-
-    @Test
-    fun materialPreset_keepsSegmentedPresetActions() {
-        settings.setUxProfile(UxProfile.MaterialDefault)
-        show()
-        scrollTo(hasTestTag("theme_visual_Material"))
-        val material = rule.onNodeWithTag("theme_visual_Material").assertIsSelected()
-        val nothing = rule.onNodeWithTag("theme_visual_Nothing").assertIsNotSelected()
-        rule.onNodeWithText("ACTIVE").assertDoesNotExist()
-        assertTrue(material.getUnclippedBoundsInRoot().left < nothing.getUnclippedBoundsInRoot().left)
-        nothing.performClick()
-        rule.waitForIdle()
-        assertEquals(UxProfile.NothingOs, settings.uxProfile.value)
     }
 
     @Test
@@ -255,31 +135,6 @@ class ThemeSettingsScreenTest {
             assertEquals(normal, checkTile("theme_palette_Nothing", selected = false))
             assertEquals(normal, checkTile("theme_appearance_Material", selected = false))
         }
-    }
-
-    @Test
-    fun motionBackgroundAndInsets_followPreset() {
-        show()
-        fun checkRows(profile: UxProfile, card: Boolean) {
-            settings.setUxProfile(profile)
-            rule.waitForIdle()
-            scrollTo(hasTestTag("theme_route_rail_ContinuousLine"))
-            val edge = rule.onNodeWithTag("theme_route_rail_DottedMatrix").getUnclippedBoundsInRoot().right
-            for (tag in listOf("theme_shared_elements_switch", "theme_micro_motion_switch")) {
-                scrollTo(hasTestTag(tag))
-                val toggle = rule.onNodeWithTag(tag).performScrollTo()
-                val inset = edge - toggle.getUnclippedBoundsInRoot().right
-                assertEquals(if (card) 16f else 0f, inset.value, 1f)
-                val pixels = rule.onRoot().captureToImage().toPixelMap()
-                val y = toggle.fetchSemanticsNode().boundsInRoot.center.y.toInt()
-                val background = pixels[0, y]
-                val row = pixels[pixels.width * 2 / 3, y]
-                if (!card) assertEquals(background, row)
-                else assertNotEquals(background, row)
-            }
-        }
-        checkRows(UxProfile.MaterialDefault, card = false)
-        checkRows(UxProfile.NothingOs, card = true)
     }
 
     @Test

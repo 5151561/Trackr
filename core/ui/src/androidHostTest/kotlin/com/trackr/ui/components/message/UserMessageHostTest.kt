@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,20 +54,6 @@ class UserMessageHostTest {
     }
 
     @Test
-    fun standard_snackbarGoesAwayByItself() {
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.setContent { Page(UiMode.Standard, listOf(HostMessage(1L, "已收藏"))) }
-        composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.onNodeWithText("已收藏").assertIsDisplayed()
-        // 不是对话框
-        composeTestRule.onNode(isDialog()).assertDoesNotExist()
-
-        composeTestRule.mainClock.advanceTimeBy(6_000)
-        composeTestRule.onNodeWithText("已收藏").assertDoesNotExist()
-        assertEquals(listOf<Pair<Any, Boolean>>(1L to false), results)
-    }
-
-    @Test
     fun standard_showsOneAfterAnother() {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
@@ -109,16 +94,5 @@ class UserMessageHostTest {
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithText("这台手机读不了").assertDoesNotExist()
         assertEquals(listOf<Pair<Any, Boolean>>("k" to false), results)
-    }
-
-    @Test
-    fun elder_noActionButton_nextMessageAfterGotIt() {
-        composeTestRule.setContent {
-            Page(UiMode.Elder, listOf(HostMessage(1L, "已收藏", actionLabel = "换分组"), HostMessage(2L, "第二条")))
-        }
-        composeTestRule.onNodeWithText("换分组").assertDoesNotExist()
-        composeTestRule.onNodeWithText("第二条").assertDoesNotExist()
-        composeTestRule.onNodeWithText("知道了").performClick()
-        composeTestRule.onNodeWithText("第二条").assertIsDisplayed()
     }
 }

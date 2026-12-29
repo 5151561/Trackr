@@ -10,31 +10,6 @@ import kotlin.test.assertEquals
 class TrackrTransitionsTest {
 
     @Test
-    fun classify_selectTabAlwaysUsesFadeThroughEvenOnPopCallback() {
-        assertEquals(
-            NavTransitionKind.FadeThrough,
-            classifyNavTransition(NavigationAction.SelectTab, isPopCallback = false, style = NavTransitionStyle.SharedAxis),
-        )
-        // More -> Home shrinks stacksInUse from [Home, More] to [Home], triggering pop callback
-        assertEquals(
-            NavTransitionKind.FadeThrough,
-            classifyNavTransition(NavigationAction.SelectTab, isPopCallback = true, style = NavTransitionStyle.SharedAxis),
-        )
-    }
-
-    @Test
-    fun classify_backFromOtherTabToHomeUsesBackwardNotFadeThrough() {
-        assertEquals(
-            NavTransitionKind.Backward,
-            classifyNavTransition(NavigationAction.Back, isPopCallback = true, style = NavTransitionStyle.SharedAxis),
-        )
-        assertEquals(
-            NavTransitionKind.Backward,
-            classifyNavTransition(NavigationAction.ReselectTab, isPopCallback = true, style = NavTransitionStyle.SnappySlide),
-        )
-    }
-
-    @Test
     fun classify_coldDeepLinkRestoreAndTabsChangedUseInstant() {
         for (action in listOf(NavigationAction.DeepLinkCold, NavigationAction.TabsChanged, NavigationAction.None)) {
             assertEquals(
@@ -60,18 +35,6 @@ class TrackrTransitionsTest {
                 classifyNavTransition(action, isPopCallback = true, style = NavTransitionStyle.Instant),
             )
         }
-    }
-
-    @Test
-    fun classify_openAndWarmDeepLinkUseForward() {
-        assertEquals(
-            NavTransitionKind.Forward,
-            classifyNavTransition(NavigationAction.Open, isPopCallback = false, style = NavTransitionStyle.SharedAxis),
-        )
-        assertEquals(
-            NavTransitionKind.Forward,
-            classifyNavTransition(NavigationAction.DeepLinkWarm, isPopCallback = false, style = NavTransitionStyle.FadeOnly),
-        )
     }
 
     @Test

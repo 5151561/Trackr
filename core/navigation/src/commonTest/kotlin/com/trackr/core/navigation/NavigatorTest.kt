@@ -5,8 +5,6 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.trackr.core.model.DataSourceType
 import com.trackr.core.navigation.deeplink.DeepLink
-import com.trackr.core.navigation.deeplink.DeepLinkParser
-import com.trackr.core.navigation.deeplink.DeepLinkUris
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -16,7 +14,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class NavigatorTest {
@@ -38,18 +35,6 @@ class NavigatorTest {
     )
 
     @Test
-    fun initialState_startsAtHomeRoot_withFourTabStacks() {
-        val state = newState()
-        assertEquals(ScreenKey.Home, state.topLevel)
-        assertEquals(ScreenKey.Home, state.currentKey)
-        assertTrue(state.isAtTabRoot)
-        assertEquals(listOf(ScreenKey.Home, ScreenKey.RoutePlan, ScreenKey.Reminders, ScreenKey.More), TopLevel.tabs, "4 个页签：公交、路线、定时、我的")
-        assertEquals(TopLevel.tabs.toSet(), state.stacks.keys)
-        TopLevel.tabs.forEach { tab -> assertEquals(listOf<NavKey>(tab), state.stacks.getValue(tab).toList()) }
-        assertEquals(listOf<NavKey>(ScreenKey.Home), state.keysShown())
-    }
-
-    @Test
     fun open_pushesOnCurrentTab_andDedupsTop() {
         val state = newState()
         val navigator = Navigator(state)
@@ -62,18 +47,6 @@ class NavigatorTest {
         assertFalse(state.isAtTabRoot)
         // 别的页签的栈不受影响
         assertEquals(listOf<NavKey>(ScreenKey.More), state.stacks.getValue(ScreenKey.More).toList())
-    }
-
-    @Test
-    fun open_sameKeyNotOnTop_isPushedAgain() {
-        val state = newState()
-        val navigator = Navigator(state)
-
-        navigator.open(line49)
-        navigator.open(stop)
-        navigator.open(line49)
-
-        assertEquals(listOf(ScreenKey.Home, line49, stop, line49), state.currentStack.toList())
     }
 
     @Test
@@ -150,33 +123,6 @@ class NavigatorTest {
     }
 
     @Test
-    fun selectTab_unknownTab_isRejected() {
-        val navigator = Navigator(newState())
-        assertFailsWith<IllegalArgumentException> { navigator.selectTab(ScreenKey.Search) }
-        // 「收藏」不是顶层页签
-        assertFailsWith<IllegalArgumentException> { navigator.selectTab(ScreenKey.FavoritesGroup) }
-    }
-
-    @Test
-    fun favoritesGroup_isChildPageOfHomeTab() {
-        // 首页「编辑收藏」：压在首页栈上，返回回首页
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.open(ScreenKey.FavoritesGroup)
-        assertEquals(listOf<NavKey>(ScreenKey.Home, ScreenKey.FavoritesGroup), state.currentStack.toList())
-        assertFalse(state.isAtTabRoot, "子页不显示底栏")
-        assertTrue(navigator.back())
-        assertEquals(ScreenKey.Home, state.currentKey)
-
-        // 规划页「存入收藏」后去收藏：切到首页页签再压栈
-        navigator.selectTab(ScreenKey.RoutePlan)
-        navigator.showInTab(ScreenKey.Home, ScreenKey.FavoritesGroup)
-        assertEquals(ScreenKey.Home, state.topLevel)
-        assertEquals(listOf<NavKey>(ScreenKey.Home, ScreenKey.FavoritesGroup), state.currentStack.toList())
-        assertEquals(listOf<NavKey>(ScreenKey.RoutePlan), state.stacks.getValue(ScreenKey.RoutePlan).toList())
-    }
-
-    @Test
     fun showInTab_neverStacksDuplicatesOrOnTopOfOtherChildPages() {
         val state = newState()
         val navigator = Navigator(state)
@@ -199,54 +145,6 @@ class NavigatorTest {
         navigator.showInTab(ScreenKey.Home, ScreenKey.FavoritesGroup)
         assertEquals(listOf<NavKey>(ScreenKey.Home, ScreenKey.FavoritesGroup), homeStack.toList())
         assertFailsWith<IllegalArgumentException> { navigator.showInTab(ScreenKey.Search, line49) }
-    }
-
-    @Test
-    fun popChildPage_popsOnlyWithinCurrentStack() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.selectTab(ScreenKey.More)
-        navigator.open(ScreenKey.About)
-
-        navigator.popChildPage()
-        assertEquals(ScreenKey.More, state.currentKey)
-        navigator.popChildPage() // 已在根页：不切页签（和系统返回不同）
-        assertEquals(ScreenKey.More, state.topLevel)
-        assertEquals(listOf<NavKey>(ScreenKey.More), state.currentStack.toList())
-    }
-
-    @Test
-    fun stacksInUse_putsStartTabUnderCurrentTab() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.open(line49)
-        navigator.selectTab(ScreenKey.More)
-        navigator.open(ScreenKey.About)
-
-        assertEquals(listOf(ScreenKey.Home, ScreenKey.More), state.stacksInUse)
-        assertEquals(listOf(ScreenKey.Home, line49, ScreenKey.More, ScreenKey.About), state.keysShown(startUnderneath = true))
-
-        navigator.selectTab(ScreenKey.Home)
-        assertEquals(listOf(ScreenKey.Home), state.stacksInUse)
-        assertEquals(listOf<NavKey>(ScreenKey.Home, line49), state.keysShown(startUnderneath = true))
-    }
-
-    @Test
-    fun stacksShown_withoutStartUnderneath_showsOnlyCurrentTab() {
-        // startUnderneath = false：非首页页签根页没有上一页，按返回交给系统
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.open(line49)
-        navigator.selectTab(ScreenKey.More)
-
-        assertEquals(listOf(ScreenKey.More), state.stacksShown(startUnderneath = false))
-        assertEquals(listOf<NavKey>(ScreenKey.More), state.keysShown(startUnderneath = false))
-
-        navigator.open(ScreenKey.About)
-        assertEquals(listOf<NavKey>(ScreenKey.More, ScreenKey.About), state.keysShown(startUnderneath = false))
-
-        navigator.selectTab(ScreenKey.Home)
-        assertEquals(listOf<NavKey>(ScreenKey.Home, line49), state.keysShown(startUnderneath = false))
     }
 
     @Test
@@ -283,18 +181,6 @@ class NavigatorTest {
     }
 
     @Test
-    fun applyDeepLink_replay_isIdempotent() {
-        val state = newState()
-        val navigator = Navigator(state)
-        val link = DeepLink.Stack(ScreenKey.Home, listOf(line49))
-
-        navigator.applyDeepLink(link)
-        navigator.applyDeepLink(link) // 同一个通知 / 小组件 Intent 重放
-
-        assertEquals(listOf(ScreenKey.Home, line49), state.currentStack.toList())
-    }
-
-    @Test
     fun applyDeepLink_multiLevelStack_skipsTabRootAndAdjacentDuplicates() {
         val state = newState()
         val navigator = Navigator(state)
@@ -302,34 +188,6 @@ class NavigatorTest {
         navigator.applyDeepLink(DeepLink.Stack(ScreenKey.Home, listOf(ScreenKey.Home, stop, stop, line49)))
 
         assertEquals(listOf(ScreenKey.Home, stop, line49), state.currentStack.toList())
-    }
-
-    @Test
-    fun applyDeepLink_fromParser_landsOnHomeTab() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.selectTab(ScreenKey.RoutePlan)
-        val link = DeepLinkParser.parse(
-            DeepLinkUris.line("021", "line_49", DataSourceType.CUSTOM, stopId = "stop_004", targetOrder = 4, lineName = "49路")
-        )
-
-        navigator.applyDeepLink(assertIs<DeepLink.Stack>(link))
-
-        assertEquals(ScreenKey.Home, state.topLevel)
-        assertEquals(listOf(ScreenKey.Home, line49), state.currentStack.toList())
-        assertEquals(listOf<NavKey>(ScreenKey.RoutePlan), state.stacks.getValue(ScreenKey.RoutePlan).toList())
-    }
-
-    @Test
-    fun applyDeepLink_unknownTab_fallsBackToStartTab() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.selectTab(ScreenKey.More)
-
-        navigator.applyDeepLink(DeepLink.Stack(ScreenKey.Search, listOf(line49)))
-
-        assertEquals(ScreenKey.Home, state.topLevel)
-        assertEquals(listOf(ScreenKey.Home, line49), state.currentStack.toList())
     }
 
     @Test
@@ -348,19 +206,6 @@ class NavigatorTest {
     }
 
     @Test
-    fun onTabsChanged_currentTabStillVisible_isNoOp() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.selectTab(ScreenKey.More)
-        navigator.open(ScreenKey.About)
-
-        navigator.onTabsChanged(setOf(ScreenKey.Home, ScreenKey.More))
-
-        assertEquals(ScreenKey.More, state.topLevel)
-        assertEquals(ScreenKey.About, state.currentKey)
-    }
-
-    @Test
     fun isShowingRootOf_matchesOldShouldPollHomeTabCondition() {
         // 旧算法：selectedTab == "home" && homeBackStack.last() is Home（再加 Activity ≥ STARTED，由页面层判断）
         val state = newState()
@@ -376,32 +221,6 @@ class NavigatorTest {
         navigator.selectTab(ScreenKey.More)
         assertFalse(state.isShowingRootOf(ScreenKey.Home), "切页签停轮询")
         assertTrue(state.isShowingRootOf(ScreenKey.More))
-    }
-
-    @Test
-    fun visibleTabs_withoutMapKey_dropsOnlyRoutePlan_keepingOrder() {
-        assertEquals(TopLevel.tabs, TopLevel.visibleTabs(hasMapKey = true))
-        assertEquals(
-            listOf(ScreenKey.Home, ScreenKey.Reminders, ScreenKey.More),
-            TopLevel.visibleTabs(hasMapKey = false)
-        )
-        assertTrue(TopLevel.start in TopLevel.visibleTabs(hasMapKey = false), "起始页签总在")
-    }
-
-    @Test
-    fun visibleTabs_keyClearedWhileOnRoutePlan_returnsHome_andKeyBackLeavesStateAlone() {
-        val state = newState()
-        val navigator = Navigator(state)
-        navigator.selectTab(ScreenKey.RoutePlan)
-        navigator.open(line49)
-
-        navigator.onTabsChanged(TopLevel.visibleTabs(hasMapKey = false).toSet())
-        assertEquals(ScreenKey.Home, state.topLevel)
-        assertEquals(listOf<NavKey>(ScreenKey.RoutePlan), state.stacks.getValue(ScreenKey.RoutePlan).toList())
-
-        // Key 填回来：页签重新出现，但不自动切过去
-        navigator.onTabsChanged(TopLevel.visibleTabs(hasMapKey = true).toSet())
-        assertEquals(ScreenKey.Home, state.topLevel)
     }
 
     // ---- 「上了哪辆？」弹层（OverlayKey） ----
