@@ -237,6 +237,74 @@ class ScheduledReminderReceiverTest {
     }
 
     @Test
+    fun testStartTrackingNow_whenStartFails_keepsNotificationForRetry() = runBlocking {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        installFakes(startResult = true)
+        val reminder = autoStartReminder("retry")
+        reminderRepository.saveReminder(reminder)
+        ScheduledReminderReceiver().handleReminderTrigger(app, reminder.id)
+        assertNotNull(postedReminderNotification(reminder.id))
+
+        // 点「开始追踪」仍启动失败：通知保留，方便再点
+        val refusing = installFakes(startResult = false)
+        ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
+        assertEquals(1, refusing.started.size)
+        assertNotNull(postedReminderNotification(reminder.id))
+
+        // 再点一次成功：通知关掉
+        val accepting = installFakes(startResult = true)
+        ScheduledReminderReceiver().handleStartTrackingNow(app, reminder.id)
+        assertEquals(1, accepting.started.size)
+        assertNull(postedReminderNotification(reminder.id))
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
+    @Test
+    fun testPeriodicOrphanedRouteReminder_doesNotReschedule_andDisablesItself() = runBlocking {
+        val delegate = com.trackr.core.testing.FakeReminderAlarms()
+        val scheduledCalls = mutableListOf<String>()
+        val fakeAlarms = object : com.trackr.core.domain.platform.ReminderAlarms by delegate {
+            override fun schedule(reminder: ScheduledReminder) {
+                scheduledCalls += reminder.id
+                delegate.schedule(reminder)
+            }
+        }
+        loadKoinModules(
+            module {
+                single<com.trackr.core.domain.platform.ReminderAlarms> { fakeAlarms }
+            }
+        )
+        val orphan = ScheduledReminder(
+            id = "rem-orphan-periodic",
+            enabled = true,
+            hour = 8,
+            minute = 0,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            cityId = "034",
+            cityName = "上海",
+            lineId = "L8",
+            lineName = "已删路线",
+            direction = 0,
+            endStopName = "8路",
+            targetStopId = "st_x",
+            targetStopName = "站点x",
+            targetOrder = 4,
+            routeGroupId = "deleted-route-id"
+        )
+        reminderRepository.saveReminder(orphan)
+        val callsAfterSave = scheduledCalls.size
+        assertNotNull(delegate.scheduled[orphan.id])
+
+        ScheduledReminderReceiver().handleReminderTrigger(app, orphan.id)
+
+        // 应被禁用并取消闹钟，且不再续排到新时刻、不发通知
+        assertFalse(reminderRepository.getReminderById(orphan.id)!!.enabled)
+        assertEquals(callsAfterSave, scheduledCalls.size)
+        assertNull(delegate.scheduled[orphan.id])
+        assertNull(postedReminderNotification(orphan.id))
+    }
+
+    @Test
     fun testWatchRouteReminder_autoStartsWatchTogether_andNotificationOpensRouteDetail() = runBlocking {
         val groupRepository: IRouteGroupRepository = GlobalContext.get().get()
         val watchRoute = WatchTogetherRoute.toRoute(

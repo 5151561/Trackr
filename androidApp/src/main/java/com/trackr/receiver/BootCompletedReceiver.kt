@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.platform.ReminderAlarms
+import com.trackr.data.repository.IRouteGroupRepository
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.di.AppScopeQualifier
 import com.trackr.util.ReminderAlarmScheduler
@@ -43,19 +45,32 @@ class BootCompletedReceiver : BroadcastReceiver(), KoinComponent {
             emptySet()
         }
 
-        reminderScheduler.rescheduleAll(reminders.filterNot { it.id in expiredIds })
+        val routeGroupRepository = getKoin().getOrNull<IRouteGroupRepository>()
+        val orphanedIds = if (routeGroupRepository != null) {
+            val existingRouteIds = routeGroupRepository.groups.value.mapTo(HashSet()) { it.id }
+            reminders.filter { reminder ->
+                reminder.enabled &&
+                    reminder.isRouteReminder &&
+                    reminder.routeGroupId !in existingRouteIds
+            }.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet()
+        }
 
-        if (expiredIds.isNotEmpty()) {
-            Log.i(TAG, "Disabling ${expiredIds.size} expired one-time reminder(s)")
+        orphanedIds.forEach { id -> reminderScheduler.cancel(id) }
+        val disabledIds = expiredIds + orphanedIds
+        reminderScheduler.rescheduleAll(reminders.filterNot { it.id in disabledIds })
+
+        if (disabledIds.isNotEmpty()) {
+            Log.i(TAG, "Disabling ${expiredIds.size} expired and ${orphanedIds.size} orphaned reminder(s)")
             val pendingResult = goAsync()
             // 使用应用级作用域在 IO 线程执行
             appScope.launch(Dispatchers.IO) {
                 try {
-                    expiredIds.forEach { id ->
-                        reminderRepository.toggleReminder(id, false)
+                    disabledIds.forEach { id ->
+                        suspendRunCatching { reminderRepository.toggleReminder(id, false) }
+                            .onFailure { Log.e(TAG, "Failed to disable reminder $id", it) }
                     }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to disable expired reminders", e)
                 } finally {
                     pendingResult?.finish()
                 }

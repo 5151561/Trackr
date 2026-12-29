@@ -108,6 +108,7 @@ internal class IosAppRuntime(val module: Module, val resolveFavorite: (String) -
                         val notifications = IosNotifications(mainScope, RoomReminderScheduleStateStore(db))
                         notifications.refreshAuthorization()
                         val reminders = DefaultScheduledReminderRepository.create(RoomReminderStore(db), notifications)
+                        favorites.onRouteRemoved = { routeId -> reminders.removeRemindersForRoute(routeId) }
                         notifications.onOneTimeConsumed = { id -> mainScope.launch { reminders.toggleReminder(id, false) } }
                         val announcer = withContext(Dispatchers.Main) { IosAnnouncer() }
                         val controller = ForegroundTrackingController(tracking, realtime, settings, location, mainScope,

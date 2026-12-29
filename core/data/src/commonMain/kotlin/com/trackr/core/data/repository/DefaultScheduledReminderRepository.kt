@@ -44,30 +44,48 @@ class DefaultScheduledReminderRepository private constructor(
             withContext(ioDispatcher) {
                 mutex.withLock {
                     check(_reminders.value == expected) { "定时提醒已变化，请重新确认恢复" }
-                    if (next == expected) return@withLock
-                    // 写盘成功后必须完成调度或补偿，避免页面退出留下半套闹钟。
-                    withContext(NonCancellable) {
-                        store.save(next)
-                        try {
-                            syncAlarms(expected, next)
-                        } catch (failure: Exception) {
-                            try {
-                                store.save(expected)
-                            } catch (rollback: Exception) {
-                                _reminders.value = next
-                                throw IllegalStateException("新提醒已保存，但系统调度和回滚失败，请在定时页逐项检查并重新启用", rollback)
-                            }
-                            try {
-                                syncAlarms(next, expected)
-                            } catch (rollback: Exception) {
-                                throw IllegalStateException("已还原旧提醒，但系统调度未完全恢复，请在定时页检查并重新启用", rollback)
-                            }
-                            throw IllegalStateException("系统调度失败，已还原旧提醒", failure)
-                        }
-                        _reminders.value = next
-                    }
+                    commitTransitionLocked(
+                        before = expected,
+                        after = next,
+                        permissionMessage = "请在系统设置中允许通知后再恢复提醒"
+                    )
                 }
             }
+        }
+    }
+
+    /** 在 [mutex] 内统一执行：校验上限与权限、写盘、同步系统闹钟，失败时回滚磁盘与闹钟。 */
+    private suspend fun commitTransitionLocked(
+        before: List<ScheduledReminder>,
+        after: List<ScheduledReminder>,
+        permissionMessage: String
+    ) {
+        if (after == before) return
+        validateLimit(after)
+        val previous = before.associateBy { it.id }
+        if (after.any { it.enabled && previous[it.id] != it }) {
+            check(alarms.requestPermission()) { permissionMessage }
+        }
+        // 写盘成功后必须完成调度或补偿，避免页面退出留下半套闹钟。
+        withContext(NonCancellable) {
+            store.save(after)
+            try {
+                syncAlarms(before, after)
+            } catch (failure: Exception) {
+                try {
+                    store.save(before)
+                } catch (rollback: Exception) {
+                    _reminders.value = after
+                    throw IllegalStateException("新提醒已保存，但系统调度和回滚失败，请在定时页逐项检查并重新启用", rollback)
+                }
+                try {
+                    syncAlarms(after, before)
+                } catch (rollback: Exception) {
+                    throw IllegalStateException("已还原旧提醒，但系统调度未完全恢复，请在定时页检查并重新启用", rollback)
+                }
+                throw IllegalStateException("系统调度失败，已还原旧提醒", failure)
+            }
+            _reminders.value = after
         }
     }
 
@@ -82,44 +100,46 @@ class DefaultScheduledReminderRepository private constructor(
     }
 
     override suspend fun saveReminder(reminder: ScheduledReminder) = withContext(ioDispatcher) {
-        val reminder = normalize(reminder)
+        val normalized = normalize(reminder)
         mutex.withLock {
-            if (reminder.enabled) check(alarms.requestPermission()) { "请在系统设置中允许通知后再保存提醒" }
-            val current = _reminders.value.toMutableList()
-            val index = current.indexOfFirst { it.id == reminder.id }
-            if (index >= 0) {
-                current[index] = reminder
+            val before = _reminders.value
+            val after = if (before.any { it.id == normalized.id }) {
+                before.map { if (it.id == normalized.id) normalized else it }
             } else {
-                current.add(reminder)
+                before + normalized
             }
-            persistReminders(current)
-            alarms.scheduleAndAwait(reminder)
+            commitTransitionLocked(before, after, "请在系统设置中允许通知后再保存提醒")
         }
     }
 
     override suspend fun deleteReminder(id: String) = withContext(ioDispatcher) {
         mutex.withLock {
-            val current = _reminders.value.filterNot { it.id == id }
-            persistReminders(current)
-            alarms.cancelAndAwait(id)
+            val before = _reminders.value
+            if (before.none { it.id == id }) return@withLock
+            val after = before.filterNot { it.id == id }
+            commitTransitionLocked(before, after, "请在系统设置中允许通知后再更新提醒")
         }
     }
 
     override suspend fun toggleReminder(id: String, enabled: Boolean) = withContext(ioDispatcher) {
         mutex.withLock {
-            if (enabled) check(alarms.requestPermission()) { "请在系统设置中允许通知后再开启提醒" }
-            val current = _reminders.value.map { reminder ->
+            val before = _reminders.value
+            val target = before.find { it.id == id } ?: return@withLock
+            if (target.enabled == enabled) return@withLock
+            val after = before.map { reminder ->
                 if (reminder.id == id) reminder.copy(enabled = enabled) else reminder
             }
-            persistReminders(current)
-            val updated = current.find { it.id == id }
-            if (updated != null) {
-                if (enabled) {
-                    alarms.scheduleAndAwait(updated)
-                } else {
-                    alarms.cancelAndAwait(id)
-                }
-            }
+            commitTransitionLocked(before, after, "请在系统设置中允许通知后再开启提醒")
+        }
+    }
+
+    override suspend fun removeRemindersForRoute(routeId: String): Int = withContext(ioDispatcher) {
+        mutex.withLock {
+            val before = _reminders.value
+            val after = before.filterNot { it.routeGroupId == routeId }
+            if (after.size == before.size) return@withLock 0
+            commitTransitionLocked(before, after, "请在系统设置中允许通知后再更新提醒")
+            before.size - after.size
         }
     }
 
@@ -133,12 +153,6 @@ class DefaultScheduledReminderRepository private constructor(
         require(list.sumOf { it.requestCount() } <= alarms.maxPendingRequests) {
             "提醒数量超过系统上限，请减少重复日期或关闭部分提醒"
         }
-    }
-
-    private suspend fun persistReminders(list: List<ScheduledReminder>) {
-        validateLimit(list)
-        store.save(list)
-        _reminders.value = list
     }
 
     companion object {

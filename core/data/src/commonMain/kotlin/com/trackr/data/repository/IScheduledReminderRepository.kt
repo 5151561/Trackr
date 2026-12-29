@@ -42,6 +42,11 @@ interface IScheduledReminderRepository {
     suspend fun toggleReminder(id: String, enabled: Boolean)
 
     /**
+     * 删除指定路线关联的所有定时提醒，返回删除数量
+     */
+    suspend fun removeRemindersForRoute(routeId: String): Int = 0
+
+    /**
      * 根据 ID 获取提醒对象
      */
     fun getReminderById(id: String): ScheduledReminder?

@@ -205,13 +205,19 @@ class DefaultFavoritesRepository private constructor(
         commit(next, FavoritesWrite(routes = next.routes, itemUpdates = listOf(record)))
     }
 
-    override suspend fun removeRoute(routeId: String) = locked {
-        if (state.routes.none { it.id == routeId }) return@locked
-        val next = rebuild(
-            routes = state.routes.filterNot { it.id == routeId },
-            items = state.items.filterNot { it.type == FavoriteItemType.ROUTE && it.refId == routeId }
-        )
-        commit(next, FavoritesWrite(routes = next.routes, items = next.items))
+    override suspend fun removeRoute(routeId: String) {
+        val removed = locked {
+            if (state.routes.none { it.id == routeId }) return@locked false
+            val next = rebuild(
+                routes = state.routes.filterNot { it.id == routeId },
+                items = state.items.filterNot { it.type == FavoriteItemType.ROUTE && it.refId == routeId }
+            )
+            commit(next, FavoritesWrite(routes = next.routes, items = next.items))
+            true
+        }
+        if (removed) {
+            onRouteRemoved?.invoke(routeId)
+        }
     }
 
     fun getRoute(routeId: String): TransitGroup? = _routes.value.find { it.id == routeId }
@@ -424,8 +430,7 @@ class DefaultFavoritesRepository private constructor(
                 stations = next.stations,
                 groups = next.groups,
                 items = next.items
-            ),
-            requirePersistence = true,
+            )
         )
         counts
     }
@@ -457,10 +462,10 @@ class DefaultFavoritesRepository private constructor(
     ): State = arrange(stops, routes, groups, items, stations)
 
     /**
-     * 写盘（等写完）再发新值。写失败时和旧版一样不让应用崩：记下错误（[onWriteError]），内存里照样换成新值，
-     * 下次改动整份写回时补上。备份恢复要求写入成功，失败时向调用方报错并保留原内存快照。
+     * 先持久化写盘（等待完成），成功后再更新 [itemsPersisted] 并发布新内存快照。
+     * 写盘失败时回调 [onWriteError]、保持原内存状态与 [itemsPersisted] 不变，并将异常向上抛出。
      */
-    private suspend fun commit(next: State, write: FavoritesWrite, requirePersistence: Boolean = false) {
+    private suspend fun commit(next: State, write: FavoritesWrite) {
         // 存储里还没有索引：这次连同整份索引一起写，之后才能只改几行
         val effective = if (itemsPersisted) write else write.copy(items = next.items, itemUpdates = emptyList())
         // 每次写都顺手记下「分组建过了」：删光分组后重启才知道那是删空的，而不是从没建过（见 create）
@@ -471,13 +476,16 @@ class DefaultFavoritesRepository private constructor(
             throw e
         } catch (e: Exception) {
             onWriteError(e)
-            if (requirePersistence) throw e
+            throw e
         }
         publish(next)
     }
 
     /** 写盘失败时的回调（默认什么都不做；Android 上接日志） */
     var onWriteError: (Exception) -> Unit = {}
+
+    /** 路线持久化删除成功后的回调（在 [mutex] 外调用，避免与提醒仓库产生锁顺序死锁） */
+    var onRouteRemoved: (suspend (String) -> Unit)? = null
 
     private fun publish(next: State) {
         state = next

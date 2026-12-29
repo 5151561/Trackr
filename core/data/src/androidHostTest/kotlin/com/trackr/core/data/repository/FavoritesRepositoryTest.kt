@@ -629,6 +629,117 @@ class FavoritesRepositoryTest {
         assertTrue(reopened.favoriteItems.value.isEmpty())
     }
 
+    // ---- 持久化失败（P1-2）与路线删除清理回调（P1-1） ----
+
+    private class ToggleableFailureStore(
+        private val delegate: com.trackr.core.data.local.FavoritesStore
+    ) : com.trackr.core.data.local.FavoritesStore {
+        var failWrites = false
+        val recordedWrites = mutableListOf<FavoritesWrite>()
+        override suspend fun load() = delegate.load()
+        override suspend fun write(write: FavoritesWrite) {
+            if (failWrites) throw IllegalStateException("disk full")
+            recordedWrites += write
+            delegate.write(write)
+        }
+    }
+
+    @Test
+    fun mutations_whenStoreWriteFails_throwKeepMemoryUnchangedAndInvokeOnWriteError() = runBlocking {
+        val delegate = RoomFavoritesStore(db)
+        val seedRepo = DefaultFavoritesRepository.create(delegate, ioDispatcher = Dispatchers.Unconfined, now = { NOW }, newId = { "g${++idCounter}" })
+        seedRepo.toggleFavorite(stop("a"))
+        seedRepo.saveRoute(route("r1"))
+        val existingGroup = seedRepo.createGroup("健身")
+
+        val failingStore = ToggleableFailureStore(delegate)
+        val errors = mutableListOf<Exception>()
+        val removedRoutes = mutableListOf<String>()
+        val repo = DefaultFavoritesRepository.create(
+            failingStore,
+            ioDispatcher = Dispatchers.Unconfined,
+            now = { NOW },
+            newId = { "g${++idCounter}" }
+        ).apply {
+            onWriteError = { errors += it }
+            onRouteRemoved = { removedRoutes += it }
+        }
+
+        val favoritesBefore = repo.favorites.value
+        val routesBefore = repo.routes.value
+        val groupsBefore = repo.favoriteGroups.value
+        val itemsBefore = repo.favoriteItems.value
+
+        failingStore.failWrites = true
+
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.toggleFavorite(stop("b")) }.exceptionOrNull() is IllegalStateException)
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.saveRoute(route("r2")) }.exceptionOrNull() is IllegalStateException)
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.removeRoute("r1") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.createGroup("新组") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.deleteGroup(existingGroup.id) }.exceptionOrNull() is IllegalStateException)
+
+        assertEquals(5, errors.size)
+        assertTrue(removedRoutes.isEmpty())
+        assertEquals(favoritesBefore, repo.favorites.value)
+        assertEquals(routesBefore, repo.routes.value)
+        assertEquals(groupsBefore, repo.favoriteGroups.value)
+        assertEquals(itemsBefore, repo.favoriteItems.value)
+    }
+
+    @Test
+    fun failedFirstWriteWithoutItems_keepsItemsPersistedFalse_soNextWriteIncludesFullIndex() = runBlocking {
+        // 旧数据：有车和路线，但还没有 favorite_item 索引行
+        RoomFavoritesStore(db).write(
+            FavoritesWrite(
+                stops = listOf(stop("a")),
+                routes = listOf(route("r1")),
+                groups = DefaultFavoritesRepository.DEFAULT_GROUPS,
+                markGroupsInitialized = true
+            )
+        )
+        assertTrue(db.favorites().getItems().isEmpty())
+
+        val failingStore = ToggleableFailureStore(RoomFavoritesStore(db))
+        val repo = DefaultFavoritesRepository.create(
+            failingStore,
+            ioDispatcher = Dispatchers.Unconfined,
+            now = { NOW },
+            newId = { "g${++idCounter}" }
+        )
+
+        failingStore.failWrites = true
+        assertTrue(com.trackr.core.domain.coroutines.suspendRunCatching { repo.toggleFavorite(stop("b")) }.exceptionOrNull() is IllegalStateException)
+        assertEquals(listOf("a"), repo.favorites.value.map { it.id })
+
+        // 恢复写盘后，下一次改动仍应写入完整索引（items != null）
+        failingStore.failWrites = false
+        assertTrue(repo.toggleFavorite(stop("c")))
+        val written = failingStore.recordedWrites.single()
+        assertEquals(
+            listOf(stopKey("c"), stopKey("a"), routeKey("r1")),
+            written.items?.map { it.key }
+        )
+    }
+
+    @Test
+    fun removeRoute_invokesOnRouteRemovedOnlyWhenRouteActuallyRemoved() = runBlocking {
+        val repo = seeded()
+        val removed = mutableListOf<String>()
+        repo.onRouteRemoved = { removed += it }
+
+        // 不存在的路线不触发回调
+        repo.removeRoute("missing-route")
+        assertTrue(removed.isEmpty())
+
+        // 实际删除路线触发一次回调
+        repo.removeRoute("r1")
+        assertEquals(listOf("r1"), removed)
+
+        // 重复删除不再触发回调
+        repo.removeRoute("r1")
+        assertEquals(listOf("r1"), removed)
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
     }

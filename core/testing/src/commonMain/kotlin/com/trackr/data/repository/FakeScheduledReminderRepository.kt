@@ -41,6 +41,16 @@ class FakeScheduledReminderRepository(
         }
     }
 
+    override suspend fun removeRemindersForRoute(routeId: String): Int {
+        var removed = 0
+        _reminders.update { list ->
+            val next = list.filterNot { it.routeGroupId == routeId }
+            removed = list.size - next.size
+            next
+        }
+        return removed
+    }
+
     override fun getReminderById(id: String): ScheduledReminder? {
         return _reminders.value.firstOrNull { it.id == id }
     }

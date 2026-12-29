@@ -106,4 +106,38 @@ class BootCompletedReceiverTest {
         val planned = scheduleState.get("ignored-once")
         assertTrue(planned!! < System.currentTimeMillis())
     }
+
+    @Test
+    fun testBootCompleted_cancelsAndDisablesOrphanedRouteReminder_keepsValidRouteReminder() = runBlocking {
+        val groupRepository: com.trackr.data.repository.IRouteGroupRepository = GlobalContext.get().get()
+        val validRoute = com.trackr.core.model.TransitGroup(
+            id = "valid-route-id",
+            name = "有效路线",
+            legs = listOf(
+                com.trackr.core.model.TransitLeg(
+                    legIndex = 0,
+                    fromStopName = "甲",
+                    toStopName = "乙",
+                    candidateLines = listOf(
+                        com.trackr.core.model.CandidateLine(cityId = "034", lineId = "L1", lineName = "1路")
+                    )
+                )
+            )
+        )
+        groupRepository.addGroup(validRoute)
+
+        val orphan = reminder("boot-orphan", setOf(1, 2, 3, 4, 5)).copy(routeGroupId = "deleted-route-id")
+        val valid = reminder("boot-valid", setOf(1, 2, 3, 4, 5)).copy(routeGroupId = validRoute.id)
+        reminderRepository.saveReminder(orphan)
+        reminderRepository.saveReminder(valid)
+        assertTrue(scheduleState.get("boot-orphan") != null)
+
+        receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        waitUntil { reminderRepository.getReminderById("boot-orphan")?.enabled == false }
+        assertFalse(reminderRepository.getReminderById("boot-orphan")!!.enabled)
+        assertTrue(scheduleState.get("boot-orphan") == null)
+        assertTrue(reminderRepository.getReminderById("boot-valid")!!.enabled)
+        assertTrue(scheduleState.get("boot-valid")!! > System.currentTimeMillis())
+    }
 }

@@ -14,6 +14,7 @@ import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.data.repository.WatchTogetherPoller
 import com.trackr.core.domain.arrival.ArrivalRules
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.domain.platform.ReminderAlarms
 import com.trackr.core.domain.platform.TrackingController
 import com.trackr.core.domain.tracking.ScheduledReminderEndTime
@@ -85,20 +86,29 @@ class ScheduledReminderReceiver : BroadcastReceiver(), KoinComponent {
         val reminder = reminderRepository.getReminderById(reminderId) ?: return
         if (!reminder.enabled) return
 
-        // 1. 处理下一次调度
+        // 1. 路线 / 一起等定时提醒：先查找对应路线（已被删除时不再续排，改为禁用并取消闹钟）
+        val routeGroup = if (reminder.isRouteReminder) {
+            val group = groupRepository.getGroupById(reminder.routeGroupId!!)
+            if (group == null) {
+                suspendRunCatching { reminderRepository.toggleReminder(reminder.id, false) }
+                    .onFailure {
+                        Log.w(TAG, "Failed to disable orphaned route reminder ${reminder.id}", it)
+                        reminderScheduler.cancel(reminder.id)
+                    }
+                return
+            }
+            group
+        } else {
+            null
+        }
+
+        // 2. 处理下一次调度
         if (reminder.isOneTime) {
             // 一次性提醒触发后置为未启用
             reminderRepository.toggleReminder(reminder.id, false)
         } else {
             // 周期性提醒重新安排下一个周期
             reminderScheduler.schedule(reminder)
-        }
-
-        // 2. 路线 / 一起等定时提醒：先查找对应路线（已被删除时静默跳过）
-        val routeGroup = if (reminder.isRouteReminder) {
-            groupRepository.getGroupById(reminder.routeGroupId!!) ?: return
-        } else {
-            null
         }
 
         // 3. 如果配置了到点自动追踪，仅在精确闹钟（享有后台启动前台服务豁免）触发时直接拉起前台服务；

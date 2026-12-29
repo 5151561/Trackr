@@ -141,7 +141,14 @@ val appModule: Module = module {
         )
     }
     // 收藏合一：唯一一份，RouteGroupRepository 也转调它
-    single<DefaultFavoritesRepository> { RouteGroupRepository.openFavorites(get<FavoritesStore>()) }
+    single<DefaultFavoritesRepository> {
+        RouteGroupRepository.openFavorites(get<FavoritesStore>()).apply {
+            val koin = getKoin()
+            onRouteRemoved = { routeId ->
+                koin.get<IScheduledReminderRepository>().removeRemindersForRoute(routeId)
+            }
+        }
+    }
     single<FavoritesRepository> { get<DefaultFavoritesRepository>() }
     single<RealtimeRepository> {
         DefaultRealtimeRepository(
