@@ -49,23 +49,18 @@ internal fun LineDashboard(
             eta = model.eta,
             headline = model.headline,
             detail = model.detail,
-            stopsAway = model.stopsAway,
+            stopsAwayLabel = model.stopsAwayLabel,
             stopName = model.stopName,
             plateDistance = model.plateDistance,
-            nextMinutes = model.nextMinutes,
-            liveBusCount = model.liveBusCount,
+            nextChips = model.nextChips,
+            canOpenBusList = model.canOpenBusList,
+            allBusesLabel = model.allBusesLabel,
             onToggle = model.onToggle,
             onPickStop = model.onPickStop,
             onOpenBusList = model.onOpenBusList,
         )
         TrackrExpandableSection(expanded = !model.collapsed, label = "line_dashboard_metrics") {
-            LineDashboardMetaPill(
-                hoursText = model.hoursText,
-                fareText = model.fareText,
-                stopCountLabel = model.stopCountLabel,
-                timetableLabel = model.timetableLabel,
-                onOpenTimetable = model.onOpenTimetable,
-            )
+            LineDashboardMetaPill(meta = model.meta)
         }
     }
 }
@@ -79,11 +74,12 @@ private fun LineDashboardHeroTile(
     eta: String,
     headline: String,
     detail: String,
-    stopsAway: Int?,
+    stopsAwayLabel: String?,
     stopName: String,
     plateDistance: String,
-    nextMinutes: List<Int>,
-    liveBusCount: Int,
+    nextChips: List<String>,
+    canOpenBusList: Boolean,
+    allBusesLabel: String,
     onToggle: () -> Unit,
     onPickStop: () -> Unit,
     onOpenBusList: () -> Unit,
@@ -119,11 +115,11 @@ private fun LineDashboardHeroTile(
                     }
                     Column(Modifier.weight(1f).clickable(onClick = onPickStop), horizontalAlignment = Alignment.End) {
                         DashTitle(stopName)
-                        if (stopsAway == null) {
+                        if (stopsAwayLabel == null) {
                             Text(detail, fontSize = 11.sp, lineHeight = 15.sp, color = muted)
                         } else {
                             InstrumentLabel(
-                                text = if (stopsAway == 1) "1 STOP AWAY" else "$stopsAway STOPS AWAY",
+                                text = stopsAwayLabel,
                                 modifier = Modifier.padding(top = 4.dp),
                                 color = muted,
                                 size = 11,
@@ -132,7 +128,7 @@ private fun LineDashboardHeroTile(
                     }
                 }
                 TrackrExpandableSection(
-                    expanded = liveBusCount > 0,
+                    expanded = canOpenBusList,
                     label = "line_dashboard_hero_footer",
                 ) {
                     Column {
@@ -144,16 +140,16 @@ private fun LineDashboardHeroTile(
                                 Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                nextMinutes.forEachIndexed { i, minutes ->
+                                nextChips.forEach { chipLabel ->
                                     DashChip(
-                                        label = if (i == 0) "NEXT ${minutes}M" else "${minutes}M",
+                                        label = chipLabel,
                                         background = chipBg,
                                         ink = muted,
                                     )
                                 }
                             }
                             InstrumentLabel(
-                                text = "ALL $liveBusCount BUSES →",
+                                text = allBusesLabel,
                                 modifier = Modifier.clickable(onClick = onOpenBusList).padding(vertical = 5.dp),
                                 color = ink,
                                 size = 11,
@@ -166,14 +162,10 @@ private fun LineDashboardHeroTile(
     }
 }
 
-/** 静态运营信息单行胶囊（运营时间 · 票价 · 站数 + 时刻表入口）：仅依赖基础类型参数，实时车辆轮询时完整跳过重组。 */
+/** 静态运营信息单行胶囊（运营时间 · 票价 · 站数 + 时刻表入口）：仅依赖稳定 [LineMetaModel]，实时车辆轮询时完整跳过重组。 */
 @Composable
 private fun LineDashboardMetaPill(
-    hoursText: String,
-    fareText: String,
-    stopCountLabel: String,
-    timetableLabel: String,
-    onOpenTimetable: () -> Unit,
+    meta: LineMetaModel,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -182,7 +174,7 @@ private fun LineDashboardMetaPill(
             .heightIn(min = 40.dp)
             .clip(CircleShape)
             .background(colors.surface)
-            .clickable(onClick = onOpenTimetable)
+            .clickable(onClick = meta.onOpenTimetable)
             .testTag("line_meta_pill")
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -193,20 +185,20 @@ private fun LineDashboardMetaPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            InstrumentLabel(hoursText, color = colors.onSurface, size = 11)
+            InstrumentLabel(meta.bentoHoursText, color = colors.onSurface, size = 11)
             InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
-            InstrumentLabel(fareText, color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel(meta.bentoFareText, color = colors.onSurfaceVariant, size = 11)
             InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
-            InstrumentLabel(stopCountLabel, color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel(meta.bentoStopCountLabel, color = colors.onSurfaceVariant, size = 11)
         }
-        InstrumentLabel(timetableLabel, color = colors.onSurfaceVariant, size = 10)
+        InstrumentLabel(meta.bentoTimetableLabel, color = colors.onSurfaceVariant, size = 10)
     }
 }
 
 @Composable
-internal fun TimelineLabel(horizontal: Boolean) {
+internal fun TimelineLabel(label: String) {
     InstrumentLabel(
-        text = if (horizontal) "ROUTE TIMELINE · HORIZONTAL" else "ROUTE TIMELINE · VERTICAL",
+        text = label,
         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
         size = 11,
     )

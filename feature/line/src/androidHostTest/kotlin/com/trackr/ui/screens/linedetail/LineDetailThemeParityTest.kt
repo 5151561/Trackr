@@ -3,6 +3,7 @@ package com.trackr.ui.screens.linedetail
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -501,5 +502,272 @@ class LineDetailThemeParityTest {
             assertEquals("Mismatch in ${entry.name}", expectedEvents, currentEvents.toList())
         }
         assertTrue(profiles.size == 4)
+    }
+
+    @Test
+    fun topBarAndLinePanelMix_keepsSingleTimetableEntryAndLineMetadata() {
+        data class TopBarLinePanelCombo(
+            val name: String,
+            val profile: UxProfile,
+            val linePanelStyle: ComponentStyle,
+        )
+
+        val combos = listOf(
+            TopBarLinePanelCombo(
+                name = "ClassicTopBar+ClassicLinePanel",
+                profile = UxProfile(
+                    baseStyle = VisualStyle.Material,
+                    components = mapOf(
+                        ComponentSlot.TopBar to ComponentStyle.Classic,
+                        ComponentSlot.LinePanel to ComponentStyle.Classic,
+                    ),
+                ),
+                linePanelStyle = ComponentStyle.Classic,
+            ),
+            TopBarLinePanelCombo(
+                name = "ClassicTopBar+BentoLinePanel",
+                profile = UxProfile(
+                    baseStyle = VisualStyle.Material,
+                    components = mapOf(
+                        ComponentSlot.TopBar to ComponentStyle.Classic,
+                        ComponentSlot.LinePanel to ComponentStyle.Bento,
+                    ),
+                ),
+                linePanelStyle = ComponentStyle.Bento,
+            ),
+            TopBarLinePanelCombo(
+                name = "BentoTopBar+ClassicLinePanel",
+                profile = UxProfile(
+                    baseStyle = VisualStyle.Nothing,
+                    components = mapOf(
+                        ComponentSlot.TopBar to ComponentStyle.Bento,
+                        ComponentSlot.LinePanel to ComponentStyle.Classic,
+                    ),
+                ),
+                linePanelStyle = ComponentStyle.Classic,
+            ),
+            TopBarLinePanelCombo(
+                name = "BentoTopBar+BentoLinePanel",
+                profile = UxProfile(
+                    baseStyle = VisualStyle.Nothing,
+                    components = mapOf(
+                        ComponentSlot.TopBar to ComponentStyle.Bento,
+                        ComponentSlot.LinePanel to ComponentStyle.Bento,
+                    ),
+                ),
+                linePanelStyle = ComponentStyle.Bento,
+            ),
+        )
+
+        val bus = LiveBus(busId = "bus_meta_1", plateOrFleetNo = "粤B40001", order = 3, etaSeconds = 300)
+        val state = baseState(live = LineLive(listOf(bus), updatedAtMillis = localTimeMillis(20, 30)))
+        var activeProfile by mutableStateOf(combos.first().profile)
+        val events = mutableListOf<LineDetailEvent>()
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = activeProfile, reducedMotion = true) {
+                LineDetailScreen(state = state, onEvent = { events += it })
+            }
+        }
+
+        for (combo in combos) {
+            events.clear()
+            composeTestRule.runOnIdle { activeProfile = combo.profile }
+
+            val timetableNodes = composeTestRule.onAllNodesWithText("时刻表", substring = true)
+            assertEquals("Expected exact 1 timetable entry in ${combo.name}", 1, timetableNodes.fetchSemanticsNodes().size)
+
+            if (combo.linePanelStyle == ComponentStyle.Bento) {
+                composeTestRule.onNodeWithTag("line_meta_pill").assertIsDisplayed()
+                composeTestRule.onNodeWithText("19:10–22:45").assertIsDisplayed()
+                composeTestRule.onNodeWithText("¥2").assertIsDisplayed()
+                composeTestRule.onNodeWithText("7 站").assertIsDisplayed()
+                composeTestRule.onNodeWithText("时刻表 →").assertIsDisplayed()
+            } else {
+                composeTestRule.onNodeWithTag("line_meta_pill").assertDoesNotExist()
+                composeTestRule.onNodeWithText("起点 → 终点").assertIsDisplayed()
+                composeTestRule.onNodeWithText("运营 19:10–22:45 · 票价 2元 · 共 7 站").assertIsDisplayed()
+                composeTestRule.onNodeWithText("时刻表 ›").assertIsDisplayed()
+            }
+
+            timetableNodes.onFirst().performClick()
+            assertEquals("Expected exact 1 OpenTimetable in ${combo.name}", listOf(LineDetailEvent.OpenTimetable), events.toList())
+        }
+        assertEquals(4, combos.size)
+    }
+
+    @Test
+    fun emptyAndNonEmptyBusList_matchActionCapabilityAcrossLinePanels() {
+        val bus1 = LiveBus(busId = "bus_cap_1", plateOrFleetNo = "粤B50001", order = 3, etaSeconds = 240)
+        val bus2 = LiveBus(busId = "bus_cap_2", plateOrFleetNo = "粤B50002", order = 1, etaSeconds = 600)
+        val emptyLive = LineLive(emptyList(), updatedAtMillis = localTimeMillis(20, 30))
+        val populatedLive = LineLive(listOf(bus1, bus2), updatedAtMillis = localTimeMillis(20, 30))
+
+        var activeProfile by mutableStateOf(profiles.first().profile)
+        var activeState by mutableStateOf(baseState(live = emptyLive))
+        val events = mutableListOf<LineDetailEvent>()
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = activeProfile, reducedMotion = true) {
+                LineDetailScreen(state = activeState, onEvent = { events += it })
+            }
+        }
+
+        for (entry in profiles) {
+            events.clear()
+            composeTestRule.runOnIdle {
+                activeProfile = entry.profile
+                activeState = baseState(live = emptyLive)
+            }
+
+            if (entry.usesDashboardPanel) {
+                composeTestRule.onNodeWithText("ALL 0 BUSES →").assertDoesNotExist()
+                assertEquals(
+                    "Bento should hide bus list button when empty in ${entry.name}",
+                    0,
+                    composeTestRule.onAllNodesWithText("BUSES", substring = true).fetchSemanticsNodes().size,
+                )
+            } else {
+                composeTestRule.onNodeWithText("全线暂无在途车辆")
+                    .assertIsDisplayed()
+                    .assertHasNoClickAction()
+                    .performClick()
+            }
+            assertEquals("Empty bus list must not dispatch OpenBusList in ${entry.name}", emptyList<LineDetailEvent>(), events.toList())
+
+            events.clear()
+            composeTestRule.runOnIdle {
+                activeState = baseState(live = populatedLive)
+            }
+            if (entry.usesDashboardPanel) {
+                composeTestRule.onNodeWithText("ALL 2 BUSES →").assertIsDisplayed().performClick()
+            } else {
+                composeTestRule.onNodeWithText("全线 2 辆车在途 · 查看").assertIsDisplayed().performClick()
+            }
+            assertEquals("Non-empty bus list must dispatch OpenBusList once in ${entry.name}", listOf(LineDetailEvent.OpenBusList), events.toList())
+        }
+        assertEquals(4, profiles.size)
+    }
+
+    @Test
+    fun independentThreeSlotMix_keepsAllActionsOnceWithIdenticalEvents() {
+        data class ThreeSlotCombo(
+            val name: String,
+            val profile: UxProfile,
+            val linePanel: ComponentStyle,
+            val actionBar: ComponentStyle,
+        )
+
+        val styles = listOf(ComponentStyle.Classic, ComponentStyle.Bento)
+        val combos = buildList {
+            for (topBar in styles) {
+                for (linePanel in styles) {
+                    for (actionBar in styles) {
+                        val base = if (topBar == ComponentStyle.Bento) VisualStyle.Nothing else VisualStyle.Material
+                        add(
+                            ThreeSlotCombo(
+                                name = "TopBar=$topBar/LinePanel=$linePanel/ActionBar=$actionBar",
+                                profile = UxProfile(
+                                    baseStyle = base,
+                                    components = mapOf(
+                                        ComponentSlot.TopBar to topBar,
+                                        ComponentSlot.LinePanel to linePanel,
+                                        ComponentSlot.ActionBar to actionBar,
+                                    ),
+                                ),
+                                linePanel = linePanel,
+                                actionBar = actionBar,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val bus1 = LiveBus(busId = "bus_3slot_1", plateOrFleetNo = "粤B60001", order = 3, etaSeconds = 240)
+        val bus2 = LiveBus(busId = "bus_3slot_2", plateOrFleetNo = "粤B60002", order = 1, etaSeconds = 600)
+        val populatedLive = LineLive(listOf(bus1, bus2), updatedAtMillis = localTimeMillis(20, 30))
+
+        var activeProfile by mutableStateOf(combos.first().profile)
+        var activeState by mutableStateOf(baseState(live = populatedLive))
+        val events = mutableListOf<LineDetailEvent>()
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = activeProfile, reducedMotion = true) {
+                LineDetailScreen(state = activeState, onEvent = { events += it })
+            }
+        }
+
+        val expectedIdleEvents = listOf(
+            LineDetailEvent.Back,
+            LineDetailEvent.OpenReminder,
+            LineDetailEvent.ToggleFavorite,
+            LineDetailEvent.OpenTimetable,
+            LineDetailEvent.ToggleTracking,
+            LineDetailEvent.SwitchDirection,
+            LineDetailEvent.OpenTransitCode,
+            LineDetailEvent.OpenBusList,
+        )
+
+        for (combo in combos) {
+            events.clear()
+            composeTestRule.runOnIdle {
+                activeProfile = combo.profile
+                activeState = baseState(live = populatedLive)
+            }
+
+            val backNodes = composeTestRule.onAllNodesWithContentDescription("返回")
+            assertEquals("Back count in ${combo.name}", 1, backNodes.fetchSemanticsNodes().size)
+            backNodes.onFirst().performClick()
+
+            val reminderNodes = composeTestRule.onAllNodesWithContentDescription("定时提醒")
+            assertEquals("Reminder count in ${combo.name}", 1, reminderNodes.fetchSemanticsNodes().size)
+            reminderNodes.onFirst().performClick()
+
+            val favoriteNodes = composeTestRule.onAllNodesWithContentDescription("收藏")
+            assertEquals("Favorite count in ${combo.name}", 1, favoriteNodes.fetchSemanticsNodes().size)
+            favoriteNodes.onFirst().performClick()
+
+            val timetableNodes = composeTestRule.onAllNodesWithText("时刻表", substring = true)
+            assertEquals("Timetable count in ${combo.name}", 1, timetableNodes.fetchSemanticsNodes().size)
+            timetableNodes.onFirst().performClick()
+
+            val trackLabel = if (combo.actionBar == ComponentStyle.Bento) "追踪" else "追踪这班车"
+            val trackNodes = composeTestRule.onAllNodesWithText(trackLabel)
+            assertEquals("Track button count in ${combo.name}", 1, trackNodes.fetchSemanticsNodes().size)
+            trackNodes.onFirst().performClick()
+
+            val switchNodes = composeTestRule.onAllNodesWithContentDescription("换向")
+            assertEquals("Switch direction count in ${combo.name}", 1, switchNodes.fetchSemanticsNodes().size)
+            switchNodes.onFirst().performClick()
+
+            val transitCodeNodes = composeTestRule.onAllNodesWithContentDescription("乘车码")
+            assertEquals("Transit code count in ${combo.name}", 1, transitCodeNodes.fetchSemanticsNodes().size)
+            transitCodeNodes.onFirst().performClick()
+
+            val busListLabel = if (combo.linePanel == ComponentStyle.Bento) "ALL 2 BUSES →" else "全线 2 辆车在途 · 查看"
+            val busListNodes = composeTestRule.onAllNodesWithText(busListLabel)
+            assertEquals("Bus list count in ${combo.name}", 1, busListNodes.fetchSemanticsNodes().size)
+            busListNodes.onFirst().performClick()
+
+            assertEquals("Idle action events mismatch in ${combo.name}", expectedIdleEvents, events.toList())
+
+            events.clear()
+            composeTestRule.runOnIdle {
+                activeState = baseState(
+                    live = populatedLive,
+                    trackingSession = TrackingSessionState(
+                        isActive = true,
+                        lineId = eveningLine.lineId,
+                        targetOrder = stops[4].order,
+                    ),
+                )
+            }
+            val stopTrackingNodes = composeTestRule.onAllNodesWithText("结束追踪")
+            assertEquals("Stop tracking count in ${combo.name}", 1, stopTrackingNodes.fetchSemanticsNodes().size)
+            stopTrackingNodes.onFirst().performClick()
+            assertEquals("Stop tracking event mismatch in ${combo.name}", listOf(LineDetailEvent.ToggleTracking), events.toList())
+        }
+        assertEquals(8, combos.size)
     }
 }

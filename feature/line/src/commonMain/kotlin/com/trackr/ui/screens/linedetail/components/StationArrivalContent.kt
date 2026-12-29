@@ -55,10 +55,8 @@ import com.trackr.core.model.BusStop
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.feature.line.resources.Res as LineRes
-import com.trackr.feature.line.resources.line_station_buses_on_line
 import com.trackr.feature.line.resources.line_station_collapse_card
 import com.trackr.feature.line.resources.line_station_expand_card
-import com.trackr.feature.line.resources.line_station_no_buses
 import com.trackr.feature.line.resources.line_station_order
 import com.trackr.feature.line.resources.line_station_tracking
 import com.trackr.ui.components.common.arrivalToneColor
@@ -268,11 +266,20 @@ internal fun StationArrivalContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = model.onOpenBusList) {
+            if (model.canOpenBusList) {
+                TextButton(onClick = model.onOpenBusList) {
+                    Text(
+                        text = model.classicBusListLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else {
                 Text(
-                    text = if (model.busCount > 0) stringResource(LineRes.string.line_station_buses_on_line, model.busCount) else stringResource(LineRes.string.line_station_no_buses),
+                    text = model.classicBusListLabel,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
         }

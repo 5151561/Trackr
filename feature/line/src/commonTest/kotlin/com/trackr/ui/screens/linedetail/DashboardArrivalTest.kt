@@ -24,19 +24,19 @@ class DashboardArrivalTest {
     fun defaultRunningWithoutBusesDistinguishesFirstAndLastDepartures() {
         val early = dashboardArrival(evening, empty, 5, LocalTime(16, 23))
         assertFalse(early.isLive)
-        assertEquals("非运营时段", early.label)
+        assertEquals(DashboardArrivalStatus.OffHours, early.status)
         assertIs<ArrivalState.NotStarted>(early.arrival)
         assertEquals(stationArrivalState(evening, empty, 5, LocalTime(16, 23)), early.arrival)
 
         val late = dashboardArrival(evening, empty, 5, LocalTime(22, 46))
         assertFalse(late.isLive)
-        assertEquals("非运营时段", late.label)
+        assertEquals(DashboardArrivalStatus.OffHours, late.status)
         assertIs<ArrivalState.Ended>(late.arrival)
         assertEquals(stationArrivalState(evening, empty, 5, LocalTime(22, 46)), late.arrival)
 
         val between = dashboardArrival(evening, empty, 5, LocalTime(20, 30))
         assertFalse(between.isLive)
-        assertEquals("到站信息", between.label)
+        assertEquals(DashboardArrivalStatus.ArrivalInfo, between.status)
         assertIs<ArrivalState.NoService>(between.arrival)
         assertEquals(stationArrivalState(evening, empty, 5, LocalTime(20, 30)), between.arrival)
     }
@@ -47,18 +47,18 @@ class DashboardArrivalTest {
         for (time in listOf(LocalTime(19, 10), LocalTime(23, 59), LocalTime(0, 1), LocalTime(1, 15, 59))) {
             val result = dashboardArrival(night, approaching, 5, time)
             assertTrue(result.isLive)
-            assertEquals("到站信息", result.label)
+            assertEquals(DashboardArrivalStatus.ArrivalInfo, result.status)
             assertEquals(stationArrivalState(night, approaching, 5, time), result.arrival)
         }
         val late = dashboardArrival(night, approaching, 5, LocalTime(1, 16))
         assertFalse(late.isLive)
-        assertEquals("车辆信息", late.label)
+        assertEquals(DashboardArrivalStatus.BusInfo, late.status)
         assertIs<ArrivalState.OnTheWay>(late.arrival)
         assertEquals(stationArrivalState(night, approaching, 5, LocalTime(1, 16)), late.arrival)
 
         val daytimeEmpty = dashboardArrival(night, empty, 5, LocalTime(12, 0))
         assertFalse(daytimeEmpty.isLive)
-        assertEquals("非运营时段", daytimeEmpty.label)
+        assertEquals(DashboardArrivalStatus.OffHours, daytimeEmpty.status)
         assertIs<ArrivalState.NotStarted>(daytimeEmpty.arrival)
         assertEquals(stationArrivalState(night, empty, 5, LocalTime(12, 0)), daytimeEmpty.arrival)
     }
@@ -68,13 +68,13 @@ class DashboardArrivalTest {
         val time = LocalTime(20, 0)
         val loading = dashboardArrival(evening, null, 5, time)
         assertFalse(loading.isLive)
-        assertEquals("正在更新", loading.label)
+        assertEquals(DashboardArrivalStatus.Updating, loading.status)
         assertEquals(stationArrivalState(evening, null, 5, time), loading.arrival)
 
         for (status in LineOperatingState.entries.filterNot { it == LineOperatingState.RUNNING }) {
             val res = dashboardArrival(evening, approaching.copy(operatingState = status), 5, time)
             assertFalse(res.isLive)
-            assertEquals(status.defaultLabel, res.label)
+            assertEquals(DashboardArrivalStatus.OperatingState(status), res.status)
             assertEquals(stationArrivalState(evening, approaching.copy(operatingState = status), 5, time), res.arrival)
         }
         assertTrue(dashboardArrival(evening, approaching, 5, time).isLive)

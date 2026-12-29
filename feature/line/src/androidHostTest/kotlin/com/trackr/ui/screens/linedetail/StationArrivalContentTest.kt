@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -349,6 +350,24 @@ class StationArrivalContentTest {
         composeTestRule.onNodeWithTag(StationArrivalTags.PICK_STOP).performClick()
         assertEquals(1, openedList)
         assertTrue(picked >= 1)
+    }
+
+    @Test
+    fun emptyBusList_showsStatusTextWithoutOpeningBusList() {
+        var openedList = 0
+        val detail = BusLineDetail(
+            line = lineDirection,
+            stops = stops,
+            buses = emptyList(),
+            operatingState = LineOperatingState.RUNNING
+        )
+        setContent(detail, stops[1], onOpenBusList = { openedList++ })
+
+        composeTestRule.onNodeWithText("全线暂无在途车辆")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+            .performClick()
+        assertEquals(0, openedList)
     }
 
     @Test

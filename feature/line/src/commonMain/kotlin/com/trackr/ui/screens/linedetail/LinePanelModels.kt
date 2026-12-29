@@ -1,6 +1,7 @@
 package com.trackr.ui.screens.linedetail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.action_back
@@ -14,9 +15,27 @@ import com.trackr.core.model.LiveBus
 import com.trackr.core.model.sanitizePlateOrFleetNo
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_arrived
+import com.trackr.feature.line.resources.line_dashboard_all_buses
+import com.trackr.feature.line.resources.line_dashboard_eta_min
+import com.trackr.feature.line.resources.line_dashboard_eta_now
+import com.trackr.feature.line.resources.line_dashboard_live_arrival
+import com.trackr.feature.line.resources.line_dashboard_next_chip
+import com.trackr.feature.line.resources.line_dashboard_next_chip_first
+import com.trackr.feature.line.resources.line_dashboard_status_arrival_info
+import com.trackr.feature.line.resources.line_dashboard_status_bus_info
+import com.trackr.feature.line.resources.line_dashboard_status_off_hours
+import com.trackr.feature.line.resources.line_dashboard_status_updating
+import com.trackr.feature.line.resources.line_dashboard_stop_away_one
+import com.trackr.feature.line.resources.line_dashboard_stops_away
 import com.trackr.feature.line.resources.line_dashboard_stops_count
+import com.trackr.feature.line.resources.line_dashboard_timeline_horizontal
+import com.trackr.feature.line.resources.line_dashboard_timeline_vertical
 import com.trackr.feature.line.resources.line_dashboard_timetable_arrow
 import com.trackr.feature.line.resources.line_dashboard_update_failed
+import com.trackr.feature.line.resources.line_detail_fare
+import com.trackr.feature.line.resources.line_detail_hours
+import com.trackr.feature.line.resources.line_detail_stop_count
+import com.trackr.feature.line.resources.line_detail_timetable
 import com.trackr.feature.line.resources.line_distance_to_station
 import com.trackr.feature.line.resources.line_distance_to_wait_station
 import com.trackr.feature.line.resources.line_follow_approaching
@@ -61,6 +80,8 @@ import com.trackr.feature.line.resources.line_list_passed_stop
 import com.trackr.feature.line.resources.line_list_title
 import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.feature.line.resources.line_rail_back_short
+import com.trackr.feature.line.resources.line_station_buses_on_line
+import com.trackr.feature.line.resources.line_station_no_buses
 import com.trackr.feature.line.resources.line_station_pick_stop
 import com.trackr.ui.screens.linedetail.components.FollowTrackAction
 import com.trackr.ui.screens.linedetail.components.busFacts
@@ -437,8 +458,60 @@ internal fun rememberBusFollowPanelModel(
 }
 
 /**
+ * 线路静态运营信息与时刻表入口纯展示模型（Classic `DirectionHeader` 与 Bento `LineDashboardMetaPill` 共用）。
+ * 仅依赖静态线路数据与稳定回调，实时车辆轮询时保持相等以便跳过重组。
+ */
+@Immutable
+internal data class LineMetaModel(
+    val directionText: String,
+    val classicMetaText: String,
+    val classicTimetableLabel: String,
+    val bentoHoursText: String,
+    val bentoFareText: String,
+    val bentoStopCountLabel: String,
+    val bentoTimetableLabel: String,
+    val onOpenTimetable: () -> Unit,
+)
+
+@Composable
+internal fun rememberLineMetaModel(
+    static: LineStatic,
+    onOpenTimetable: () -> Unit,
+): LineMetaModel {
+    val line = static.line
+    val directionText = "${line.startStop} → ${line.endStop}"
+    val classicMetaText = listOfNotNull(
+        stringResource(LineRes.string.line_detail_hours, line.firstTime.ifEmpty { "—" }, line.lastTime.ifEmpty { "—" }),
+        line.price.takeIf { it.isNotEmpty() }?.let { stringResource(LineRes.string.line_detail_fare, it) },
+        stringResource(LineRes.string.line_detail_stop_count, static.stops.size),
+    ).joinToString(" · ")
+    val classicTimetableLabel = stringResource(LineRes.string.line_detail_timetable)
+    val bentoHoursText = remember(line.firstTime, line.lastTime) {
+        "${ArrivalText.clockText(line.firstTime).ifBlank { "—" }}–${ArrivalText.clockText(line.lastTime).ifBlank { "—" }}"
+    }
+    val bentoFareText = remember(line.price) {
+        line.price.removeSuffix("元").let {
+            if (it.split('~', '～', '-', '–').all { part -> part.trim().toDoubleOrNull() != null }) "¥$it" else it.ifBlank { "—" }
+        }
+    }
+    val bentoStopCountLabel = stringResource(LineRes.string.line_dashboard_stops_count, static.stops.size)
+    val bentoTimetableLabel = stringResource(LineRes.string.line_dashboard_timetable_arrow)
+
+    return LineMetaModel(
+        directionText = directionText,
+        classicMetaText = classicMetaText,
+        classicTimetableLabel = classicTimetableLabel,
+        bentoHoursText = bentoHoursText,
+        bentoFareText = bentoFareText,
+        bentoStopCountLabel = bentoStopCountLabel,
+        bentoTimetableLabel = bentoTimetableLabel,
+        onOpenTimetable = onOpenTimetable,
+    )
+}
+
+/**
  * 站点到站统一纯展示模型（Classic `StationArrivalContent` 与 Bento `LineDashboard` 共用同一份
- * [ArrivalState]、[ArrivalDisplay]、最近车辆和回调）。
+ * [ArrivalState]、[ArrivalDisplay]、最近车辆、全线列表可用态与回调）。
  */
 internal data class StationArrivalModel(
     val stopName: String,
@@ -454,6 +527,8 @@ internal data class StationArrivalModel(
     val busFacts: List<String>,
     val followingText: String?,
     val busCount: Int,
+    val canOpenBusList: Boolean,
+    val classicBusListLabel: String,
     val onPickStop: () -> Unit,
     val onOpenBusList: () -> Unit,
     val onToggleCollapsed: (() -> Unit)?,
@@ -472,6 +547,7 @@ internal fun rememberStationArrivalModel(
 ): StationArrivalModel {
     val currentOrder = selectedStop?.order ?: 1
     val buses = live?.buses.orEmpty()
+    val canOpenBusList = buses.isNotEmpty()
     val approachingBuses = remember(buses, currentOrder) {
         val remaining = buses.toMutableList()
         buildList {
@@ -499,6 +575,11 @@ internal fun rememberStationArrivalModel(
         }
     }
     val stopName = selectedStop?.name ?: stringResource(LineRes.string.line_station_pick_stop)
+    val classicBusListLabel = if (canOpenBusList) {
+        stringResource(LineRes.string.line_station_buses_on_line, buses.size)
+    } else {
+        stringResource(LineRes.string.line_station_no_buses)
+    }
 
     return StationArrivalModel(
         stopName = stopName,
@@ -514,6 +595,8 @@ internal fun rememberStationArrivalModel(
         busFacts = facts,
         followingText = followingText,
         busCount = buses.size,
+        canOpenBusList = canOpenBusList,
+        classicBusListLabel = classicBusListLabel,
         onPickStop = onPickStop,
         onOpenBusList = onOpenBusList,
         onToggleCollapsed = onToggleCollapsed,
@@ -528,45 +611,60 @@ internal data class LineDashboardModel(
     val eta: String,
     val headline: String,
     val detail: String,
-    val stopsAway: Int?,
+    val stopsAwayLabel: String?,
     val stopName: String,
     val plateDistance: String,
-    val nextMinutes: List<Int>,
-    val liveBusCount: Int,
-    val hoursText: String,
-    val fareText: String,
-    val stopCountLabel: String,
-    val timetableLabel: String,
+    val nextChips: List<String>,
+    val canOpenBusList: Boolean,
+    val allBusesLabel: String,
+    val timelineLabel: String,
+    val meta: LineMetaModel,
     val onToggle: () -> Unit,
     val onPickStop: () -> Unit,
     val onOpenBusList: () -> Unit,
-    val onOpenTimetable: () -> Unit,
 )
 
 @Composable
 internal fun rememberLineDashboardModel(
     station: StationArrivalModel,
+    meta: LineMetaModel,
     static: LineStatic,
     live: LineLive?,
     hasError: Boolean,
     collapsed: Boolean,
+    isHorizontalRail: Boolean,
     onToggle: () -> Unit,
-    onOpenTimetable: () -> Unit,
 ): LineDashboardModel {
     val arrival = station.arrivalState
     val display = station.display
-    val status = remember(arrival, static, live) {
+    val dashboardArrival = remember(arrival, static, live) {
         dashboardArrivalFor(arrival = arrival, static = static, live = live)
     }
-    val showLive = status.isLive && !hasError
+    val showLive = dashboardArrival.isLive && !hasError
     val eta = when (arrival) {
-        is ArrivalState.Arriving -> "NOW"
-        is ArrivalState.OnTheWay -> arrival.minutes?.let { "$it MIN" } ?: display.headline
+        is ArrivalState.Arriving -> stringResource(LineRes.string.line_dashboard_eta_now)
+        is ArrivalState.OnTheWay -> arrival.minutes?.let {
+            stringResource(LineRes.string.line_dashboard_eta_min, it)
+        } ?: display.headline
         ArrivalState.Loading -> display.detail
         else -> display.headline
     }
+    val stopsAwayLabel = (arrival as? ArrivalState.OnTheWay)?.stopsAway?.let { stops ->
+        if (stops == 1) {
+            stringResource(LineRes.string.line_dashboard_stop_away_one)
+        } else {
+            stringResource(LineRes.string.line_dashboard_stops_away, stops)
+        }
+    }
     val nextMinutes = remember(station.approachingBuses) {
         station.approachingBuses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }
+    }
+    val nextChips = nextMinutes.mapIndexed { index, minutes ->
+        if (index == 0) {
+            stringResource(LineRes.string.line_dashboard_next_chip_first, minutes)
+        } else {
+            stringResource(LineRes.string.line_dashboard_next_chip, minutes)
+        }
     }
     val plateDistance = remember(station.upcomingBus) {
         val nearest = station.upcomingBus
@@ -577,21 +675,25 @@ internal fun rememberLineDashboardModel(
             .filter { it.isNotBlank() }
             .joinToString(" · ")
     }
-    val hoursText = remember(static.line.firstTime, static.line.lastTime) {
-        "${ArrivalText.clockText(static.line.firstTime).ifBlank { "—" }}–${ArrivalText.clockText(static.line.lastTime).ifBlank { "—" }}"
-    }
-    val fareText = remember(static.line.price) {
-        static.line.price.removeSuffix("元").let {
-            if (it.split('~', '～', '-', '–').all { part -> part.trim().toDoubleOrNull() != null }) "¥$it" else it.ifBlank { "—" }
-        }
-    }
     val statusLabel = when {
         hasError -> stringResource(LineRes.string.line_dashboard_update_failed)
-        showLive -> "LIVE ARRIVAL"
-        else -> status.label
+        showLive -> stringResource(LineRes.string.line_dashboard_live_arrival)
+        else -> when (val status = dashboardArrival.status) {
+            DashboardArrivalStatus.Updating -> stringResource(LineRes.string.line_dashboard_status_updating)
+            is DashboardArrivalStatus.OperatingState -> status.state.defaultLabel
+            DashboardArrivalStatus.BusInfo -> stringResource(LineRes.string.line_dashboard_status_bus_info)
+            DashboardArrivalStatus.OffHours -> stringResource(LineRes.string.line_dashboard_status_off_hours)
+            DashboardArrivalStatus.ArrivalInfo -> stringResource(LineRes.string.line_dashboard_status_arrival_info)
+        }
     }
-    val stopCountLabel = stringResource(LineRes.string.line_dashboard_stops_count, static.stops.size)
-    val timetableLabel = stringResource(LineRes.string.line_dashboard_timetable_arrow)
+    val allBusesLabel = stringResource(LineRes.string.line_dashboard_all_buses, station.busCount)
+    val timelineLabel = stringResource(
+        if (isHorizontalRail) {
+            LineRes.string.line_dashboard_timeline_horizontal
+        } else {
+            LineRes.string.line_dashboard_timeline_vertical
+        }
+    )
 
     return LineDashboardModel(
         statusLabel = statusLabel,
@@ -600,18 +702,16 @@ internal fun rememberLineDashboardModel(
         eta = eta,
         headline = display.headline,
         detail = display.detail,
-        stopsAway = (arrival as? ArrivalState.OnTheWay)?.stopsAway,
+        stopsAwayLabel = stopsAwayLabel,
         stopName = station.stopName,
         plateDistance = plateDistance,
-        nextMinutes = nextMinutes,
-        liveBusCount = station.busCount,
-        hoursText = hoursText,
-        fareText = fareText,
-        stopCountLabel = stopCountLabel,
-        timetableLabel = timetableLabel,
+        nextChips = nextChips,
+        canOpenBusList = station.canOpenBusList,
+        allBusesLabel = allBusesLabel,
+        timelineLabel = timelineLabel,
+        meta = meta,
         onToggle = onToggle,
         onPickStop = station.onPickStop,
         onOpenBusList = station.onOpenBusList,
-        onOpenTimetable = onOpenTimetable,
     )
 }

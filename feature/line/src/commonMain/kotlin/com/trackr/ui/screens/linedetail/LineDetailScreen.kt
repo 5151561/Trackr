@@ -106,15 +106,11 @@ import com.trackr.core.model.displayLineNameWithoutDiversion
 import com.trackr.core.model.diversionNote
 import com.trackr.feature.line.resources.Res as LineRes
 import com.trackr.feature.line.resources.line_detail_error
-import com.trackr.feature.line.resources.line_detail_fare
 import com.trackr.feature.line.resources.line_detail_diversion_body
-import com.trackr.feature.line.resources.line_detail_hours
 import com.trackr.feature.line.resources.line_detail_loading
 import com.trackr.feature.line.resources.line_detail_reminder
 import com.trackr.feature.line.resources.line_detail_reverse
-import com.trackr.feature.line.resources.line_detail_stop_count
 import com.trackr.feature.line.resources.line_detail_switching
-import com.trackr.feature.line.resources.line_detail_timetable
 import com.trackr.feature.line.resources.line_detail_track_this
 import com.trackr.feature.line.resources.line_detail_track_short
 import com.trackr.feature.line.resources.line_follow_heading
@@ -233,7 +229,6 @@ fun LineDetailScreen(
 
     val panel = TrackrTheme.kit.linePanel
     val dotted = TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix
-    val compactTitle = TrackrTheme.kit.topBar.fixed
     val static = state.static
 
     // 走向条样式是「我的」里的全局设置，线路页不提供切换入口
@@ -312,30 +307,28 @@ fun LineDetailScreen(
             val actionsEnabled = static != null && state.selectedStop != null
             val favoriteLabel = stringResource(if (state.isFavorite) Res.string.action_unfavorite else Res.string.action_favorite)
             val reminderLabel = stringResource(LineRes.string.line_detail_reminder)
-            val topActions = if (actionsEnabled || !compactTitle) {
-                listOf(
-                    TrackrTopBarAction(
-                        contentDescription = reminderLabel,
-                        enabled = actionsEnabled,
-                        iconContent = { size -> TrackrTheme.icons.Timer(contentDescription = reminderLabel, size = size) },
-                        onClick = onOpenReminder,
-                    ),
-                    TrackrTopBarAction(
-                        contentDescription = favoriteLabel,
-                        enabled = actionsEnabled,
-                        iconContent = { size ->
-                            FavoriteStarIcon(
-                                isFavorite = state.isFavorite,
-                                contentDescription = favoriteLabel,
-                                activeTint = MaterialTheme.colorScheme.primary,
-                                inactiveTint = LocalContentColor.current,
-                                size = size,
-                            )
-                        },
-                        onClick = onToggleFavorite,
-                    ),
-                )
-            } else emptyList()
+            val topActions = listOf(
+                TrackrTopBarAction(
+                    contentDescription = reminderLabel,
+                    enabled = actionsEnabled,
+                    iconContent = { size -> TrackrTheme.icons.Timer(contentDescription = reminderLabel, size = size) },
+                    onClick = onOpenReminder,
+                ),
+                TrackrTopBarAction(
+                    contentDescription = favoriteLabel,
+                    enabled = actionsEnabled,
+                    iconContent = { size ->
+                        FavoriteStarIcon(
+                            isFavorite = state.isFavorite,
+                            contentDescription = favoriteLabel,
+                            activeTint = MaterialTheme.colorScheme.primary,
+                            inactiveTint = LocalContentColor.current,
+                            size = size,
+                        )
+                    },
+                    onClick = onToggleFavorite,
+                ),
+            )
             TrackrTopBar(
                 title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
                 bentoSubtitle = static?.line?.endStop?.let { stringResource(LineRes.string.line_follow_heading, it) }.orEmpty(),
@@ -490,6 +483,10 @@ fun LineDetailScreen(
                         }
                     }
                     val onToggleCollapsed = remember { { cardCollapsed = !cardCollapsed } }
+                    val lineMetaModel = rememberLineMetaModel(
+                        static = static,
+                        onOpenTimetable = onOpenTimetable,
+                    )
                     val stationArrivalModel = rememberStationArrivalModel(
                         static = static,
                         live = live,
@@ -501,12 +498,13 @@ fun LineDetailScreen(
                     )
                     val lineDashboardModel = rememberLineDashboardModel(
                         station = stationArrivalModel,
+                        meta = lineMetaModel,
                         static = static,
                         live = live,
                         hasError = hasError,
                         collapsed = cardCollapsed,
+                        isHorizontalRail = isHorizontalRail,
                         onToggle = onToggleCollapsed,
-                        onOpenTimetable = onOpenTimetable,
                     )
                     val followModelFor: @Composable (LinePanelKey) -> BusFollowPanelModel = { renderedKey ->
                         val followedBus = followedBusTransition.busFor(renderedKey)
@@ -528,10 +526,6 @@ fun LineDetailScreen(
                     )
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (!compactTitle) DirectionHeader(
-                                static = static,
-                                onOpenTimetable = onOpenTimetable
-                            )
                             static.line.diversionNote?.let { DiversionBanner(note = it) }
                             if (hasError) {
                                 ErrorBanner(
@@ -571,6 +565,7 @@ fun LineDetailScreen(
                                     }
                                 }
                             }, classic = {
+                                DirectionHeader(meta = lineMetaModel)
                                 HeroCard(
                                     panelKey = classicPanelKey,
                                     lineId = static.line.lineId,
@@ -629,7 +624,7 @@ fun LineDetailScreen(
                                     topBlock()
                                     if (isHorizontalRail) {
                                         DashTile(padding = 0) {
-                                            TimelineLabel(true)
+                                            TimelineLabel(lineDashboardModel.timelineLabel)
                                             HorizontalRouteRail(
                                                 static.stops, live?.buses.orEmpty(), state.selectedStop, state.followedBusId,
                                                 stripScrollState, onSelectStop,
@@ -643,7 +638,7 @@ fun LineDetailScreen(
                                                 .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
                                             padding = 0,
                                         ) {
-                                            TimelineLabel(false)
+                                            TimelineLabel(lineDashboardModel.timelineLabel)
                                             LazyColumn(
                                                 state = listState,
                                                 contentPadding = PaddingValues(bottom = 12.dp),
@@ -875,13 +870,11 @@ private fun FollowUpPickerRow(
     }
 }
 
-/** 「始发 → 终点」+「运营 05:30–23:30 · 票价 2元 · 共 24 站 · 时刻表 ›」。只读静态部分，轮询时不重组 */
+/** 「始发 → 终点」+「运营 05:30–23:30 · 票价 2元 · 共 24 站 · 时刻表 ›」。只读静态 [LineMetaModel]，轮询时不重组 */
 @Composable
 private fun DirectionHeader(
-    static: LineStatic,
-    onOpenTimetable: () -> Unit
+    meta: LineMetaModel,
 ) {
-    val line = static.line
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -889,7 +882,7 @@ private fun DirectionHeader(
     ) {
         // 换向已经挪到底栏，方向行整行留给站名；站名太长时在行里滚，不打省略号
         Text(
-            text = "${line.startStop} → ${line.endStop}",
+            text = meta.directionText,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -898,19 +891,14 @@ private fun DirectionHeader(
             modifier = Modifier.overflowMarquee()
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val meta = listOfNotNull(
-                stringResource(LineRes.string.line_detail_hours, line.firstTime.ifEmpty { "—" }, line.lastTime.ifEmpty { "—" }),
-                line.price.takeIf { it.isNotEmpty() }?.let { stringResource(LineRes.string.line_detail_fare, it) },
-                stringResource(LineRes.string.line_detail_stop_count, static.stops.size)
-            ).joinToString(" · ")
             Text(
-                text = meta,
+                text = meta.classicMetaText,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            TextButton(onClick = onOpenTimetable) {
-                Text(text = stringResource(LineRes.string.line_detail_timetable), fontSize = 13.sp)
+            TextButton(onClick = meta.onOpenTimetable) {
+                Text(text = meta.classicTimetableLabel, fontSize = 13.sp)
             }
         }
     }
