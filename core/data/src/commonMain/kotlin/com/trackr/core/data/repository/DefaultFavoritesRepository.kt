@@ -403,10 +403,17 @@ class DefaultFavoritesRepository private constructor(
         val addedGroups = next.groups.count { it.id !in previousGroups }
         val addedItems = next.items.count { it.key !in previousKeys }
         val counts = if (replace) {
-            FavoritesRestoreCounts(next.groups.size, next.items.size,
-                next.groups.size + next.items.size - addedGroups - addedItems)
+            val nextGroupIds = next.groups.mapTo(HashSet()) { it.id }
+            val nextKeys = next.items.mapTo(HashSet()) { it.key }
+            val removed = previousGroups.count { it !in nextGroupIds } + previousKeys.count { it !in nextKeys }
+            FavoritesRestoreCounts(
+                groups = next.groups.size,
+                favorites = next.items.size,
+                overwritten = next.groups.size + next.items.size - addedGroups - addedItems,
+                removed = removed,
+            )
         } else {
-            FavoritesRestoreCounts(addedGroups, addedItems, 0)
+            FavoritesRestoreCounts(addedGroups, addedItems, 0, 0)
         }
         if (next == state) return@locked counts
         commit(

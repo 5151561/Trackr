@@ -120,6 +120,7 @@ data class BackupRestoreReport(
     val restoredPreferences: Boolean = false,
     val overwrittenCount: Int = 0,
     val skippedCount: Int = 0,
+    val removedCount: Int = 0,
     val restoredFavorites: Boolean = false,
     val restoredReminders: Boolean = false,
 ) {
@@ -136,7 +137,8 @@ data class BackupRestoreReport(
                     else -> "定时提醒"
                 }
                 val added = (restoredGroupsCount + restoredFavoritesCount + restoredRemindersCount - overwrittenCount).coerceAtLeast(0)
-                add("${label}共新增 $added 项，覆盖 $overwrittenCount 项，跳过 $skippedCount 项")
+                val removedSuffix = if (removedCount > 0) "，删除 $removedCount 项" else ""
+                add("${label}共新增 $added 项，覆盖 $overwrittenCount 项，跳过 $skippedCount 项$removedSuffix")
             }
             if (restoredPreferences || restoredCity) add("偏好与城市")
         }

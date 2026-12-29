@@ -345,12 +345,16 @@ class TrackrBackupServiceTest {
         assertEquals(setOf("rem_1", "rem_2"), currentReminders.reminders.value.map { it.id }.toSet())
         assertEquals(2, first.restoredFavoritesCount)
         assertEquals(1, first.restoredGroupsCount)
+        assertEquals(0, first.removedCount)
+        assertFalse(first.formatMessage().contains("删除"))
         val second = service.restore(incomingBackup, BackupRestoreOptions(mode = BackupRestoreMode.Merge))
         assertEquals(0, second.restoredFavoritesCount)
         assertEquals(0, second.restoredGroupsCount)
         assertEquals(0, second.restoredRemindersCount)
+        assertEquals(0, second.removedCount)
         assertTrue(second.formatMessage().contains("新增 0"))
         assertTrue(second.formatMessage().contains("跳过 6"))
+        assertFalse(second.formatMessage().contains("删除"))
     }
 
     private class MemoryReminders(var rows: List<ScheduledReminder>) : ReminderStore {
@@ -409,7 +413,8 @@ class TrackrBackupServiceTest {
         assertEquals(2, report.restoredFavoritesCount)
         assertEquals(1, report.overwrittenCount)
         assertEquals(1, report.skippedCount)
-        assertTrue(report.formatMessage().contains("分组与收藏共新增 1 项，覆盖 1 项，跳过 1 项"))
+        assertEquals(2, report.removedCount)
+        assertEquals("已恢复：分组与收藏共新增 1 项，覆盖 1 项，跳过 1 项，删除 2 项", report.formatMessage())
         assertFalse(report.formatMessage().contains("提醒"))
 
         val reminderOnlyReport = TrackrBackupService(
@@ -417,8 +422,169 @@ class TrackrBackupServiceTest {
             favorites,
             FakeScheduledReminderRepository(emptyList()),
         ).restore(TrackrBackup(reminders = listOf(reminder1)))
-        assertTrue(reminderOnlyReport.formatMessage().contains("定时提醒共新增 1 项，覆盖 0 项，跳过 0 项"))
+        assertEquals(0, reminderOnlyReport.removedCount)
+        assertEquals("已恢复：定时提醒共新增 1 项，覆盖 0 项，跳过 0 项", reminderOnlyReport.formatMessage())
         assertFalse(reminderOnlyReport.formatMessage().contains("收藏"))
+        assertFalse(reminderOnlyReport.formatMessage().contains("删除"))
+    }
+
+    @Test fun replaceRestoreCountsMixedAddedOverwrittenAndRemovedAcrossCollections() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val groupKeep = FavoriteGroup(id = "g_keep", name = "保留分组", sortOrder = 0)
+        val groupOld = FavoriteGroup(id = "g_old", name = "旧分组", sortOrder = 1)
+        val groupNew = FavoriteGroup(id = "g_new", name = "新分组", sortOrder = 1)
+        val station2 = station1.copy(id = "station_2", stopName = "人民广场", stopId = "st_rmgc")
+        val route2 = route1.copy(id = "route_2", name = "晚高峰通勤")
+        val reminder3 = reminder1.copy(id = "rem_3", hour = 9, minute = 0)
+
+        val defaultRepo = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(
+                FavoritesSnapshot(
+                    stops = listOf(stop1, stop2),
+                    stations = listOf(station1),
+                    routes = listOf(route1),
+                    groups = listOf(groupKeep, groupOld),
+                    groupsInitialized = true,
+                )
+            ),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val fakeRepo = FakeFavoritesRepository(
+            initialFavorites = listOf(stop1, stop2),
+            initialStations = listOf(station1),
+            initialRoutes = listOf(route1),
+            initialGroups = listOf(groupKeep, groupOld),
+        )
+
+        val incoming = TrackrBackup(
+            favorites = TrackrFavoritesBackup(
+                groups = listOf(groupKeep, groupNew),
+                stops = listOf(stop1),
+                stations = listOf(station2),
+                routes = listOf(route1, route2),
+            ),
+            reminders = listOf(reminder1, reminder3),
+        )
+
+        for (favorites in listOf(defaultRepo, fakeRepo)) {
+            val reminders = FakeScheduledReminderRepository(listOf(reminder1, reminder2))
+            val report = TrackrBackupService(FakeSettingsRepository(), favorites, reminders).restore(
+                incoming,
+                BackupRestoreOptions(mode = BackupRestoreMode.Replace),
+            )
+            assertEquals(2, report.restoredGroupsCount)
+            assertEquals(4, report.restoredFavoritesCount)
+            assertEquals(2, report.restoredRemindersCount)
+            assertEquals(4, report.overwrittenCount)
+            assertEquals(0, report.skippedCount)
+            assertEquals(4, report.removedCount)
+            assertEquals(
+                "已恢复：分组、收藏和提醒共新增 4 项，覆盖 4 项，跳过 0 项，删除 4 项",
+                report.formatMessage(),
+            )
+        }
+    }
+
+    @Test fun replaceRestoreWithEmptyCollectionsReportsAllOldItemsRemoved() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val groupOld = FavoriteGroup(id = "g_old", name = "旧分组", sortOrder = 0)
+
+        val defaultRepo = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(
+                FavoritesSnapshot(
+                    stops = listOf(stop1),
+                    stations = listOf(station1),
+                    routes = listOf(route1),
+                    groups = listOf(groupOld),
+                    groupsInitialized = true,
+                )
+            ),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val fakeRepo = FakeFavoritesRepository(
+            initialFavorites = listOf(stop1),
+            initialStations = listOf(station1),
+            initialRoutes = listOf(route1),
+            initialGroups = listOf(groupOld),
+        )
+
+        for (favorites in listOf(defaultRepo, fakeRepo)) {
+            val favReport = TrackrBackupService(FakeSettingsRepository(), favorites).restore(
+                TrackrBackup(favorites = TrackrFavoritesBackup()),
+                BackupRestoreOptions(mode = BackupRestoreMode.Replace),
+            )
+            assertEquals(0, favReport.restoredGroupsCount)
+            assertEquals(0, favReport.restoredFavoritesCount)
+            assertEquals(0, favReport.overwrittenCount)
+            assertEquals(0, favReport.skippedCount)
+            assertEquals(4, favReport.removedCount)
+            assertEquals(
+                "已恢复：分组与收藏共新增 0 项，覆盖 0 项，跳过 0 项，删除 4 项",
+                favReport.formatMessage(),
+            )
+            assertTrue(favorites.favoriteGroups.value.isEmpty())
+            assertTrue(favorites.favoriteItems.value.isEmpty())
+        }
+
+        val reminders = FakeScheduledReminderRepository(listOf(reminder1, reminder2))
+        val reminderReport = TrackrBackupService(
+            FakeSettingsRepository(),
+            FakeFavoritesRepository(),
+            reminders,
+        ).restore(
+            TrackrBackup(reminders = emptyList()),
+            BackupRestoreOptions(mode = BackupRestoreMode.Replace),
+        )
+        assertEquals(0, reminderReport.restoredRemindersCount)
+        assertEquals(0, reminderReport.overwrittenCount)
+        assertEquals(0, reminderReport.skippedCount)
+        assertEquals(2, reminderReport.removedCount)
+        assertEquals(
+            "已恢复：定时提醒共新增 0 项，覆盖 0 项，跳过 0 项，删除 2 项",
+            reminderReport.formatMessage(),
+        )
+        assertTrue(reminders.reminders.value.isEmpty())
+    }
+
+    @Test fun mergeRestoreReportsZeroRemovedEvenWhenBackupIsEmptyOrDisjoint() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val groupOld = FavoriteGroup(id = "g_old", name = "旧分组", sortOrder = 0)
+        val defaultRepo = DefaultFavoritesRepository.create(
+            store = InMemoryFavoritesStore(
+                FavoritesSnapshot(
+                    stops = listOf(stop1),
+                    stations = listOf(station1),
+                    routes = listOf(route1),
+                    groups = listOf(groupOld),
+                    groupsInitialized = true,
+                )
+            ),
+            ioDispatcher = dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val fakeRepo = FakeFavoritesRepository(
+            initialFavorites = listOf(stop1),
+            initialStations = listOf(station1),
+            initialRoutes = listOf(route1),
+            initialGroups = listOf(groupOld),
+        )
+
+        for (favorites in listOf(defaultRepo, fakeRepo)) {
+            val reminders = FakeScheduledReminderRepository(listOf(reminder1))
+            val report = TrackrBackupService(FakeSettingsRepository(), favorites, reminders).restore(
+                TrackrBackup(
+                    favorites = TrackrFavoritesBackup(stops = listOf(stop2)),
+                    reminders = listOf(reminder2),
+                ),
+                BackupRestoreOptions(mode = BackupRestoreMode.Merge),
+            )
+            assertEquals(0, report.removedCount)
+            assertEquals(0, report.overwrittenCount)
+            assertEquals("已恢复：分组、收藏和提醒共新增 2 项，覆盖 0 项，跳过 0 项", report.formatMessage())
+            assertFalse(report.formatMessage().contains("删除"))
+        }
     }
 
     @Test fun preflightRejectsPermissionLimitAndDanglingRoutesBeforeAnyWrites() = runTest {
@@ -522,8 +688,10 @@ class TrackrBackupServiceTest {
         )
     }
 
-    private class InMemoryFavoritesStore : FavoritesStore {
-        private var snapshot = FavoritesSnapshot()
+    private class InMemoryFavoritesStore(
+        initial: FavoritesSnapshot = FavoritesSnapshot(),
+    ) : FavoritesStore {
+        private var snapshot = initial
         override suspend fun load(): FavoritesSnapshot = snapshot
         override suspend fun write(change: FavoritesWrite) {
             snapshot = snapshot.copy(

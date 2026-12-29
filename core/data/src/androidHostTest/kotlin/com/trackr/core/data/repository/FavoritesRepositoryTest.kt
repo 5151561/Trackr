@@ -757,6 +757,54 @@ class FavoritesRepositoryTest {
         assertEquals(listOf(st), reopened.favoriteStations.value)
     }
 
+    @Test
+    fun restoreFavorites_replaceAndMerge_countsRemovedAccurately() = runBlocking {
+        val repo = open()
+        val gym = repo.createGroup("健身")
+        val st = station("科技园")
+        repo.toggleFavorite(stop("a"))
+        repo.toggleFavorite(stop("b"))
+        repo.toggleStation(st)
+        repo.saveRoute(route("r1"))
+        // 当前：3 个分组（2 默认 + gym）、4 条收藏（a, b, 科技园, r1）
+
+        val mergeCounts = repo.restoreFavorites(
+            stops = listOf(stop("a"), stop("c")),
+            routes = emptyList(),
+            stations = emptyList(),
+            groups = listOf(FavoriteGroup("g_new", "周末", sortOrder = 0)),
+            items = emptyList(),
+            replace = false,
+        )
+        assertEquals(FavoritesRestoreCounts(groups = 1, favorites = 1, overwritten = 0, removed = 0), mergeCounts)
+
+        // 当前：4 个分组（2 默认 + gym + g_new）、5 条收藏（a, b, c, 科技园, r1）
+        val replaceCounts = repo.restoreFavorites(
+            stops = listOf(stop("a")),
+            routes = listOf(route("r2")),
+            stations = emptyList(),
+            groups = listOf(gym, FavoriteGroup("g_replace", "新组", sortOrder = 1)),
+            items = emptyList(),
+            replace = true,
+        )
+        // 保留并覆盖：gym + a（2 项）；新增：g_replace + r2（2 项）；删除：3 个分组 + 4 条收藏 = 7 项
+        assertEquals(FavoritesRestoreCounts(groups = 2, favorites = 2, overwritten = 2, removed = 7), replaceCounts)
+
+        val wipeCounts = repo.restoreFavorites(
+            stops = emptyList(),
+            routes = emptyList(),
+            stations = emptyList(),
+            groups = emptyList(),
+            items = emptyList(),
+            replace = true,
+        )
+        assertEquals(FavoritesRestoreCounts(groups = 0, favorites = 0, overwritten = 0, removed = 4), wipeCounts)
+
+        val reopened = open()
+        assertTrue(reopened.favoriteGroups.value.isEmpty())
+        assertTrue(reopened.favoriteItems.value.isEmpty())
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
     }

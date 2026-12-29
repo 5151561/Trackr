@@ -419,9 +419,16 @@ class FakeFavoritesRepository(
         val addedGroups = _favoriteGroups.value.count { it.id !in beforeGroups }
         val addedItems = _favoriteItems.value.count { it.key !in beforeItems }
         return if (replace) {
-            FavoritesRestoreCounts(_favoriteGroups.value.size, _favoriteItems.value.size,
-                _favoriteGroups.value.size + _favoriteItems.value.size - addedGroups - addedItems)
-        } else FavoritesRestoreCounts(addedGroups, addedItems, 0)
+            val nextGroupIds = _favoriteGroups.value.mapTo(HashSet()) { it.id }
+            val nextKeys = _favoriteItems.value.mapTo(HashSet()) { it.key }
+            val removed = beforeGroups.count { it !in nextGroupIds } + beforeItems.count { it !in nextKeys }
+            FavoritesRestoreCounts(
+                groups = _favoriteGroups.value.size,
+                favorites = _favoriteItems.value.size,
+                overwritten = _favoriteGroups.value.size + _favoriteItems.value.size - addedGroups - addedItems,
+                removed = removed,
+            )
+        } else FavoritesRestoreCounts(addedGroups, addedItems, 0, 0)
     }
 }
 

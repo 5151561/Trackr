@@ -164,6 +164,7 @@ class TrackrBackupService(
         }
         var overwritten = 0
         var skipped = 0
+        var removed = 0
         val completed = mutableListOf<String>()
         suspend fun step(name: String, action: suspend () -> Unit) {
             try {
@@ -200,6 +201,7 @@ class TrackrBackupService(
             restoredGroupsCount = counts.groups
             restoredFavoritesCount = counts.favorites
             overwritten += counts.overwritten
+            removed += counts.removed
             skipped += (incomingFavs.groups.size + incomingFavs.totalFavoritesCount - counts.groups - counts.favorites).coerceAtLeast(0)
         }
 
@@ -211,6 +213,10 @@ class TrackrBackupService(
             reminderPlan.commit()
             restoredRemindersCount = accepted.size
             overwritten += accepted.count { it.id in existingIds }
+            if (replace) {
+                val acceptedIds = accepted.mapTo(HashSet()) { it.id }
+                removed += existingIds.count { it !in acceptedIds }
+            }
             skipped += (incomingReminders.size - accepted.size).coerceAtLeast(0)
         }
 
@@ -260,6 +266,7 @@ class TrackrBackupService(
             restoredPreferences = restoredPreferences,
             overwrittenCount = overwritten,
             skippedCount = skipped,
+            removedCount = removed,
             restoredFavorites = incomingFavs != null,
             restoredReminders = incomingReminders != null,
         )
