@@ -3,7 +3,7 @@
 本指南约束 Trackr 中**视觉主题**与**大粒度外观覆写**的扩展方式。开始实现前，按[性能实践指南](performance.md#theme)检查布局复用、样式缓存和状态边界。
 
 > [!NOTE]
-> **架构简化说明（用户明确决策）**：项目已移除 22 个细粒度 `ComponentSlot`、`UxProfile.components`、`TrackrComponentKit` / `SlotRenderer`、`ScreenKey.ThemeComponents` / `ThemeComponentsScreen` / `ComponentPicker` 以及 `ThemeBoundary.java` PSI 检查器。原因：在 Material 列表与 Nothing Bento 仪表盘之间开放 22 个组件槽位任意混搭带来过高维护成本与绕过风险。现行方案回归清晰的 **2 套整套预设（Material / Nothing）+ 大粒度覆写**，并保留全部已完成的单源业务逻辑（A 类统一语义组件、B 类纯展示模型）与 Material 动态取色/自定义配色库。
+> **架构简化说明（用户明确决策）**：项目已移除 22 个细粒度 `ComponentSlot`、`UxProfile.components`、`TrackrComponentKit` / `SlotRenderer`、`ScreenKey.ThemeComponents` / `ThemeComponentsScreen` / `ComponentPicker`。原因：在 Material 列表与 Nothing Bento 仪表盘之间开放 22 个组件槽位任意混搭带来过高维护成本与绕过风险。现行方案回归清晰的 **2 套整套预设（Material / Nothing）+ 大粒度覆写**，并保留全部已完成的单源业务逻辑（A 类统一语义组件、B 类纯展示模型）与 Material 动态取色/自定义配色库。
 
 ### 核心理念与保留边界
 
@@ -112,6 +112,8 @@ flowchart TD
 python3 tests/theme-contracts/check.py --results
 ./gradlew :composeApp:compileKotlinIosSimulatorArm64 :core:designsystem:linkDebugTestIosSimulatorArm64 :feature:bus:linkDebugTestIosSimulatorArm64 :feature:theme:linkDebugTestIosSimulatorArm64
 ```
+
+为保留组件级布局选择并防止主题改变整页流程，`checkThemeContracts` 同时运行 `build-logic/convention/src/themeBoundary/kotlin/ThemeBoundary.kt`。它用 Kotlin PSI 检查 `if` 和 `when`，追踪同文件的变量、属性和表达式函数，禁止用颜色等视觉值决定分支，或用组件风格选择整页。内置正反例覆盖别名、整页委托、合法组件切换及普通业务导航。该检查不做跨文件类型推断。
 
 `tests/theme-contracts/check.py` 为轻量静态边界与契约结果检查：
 - 禁止重新引入已删除的 `ComponentSlot` / `TrackrComponentKit` / `SlotRenderer` / `ThemeComponents` 及旧全局开关；

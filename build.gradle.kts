@@ -15,8 +15,14 @@ plugins {
 }
 
 
+val checkThemeBoundary = tasks.register("checkThemeBoundary") {
+    group = "verification"
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:checkThemeBoundary"))
+}
+
 val checkThemeContracts = tasks.register<Exec>("checkThemeContracts") {
     group = "verification"
+    dependsOn(checkThemeBoundary)
     commandLine("python3", "tests/theme-contracts/check.py")
 }
 val checkSuspendRunCatching = tasks.register<Exec>("checkSuspendRunCatching") {

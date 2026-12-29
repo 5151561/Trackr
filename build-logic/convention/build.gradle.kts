@@ -42,3 +42,22 @@ gradlePlugin {
         }
     }
 }
+
+// 独立源集复用 Gradle 自带的 Kotlin PSI，编译器不会进入约定插件和应用的类路径。
+val themeBoundary = sourceSets.create("themeBoundary")
+val gradleLib = requireNotNull(gradle.gradleHomeDir).resolve("lib")
+dependencies {
+    add(themeBoundary.implementationConfigurationName, fileTree(gradleLib) {
+        include("kotlin-compiler-embeddable-*.jar", "kotlin-stdlib-*.jar")
+    })
+    add(themeBoundary.runtimeOnlyConfigurationName, fileTree(gradleLib) {
+        include("kotlin-reflect-*.jar", "kotlinx-coroutines-core-*.jar", "annotations-*.jar")
+    })
+}
+
+tasks.register<JavaExec>("checkThemeBoundary") {
+    group = "verification"
+    classpath = themeBoundary.runtimeClasspath
+    mainClass.set("ThemeBoundaryKt")
+    workingDir(rootDir.parentFile)
+}
