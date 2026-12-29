@@ -34,9 +34,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,6 +105,7 @@ import com.trackr.feature.route.resources.route_detail_reverse
 import com.trackr.feature.route.resources.route_detail_title
 import com.trackr.ui.components.ReminderDialogTarget
 import com.trackr.ui.components.ScheduledReminderDialog
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -160,7 +163,8 @@ fun RouteDetailScreen(
     addLinePicker: AddLinePickerState? = null,
     supportsAutoStartReminders: Boolean = true,
     selectedLineIdsByLeg: Map<String, Set<String>> = emptyMap(),
-    boardChoiceSessionId: String? = null
+    boardChoiceSessionId: String? = null,
+    isDeleting: Boolean = false
 ) {
     var showDelete by remember { mutableStateOf(false) }
     var showSave by remember { mutableStateOf(false) }
@@ -194,7 +198,13 @@ fun RouteDetailScreen(
                     if (!isWatchRoute) {
                         add(TrackrTopBarMenuItem(label = reverseLabel, onClick = { onEvent(RouteDetailEvent.CreateReverse) }))
                     }
-                    add(TrackrTopBarMenuItem(label = deleteLabel, isDestructive = true, onClick = { showDelete = true }))
+                    add(
+                        TrackrTopBarMenuItem(
+                            label = deleteLabel,
+                            isDestructive = true,
+                            onClick = { if (!isDeleting) showDelete = true }
+                        )
+                    )
                 }
                 val reminderLabel = stringResource(RouteRes.string.route_detail_reminder)
                 listOf(
@@ -336,7 +346,7 @@ fun RouteDetailScreen(
         )
     }
 
-    if (showDelete && group != null) {
+    if (showDelete && group != null && !isDeleting) {
         AlertDialog(
             onDismissRequest = { showDelete = false },
             title = { Text(stringResource(RouteRes.string.route_detail_delete_title)) },
@@ -770,13 +780,53 @@ fun RouteDetailRoute(
     val message by viewModel.trackingMessage.collectAsStateWithLifecycle()
     val alightStopPicker by viewModel.alightStopPicker.collectAsStateWithLifecycle()
     val addLinePicker by viewModel.addLinePicker.collectAsStateWithLifecycle()
+    val deletingGroupIds by viewModel.deletingGroupIds.collectAsStateWithLifecycle()
 
-    val group = groups.firstOrNull { it.id == groupId }
-    val session = remember(group, sessions) { viewModel.activeSessionForGroup(group, sessions) }
-    val rawSession = remember(group, sessions) { viewModel.activeTrackingSessionForGroup(group, sessions) }
+    val currentGroup = groups.firstOrNull { it.id == groupId }
+    val isDeleting = groupId in deletingGroupIds
+    val lastLoadedGroupRef = remember(groupId) {
+        object {
+            var value: TransitGroup? = null
+        }
+    }
+    if (currentGroup != null) {
+        lastLoadedGroupRef.value = currentGroup
+    }
+    var deleteRequested by remember(groupId) { mutableStateOf(false) }
+    var hasPopped by remember(groupId) { mutableStateOf(false) }
+
+    LaunchedEffect(deleteRequested, isDeleting, currentGroup) {
+        if (deleteRequested && !isDeleting && currentGroup != null) {
+            deleteRequested = false
+        }
+    }
+
+    // 删除完成后再返回；groups 先移除该路线时保留退出前快照，避免退场瞬间闪现「这条路线已经不在了」。
+    val displayGroup = currentGroup
+        ?: lastLoadedGroupRef.value?.takeIf { isDeleting || deleteRequested || hasPopped }
+
+    val session = remember(displayGroup, sessions) { viewModel.activeSessionForGroup(displayGroup, sessions) }
+    val rawSession = remember(displayGroup, sessions) { viewModel.activeTrackingSessionForGroup(displayGroup, sessions) }
     val boardChoiceSessionId = rawSession?.takeIf { it.boardChoice != null }?.sessionId
-    val back = dropUnlessResumed { navigator.popChildPage() }
+    val latestNavigator by rememberUpdatedState(navigator)
+    val popOnce: () -> Unit = {
+        if (!hasPopped) {
+            hasPopped = true
+            latestNavigator.popChildPage()
+        }
+    }
+    val back = dropUnlessResumed { popOnce() }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(groupId, viewModel, lifecycleOwner) {
+        viewModel.deletedGroupEvents.collect { deletedId ->
+            if (deletedId == groupId && !hasPopped) {
+                lifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                popOnce()
+            }
+        }
+    }
+
     val openLine: (CandidateLine) -> Unit = { candidate ->
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             navigator.open(candidate.toLineDetailKey())
@@ -784,7 +834,7 @@ fun RouteDetailRoute(
     }
 
     RouteDetailScreen(
-        group = group,
+        group = displayGroup,
         activeSession = session,
         realtimeSummaries = summaries,
         candidateRealtimeMap = candidateRealtime,
@@ -795,14 +845,14 @@ fun RouteDetailRoute(
         onEvent = { event ->
             when (event) {
                 RouteDetailEvent.Back -> back()
-                RouteDetailEvent.StartTracking -> group?.let { viewModel.startGroupTracking(it) }
-                RouteDetailEvent.ConfirmBoarded -> viewModel.confirmBoarded(group)
-                RouteDetailEvent.NextLeg -> viewModel.switchToNextLeg(group)
-                RouteDetailEvent.StopTracking -> viewModel.stopGroupTracking(group)
-                is RouteDetailEvent.SelectLine -> group?.let {
+                RouteDetailEvent.StartTracking -> currentGroup?.let { viewModel.startGroupTracking(it) }
+                RouteDetailEvent.ConfirmBoarded -> viewModel.confirmBoarded(currentGroup)
+                RouteDetailEvent.NextLeg -> viewModel.switchToNextLeg(currentGroup)
+                RouteDetailEvent.StopTracking -> viewModel.stopGroupTracking(currentGroup)
+                is RouteDetailEvent.SelectLine -> currentGroup?.let {
                     viewModel.toggleCandidateLine(it.id, event.legIndex, event.lineId)
                 }
-                RouteDetailEvent.EditRoute -> group?.let {
+                RouteDetailEvent.EditRoute -> currentGroup?.let {
                     if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         navigator.open(ScreenKey.RouteEdit(it.id))
                     }
@@ -812,15 +862,15 @@ fun RouteDetailRoute(
                         navigator.open(ScreenKey.ChooseBoardedBus(event.sessionId))
                     }
                 }
-                is RouteDetailEvent.OpenAddLinePicker -> group?.let {
+                is RouteDetailEvent.OpenAddLinePicker -> currentGroup?.let {
                     viewModel.openAddLinePicker(it, event.legIndex)
                 }
                 is RouteDetailEvent.ToggleSuggestedLine -> viewModel.toggleSuggestedLine(event.lineId)
-                is RouteDetailEvent.AddSuggestedLines -> group?.let {
+                is RouteDetailEvent.AddSuggestedLines -> currentGroup?.let {
                     viewModel.addCandidateLinesToLeg(it.id, event.legIndex, event.candidates)
                 }
                 RouteDetailEvent.DismissAddLinePicker -> viewModel.dismissAddLinePicker()
-                is RouteDetailEvent.AddLine -> group?.let {
+                is RouteDetailEvent.AddLine -> currentGroup?.let {
                     val leg = it.legs.getOrNull(event.legIndex)
                     val primary = leg?.primaryLine
                     viewModel.addCandidateLineToLeg(
@@ -840,27 +890,29 @@ fun RouteDetailRoute(
                         )
                     )
                 }
-                is RouteDetailEvent.OpenAlightStopPicker -> group?.let {
+                is RouteDetailEvent.OpenAlightStopPicker -> currentGroup?.let {
                     viewModel.openAlightStopPicker(it, event.legIndex)
                 }
-                is RouteDetailEvent.SelectAlightStop -> group?.let {
+                is RouteDetailEvent.SelectAlightStop -> currentGroup?.let {
                     viewModel.updateLegAlightStop(it.id, event.legIndex, event.stop)
                 }
                 RouteDetailEvent.DismissAlightStopPicker -> viewModel.dismissAlightStopPicker()
                 is RouteDetailEvent.OpenLine -> openLine(event.candidate)
-                is RouteDetailEvent.SaveTemporary -> group?.let {
+                is RouteDetailEvent.SaveTemporary -> currentGroup?.let {
                     viewModel.saveTemporaryGroup(it.id, event.name, event.favoriteGroupId)
                 }
-                RouteDetailEvent.CreateReverse -> group?.let { viewModel.createReverseGroup(it) }
-                RouteDetailEvent.Delete -> group?.let {
-                    viewModel.deleteGroup(it.id)
-                    back()
+                RouteDetailEvent.CreateReverse -> currentGroup?.let { viewModel.createReverseGroup(it) }
+                RouteDetailEvent.Delete -> currentGroup?.let {
+                    if (!isDeleting && !hasPopped) {
+                        deleteRequested = true
+                        viewModel.deleteGroup(it.id)
+                    }
                 }
-                is RouteDetailEvent.Rename -> group?.let { viewModel.renameGroup(it.id, event.name) }
-                is RouteDetailEvent.MoveToGroup -> group?.let {
+                is RouteDetailEvent.Rename -> currentGroup?.let { viewModel.renameGroup(it.id, event.name) }
+                is RouteDetailEvent.MoveToGroup -> currentGroup?.let {
                     viewModel.moveGroupToFavoriteGroup(it.id, event.favoriteGroupId)
                 }
-                is RouteDetailEvent.SaveReminder -> group?.let {
+                is RouteDetailEvent.SaveReminder -> currentGroup?.let {
                     viewModel.saveReminder(
                         group = it,
                         hour = event.hour,
@@ -878,6 +930,7 @@ fun RouteDetailRoute(
         addLinePicker = addLinePicker,
         supportsAutoStartReminders = viewModel.supportsAutoStartReminders,
         selectedLineIdsByLeg = selectedLinesMulti,
-        boardChoiceSessionId = boardChoiceSessionId
+        boardChoiceSessionId = boardChoiceSessionId,
+        isDeleting = isDeleting
     )
 }

@@ -44,15 +44,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -290,6 +294,14 @@ class RouteDetailViewModel(
     /** 追踪相关的一次性提示（如未能对齐真实站序时） */
     private val _trackingMessage = MutableStateFlow<String?>(null)
     val trackingMessage: StateFlow<String?> = _trackingMessage.asStateFlow()
+
+    /** 正在删除中的路线 id 集合，防止同一条路线并发重复删除 */
+    private val _deletingGroupIds = MutableStateFlow<Set<String>>(emptySet())
+    val deletingGroupIds: StateFlow<Set<String>> = _deletingGroupIds.asStateFlow()
+
+    /** 路线删除成功的一次性事件（发出已删除的 groupId），无 replay 避免串到其他详情页 */
+    private val _deletedGroupEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val deletedGroupEvents: SharedFlow<String> = _deletedGroupEvents.asSharedFlow()
 
     fun clearTrackingMessage() {
         _trackingMessage.value = null
@@ -1002,11 +1014,23 @@ class RouteDetailViewModel(
     }
 
     fun deleteGroup(groupId: String) {
+        while (true) {
+            val current = _deletingGroupIds.value
+            if (groupId in current) return
+            if (_deletingGroupIds.compareAndSet(current, current + groupId)) break
+        }
         viewModelScope.launch(ioDispatcher) {
-            suspendRunCatching {
-                groupRepository.deleteGroup(groupId)
-            }.onFailure {
-                _trackingMessage.value = "删除失败，请重试"
+            try {
+                suspendRunCatching {
+                    groupRepository.deleteGroup(groupId)
+                }.onSuccess {
+                    _trackingMessage.value = null
+                    _deletedGroupEvents.emit(groupId)
+                }.onFailure {
+                    _trackingMessage.value = "删除失败，请重试"
+                }
+            } finally {
+                _deletingGroupIds.update { it - groupId }
             }
         }
     }
