@@ -16,6 +16,8 @@ import com.trackr.core.network.provider.ITransitProvider
 import com.trackr.core.network.provider.model.LineDetailRequest
 import com.trackr.core.network.provider.model.StopDetailRequest
 import com.trackr.core.network.remote.common.suspendRunCatching
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -33,8 +35,9 @@ class TransitProviderCoordinator(
 
     private class CityCache(val key: String?, val generation: Long, val cities: List<TransitCity>)
 
-    @kotlin.concurrent.Volatile
+    private val cityCacheLock = SynchronizedObject()
     private var cityCache: CityCache? = null
+    private var maxSeenGeneration: Long = Long.MIN_VALUE
 
     /** 某个数据源对应的 Provider；没接入返回 null */
     fun providerFor(source: DataSourceType): ITransitProvider? = providers[source]
@@ -49,12 +52,18 @@ class TransitProviderCoordinator(
      * 数据源支持的城市列表：补全省份，并按 6 位国标区划码补全县级城市的上级地级市。
      */
     suspend fun getSupportedCities(forceRefresh: Boolean = false, generation: Long = 0L): List<TransitCity> {
-        val key = provider?.cacheKey
-        val cached = cityCache
+        val currentProvider = provider
+        val key = currentProvider?.cacheKey
+        val cached = synchronized(cityCacheLock) {
+            if (generation > maxSeenGeneration) {
+                maxSeenGeneration = generation
+            }
+            cityCache
+        }
         if (!forceRefresh && cached != null && cached.key == key && cached.generation == generation && cached.cities.isNotEmpty()) {
             return cached.cities
         }
-        val raw = suspendRunCatching { provider?.getSupportedCities().orEmpty() }.getOrDefault(emptyList())
+        val raw = suspendRunCatching { currentProvider?.getSupportedCities().orEmpty() }.getOrDefault(emptyList())
 
         // 先按协议标准城市表补齐名称 / 省份 / 上级地级市，再按 adcode 或 uniqueKey 去重（保留第一个）
         val seenKeys = HashSet<String>()
@@ -91,7 +100,22 @@ class TransitProviderCoordinator(
             if (parent != null) city.copy(parentCity = parent) else city
         }
 
-        cityCache = CityCache(key, generation, enriched)
+        synchronized(cityCacheLock) {
+            val current = cityCache
+            val currentKey = provider?.cacheKey
+            val keyStillMatches = currentKey == key
+            val generationIsLatest = generation >= maxSeenGeneration && (current == null || generation >= current.generation)
+            val shouldWrite = keyStillMatches && generationIsLatest && (
+                current == null ||
+                    generation > current.generation ||
+                    current.key != key ||
+                    enriched.isNotEmpty() ||
+                    forceRefresh
+                )
+            if (shouldWrite) {
+                cityCache = CityCache(key, generation, enriched)
+            }
+        }
         return enriched
     }
 

@@ -25,7 +25,6 @@ import com.trackr.core.network.remote.common.SingleFlightCache
 import com.trackr.core.network.remote.common.suspendRunCatching
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -156,7 +155,10 @@ class DefaultRealtimeRepository(
     }
 
     override suspend fun unreachableCities(cities: List<TransitCity>): Set<String> =
-        suspendRunCatching { coordinator.unreachableCities(cities) }.getOrDefault(emptySet())
+        suspendRunCatching {
+            val epoch = sourceGeneration()
+            coordinator.unreachableCities(cities).also { checkSource(epoch) }
+        }.getOrDefault(emptySet())
 
     override suspend fun listAllLines(city: TransitCity): Result<List<BusLineSummary>> = suspendRunCatching {
         val epoch = sourceGeneration()
@@ -164,25 +166,28 @@ class DefaultRealtimeRepository(
     }
 
     override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): Result<TransitCity?> = suspendRunCatching {
+        val epoch = sourceGeneration()
         withContext(Dispatchers.IO) {
+            checkSource(epoch)
             // 1) 优先尝试雷达 Provider GPS 逆地理服务（单次请求同时取地级市 + 区县）
             var (resolvedName, rawDistrict) = coordinator.resolveLocationByCoords(wgsLat, wgsLng)
+            checkSource(epoch)
 
             // 2) 地级市或区县任一缺失时，用系统自带逆地理（Android Geocoder）补齐：
             // 部分数据源逆地理只返回地级市不带区县，不补齐会导致县级定位落回地级市（Issue #57）。
             if (resolvedName.isNullOrBlank() || rawDistrict.isNullOrBlank()) {
-                try {
-                    geocoder.locate(wgsLat, wgsLng)?.let { (city, district) ->
-                        if (resolvedName.isNullOrBlank()) resolvedName = city
-                        if (rawDistrict.isNullOrBlank()) rawDistrict = district
-                    }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: Exception) {
+                val geo = suspendRunCatching { geocoder.locate(wgsLat, wgsLng) }.getOrNull()
+                checkSource(epoch)
+                geo?.let { (city, district) ->
+                    if (resolvedName.isNullOrBlank()) resolvedName = city
+                    if (rawDistrict.isNullOrBlank()) rawDistrict = district
                 }
             }
 
-            val supportedCities = getSupportedCities().getOrDefault(emptyList())
+            val supportedCities = suspendRunCatching {
+                coordinator.getSupportedCities(forceRefresh = false, generation = epoch)
+            }.getOrDefault(emptyList())
+            checkSource(epoch)
             val candidateCities = supportedCities.ifEmpty { StandardCityCatalog.fallbackCities() }
 
             // 2.5) 定位在县 / 县级市 / 独立县级区时，优先匹配支持列表里的同名县城（Issue #6 / #57）
@@ -232,7 +237,7 @@ class DefaultRealtimeRepository(
             }
 
             null
-        }
+        }.also { checkSource(epoch) }
     }
 
     override suspend fun getNearbyStops(
@@ -374,16 +379,23 @@ class DefaultRealtimeRepository(
         coordinator.providerFor(source)?.stopDetailIncludesBuses() ?: true
 
     /** 收藏线路没车、线路详情又没给下一班时，用时刻表兜一次（30 秒内同一条线复用，限时避免拖慢整批收藏） */
-    private suspend fun nextDepartureFromTimetable(city: TransitCity, line: BusLineDirection): String? {
+    private suspend fun nextDepartureFromTimetable(
+        city: TransitCity,
+        line: BusLineDirection,
+        epoch: Long
+    ): String? {
         val now = nowHHmm()
-        val key = "${sourceGeneration()}|${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
+        val key = "$epoch|${line.source.name}|${line.lineId}|${line.direction}|${city.lineCityKey}"
         val timetable = withTimeoutOrNull(FAVORITE_TIMETABLE_TIMEOUT_MS) {
             suspendRunCatching {
                 favoriteTimetableFlights.get(key) {
-                    coordinator.getTimetable(city, line, now)
+                    checkSource(epoch)
+                    coordinator.getTimetable(city, line, now).also { checkSource(epoch) }
                 }
             }.getOrNull()
-        } ?: return null
+        }
+        checkSource(epoch)
+        if (timetable == null) return null
         return timetable.todayDepartures.firstOrNull { it >= now }
             ?: timetable.yesterdayDepartures.firstOrNull { it >= now }
             ?: timetable.nextDeparture?.takeIf { it >= now }
@@ -407,11 +419,11 @@ class DefaultRealtimeRepository(
                 async {
                     val stop = gate.withPermit {
                         checkSource(epoch)
-                        fetchFavoriteStation(station)
+                        fetchFavoriteStation(station, epoch)
                     }
+                    checkSource(epoch)
                     if (stop != null) {
                         val key = FavoriteItem.stationKey(station.id)
-                        checkSource(epoch)
                         onItemLoaded(key, stop)
                         key to stop
                     } else {
@@ -429,7 +441,7 @@ class DefaultRealtimeRepository(
                     )
                     suspend fun fetch(order: Int) = gate.withPermit {
                         checkSource(epoch)
-                        suspendRunCatching {
+                        val detail = suspendRunCatching {
                             getLineDetail(
                                 city = city,
                                 lineId = fav.lineId,
@@ -438,6 +450,8 @@ class DefaultRealtimeRepository(
                                 source = fav.source
                             ).getOrNull()
                         }.getOrNull()
+                        checkSource(epoch)
+                        detail
                     }
 
                     val orderKey = "$epoch|${fav.id}"
@@ -473,7 +487,7 @@ class DefaultRealtimeRepository(
                             ?: if (approaching.isEmpty()) {
                                 gate.withPermit {
                                     checkSource(epoch)
-                                    nextDepartureFromTimetable(city, lineRes.line)
+                                    nextDepartureFromTimetable(city, lineRes.line, epoch)
                                 }
                             } else {
                                 null
@@ -511,7 +525,7 @@ class DefaultRealtimeRepository(
      * 查一个收藏的站的默认站台。请求失败返回 null（本轮缺项由首页标记为失败或过期）；请求成功但找不到站台时返回一个
      * 没有线路的站（首页显示「暂时查不到」）。
      */
-    private suspend fun fetchFavoriteStation(station: FavoriteStation): NearbyStop? {
+    private suspend fun fetchFavoriteStation(station: FavoriteStation, epoch: Long): NearbyStop? {
         val city = TransitCity(
             cityId = station.cityId,
             cityName = station.cityName,
@@ -525,7 +539,9 @@ class DefaultRealtimeRepository(
             namesakeStId = station.namesakeStId.takeIf { it.isNotBlank() },
             stationLat = station.wgsLat.takeIf { it > 0.0 },
             stationLng = station.wgsLng.takeIf { it > 0.0 }
-        ).getOrNull() ?: return null
+        ).getOrNull()
+        checkSource(epoch)
+        if (platforms == null) return null
         return StationPlatformMatcher.pick(platforms, station)
             ?: NearbyStop(stopId = station.stopId, name = station.stopName, source = station.source)
     }

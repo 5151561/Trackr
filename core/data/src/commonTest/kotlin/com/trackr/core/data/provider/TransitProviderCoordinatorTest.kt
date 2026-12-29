@@ -11,7 +11,10 @@ import com.trackr.core.model.TransitSearchResult
 import com.trackr.core.network.provider.ITransitProvider
 import com.trackr.core.network.provider.model.LineDetailRequest
 import com.trackr.core.network.provider.model.StopDetailRequest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlin.concurrent.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -105,6 +108,76 @@ class TransitProviderCoordinatorTest {
     }
 
     @Test
+    fun cities_olderGenerationFinishingLater_doesNotClobberNewerCache() = runTest {
+        val gen0Started = CompletableDeferred<Unit>()
+        val gen0Gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val provider = FakeProvider().apply {
+            cacheKeyValue = "https://same.test"
+            onGetSupportedCities = {
+                val n = ++calls
+                if (n == 1) {
+                    gen0Started.complete(Unit)
+                    gen0Gate.await()
+                    listOf(TransitCity(cityId = "old", cityName = "上海"))
+                } else {
+                    listOf(TransitCity(cityId = "new", cityName = "北京"))
+                }
+            }
+        }
+        val coordinator = TransitProviderCoordinator(provider)
+
+        val slowGen0 = async { coordinator.getSupportedCities(forceRefresh = false, generation = 0L) }
+        gen0Started.await()
+
+        val fastGen1 = coordinator.getSupportedCities(forceRefresh = false, generation = 1L)
+        assertEquals("new", fastGen1.single().cityId)
+
+        // 慢的旧代次请求后完成，不得把新代次缓存覆写回旧城市表
+        gen0Gate.complete(Unit)
+        assertEquals("old", slowGen0.await().single().cityId)
+
+        // 后续同代次读取必须继续命中新代次缓存，不再重复请求且不返回旧城市
+        assertEquals("new", coordinator.getSupportedCities(forceRefresh = false, generation = 1L).single().cityId)
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun cities_staleProviderKeyFinishingLater_doesNotClobberNewerKeyCache() = runTest {
+        val firstStarted = CompletableDeferred<Unit>()
+        val firstGate = CompletableDeferred<Unit>()
+        var calls = 0
+        val provider = FakeProvider().apply {
+            cacheKeyValue = "https://a.test"
+            onGetSupportedCities = {
+                val n = ++calls
+                if (n == 1) {
+                    firstStarted.complete(Unit)
+                    firstGate.await()
+                    listOf(TransitCity(cityId = "a", cityName = "上海"))
+                } else {
+                    listOf(TransitCity(cityId = "b", cityName = "北京"))
+                }
+            }
+        }
+        val coordinator = TransitProviderCoordinator(provider)
+
+        val slowOldKey = async { coordinator.getSupportedCities(forceRefresh = false, generation = 0L) }
+        firstStarted.await()
+
+        provider.cacheKeyValue = "https://b.test"
+        val fastNewKey = coordinator.getSupportedCities(forceRefresh = false, generation = 0L)
+        assertEquals("b", fastNewKey.single().cityId)
+
+        firstGate.complete(Unit)
+        assertEquals("a", slowOldKey.await().single().cityId)
+
+        // 缓存仍保留新 key 的城市表
+        assertEquals("b", coordinator.getSupportedCities(forceRefresh = false, generation = 0L).single().cityId)
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun providerFailure_nearbyAndCitiesFallBackToEmpty() = runTest {
         val provider = FakeProvider().apply { fail = true }
         val coordinator = TransitProviderCoordinator(provider)
@@ -116,9 +189,10 @@ class TransitProviderCoordinatorTest {
 
     private class FakeProvider : ITransitProvider {
         override val sourceType: DataSourceType = DataSourceType.CUSTOM
-        var cacheKeyValue = ""
+        @Volatile var cacheKeyValue = ""
         override val cacheKey: String get() = cacheKeyValue
         var cities: List<TransitCity> = emptyList()
+        var onGetSupportedCities: (suspend () -> List<TransitCity>)? = null
         var searchResult = TransitSearchResult(keyword = "")
         var fail = false
 
@@ -129,7 +203,8 @@ class TransitProviderCoordinatorTest {
         override fun supportsLine(lineId: String) = true
         override fun supportsStop(request: StopDetailRequest) = true
         override fun supportsLocationRadar() = true
-        override suspend fun getSupportedCities(): List<TransitCity> = cities.also { check() }
+        override suspend fun getSupportedCities(): List<TransitCity> =
+            (onGetSupportedCities?.invoke() ?: cities).also { check() }
         override suspend fun resolveCityByLocation(wgsLat: Double, wgsLng: Double): String? = null.also { check() }
         override suspend fun listAllLines(city: TransitCity): List<BusLineSummary>? = null.also { check() }
         override suspend fun isCityReachable(city: TransitCity): Boolean = true.also { check() }
