@@ -140,7 +140,6 @@ import com.trackr.ui.screens.linedetail.components.FollowTrackAction
 import com.trackr.ui.screens.linedetail.components.BusListContent
 import com.trackr.ui.screens.linedetail.components.FavoriteGroupPickerSheet
 import com.trackr.ui.screens.linedetail.components.StationArrivalContent
-import com.trackr.ui.screens.linedetail.components.overflowMarquee
 import kotlin.math.roundToInt
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -329,9 +328,21 @@ fun LineDetailScreen(
                     onClick = onToggleFavorite,
                 ),
             )
+            val line = static?.line
+            val classicDirectionSubtitle = when {
+                line == null -> ""
+                line.startStop.isNotBlank() && line.endStop.isNotBlank() -> "${line.startStop} → ${line.endStop}"
+                line.endStop.isNotBlank() -> stringResource(LineRes.string.line_follow_heading, line.endStop)
+                else -> ""
+            }
+            val bentoDirectionSubtitle = line?.endStop
+                ?.takeIf { it.isNotBlank() }
+                ?.let { stringResource(LineRes.string.line_follow_heading, it) }
+                .orEmpty()
             TrackrTopBar(
-                title = static?.line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
-                bentoSubtitle = static?.line?.endStop?.let { stringResource(LineRes.string.line_follow_heading, it) }.orEmpty(),
+                title = line?.displayLineNameWithoutDiversion?.takeIf { it.isNotBlank() } ?: state.lineNameHint,
+                subtitle = classicDirectionSubtitle,
+                bentoSubtitle = bentoDirectionSubtitle,
                 navigation = TrackrTopBarNavigation(
                     contentDescription = stringResource(Res.string.action_back),
                     onClick = onBackClick,
@@ -342,6 +353,8 @@ fun LineDetailScreen(
                 classicTitleWeight = FontWeight.Black,
                 classicTitleFontSize = 22.sp,
                 containerColor = MaterialTheme.colorScheme.background,
+                showClassicSubtitle = true,
+                subtitleMarquee = true,
             )
         },
         bottomBar = {
@@ -565,7 +578,7 @@ fun LineDetailScreen(
                                     }
                                 }
                             }, classic = {
-                                DirectionHeader(meta = lineMetaModel)
+                                LineMetaHeader(meta = lineMetaModel)
                                 HeroCard(
                                     panelKey = classicPanelKey,
                                     lineId = static.line.lineId,
@@ -870,36 +883,25 @@ private fun FollowUpPickerRow(
     }
 }
 
-/** 「始发 → 终点」+「运营 05:30–23:30 · 票价 2元 · 共 24 站 · 时刻表 ›」。只读静态 [LineMetaModel]，轮询时不重组 */
+/** 「运营 05:30–23:30 · 票价 2元 · 共 24 站 · 时刻表 ›」。方向已统一归属顶栏，此处只读静态 [LineMetaModel]，轮询时不重组 */
 @Composable
-private fun DirectionHeader(
+private fun LineMetaHeader(
     meta: LineMetaModel,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // 换向已经挪到底栏，方向行整行留给站名；站名太长时在行里滚，不打省略号
         Text(
-            text = meta.directionText,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.overflowMarquee()
+            text = meta.classicMetaText,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false)
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = meta.classicMetaText,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            TextButton(onClick = meta.onOpenTimetable) {
-                Text(text = meta.classicTimetableLabel, fontSize = 13.sp)
-            }
+        TextButton(onClick = meta.onOpenTimetable) {
+            Text(text = meta.classicTimetableLabel, fontSize = 13.sp)
         }
     }
 }

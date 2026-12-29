@@ -18,7 +18,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +91,14 @@ private fun LineDashboardHeroTile(
     val muted = remember(ink) { ink.copy(alpha = .68f) }
     val dividerColor = remember(ink) { ink.copy(alpha = .14f) }
     val chipBg = remember(ink) { ink.copy(alpha = .1f) }
+    var exitAllBusesLabel by remember { mutableStateOf(allBusesLabel) }
+    var exitNextChips by remember { mutableStateOf(nextChips) }
+    if (canOpenBusList) {
+        exitAllBusesLabel = allBusesLabel
+        exitNextChips = nextChips
+    }
+    val displayedAllBusesLabel = if (canOpenBusList) allBusesLabel else exitAllBusesLabel
+    val displayedNextChips = if (canOpenBusList) nextChips else exitNextChips
     DashTile(inverse = true, padding = 16, gap = 10, onClick = onToggle) {
         DashRow {
             if (showLive) SignalDot(modifier = Modifier.testTag("line_live_indicator"))
@@ -140,7 +151,7 @@ private fun LineDashboardHeroTile(
                                 Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                nextChips.forEach { chipLabel ->
+                                displayedNextChips.forEach { chipLabel ->
                                     DashChip(
                                         label = chipLabel,
                                         background = chipBg,
@@ -149,8 +160,10 @@ private fun LineDashboardHeroTile(
                                 }
                             }
                             InstrumentLabel(
-                                text = allBusesLabel,
-                                modifier = Modifier.clickable(onClick = onOpenBusList).padding(vertical = 5.dp),
+                                text = displayedAllBusesLabel,
+                                modifier = Modifier
+                                    .clickable(enabled = canOpenBusList, onClick = onOpenBusList)
+                                    .padding(vertical = 5.dp),
                                 color = ink,
                                 size = 11,
                             )

@@ -452,6 +452,47 @@ class LineDetailViewModelTest {
     }
 
     @Test
+    fun openBusList_ignoresEmptyOrNullLiveBuses() = runTest(main.dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val countingRepo = CountingLineRepository(fakeRepository.realtime).apply { this.gate = gate }
+        fakeRepository.lineDetailResult = Result.success(
+            BusLineDetail(
+                line = forwardDirection,
+                reverseDirection = reverseDirection,
+                stops = stops,
+                buses = emptyList(),
+                targetOrder = 2,
+            )
+        )
+        val viewModel = createViewModel(realtime = countingRepo)
+        // 尚未加载完（live == null）
+        viewModel.openBusList()
+        assertEquals(PanelMode.STATION_CARD, viewModel.uiState.value.panelMode)
+
+        // 加载完成后 live.buses 为空列表
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(viewModel.uiState.value.live?.buses.isNullOrEmpty())
+        viewModel.openBusList()
+        assertEquals(PanelMode.STATION_CARD, viewModel.uiState.value.panelMode)
+
+        // 有在途车辆时正常打开车辆列表
+        fakeRepository.lineDetailResult = Result.success(
+            BusLineDetail(
+                line = forwardDirection,
+                reverseDirection = reverseDirection,
+                stops = stops,
+                buses = buses,
+                targetOrder = 2,
+            )
+        )
+        val populatedViewModel = createViewModel()
+        testScheduler.runCurrent()
+        populatedViewModel.openBusList()
+        assertEquals(PanelMode.BUS_LIST, populatedViewModel.uiState.value.panelMode)
+    }
+
+    @Test
     fun testFollowBus_fromRouteRail_backReturnsToStationCard() = runTest(main.dispatcher) {
         val viewModel = createViewModel()
         testScheduler.runCurrent()

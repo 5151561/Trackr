@@ -1,10 +1,14 @@
 package com.trackr.ui.screens.linedetail
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
@@ -585,7 +590,6 @@ class LineDetailThemeParityTest {
                 composeTestRule.onNodeWithText("时刻表 →").assertIsDisplayed()
             } else {
                 composeTestRule.onNodeWithTag("line_meta_pill").assertDoesNotExist()
-                composeTestRule.onNodeWithText("起点 → 终点").assertIsDisplayed()
                 composeTestRule.onNodeWithText("运营 19:10–22:45 · 票价 2元 · 共 7 站").assertIsDisplayed()
                 composeTestRule.onNodeWithText("时刻表 ›").assertIsDisplayed()
             }
@@ -769,5 +773,185 @@ class LineDetailThemeParityTest {
             assertEquals("Stop tracking event mismatch in ${combo.name}", listOf(LineDetailEvent.ToggleTracking), events.toList())
         }
         assertEquals(8, combos.size)
+    }
+
+    @Test
+    fun topBarAndLinePanelMix_keepsExactlyOneDirectionIndicator() {
+        val uniqueEndStop = "独特终点枢纽"
+        val uniqueLine = eveningLine.copy(startStop = "独特起点站", endStop = uniqueEndStop)
+        val bus = LiveBus(busId = "bus_dir_1", plateOrFleetNo = "粤B70001", order = 3, etaSeconds = 300)
+        val state = baseState(line = uniqueLine, live = LineLive(listOf(bus), updatedAtMillis = localTimeMillis(20, 30)))
+
+        val combos = listOf(
+            "ClassicTopBar+ClassicLinePanel" to UxProfile(
+                baseStyle = VisualStyle.Material,
+                components = mapOf(
+                    ComponentSlot.TopBar to ComponentStyle.Classic,
+                    ComponentSlot.LinePanel to ComponentStyle.Classic,
+                ),
+            ),
+            "ClassicTopBar+BentoLinePanel" to UxProfile(
+                baseStyle = VisualStyle.Material,
+                components = mapOf(
+                    ComponentSlot.TopBar to ComponentStyle.Classic,
+                    ComponentSlot.LinePanel to ComponentStyle.Bento,
+                ),
+            ),
+            "BentoTopBar+ClassicLinePanel" to UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                components = mapOf(
+                    ComponentSlot.TopBar to ComponentStyle.Bento,
+                    ComponentSlot.LinePanel to ComponentStyle.Classic,
+                ),
+            ),
+            "BentoTopBar+BentoLinePanel" to UxProfile(
+                baseStyle = VisualStyle.Nothing,
+                components = mapOf(
+                    ComponentSlot.TopBar to ComponentStyle.Bento,
+                    ComponentSlot.LinePanel to ComponentStyle.Bento,
+                ),
+            ),
+        )
+
+        var activeProfile by mutableStateOf(combos.first().second)
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = activeProfile, reducedMotion = true) {
+                LineDetailScreen(state = state, onEvent = {})
+            }
+        }
+
+        for ((name, profile) in combos) {
+            composeTestRule.runOnIdle { activeProfile = profile }
+            val nodes = composeTestRule.onAllNodesWithText(uniqueEndStop, substring = true, useUnmergedTree = true)
+            assertEquals("Expected exact 1 direction indicator in $name", 1, nodes.fetchSemanticsNodes().size)
+        }
+        assertEquals(4, combos.size)
+    }
+
+    @Test
+    fun clearingBusesDuringExitAnimation_disablesBusListImmediatelyAndMatchesReducedMotion() {
+        val singleBus = LiveBus(busId = "bus_exit_1", plateOrFleetNo = "粤B80001", order = 3, etaSeconds = 240)
+        val populatedLive = LineLive(listOf(singleBus), updatedAtMillis = localTimeMillis(20, 30))
+        val emptyLive = LineLive(emptyList(), updatedAtMillis = localTimeMillis(20, 31))
+
+        val panelCases = listOf(
+            "Classic" to UxProfile.MaterialDefault,
+            "Bento" to UxProfile.NothingOs,
+        )
+
+        var activeProfile by mutableStateOf(UxProfile.MaterialDefault)
+        var activeReducedMotion by mutableStateOf(false)
+        var activeState by mutableStateOf(baseState(live = populatedLive))
+        val events = mutableListOf<LineDetailEvent>()
+
+        composeTestRule.setContent {
+            TrackrTheme(uxProfile = activeProfile, reducedMotion = activeReducedMotion) {
+                LineDetailScreen(state = activeState, onEvent = { events += it })
+            }
+        }
+
+        val recordedByMotion = mutableMapOf<String, List<LineDetailEvent>>()
+        for ((panelName, profile) in panelCases) {
+            val isBento = panelName == "Bento"
+            for (reducedMotion in listOf(false, true)) {
+                composeTestRule.mainClock.autoAdvance = true
+                composeTestRule.runOnIdle {
+                    activeProfile = profile
+                    activeReducedMotion = reducedMotion
+                    activeState = baseState(live = populatedLive)
+                    events.clear()
+                }
+                composeTestRule.waitForIdle()
+
+                if (isBento) {
+                    composeTestRule.onNodeWithText("ALL 1 BUSES →").assertIsDisplayed()
+                } else {
+                    composeTestRule.onNodeWithText("全线 1 辆车在途 · 查看").assertIsDisplayed()
+                }
+
+                composeTestRule.mainClock.autoAdvance = false
+                activeState = baseState(live = emptyLive)
+                Snapshot.sendApplyNotifications()
+                composeTestRule.mainClock.advanceTimeBy(48L)
+
+                composeTestRule.onNodeWithText("ALL 0 BUSES →").assertDoesNotExist()
+                if (isBento) {
+                    val exitingNodes = composeTestRule.onAllNodesWithText("ALL 1 BUSES →")
+                    if (exitingNodes.fetchSemanticsNodes().isNotEmpty()) {
+                        exitingNodes.onFirst().assertIsNotEnabled().performClick()
+                    }
+                } else {
+                    composeTestRule.onNodeWithText("全线暂无在途车辆")
+                        .assertIsDisplayed()
+                        .assertHasNoClickAction()
+                        .performClick()
+                }
+
+                composeTestRule.mainClock.advanceTimeBy(500L)
+                composeTestRule.waitForIdle()
+                if (isBento) {
+                    composeTestRule.onNodeWithText("ALL 1 BUSES →").assertDoesNotExist()
+                    composeTestRule.onNodeWithText("ALL 0 BUSES →").assertDoesNotExist()
+                }
+                assertEquals(
+                    "Clearing buses must emit no OpenBusList in $panelName (reducedMotion=$reducedMotion)",
+                    emptyList<LineDetailEvent>(),
+                    events.toList(),
+                )
+                recordedByMotion["$panelName:$reducedMotion"] = events.toList()
+            }
+            assertEquals(recordedByMotion["$panelName:false"], recordedByMotion["$panelName:true"])
+        }
+        composeTestRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun lineInfoRemainsVisible_acrossDarkLightAndLargeFontScale() {
+        data class VisualCase(val name: String, val darkTheme: Boolean, val fontScale: Float)
+
+        val visualCases = listOf(
+            VisualCase("light-1.0x", darkTheme = false, fontScale = 1.0f),
+            VisualCase("dark-1.0x", darkTheme = true, fontScale = 1.0f),
+            VisualCase("light-1.5x", darkTheme = false, fontScale = 1.5f),
+        )
+        val panelCases = listOf(
+            "Classic" to UxProfile.MaterialDefault,
+            "Bento" to UxProfile.NothingOs,
+        )
+        val bus = LiveBus(busId = "bus_vis_1", plateOrFleetNo = "粤B90001", order = 3, etaSeconds = 240)
+        val state = baseState(live = LineLive(listOf(bus), updatedAtMillis = localTimeMillis(20, 30)))
+
+        var activeProfile by mutableStateOf(UxProfile.MaterialDefault)
+        var activeDark by mutableStateOf(false)
+        var activeFontScale by mutableStateOf(1.0f)
+        val events = mutableListOf<LineDetailEvent>()
+
+        composeTestRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale)) {
+                TrackrTheme(uxProfile = activeProfile, darkTheme = activeDark, reducedMotion = true) {
+                    LineDetailScreen(state = state, onEvent = { events += it })
+                }
+            }
+        }
+
+        for ((panelName, profile) in panelCases) {
+            val isBento = panelName == "Bento"
+            for (visual in visualCases) {
+                events.clear()
+                composeTestRule.runOnIdle {
+                    activeProfile = profile
+                    activeDark = visual.darkTheme
+                    activeFontScale = visual.fontScale
+                }
+                val ctx = "$panelName/${visual.name}"
+                val directionExpected = if (isBento) "开往  终点" else "起点 → 终点"
+                assertTrue("Direction missing in $ctx", composeTestRule.onAllNodesWithText(directionExpected, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                composeTestRule.onNodeWithText(if (isBento) "4 MIN" else "4").assertIsDisplayed()
+                composeTestRule.onNodeWithText("19:10–22:45", substring = true).assertIsDisplayed()
+                composeTestRule.onNodeWithText("时刻表", substring = true).assertIsDisplayed().performClick()
+                assertEquals("Expected single OpenTimetable in $ctx", listOf(LineDetailEvent.OpenTimetable), events.toList())
+            }
+        }
     }
 }

@@ -55,14 +55,26 @@ fun InstrumentLabel(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     size: Int = 10,
+    marquee: Boolean = false,
 ) {
+    val textModifier = if (marquee) {
+        modifier.basicMarquee(
+            initialDelayMillis = 900,
+            repeatDelayMillis = 1400,
+            velocity = 36.dp,
+            spacing = MarqueeSpacing(24.dp),
+        )
+    } else {
+        modifier
+    }
     Text(
         text = text,
-        modifier = modifier,
+        modifier = textModifier,
         color = color,
         style = instrumentTextStyle(size),
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        softWrap = !marquee,
+        overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
     )
 }
 
@@ -253,7 +265,8 @@ internal fun Modifier.dashTopBarChrome(): Modifier = this
 @Composable
 fun DashTop(
     title: String, subtitle: String = "", back: (() -> Unit)? = null, matrix: Boolean = false,
-    badge: String = "", titleModifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}
+    badge: String = "", titleModifier: Modifier = Modifier, subtitleMarquee: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     DashRow(Modifier.background(colors.background).dashTopBarChrome()) {
@@ -265,7 +278,9 @@ fun DashTop(
             DashIcon(Res.drawable.ic_back, stringResource(Res.string.action_back), onClick = back)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (matrix) MatrixTitle(title, 24, titleModifier) else DashTitle(title, titleModifier, size = 18)
-                if (subtitle.isNotBlank()) InstrumentLabel(subtitle, Modifier.padding(top = 3.dp), size = 11)
+                if (subtitle.isNotBlank()) {
+                    InstrumentLabel(subtitle, Modifier.padding(top = 3.dp), size = 11, marquee = subtitleMarquee)
+                }
             }
         }
         actions()

@@ -458,12 +458,11 @@ internal fun rememberBusFollowPanelModel(
 }
 
 /**
- * 线路静态运营信息与时刻表入口纯展示模型（Classic `DirectionHeader` 与 Bento `LineDashboardMetaPill` 共用）。
- * 仅依赖静态线路数据与稳定回调，实时车辆轮询时保持相等以便跳过重组。
+ * 线路静态运营信息与时刻表入口纯展示模型（Classic `LineMetaHeader` 与 Bento `LineDashboardMetaPill` 共用）。
+ * 线路方向已统一归属顶栏 [TrackrTopBar]；此处仅保留运营元数据与时刻表入口，实时车辆轮询时保持相等以便跳过重组。
  */
 @Immutable
 internal data class LineMetaModel(
-    val directionText: String,
     val classicMetaText: String,
     val classicTimetableLabel: String,
     val bentoHoursText: String,
@@ -479,7 +478,6 @@ internal fun rememberLineMetaModel(
     onOpenTimetable: () -> Unit,
 ): LineMetaModel {
     val line = static.line
-    val directionText = "${line.startStop} → ${line.endStop}"
     val classicMetaText = listOfNotNull(
         stringResource(LineRes.string.line_detail_hours, line.firstTime.ifEmpty { "—" }, line.lastTime.ifEmpty { "—" }),
         line.price.takeIf { it.isNotEmpty() }?.let { stringResource(LineRes.string.line_detail_fare, it) },
@@ -498,7 +496,6 @@ internal fun rememberLineMetaModel(
     val bentoTimetableLabel = stringResource(LineRes.string.line_dashboard_timetable_arrow)
 
     return LineMetaModel(
-        directionText = directionText,
         classicMetaText = classicMetaText,
         classicTimetableLabel = classicTimetableLabel,
         bentoHoursText = bentoHoursText,

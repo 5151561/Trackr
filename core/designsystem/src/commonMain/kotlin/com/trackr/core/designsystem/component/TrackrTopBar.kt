@@ -1,6 +1,8 @@
 package com.trackr.core.designsystem.component
 
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,6 +114,7 @@ fun TrackrTopBar(
     classicTitleFontSize: TextUnit = TextUnit.Unspecified,
     classicBadgeActive: Boolean = false,
     showClassicSubtitle: Boolean = false,
+    subtitleMarquee: Boolean = false,
 ) {
     when (TrackrTheme.kit.topBar.style) {
         ComponentStyle.Bento -> {
@@ -125,6 +128,7 @@ fun TrackrTopBar(
                     reserveActionSlots = reserveBentoActionSlots,
                     matrixTitle = matrixTitle,
                     titleModifier = titleModifier,
+                    subtitleMarquee = subtitleMarquee,
                     modifier = modifier,
                 )
             } else {
@@ -135,6 +139,7 @@ fun TrackrTopBar(
                     matrix = matrixTitle,
                     badge = bentoBadge,
                     titleModifier = titleModifier,
+                    subtitleMarquee = subtitleMarquee,
                 ) {
                     if (actions.isEmpty()) {
                         repeat(reserveBentoActionSlots) { Spacer(Modifier.size(44.dp)) }
@@ -162,6 +167,7 @@ fun TrackrTopBar(
                     badge = badge,
                     badgeActive = classicBadgeActive,
                     showSubtitle = showClassicSubtitle,
+                    subtitleMarquee = subtitleMarquee,
                     titleModifier = titleModifier,
                     titleWeight = classicTitleWeight,
                     titleFontSize = classicTitleFontSize,
@@ -212,6 +218,7 @@ private fun BentoCustomNavTopBar(
     reserveActionSlots: Int,
     matrixTitle: Boolean,
     titleModifier: Modifier,
+    subtitleMarquee: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -234,6 +241,7 @@ private fun BentoCustomNavTopBar(
                     subtitle,
                     Modifier.padding(top = 3.dp),
                     size = 11,
+                    marquee = subtitleMarquee,
                 )
             }
         }
@@ -252,6 +260,7 @@ private fun ClassicTopBarTitle(
     badge: String,
     badgeActive: Boolean,
     showSubtitle: Boolean,
+    subtitleMarquee: Boolean,
     titleModifier: Modifier,
     titleWeight: FontWeight,
     titleFontSize: TextUnit,
@@ -266,12 +275,24 @@ private fun ClassicTopBarTitle(
                 modifier = titleModifier,
             )
             if (subtitle.isNotBlank()) {
+                val subtitleModifier = if (subtitleMarquee) {
+                    Modifier.basicMarquee(
+                        initialDelayMillis = 900,
+                        repeatDelayMillis = 1400,
+                        velocity = 36.dp,
+                        spacing = MarqueeSpacing(24.dp),
+                    )
+                } else {
+                    Modifier
+                }
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = !subtitleMarquee,
+                    overflow = if (subtitleMarquee) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    modifier = subtitleModifier,
                 )
             }
         }

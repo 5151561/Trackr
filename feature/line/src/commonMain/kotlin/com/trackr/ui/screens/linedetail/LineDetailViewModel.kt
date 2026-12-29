@@ -685,6 +685,7 @@ class LineDetailViewModel(
 
     /** 展开全线车辆列表 */
     fun openBusList() {
+        if (_uiState.value.live?.buses.isNullOrEmpty()) return
         _uiState.update { it.copy(panelMode = PanelMode.BUS_LIST, followedBusId = null) }
     }
 
