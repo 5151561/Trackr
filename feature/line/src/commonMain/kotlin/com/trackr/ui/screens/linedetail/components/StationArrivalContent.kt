@@ -49,7 +49,6 @@ import com.trackr.core.designsystem.theme.busColors
 import com.trackr.core.designsystem.theme.eta
 import com.trackr.core.designsystem.theme.extendedColors
 import com.trackr.core.domain.arrival.ArrivalDisplay
-import com.trackr.core.domain.arrival.ArrivalState
 import com.trackr.core.domain.arrival.ArrivalText
 import com.trackr.core.domain.math.RouteProjectionMath
 import com.trackr.core.model.BusStop
@@ -61,11 +60,12 @@ import com.trackr.feature.line.resources.line_station_collapse_card
 import com.trackr.feature.line.resources.line_station_expand_card
 import com.trackr.feature.line.resources.line_station_no_buses
 import com.trackr.feature.line.resources.line_station_order
-import com.trackr.feature.line.resources.line_station_pick_stop
 import com.trackr.feature.line.resources.line_station_tracking
 import com.trackr.ui.components.common.arrivalToneColor
 import com.trackr.ui.screens.linedetail.LineLive
 import com.trackr.ui.screens.linedetail.LineStatic
+import com.trackr.ui.screens.linedetail.StationArrivalModel
+import com.trackr.ui.screens.linedetail.rememberStationArrivalModel
 import kotlinx.datetime.LocalTime
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -76,18 +76,17 @@ internal object StationArrivalTags {
 }
 
 /**
- * 主卡：站点到站 hero。
+ * 主卡：站点到站 hero（便捷入口，供测试与外部调用，内部统一走 [rememberStationArrivalModel]）。
  *
  * 候车站胶囊（站名）→ 大字（[ArrivalText] 8 种状态）→ 小字 + 距离 / 车牌 / 车速 → 分隔线 →「下一辆 …」+「全线 N 辆车在途 · 查看」。
  * 全部车过站时只给下一班始发发车时间，不估到站；实时没给下一班就用时刻表补的 [LineLive.fallbackNextDeparture]。
  * 实时还没回来（[live] 为 null，站表来自缓存）时显示「正在查车…」。
  *
  * @param onPickStop 点候车站胶囊：滚到走向条上这一站，在那儿换站
- * @param now 判「已过末班」用的本地时刻；默认取这次数据的刷新时刻
+ * @param now 判运营时段与「已过末班」用的本地时刻；默认取这次数据的刷新时刻
  * @param collapsed 收起主卡：只留一行「候车站 + 到站 + 展开」
  * @param onToggleCollapsed 收起 / 展开；null = 不显示按钮（长辈版或测试）
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StationArrivalContent(
     static: LineStatic,
@@ -101,28 +100,35 @@ fun StationArrivalContent(
     collapsed: Boolean = false,
     onToggleCollapsed: (() -> Unit)? = null
 ) {
-    val currentOrder = selectedStop?.order ?: 1
-    val buses = live?.buses.orEmpty()
+    val model = rememberStationArrivalModel(
+        static = static,
+        live = live,
+        selectedStop = selectedStop,
+        isTrackingActive = isTrackingActive,
+        onPickStop = onPickStop,
+        onOpenBusList = onOpenBusList,
+        now = now,
+        onToggleCollapsed = onToggleCollapsed,
+    )
+    StationArrivalContent(
+        model = model,
+        collapsed = collapsed,
+        modifier = modifier,
+    )
+}
 
-    // 最近一辆还没过本站的车
-    val upcomingBus = remember(buses, currentOrder) { ArrivalText.nearestBus(currentOrder, buses) }
-
-    val nowTime = now ?: remember(live?.updatedAtMillis) { live?.let { ArrivalText.localTimeOf(it.updatedAtMillis) } }
-    val arrivalState = remember(static, live, currentOrder, nowTime) {
-        stationArrivalState(static, live, currentOrder, nowTime)
-    }
-    val arrival = remember(arrivalState, static.line.name, selectedStop?.name) {
-        ArrivalText.format(arrivalState, lineName = static.line.name, stopName = selectedStop?.name.orEmpty())
-    }
-
-    // 「下一辆」：只在「在路上」时单独列出（到站了的小字里已经带了下一辆）
-    val followingText = remember(buses, currentOrder, upcomingBus, arrivalState) {
-        if (arrivalState !is ArrivalState.OnTheWay || upcomingBus == null) {
-            null
-        } else {
-            ArrivalText.nearestBus(currentOrder, buses - upcomingBus)?.let { following -> followingBusText(currentOrder, following) }
-        }
-    }
+/**
+ * Classic 站点到站薄渲染壳：与 Bento `LineDashboard` 共用预计算的 [StationArrivalModel]。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StationArrivalContent(
+    model: StationArrivalModel,
+    collapsed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val arrival = model.display
+    val onToggleCollapsed = model.onToggleCollapsed
 
     // 收起：只留一行「候车站 + 到站」，把高度让给走向条
     if (collapsed) {
@@ -132,7 +138,7 @@ fun StationArrivalContent(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StopPickChip(stop = selectedStop, onClick = onPickStop)
+            StopPickChip(stopName = model.stopName, onClick = model.onPickStop)
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = arrival.short,
@@ -144,7 +150,7 @@ fun StationArrivalContent(
                 textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f)
             )
-            if (isTrackingActive) {
+            if (model.isTrackingActive) {
                 Spacer(modifier = Modifier.width(6.dp))
                 TrackingBadge()
             }
@@ -171,18 +177,18 @@ fun StationArrivalContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StopPickChip(
-                    stop = selectedStop,
-                    onClick = onPickStop,
+                    stopName = model.stopName,
+                    onClick = model.onPickStop,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (!selectedStop?.statusNote.isNullOrEmpty()) {
+                if (!model.stopStatusNote.isNullOrEmpty()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.busColors.conditionStopBorder.copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = selectedStop.statusNote.orEmpty(),
+                            text = model.stopStatusNote,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.busColors.conditionStopBorder,
@@ -191,11 +197,11 @@ fun StationArrivalContent(
                     }
                 }
             }
-            if (isTrackingActive) {
+            if (model.isTrackingActive) {
                 TrackingBadge()
-            } else if (selectedStop != null) {
+            } else if (model.hasSelectedStop) {
                 Text(
-                    text = stringResource(LineRes.string.line_station_order, currentOrder),
+                    text = stringResource(LineRes.string.line_station_order, model.stopOrder),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -210,11 +216,11 @@ fun StationArrivalContent(
         ArrivalHeadline(
             arrival = arrival,
             color = arrivalToneColor(arrival.tone),
-            transitionKey = "${static.line.lineId}:${selectedStop?.order}",
+            transitionKey = model.transitionKey,
         )
 
         // 小字：「还有 2 站」· 距离 · 车牌 · 车速（各自一段，信息多时换行；#68）
-        val busFacts = remember(upcomingBus) { upcomingBus?.let(::busFacts).orEmpty() }
+        val busFacts = model.busFacts
         if (arrival.detail.isNotBlank() || busFacts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(4.dp))
             FlowRow(
@@ -255,16 +261,16 @@ fun StationArrivalContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = followingText.orEmpty(),
+                text = model.followingText.orEmpty(),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onOpenBusList) {
+            TextButton(onClick = model.onOpenBusList) {
                 Text(
-                    text = if (buses.isNotEmpty()) stringResource(LineRes.string.line_station_buses_on_line, buses.size) else stringResource(LineRes.string.line_station_no_buses),
+                    text = if (model.busCount > 0) stringResource(LineRes.string.line_station_buses_on_line, model.busCount) else stringResource(LineRes.string.line_station_no_buses),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -283,7 +289,7 @@ fun StationArrivalContent(
  * 这样多长的站名都能看全，也不会顶掉右边的「追踪中 / 第 N 站」。
  */
 @Composable
-private fun StopPickChip(stop: BusStop?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun StopPickChip(stopName: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.small,
@@ -292,7 +298,7 @@ private fun StopPickChip(stop: BusStop?, onClick: () -> Unit, modifier: Modifier
         modifier = modifier.testTag(StationArrivalTags.PICK_STOP)
     ) {
         Text(
-            text = stop?.name ?: stringResource(LineRes.string.line_station_pick_stop),
+            text = stopName,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -408,26 +414,6 @@ private fun ArrivalHeadline(
         }
         renderValue(displayed.value, displayed.unit, displayed.color)
     }
-}
-
-/**
- * 候车站此刻的到站状态（标准版主卡和长辈版线路页共用）：实时没回来是「正在查车」；
- * 全部车过站时下一班用实时给的，没给就用时刻表补的 [LineLive.fallbackNextDeparture]。
- */
-internal fun stationArrivalState(static: LineStatic, live: LineLive?, targetOrder: Int, now: LocalTime?): ArrivalState {
-    if (live == null) return ArrivalState.Loading
-    val line = static.line
-    return ArrivalText.stateFor(
-        targetOrder = targetOrder,
-        buses = live.buses,
-        operatingState = live.operatingState,
-        startStop = line.startStop,
-        firstTime = line.firstTime,
-        lastTime = line.lastTime,
-        nextDeparture = live.nextDepartureFromStart?.takeIf { it.isNotBlank() } ?: live.fallbackNextDeparture,
-        statusDescription = live.statusDescription,
-        now = now
-    )
 }
 
 /**

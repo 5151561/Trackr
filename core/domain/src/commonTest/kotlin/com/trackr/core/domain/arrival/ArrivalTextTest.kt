@@ -459,4 +459,85 @@ class ArrivalTextTest {
         assertEquals(ArrivalKind.Other, noService.kind)
         assertEquals(null, noService.minutes)
     }
+
+    // ---- operatingWindow 与空车运营时段统一判定 ----
+
+    @Test
+    fun operatingWindow_daytimeAndCrossMidnightBoundaries() {
+        // 常规晚班 19:10–22:45
+        assertEquals(OperatingWindow.BeforeFirst, ArrivalText.operatingWindow(LocalTime(16, 23), "19:10", "22:45"))
+        assertEquals(OperatingWindow.BeforeFirst, ArrivalText.operatingWindow(LocalTime(19, 9, 59), "19:10", "22:45"))
+        assertEquals(OperatingWindow.InService, ArrivalText.operatingWindow(LocalTime(19, 10), "19:10", "22:45"))
+        assertEquals(OperatingWindow.InService, ArrivalText.operatingWindow(LocalTime(20, 30), "19:10", "22:45"))
+        assertEquals(OperatingWindow.InService, ArrivalText.operatingWindow(LocalTime(22, 45, 59), "19:10", "22:45"))
+        assertEquals(OperatingWindow.AfterLast, ArrivalText.operatingWindow(LocalTime(22, 46), "19:10", "22:45"))
+
+        // 跨午夜夜班 19:10–01:15（精确到分钟，01:15:59 仍在运营内）
+        for (time in listOf(LocalTime(19, 10), LocalTime(23, 59), LocalTime(0, 0), LocalTime(0, 1), LocalTime(1, 15, 59))) {
+            assertEquals(OperatingWindow.InService, ArrivalText.operatingWindow(time, "19:10", "01:15"))
+        }
+        assertEquals(OperatingWindow.BeforeFirst, ArrivalText.operatingWindow(LocalTime(1, 16), "19:10", "01:15"))
+        assertEquals(OperatingWindow.BeforeFirst, ArrivalText.operatingWindow(LocalTime(12, 0), "19:10", "01:15"))
+        assertEquals(OperatingWindow.BeforeFirst, ArrivalText.operatingWindow(LocalTime(19, 9, 59), "19:10", "01:15"))
+
+        // 缺失 / 无效 / 首末班相同
+        assertEquals(OperatingWindow.Unknown, ArrivalText.operatingWindow(null, "19:10", "22:45"))
+        assertEquals(OperatingWindow.Unknown, ArrivalText.operatingWindow(LocalTime(20, 0), "", "22:45"))
+        assertEquals(OperatingWindow.Unknown, ArrivalText.operatingWindow(LocalTime(20, 0), "19:10", ""))
+        assertEquals(OperatingWindow.Unknown, ArrivalText.operatingWindow(LocalTime(20, 0), "00:00", "00:00"))
+    }
+
+    @Test
+    fun stateFor_runningEmptyBuses_usesOperatingWindowAndPreservesEnRouteLastBus() {
+        // 晚班 19:10–22:45，无在途车
+        assertEquals(
+            ArrivalState.NotStarted("19:10", null, "白石洲"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(16, 23), first = "19:10", last = "22:45")
+        )
+        assertEquals(
+            ArrivalState.NotStarted("19:10", "19:10", "白石洲"),
+            runningLine(target = 5, buses = emptyList(), next = "19:10", now = LocalTime(16, 23), first = "19:10", last = "22:45")
+        )
+        assertEquals(
+            ArrivalState.NoService("暂无在途车辆", "运营 19:10–22:45"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(20, 30), first = "19:10", last = "22:45")
+        )
+        assertEquals(
+            ArrivalState.AllPassed("20:45", "白石洲", "22:45"),
+            runningLine(target = 5, buses = emptyList(), next = "20:45", now = LocalTime(20, 30), first = "19:10", last = "22:45")
+        )
+        assertEquals(
+            ArrivalState.Ended("19:10", "22:45"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(22, 46), first = "19:10", last = "22:45")
+        )
+        // 无时刻（now == null）退回运营中语义，不误判非运营
+        assertEquals(
+            ArrivalState.NoService("暂无在途车辆", "运营 19:10–22:45"),
+            runningLine(target = 5, buses = emptyList(), now = null, first = "19:10", last = "22:45")
+        )
+
+        // 跨午夜 19:10–01:15：01:15:59 仍在运营内，01:16 空车为未发车，但在途末班车仍保留 ETA
+        assertEquals(
+            ArrivalState.NoService("暂无在途车辆", "运营 19:10–01:15"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(1, 15, 59), first = "19:10", last = "01:15")
+        )
+        assertEquals(
+            ArrivalState.NotStarted("19:10", null, "白石洲"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(1, 16), first = "19:10", last = "01:15")
+        )
+        assertEquals(
+            ArrivalState.NotStarted("19:10", null, "白石洲"),
+            runningLine(target = 5, buses = emptyList(), now = LocalTime(12, 0), first = "19:10", last = "01:15")
+        )
+        assertEquals(
+            ArrivalState.OnTheWay(stopsAway = 4, minutes = 8),
+            runningLine(
+                target = 5,
+                buses = listOf(bus(order = 1, etaSeconds = 480)),
+                now = LocalTime(1, 16),
+                first = "19:10",
+                last = "01:15"
+            )
+        )
+    }
 }

@@ -214,6 +214,12 @@ fun LineDetailScreen(
     val onSelectStop = remember { { stop: BusStop -> currentOnEvent(LineDetailEvent.SelectStop(stop)) } }
     val onFollowBus = remember { { bus: LiveBus -> currentOnEvent(LineDetailEvent.FollowBus(bus)) } }
     val onBackClick = remember { { currentOnEvent(LineDetailEvent.Back) } }
+    val onBackFromPanel = remember { { currentOnEvent(LineDetailEvent.BackFromPanel) } }
+    val onOpenBusList = remember { { currentOnEvent(LineDetailEvent.OpenBusList) } }
+    val onOpenTimetable = remember { { currentOnEvent(LineDetailEvent.OpenTimetable) } }
+    val onRetryRefresh = remember { { currentOnEvent(LineDetailEvent.Refresh(fromPull = false)) } }
+    val onToggleTrackFollowedBus = remember { { currentOnEvent(LineDetailEvent.ToggleTrackFollowedBus) } }
+    val onOpenFollowUpPicker = remember { { currentOnEvent(LineDetailEvent.OpenFollowUpPicker) } }
     val onToggleFavorite = remember { { currentOnEvent(LineDetailEvent.ToggleFavorite) } }
     val onOpenReminder = remember { { currentOnEvent(LineDetailEvent.OpenReminder) } }
     val onToggleTracking = remember { { currentOnEvent(LineDetailEvent.ToggleTracking) } }
@@ -451,12 +457,12 @@ fun LineDetailScreen(
                                     latestState.live?.buses?.any { it.busId == bus.busId } == true
                             },
                             { busSharedOrigin.release(key) },
-                            { onEvent(LineDetailEvent.FollowBus(bus)) },
+                            { onFollowBus(bus) },
                         )
                     }
                     val onBackFromBusList: () -> Unit = {
                         launchBusShared.cancelPending()
-                        onEvent(LineDetailEvent.BackFromPanel)
+                        onBackFromPanel()
                     }
                     val busListModel = rememberBusListPanelModel(
                         lineDetail = detail,
@@ -464,39 +470,76 @@ fun LineDetailScreen(
                         onBack = onBackFromBusList,
                         onSelectBus = onSelectBusFromList,
                     )
+                    val latestIsHorizontalRail by rememberUpdatedState(isHorizontalRail)
+                    val latestDotted by rememberUpdatedState(dotted)
+                    val pickStop = remember {
+                        {
+                            val stop = latestState.selectedStop
+                            if (stop != null) {
+                                val index = routeRailItemIndex(latestStatic.stops, stop.order)
+                                val target = (index - 2).coerceAtLeast(0)
+                                scope.launch {
+                                    if (latestIsHorizontalRail) {
+                                        val width = if (latestDotted) snapshotFlow { stripScrollState.viewportSize }.first { it > 0 } else 0
+                                        stripScrollState.animateScrollTo(horizontalRailOffsetPx(index, latestDotted, width, density))
+                                    } else {
+                                        listState.animateScrollToItem(target)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val onToggleCollapsed = remember { { cardCollapsed = !cardCollapsed } }
+                    val stationArrivalModel = rememberStationArrivalModel(
+                        static = static,
+                        live = live,
+                        selectedStop = state.selectedStop,
+                        isTrackingActive = state.isTrackingThisStop,
+                        onPickStop = pickStop,
+                        onOpenBusList = onOpenBusList,
+                        onToggleCollapsed = onToggleCollapsed,
+                    )
+                    val lineDashboardModel = rememberLineDashboardModel(
+                        station = stationArrivalModel,
+                        static = static,
+                        live = live,
+                        hasError = hasError,
+                        collapsed = cardCollapsed,
+                        onToggle = onToggleCollapsed,
+                        onOpenTimetable = onOpenTimetable,
+                    )
+                    val followModelFor: @Composable (LinePanelKey) -> BusFollowPanelModel = { renderedKey ->
+                        val followedBus = followedBusTransition.busFor(renderedKey)
+                        rememberBusFollowPanelModel(
+                            lineDetail = detail,
+                            followedBus = followedBus,
+                            onBack = onBackFromPanel,
+                            trackAction = followTrackAction(state, followedBus),
+                            onToggleTrackBus = onToggleTrackFollowedBus,
+                            followUpRouteName = state.selectedFollowUpRouteName,
+                            hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
+                            onOpenFollowUpPicker = onOpenFollowUpPicker,
+                        )
+                    }
+                    val classicPanelKey = LinePanelKey(
+                        mode = state.panelMode,
+                        collapsed = cardCollapsed,
+                        followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
+                    )
                     val topBlock: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!compactTitle) DirectionHeader(
                                 static = static,
-                                onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) }
+                                onOpenTimetable = onOpenTimetable
                             )
                             static.line.diversionNote?.let { DiversionBanner(note = it) }
                             if (hasError) {
                                 ErrorBanner(
                                     text = state.errorMessage.orEmpty(),
-                                    onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
+                                    onRetry = onRetryRefresh
                                 )
                             }
                             // 主卡：竖排固定在顶部，不跟站点列表一起滚；横排整页一起滚
-                            val pickStop: () -> Unit = {
-                                state.selectedStop?.let { stop ->
-                                    val index = routeRailItemIndex(static.stops, stop.order)
-                                    val target = (index - 2).coerceAtLeast(0)
-                                    scope.launch {
-                                        if (isHorizontalRail) stripScrollState.animateScrollTo(railOffset(index))
-                                        else listState.animateScrollToItem(target)
-                                    }
-                                }
-                            }
-                            val lineDashboardModel = rememberLineDashboardModel(
-                                state = state,
-                                static = static,
-                                collapsed = cardCollapsed,
-                                onToggle = { cardCollapsed = !cardCollapsed },
-                                onPickStop = pickStop,
-                                onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
-                                onOpenTimetable = { onEvent(LineDetailEvent.OpenTimetable) },
-                            )
                             panel.Render(bento = {
                                 // Dashboard 顶卡仅在到站卡与全部车辆之间切换；
                                 // 进入单车跟随时保持 followBackTo，避免外层退场期间内层同时切回 STATION_CARD。
@@ -529,18 +572,16 @@ fun LineDetailScreen(
                                 }
                             }, classic = {
                                 HeroCard(
-                                    state = state,
-                                    static = static,
+                                    panelKey = classicPanelKey,
+                                    lineId = static.line.lineId,
+                                    stationArrivalModel = stationArrivalModel,
                                     busListModel = busListModel,
+                                    followModelFor = followModelFor,
                                     busSharedOrigin = busSharedOrigin,
                                     followedBusTransition = followedBusTransition,
-                                    onEvent = onEvent,
-                                    onPickStop = pickStop,
                                     modifier = if (isHorizontalRail) Modifier else Modifier.heightIn(max = cardMaxHeight),
                                     // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
                                     scrollable = !isHorizontalRail,
-                                    collapsed = cardCollapsed,
-                                    onToggleCollapsed = { cardCollapsed = !cardCollapsed }
                                 )
                             })
                         }
@@ -562,17 +603,7 @@ fun LineDetailScreen(
                                 busSharedOrigin.release(TrackrSharedKey.BusItem(static.line.lineId, disposedBusId))
                             }
                             if (renderedKey.mode == PanelMode.BUS_FOLLOW) {
-                                val followedBus = followedBusTransition.busFor(renderedKey)
-                                val followModel = rememberBusFollowPanelModel(
-                                    lineDetail = detail,
-                                    followedBus = followedBus,
-                                    onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                                    trackAction = followTrackAction(state, followedBus),
-                                    onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
-                                    followUpRouteName = state.selectedFollowUpRouteName,
-                                    hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
-                                    onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) },
-                                )
+                                val followModel = followModelFor(renderedKey)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -583,7 +614,7 @@ fun LineDetailScreen(
                                     if (hasError) {
                                         ErrorBanner(
                                             text = state.errorMessage.orEmpty(),
-                                            onRetry = { onEvent(LineDetailEvent.Refresh(fromPull = false)) }
+                                            onRetry = onRetryRefresh
                                         )
                                     }
                                     BusFollowDashboard(
@@ -940,32 +971,25 @@ private fun ErrorBanner(text: String, onRetry: () -> Unit) {
 
 /**
  * 主卡：到站 / 全部车辆 / 单车跟随 三种内容切换；固定在页面顶部。
+ * 只接收预计算的纯展示模型与过渡辅助对象，不持有原始 `UiState` 或 `onEvent`。
  *
  * @param scrollable 内容超过限高时卡内自己滚（竖排：主卡限高、页面不滚）；
  *   横排整页一起滚，传 false，不然卡内滚和外层滚抢手势
  */
 @Composable
 private fun HeroCard(
-    state: LineDetailUiState,
-    static: LineStatic,
+    panelKey: LinePanelKey,
+    lineId: String,
+    stationArrivalModel: StationArrivalModel,
     busListModel: BusListPanelModel,
+    followModelFor: @Composable (LinePanelKey) -> BusFollowPanelModel,
     busSharedOrigin: BusSharedOriginState,
     followedBusTransition: FollowedBusTransitionState,
-    onEvent: (LineDetailEvent) -> Unit,
-    onPickStop: () -> Unit,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
-    collapsed: Boolean = false,
-    onToggleCollapsed: (() -> Unit)? = null
 ) {
     val innerScrollState = rememberScrollState()
     val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
-    val detail = rememberLineDetail(static, state.live)
-    val panelKey = LinePanelKey(
-        mode = state.panelMode,
-        collapsed = collapsed,
-        followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
-    )
     TrackrSurfaceCard(
         containerColor = MaterialTheme.busColors.stationCardContainer,
         contentPadding = PaddingValues(0.dp),
@@ -985,19 +1009,13 @@ private fun HeroCard(
         ) { renderedKey ->
             val innerScrollModifier = if (scrollable) Modifier.verticalScroll(innerScrollState) else Modifier
             followedBusTransition.ReleaseExitSnapshotOnDispose(renderedKey) { disposedBusId ->
-                busSharedOrigin.release(TrackrSharedKey.BusItem(static.line.lineId, disposedBusId))
+                busSharedOrigin.release(TrackrSharedKey.BusItem(lineId, disposedBusId))
             }
             when (renderedKey.mode) {
                 PanelMode.STATION_CARD -> StationArrivalContent(
-                    static = static,
-                    live = state.live,
-                    selectedStop = state.selectedStop,
-                    isTrackingActive = state.isTrackingThisStop,
-                    onPickStop = onPickStop,
-                    onOpenBusList = { onEvent(LineDetailEvent.OpenBusList) },
-                    modifier = innerScrollModifier,
+                    model = stationArrivalModel,
                     collapsed = renderedKey.collapsed,
-                    onToggleCollapsed = onToggleCollapsed
+                    modifier = innerScrollModifier,
                 )
 
                 PanelMode.BUS_LIST -> BusListContent(
@@ -1006,23 +1024,10 @@ private fun HeroCard(
                     busSharedOrigin = busSharedOrigin,
                 )
 
-                PanelMode.BUS_FOLLOW -> {
-                    val followedBus = followedBusTransition.busFor(renderedKey)
-                    val followModel = rememberBusFollowPanelModel(
-                        lineDetail = detail,
-                        followedBus = followedBus,
-                        onBack = { onEvent(LineDetailEvent.BackFromPanel) },
-                        trackAction = followTrackAction(state, followedBus),
-                        onToggleTrackBus = { onEvent(LineDetailEvent.ToggleTrackFollowedBus) },
-                        followUpRouteName = state.selectedFollowUpRouteName,
-                        hasFollowUpRoutes = state.followUpRoutes.isNotEmpty(),
-                        onOpenFollowUpPicker = { onEvent(LineDetailEvent.OpenFollowUpPicker) },
-                    )
-                    BusFollowContent(
-                        model = followModel,
-                        modifier = innerScrollModifier,
-                    )
-                }
+                PanelMode.BUS_FOLLOW -> BusFollowContent(
+                    model = followModelFor(renderedKey),
+                    modifier = innerScrollModifier,
+                )
             }
         }
     }

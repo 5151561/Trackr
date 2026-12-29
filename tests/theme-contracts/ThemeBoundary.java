@@ -23,6 +23,8 @@ class ThemeBoundary {
         "\\b(colorScheme|cardCornerRadius|inverseAccent|presetName|heroStyle|useNativeMaterialSwitch)\\b"
     );
     static final Set<String> genericChrome = Set.of("topBar", "actionBar", "settingsRows");
+    static final Set<String> pureModelSlots = Set.of("linePanel");
+    static final Pattern eventInRender = Pattern.compile("\\b(?:[A-Z]\\w*Event|onEvent)\\b");
     static final Set<String> renderMethods = Set.of("Render", "appendItems");
     static final Pattern page = Pattern.compile("^(?:Scaffold|NavDisplay|.*Screen|.*NavHost)$");
 
@@ -117,6 +119,16 @@ class ThemeBoundary {
                     chromeChanged |= chromeAliases.add(binding.getKey());
             }
         } while (chromeChanged);
+        var pureModelAliases = new HashSet<String>();
+        boolean pureModelChanged;
+        do {
+            pureModelChanged = false;
+            for (var binding : assignments.entrySet()) {
+                String tail = trailingIdentifier(binding.getValue());
+                if (pureModelSlots.contains(tail) || pureModelAliases.contains(tail))
+                    pureModelChanged |= pureModelAliases.add(binding.getKey());
+            }
+        } while (pureModelChanged);
         for (var expr : qualifiedCalls) {
             var selector = expr.getSelectorExpression();
             if (!(selector instanceof KtCallExpression call) || call.getCalleeExpression() == null) continue;
@@ -125,6 +137,12 @@ class ThemeBoundary {
             var receiverTail = trailingIdentifier(expr.getReceiverExpression().getText());
             if (genericChrome.contains(receiverTail) || chromeAliases.contains(receiverTail)) {
                 errors.add("generic chrome slot must not call " + callee + ": " + expr.getText());
+            }
+            if (pureModelSlots.contains(receiverTail) || pureModelAliases.contains(receiverTail)) {
+                var argsText = call.getText().replaceAll("/\\*[\\s\\S]*?\\*/|//[^\\n]*", "");
+                if (eventInRender.matcher(argsText).find()) {
+                    errors.add("pure-model slot " + receiverTail + "." + callee + " must not bind Event/onEvent inside style branches");
+                }
             }
         }
         return errors;
@@ -159,14 +177,17 @@ class ThemeBoundary {
                 "fun f() = TrackrTheme.kit.settingsRows.appendItems(classic = { A() }, bento = { B() })",
                 "fun f() = TrackrTheme.kit.settingsRows?.Render(classic = { A() }, bento = { B() })",
                 "val rows = TrackrTheme.kit.settingsRows\nfun f() = rows.Render(classic = { A() }, bento = { B() })",
-                "val bar get() = TrackrTheme.kit.topBar\nfun f() = bar.appendItems(classic = {}, bento = {})"
+                "val bar get() = TrackrTheme.kit.topBar\nfun f() = bar.appendItems(classic = {}, bento = {})",
+                "val panel = TrackrTheme.kit.linePanel\nfun f() = panel.Render(classic = { Hero(onEvent = onEvent) }, bento = { Dash() })",
+                "fun f() = TrackrTheme.kit.linePanel.Render(classic = { A() }, bento = { send(LineDetailEvent.Back) })"
             )) if (check(psi.createFile("Fixture.kt", sample), "Fixture.kt").isEmpty())
                 throw new IllegalStateException("Expected violation: " + sample);
             for (var good : List.of(
                 "val d = TrackrTheme.kit.settingsRows.dense",
                 "val fixed = TrackrTheme.kit.topBar.fixed",
                 "fun f() = TrackrTopBar(title = \"x\")",
-                "fun f() = TrackrTheme.kit.hero.Render(classic = { A() }, bento = { B() })"
+                "fun f() = TrackrTheme.kit.hero.Render(classic = { A() }, bento = { B() })",
+                "val panel = TrackrTheme.kit.linePanel\nfun f() = panel.Render(classic = { Hero(model) }, bento = { Dash(model) })"
             )) if (!check(psi.createFile("Good.kt", good), "Good.kt").isEmpty())
                 throw new IllegalStateException("Rejected legitimate sample: " + good);
             var failures = new ArrayList<String>();

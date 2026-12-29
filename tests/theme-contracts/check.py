@@ -13,6 +13,11 @@ GENERIC_CHROME_RENDER = re.compile(r'\.\s*(?:topBar|actionBar|settingsRows)\s*\?
 GENERIC_CHROME_ALIAS = re.compile(r'\b(?:val|var)\s+(\w+)(?:\s*:\s*[^=\n]+)?\s*(?:=|get\(\)\s*=)\s*[^\n;]*\.\s*(?:topBar|actionBar|settingsRows)\b')
 CONTRACTS = {
     'StopDetailScreenTest': {'dashboard_promotesNearestLineAndKeepsBoardingActions'},
+    'LineDetailThemeParityTest': {
+        'arrivalStates_matchAcrossPresetsAndMixedLinePanelOverrides',
+        'busFollowPanel_actionsAndTrackStatesMatchAcrossPresetsAndMixedOverrides',
+        'busListAndChromeActions_matchAcrossPresetsAndMixedOverrides',
+    },
     'ThemeSwitchNavigationTest': {'switchingThemeAndTabBarStyle_withNavDisplay_preservesMultiTabStacksScrollAndInput'},
     'RouteComponentTest': {'editorAndFooter_alwaysOfferEachActionOnce'},
     'PersistentPreferencesTest': {'settingsSurviveReopeningAndClampInvalidValues'},

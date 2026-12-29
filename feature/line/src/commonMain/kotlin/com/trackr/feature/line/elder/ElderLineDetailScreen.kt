@@ -68,7 +68,7 @@ import com.trackr.ui.screens.linedetail.LineDetailEvent
 import com.trackr.ui.screens.linedetail.LineDetailUiState
 import com.trackr.ui.screens.linedetail.LineStatic
 import com.trackr.ui.screens.linedetail.components.followingBusText
-import com.trackr.ui.screens.linedetail.components.stationArrivalState
+import com.trackr.ui.screens.linedetail.stationArrivalState
 import org.jetbrains.compose.resources.stringResource
 
 /** 测试用的 tag */
@@ -308,8 +308,7 @@ private fun ElderArrivalCard(state: LineDetailUiState, static: LineStatic, onPic
     val stop = state.selectedStop
     val live = state.live
     val order = stop?.order ?: 1
-    val now = remember(live?.updatedAtMillis) { live?.let { ArrivalText.localTimeOf(it.updatedAtMillis) } }
-    val arrivalState = remember(static, live, order, now) { stationArrivalState(static, live, order, now) }
+    val arrivalState = remember(static, live, order) { stationArrivalState(static, live, order) }
     val display = remember(arrivalState, static.line.name, stop?.name) {
         ArrivalText.format(arrivalState, lineName = static.line.name, stopName = stop?.name.orEmpty())
     }

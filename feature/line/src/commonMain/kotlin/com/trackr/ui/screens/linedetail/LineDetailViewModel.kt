@@ -31,7 +31,6 @@ import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.resolveLineCity
 import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.ui.components.elder.TTS_UNAVAILABLE_MESSAGE
-import com.trackr.ui.screens.linedetail.components.stationArrivalState
 import com.trackr.ui.util.FixedDelayPollingStrategy
 import com.trackr.ui.util.PollingCoordinator
 import kotlinx.coroutines.CancellationException
@@ -959,9 +958,8 @@ class LineDetailViewModel(
         val static = state.static ?: return
         val stop = state.selectedStop ?: return
         val live = state.live
-        val now = live?.let { ArrivalText.localTimeOf(it.updatedAtMillis) }
         val sentence = ArrivalText.spoken(
-            stationArrivalState(static, live, stop.order, now),
+            stationArrivalState(static, live, stop.order),
             lineName = static.line.name,
             stopName = stop.name,
             towards = static.line.endStop

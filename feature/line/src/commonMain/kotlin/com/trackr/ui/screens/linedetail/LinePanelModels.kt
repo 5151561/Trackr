@@ -63,6 +63,9 @@ import com.trackr.feature.line.resources.line_no_prediction
 import com.trackr.feature.line.resources.line_rail_back_short
 import com.trackr.feature.line.resources.line_station_pick_stop
 import com.trackr.ui.screens.linedetail.components.FollowTrackAction
+import com.trackr.ui.screens.linedetail.components.busFacts
+import com.trackr.ui.screens.linedetail.components.followingBusText
+import kotlinx.datetime.LocalTime
 import org.jetbrains.compose.resources.stringResource
 
 /** 车辆列表纯展示模型（Classic `BusListContent` 与 Bento `BusListDashboard` 共用） */
@@ -433,6 +436,90 @@ internal fun rememberBusFollowPanelModel(
     )
 }
 
+/**
+ * 站点到站统一纯展示模型（Classic `StationArrivalContent` 与 Bento `LineDashboard` 共用同一份
+ * [ArrivalState]、[ArrivalDisplay]、最近车辆和回调）。
+ */
+internal data class StationArrivalModel(
+    val stopName: String,
+    val hasSelectedStop: Boolean,
+    val stopOrder: Int,
+    val stopStatusNote: String?,
+    val transitionKey: String,
+    val arrivalState: ArrivalState,
+    val display: ArrivalDisplay,
+    val isTrackingActive: Boolean,
+    val upcomingBus: LiveBus?,
+    val approachingBuses: List<LiveBus>,
+    val busFacts: List<String>,
+    val followingText: String?,
+    val busCount: Int,
+    val onPickStop: () -> Unit,
+    val onOpenBusList: () -> Unit,
+    val onToggleCollapsed: (() -> Unit)?,
+)
+
+@Composable
+internal fun rememberStationArrivalModel(
+    static: LineStatic,
+    live: LineLive?,
+    selectedStop: BusStop?,
+    isTrackingActive: Boolean,
+    onPickStop: () -> Unit,
+    onOpenBusList: () -> Unit,
+    now: LocalTime? = null,
+    onToggleCollapsed: (() -> Unit)? = null,
+): StationArrivalModel {
+    val currentOrder = selectedStop?.order ?: 1
+    val buses = live?.buses.orEmpty()
+    val approachingBuses = remember(buses, currentOrder) {
+        val remaining = buses.toMutableList()
+        buildList {
+            repeat(3) {
+                val next = ArrivalText.nearestBus(currentOrder, remaining) ?: return@buildList
+                remaining.remove(next)
+                add(next)
+            }
+        }
+    }
+    val upcomingBus = approachingBuses.firstOrNull()
+    val nowTime = now ?: remember(live?.updatedAtMillis) { stationArrivalNow(live) }
+    val arrivalState = remember(static, live, currentOrder, nowTime) {
+        stationArrivalState(static, live, currentOrder, nowTime)
+    }
+    val display = remember(arrivalState, static.line.name, selectedStop?.name) {
+        ArrivalText.format(arrivalState, lineName = static.line.name, stopName = selectedStop?.name.orEmpty())
+    }
+    val facts = remember(upcomingBus) { upcomingBus?.let(::busFacts).orEmpty() }
+    val followingText = remember(approachingBuses, currentOrder, arrivalState) {
+        if (arrivalState !is ArrivalState.OnTheWay) {
+            null
+        } else {
+            approachingBuses.getOrNull(1)?.let { following -> followingBusText(currentOrder, following) }
+        }
+    }
+    val stopName = selectedStop?.name ?: stringResource(LineRes.string.line_station_pick_stop)
+
+    return StationArrivalModel(
+        stopName = stopName,
+        hasSelectedStop = selectedStop != null,
+        stopOrder = currentOrder,
+        stopStatusNote = selectedStop?.statusNote,
+        transitionKey = "${static.line.lineId}:${selectedStop?.order}",
+        arrivalState = arrivalState,
+        display = display,
+        isTrackingActive = isTrackingActive,
+        upcomingBus = upcomingBus,
+        approachingBuses = approachingBuses,
+        busFacts = facts,
+        followingText = followingText,
+        busCount = buses.size,
+        onPickStop = onPickStop,
+        onOpenBusList = onOpenBusList,
+        onToggleCollapsed = onToggleCollapsed,
+    )
+}
+
 /** 线路看板（Bento `LineDashboard`）纯展示模型 */
 internal data class LineDashboardModel(
     val statusLabel: String,
@@ -458,43 +545,31 @@ internal data class LineDashboardModel(
 
 @Composable
 internal fun rememberLineDashboardModel(
-    state: LineDetailUiState,
+    station: StationArrivalModel,
     static: LineStatic,
+    live: LineLive?,
+    hasError: Boolean,
     collapsed: Boolean,
     onToggle: () -> Unit,
-    onPickStop: () -> Unit,
-    onOpenBusList: () -> Unit,
     onOpenTimetable: () -> Unit,
 ): LineDashboardModel {
-    val order = state.selectedStop?.order ?: 1
-    val live = state.live
-    val buses = remember(live, order) {
-        val remaining = live?.buses.orEmpty().toMutableList()
-        buildList {
-            repeat(3) {
-                val next = ArrivalText.nearestBus(order, remaining) ?: return@buildList
-                remaining.remove(next)
-                add(next)
-            }
-        }
+    val arrival = station.arrivalState
+    val display = station.display
+    val status = remember(arrival, static, live) {
+        dashboardArrivalFor(arrival = arrival, static = static, live = live)
     }
-    val nearest = buses.firstOrNull()
-    val status = remember(static, live, order) {
-        dashboardArrival(static, live, order, live?.updatedAtMillis?.takeIf { it > 0 }?.let { ArrivalText.localTimeOf(it) })
-    }
-    val arrival = status.arrival
-    val showLive = status.isLive && state.errorMessage == null
-    val display = remember(arrival) { ArrivalText.format(arrival) }
+    val showLive = status.isLive && !hasError
     val eta = when (arrival) {
         is ArrivalState.Arriving -> "NOW"
         is ArrivalState.OnTheWay -> arrival.minutes?.let { "$it MIN" } ?: display.headline
         ArrivalState.Loading -> display.detail
         else -> display.headline
     }
-    val nextMinutes = remember(buses) {
-        buses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }
+    val nextMinutes = remember(station.approachingBuses) {
+        station.approachingBuses.drop(1).mapNotNull { ArrivalText.minutesOf(it.etaSeconds) }
     }
-    val plateDistance = remember(nearest) {
+    val plateDistance = remember(station.upcomingBus) {
+        val nearest = station.upcomingBus
         listOfNotNull(
             nearest?.friendlyPlate,
             nearest?.let { RouteProjectionMath.formatDistanceText(it.distanceToTargetMeters).replace("公里", "KM").replace("米", "M") },
@@ -511,11 +586,10 @@ internal fun rememberLineDashboardModel(
         }
     }
     val statusLabel = when {
-        state.errorMessage != null -> stringResource(LineRes.string.line_dashboard_update_failed)
+        hasError -> stringResource(LineRes.string.line_dashboard_update_failed)
         showLive -> "LIVE ARRIVAL"
         else -> status.label
     }
-    val stopName = state.selectedStop?.name ?: stringResource(LineRes.string.line_station_pick_stop)
     val stopCountLabel = stringResource(LineRes.string.line_dashboard_stops_count, static.stops.size)
     val timetableLabel = stringResource(LineRes.string.line_dashboard_timetable_arrow)
 
@@ -527,17 +601,17 @@ internal fun rememberLineDashboardModel(
         headline = display.headline,
         detail = display.detail,
         stopsAway = (arrival as? ArrivalState.OnTheWay)?.stopsAway,
-        stopName = stopName,
+        stopName = station.stopName,
         plateDistance = plateDistance,
         nextMinutes = nextMinutes,
-        liveBusCount = live?.buses?.size ?: 0,
+        liveBusCount = station.busCount,
         hoursText = hoursText,
         fareText = fareText,
         stopCountLabel = stopCountLabel,
         timetableLabel = timetableLabel,
         onToggle = onToggle,
-        onPickStop = onPickStop,
-        onOpenBusList = onOpenBusList,
+        onPickStop = station.onPickStop,
+        onOpenBusList = station.onOpenBusList,
         onOpenTimetable = onOpenTimetable,
     )
 }

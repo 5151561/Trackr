@@ -6,8 +6,10 @@ import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DashboardArrivalTest {
@@ -22,34 +24,70 @@ class DashboardArrivalTest {
     fun defaultRunningWithoutBusesDistinguishesFirstAndLastDepartures() {
         val early = dashboardArrival(evening, empty, 5, LocalTime(16, 23))
         assertFalse(early.isLive)
+        assertEquals("非运营时段", early.label)
         assertIs<ArrivalState.NotStarted>(early.arrival)
+        assertEquals(stationArrivalState(evening, empty, 5, LocalTime(16, 23)), early.arrival)
+
         val late = dashboardArrival(evening, empty, 5, LocalTime(22, 46))
         assertFalse(late.isLive)
+        assertEquals("非运营时段", late.label)
         assertIs<ArrivalState.Ended>(late.arrival)
+        assertEquals(stationArrivalState(evening, empty, 5, LocalTime(22, 46)), late.arrival)
+
         val between = dashboardArrival(evening, empty, 5, LocalTime(20, 30))
         assertFalse(between.isLive)
+        assertEquals("到站信息", between.label)
         assertIs<ArrivalState.NoService>(between.arrival)
+        assertEquals(stationArrivalState(evening, empty, 5, LocalTime(20, 30)), between.arrival)
     }
 
     @Test
     fun midnightServiceIncludesBothEndpointsAndKeepsLastVehicleEta() {
         val night = evening.copy(line = evening.line.copy(lastTime = "01:15"))
         for (time in listOf(LocalTime(19, 10), LocalTime(23, 59), LocalTime(0, 1), LocalTime(1, 15, 59))) {
-            assertTrue(dashboardArrival(night, approaching, 5, time).isLive)
+            val result = dashboardArrival(night, approaching, 5, time)
+            assertTrue(result.isLive)
+            assertEquals("到站信息", result.label)
+            assertEquals(stationArrivalState(night, approaching, 5, time), result.arrival)
         }
         val late = dashboardArrival(night, approaching, 5, LocalTime(1, 16))
         assertFalse(late.isLive)
+        assertEquals("车辆信息", late.label)
         assertIs<ArrivalState.OnTheWay>(late.arrival)
-        assertIs<ArrivalState.NotStarted>(dashboardArrival(night, empty, 5, LocalTime(12, 0)).arrival)
+        assertEquals(stationArrivalState(night, approaching, 5, LocalTime(1, 16)), late.arrival)
+
+        val daytimeEmpty = dashboardArrival(night, empty, 5, LocalTime(12, 0))
+        assertFalse(daytimeEmpty.isLive)
+        assertEquals("非运营时段", daytimeEmpty.label)
+        assertIs<ArrivalState.NotStarted>(daytimeEmpty.arrival)
+        assertEquals(stationArrivalState(night, empty, 5, LocalTime(12, 0)), daytimeEmpty.arrival)
     }
 
     @Test
     fun inactiveOrUnavailableDataNeverLightsUp() {
         val time = LocalTime(20, 0)
-        assertFalse(dashboardArrival(evening, null, 5, time).isLive)
+        val loading = dashboardArrival(evening, null, 5, time)
+        assertFalse(loading.isLive)
+        assertEquals("正在更新", loading.label)
+        assertEquals(stationArrivalState(evening, null, 5, time), loading.arrival)
+
         for (status in LineOperatingState.entries.filterNot { it == LineOperatingState.RUNNING }) {
-            assertFalse(dashboardArrival(evening, approaching.copy(operatingState = status), 5, time).isLive)
+            val res = dashboardArrival(evening, approaching.copy(operatingState = status), 5, time)
+            assertFalse(res.isLive)
+            assertEquals(status.defaultLabel, res.label)
+            assertEquals(stationArrivalState(evening, approaching.copy(operatingState = status), 5, time), res.arrival)
         }
         assertTrue(dashboardArrival(evening, approaching, 5, time).isLive)
+    }
+
+    @Test
+    fun zeroUpdatedAtMillisResolvesToNullNowAndMatchesBetweenClassicAndDashboard() {
+        assertNull(stationArrivalNow(null))
+        assertNull(stationArrivalNow(empty.copy(updatedAtMillis = 0L)))
+        // updatedAtMillis == 0L 时不应按 08:00 误判 19:10–22:45 晚班为 NotStarted
+        val classicState = stationArrivalState(evening, empty.copy(updatedAtMillis = 0L), 5)
+        val dash = dashboardArrival(evening, empty.copy(updatedAtMillis = 0L), 5)
+        assertIs<ArrivalState.NoService>(classicState)
+        assertEquals(classicState, dash.arrival)
     }
 }
