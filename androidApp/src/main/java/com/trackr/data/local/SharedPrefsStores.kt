@@ -25,9 +25,9 @@ import java.io.IOException
 import com.trackr.data.remote.amap.AmapKeyStorage as LegacyAmapKeyStore
 
 /*
- * 旧存储：SharedPreferences + JSON（USE_NEW_STORE 关闭时使用）。
+ * 旧存储：SharedPreferences + JSON（USE_NEW_STORE 关闭或新存储回退时使用）。
  *
- * 保留原有的文件名、key、JSON 格式、损坏时的备份以及 apply() 写入方式，用于兼容回退。
+ * 保留原有的文件名、key、JSON 格式与损坏时的备份；所有写入均使用同步 commit() 并在失败时抛出异常（fail-closed）。
  */
 
 private val legacyJson = Json {
@@ -80,92 +80,94 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         searchHistory = decodeOrEmpty(prefs.getString(KEY_SEARCH_HISTORY, null))
     )
 
-    override suspend fun saveSelectedCityJson(json: String) {
-        if (!prefs.edit().putString(KEY_SELECTED_CITY, json).commit()) {
-            throw IOException("Failed to commit selected city")
+    private fun commitOrThrow(editor: SharedPreferences.Editor, description: String) {
+        if (!editor.commit()) {
+            throw IOException("Failed to commit $description")
         }
+    }
+
+    override suspend fun saveSelectedCityJson(json: String) {
+        commitOrThrow(prefs.edit().putString(KEY_SELECTED_CITY, json), "selected city")
     }
 
     override suspend fun saveCustomSourceJson(json: String) {
-        if (!prefs.edit().putString(KEY_CUSTOM_SOURCE, json).commit()) {
-            throw IOException("Failed to commit custom source")
-        }
+        commitOrThrow(prefs.edit().putString(KEY_CUSTOM_SOURCE, json), "custom source")
     }
 
     override suspend fun saveEngineMode(name: String) {
-        prefs.edit().putString(KEY_ENGINE_MODE, name).apply()
+        commitOrThrow(prefs.edit().putString(KEY_ENGINE_MODE, name), "engine mode")
     }
 
     override suspend fun saveTransitCodeProvider(id: String) {
-        prefs.edit().putString(KEY_TRANSIT_CODE_PROVIDER, id).apply()
+        commitOrThrow(prefs.edit().putString(KEY_TRANSIT_CODE_PROVIDER, id), "transit code provider")
     }
 
     override suspend fun saveNearbyStopsCount(count: Int) {
-        prefs.edit().putInt(KEY_NEARBY_STOPS_COUNT, count).apply()
+        commitOrThrow(prefs.edit().putInt(KEY_NEARBY_STOPS_COUNT, count), "nearby stops count")
     }
 
     override suspend fun saveShowTransitCodeButton(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_TRANSIT_CODE_BUTTON, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_SHOW_TRANSIT_CODE_BUTTON, enabled), "show transit code button")
     }
 
     override suspend fun saveAutoStopAfterBoarding(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_STOP_AFTER_BOARDING, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_AUTO_STOP_AFTER_BOARDING, enabled), "auto stop after boarding")
     }
 
     override suspend fun saveVoiceAlerts(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_VOICE_ALERTS, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_VOICE_ALERTS, enabled), "voice alerts")
     }
 
     override suspend fun saveSortLinesByArrival(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SORT_LINES_BY_ARRIVAL, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_SORT_LINES_BY_ARRIVAL, enabled), "sort lines by arrival")
     }
 
     override suspend fun saveFavoritesCurrentCityOnly(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_FAVORITES_CURRENT_CITY_ONLY, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_FAVORITES_CURRENT_CITY_ONLY, enabled), "favorites current city only")
     }
 
     override suspend fun saveBetaUpdates(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BETA_UPDATES, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_BETA_UPDATES, enabled), "beta updates")
     }
 
     override suspend fun saveLiveNotificationEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_LIVE_NOTIFICATION, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_LIVE_NOTIFICATION, enabled), "live notification enabled")
     }
 
     override suspend fun saveShowOnLockScreen(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_ON_LOCK_SCREEN, enabled).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_SHOW_ON_LOCK_SCREEN, enabled), "show on lock screen")
     }
 
     override suspend fun saveAlertThresholdStops(stops: Int) {
-        prefs.edit().putInt(KEY_ALERT_THRESHOLD_STOPS, stops).apply()
+        commitOrThrow(prefs.edit().putInt(KEY_ALERT_THRESHOLD_STOPS, stops), "alert threshold stops")
     }
 
     override suspend fun saveUiMode(name: String) {
-        prefs.edit().putString(KEY_UI_MODE, name).apply()
+        commitOrThrow(prefs.edit().putString(KEY_UI_MODE, name), "ui mode")
     }
 
     override suspend fun saveRailMode(name: String) {
-        prefs.edit().putString(KEY_RAIL_MODE, name).apply()
+        commitOrThrow(prefs.edit().putString(KEY_RAIL_MODE, name), "rail mode")
     }
 
     override suspend fun saveThemeColors(json: String) {
-        prefs.edit().putString(KEY_THEME_COLORS, json).apply()
+        commitOrThrow(prefs.edit().putString(KEY_THEME_COLORS, json), "theme colors")
     }
 
     override suspend fun saveCustomColorThemes(json: String) {
-        prefs.edit().putString(KEY_CUSTOM_COLOR_THEMES, json).apply()
+        commitOrThrow(prefs.edit().putString(KEY_CUSTOM_COLOR_THEMES, json), "custom color themes")
     }
 
     override suspend fun saveUxProfile(json: String) {
-        prefs.edit().putString(KEY_UX_PROFILE, json).apply()
+        commitOrThrow(prefs.edit().putString(KEY_UX_PROFILE, json), "ux profile")
     }
 
     override suspend fun saveThemeMode(name: String) {
-        prefs.edit().putString(KEY_THEME_MODE, name).apply()
+        commitOrThrow(prefs.edit().putString(KEY_THEME_MODE, name), "theme mode")
     }
 
     override suspend fun saveFontScalePromptDismissed(dismissed: Boolean) {
-        prefs.edit().putBoolean(KEY_FONT_SCALE_PROMPT_DISMISSED, dismissed).apply()
+        commitOrThrow(prefs.edit().putBoolean(KEY_FONT_SCALE_PROMPT_DISMISSED, dismissed), "font scale prompt dismissed")
     }
 
     override suspend fun savePreferencesBatch(batch: TransitPreferencesBatch) {
@@ -187,23 +189,27 @@ class SharedPrefsTransitStore(private val prefs: SharedPreferences) : TransitLoc
         batch.themeColorsJson?.let { editor.putString(KEY_THEME_COLORS, it) }
         batch.customColorThemesJson?.let { editor.putString(KEY_CUSTOM_COLOR_THEMES, it) }
         batch.uxProfileJson?.let { editor.putString(KEY_UX_PROFILE, it) }
-        if (!editor.commit()) {
-            throw IOException("Failed to commit preferences")
-        }
+        commitOrThrow(editor, "preferences")
     }
 
     override suspend fun saveSearchHistory(list: List<String>) {
-        prefs.edit().putString(KEY_SEARCH_HISTORY, legacyJson.encodeToString(list)).apply()
+        commitOrThrow(
+            prefs.edit().putString(KEY_SEARCH_HISTORY, legacyJson.encodeToString(list)),
+            "search history"
+        )
     }
 
     override suspend fun clearSearchHistory() {
-        prefs.edit().remove(KEY_SEARCH_HISTORY).apply()
+        commitOrThrow(prefs.edit().remove(KEY_SEARCH_HISTORY), "clear search history")
     }
 
     override suspend fun favoritesGroupMigrationVersion(): Int = prefs.getInt(KEY_FAVORITES_GROUP_MIGRATION_VERSION, 0)
 
     override suspend fun saveFavoritesGroupMigrationVersion(version: Int) {
-        prefs.edit().putInt(KEY_FAVORITES_GROUP_MIGRATION_VERSION, version).apply()
+        commitOrThrow(
+            prefs.edit().putInt(KEY_FAVORITES_GROUP_MIGRATION_VERSION, version),
+            "favorites group migration version"
+        )
     }
 
     companion object {
@@ -285,16 +291,14 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
     }
 
     fun saveGroups(list: List<TransitGroup>) {
-        try {
-            prefs.edit().putString(KEY_GROUPS_JSON, legacyJson.encodeToString(list)).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putString(KEY_GROUPS_JSON, legacyJson.encodeToString(list)).commit()) {
+            "Failed to commit route groups"
         }
     }
 
     fun saveFavoriteGroups(list: List<FavoriteGroup>) {
-        try {
-            prefs.edit().putString(KEY_FAVORITE_GROUPS_JSON, legacyJson.encodeToString(list)).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putString(KEY_FAVORITE_GROUPS_JSON, legacyJson.encodeToString(list)).commit()) {
+            "Failed to commit favorite groups"
         }
     }
 
@@ -302,9 +306,8 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
     fun hasFavoriteGroupsInitialized(): Boolean = prefs.getBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, false)
 
     fun markFavoriteGroupsInitialized() {
-        try {
-            prefs.edit().putBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, true).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, true).commit()) {
+            "Failed to commit favorite groups initialized flag"
         }
     }
 
@@ -313,17 +316,42 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
         decodeOrEmpty(prefs.getString(KEY_FAVORITE_STATIONS, null))
 
     fun saveFavoriteStations(list: List<FavoriteStation>) {
-        try {
-            prefs.edit().putString(KEY_FAVORITE_STATIONS, legacyJson.encodeToString(list)).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putString(KEY_FAVORITE_STATIONS, legacyJson.encodeToString(list)).commit()) {
+            "Failed to commit favorite stations"
         }
     }
 
     fun saveFavoriteItems(list: List<FavoriteItemRecord>) {
-        try {
-            prefs.edit().putString(KEY_FAVORITE_ITEMS, legacyJson.encodeToString(list)).apply()
-        } catch (_: Exception) {
+        check(prefs.edit().putString(KEY_FAVORITE_ITEMS, legacyJson.encodeToString(list)).commit()) {
+            "Failed to commit favorite items"
         }
+    }
+
+    /** 单次原子提交 `trackr_route_groups` 中的多项改动，任一字段写入失败则整体失败并抛出异常 */
+    internal fun saveBatch(
+        groups: List<FavoriteGroup>? = null,
+        routes: List<TransitGroup>? = null,
+        stations: List<FavoriteStation>? = null,
+        items: List<FavoriteItemRecord>? = null,
+        markGroupsInitialized: Boolean = false
+    ) {
+        if (groups == null && routes == null && stations == null && items == null && !markGroupsInitialized) {
+            return
+        }
+        val groupsJson = groups?.let { legacyJson.encodeToString(it) }
+        val routesJson = routes?.let { legacyJson.encodeToString(it) }
+        val stationsJson = stations?.let { legacyJson.encodeToString(it) }
+        val itemsJson = items?.let { legacyJson.encodeToString(it) }
+
+        val editor = prefs.edit()
+        groupsJson?.let { editor.putString(KEY_FAVORITE_GROUPS_JSON, it) }
+        routesJson?.let { editor.putString(KEY_GROUPS_JSON, it) }
+        stationsJson?.let { editor.putString(KEY_FAVORITE_STATIONS, it) }
+        if (markGroupsInitialized) {
+            editor.putBoolean(KEY_FAVORITE_GROUPS_INITIALIZED, true)
+        }
+        itemsJson?.let { editor.putString(KEY_FAVORITE_ITEMS, it) }
+        check(editor.commit()) { "Failed to commit route group store batch" }
     }
 
     /** 将无法解析的原始 JSON 备份到 `<key>_corrupt_backup_<时间戳>`，同一 key 只保留最近一份 */
@@ -360,7 +388,8 @@ class SharedPrefsRouteGroupStore(private val prefs: SharedPreferences) {
 
 /**
  * 收藏合一的旧存储：收藏的车在 `trackr_prefs` 的 `favorites_json`，路线、收藏分组、合一索引在
- * `trackr_route_groups`（见 [SharedPrefsRouteGroupStore]）。写入时只写给了的部分，各自 apply()。
+ * `trackr_route_groups`（见 [SharedPrefsRouteGroupStore]）。写入时按文件使用同步 `commit()` 校验落盘，
+ * `trackr_route_groups` 的多项改动合并为单次原子提交，且在两个文件都提交成功后才更新内存缓存。
  */
 class SharedPrefsFavoritesStore(
     private val transitPrefs: SharedPreferences,
@@ -394,18 +423,59 @@ class SharedPrefsFavoritesStore(
     }
 
     override suspend fun write(change: FavoritesWrite) {
-        change.stops?.let { stops ->
-            transitPrefs.edit().putString(SharedPrefsTransitStore.KEY_FAVORITES, legacyJson.encodeToString(stops)).apply()
+        val stopsJson = change.stops?.let { legacyJson.encodeToString(it) }
+        val nextItems = if (change.items != null || change.itemUpdates.isNotEmpty()) {
+            change.items ?: mergeByKey(cachedItems.orEmpty(), change.itemUpdates)
+        } else {
+            null
         }
-        // 旧版删收藏分组时就是先写收藏分组、再写路线
-        change.groups?.let { routeGroups.saveFavoriteGroups(it) }
-        change.routes?.let { routeGroups.saveGroups(it) }
-        change.stations?.let { routeGroups.saveFavoriteStations(it) }
-        if (change.markGroupsInitialized) routeGroups.markFavoriteGroupsInitialized()
-        if (change.items != null || change.itemUpdates.isNotEmpty()) {
-            val full = change.items ?: mergeByKey(cachedItems.orEmpty(), change.itemUpdates)
-            routeGroups.saveFavoriteItems(full)
-            cachedItems = full
+        val hasRouteGroupWrite = change.groups != null ||
+            change.routes != null ||
+            change.stations != null ||
+            change.markGroupsInitialized ||
+            nextItems != null
+
+        val hadPreviousStops = stopsJson != null && transitPrefs.contains(SharedPrefsTransitStore.KEY_FAVORITES)
+        val previousStopsJson = if (hadPreviousStops) {
+            transitPrefs.getString(SharedPrefsTransitStore.KEY_FAVORITES, null)
+        } else {
+            null
+        }
+
+        if (stopsJson != null) {
+            check(transitPrefs.edit().putString(SharedPrefsTransitStore.KEY_FAVORITES, stopsJson).commit()) {
+                "Failed to commit favorite stops"
+            }
+        }
+        if (hasRouteGroupWrite) {
+            try {
+                routeGroups.saveBatch(
+                    groups = change.groups,
+                    routes = change.routes,
+                    stations = change.stations,
+                    items = nextItems,
+                    markGroupsInitialized = change.markGroupsInitialized
+                )
+            } catch (e: Throwable) {
+                if (stopsJson != null) {
+                    // 第二份文件提交失败时尽力回滚第一份文件，避免两份 SharedPreferences 漂移
+                    try {
+                        val rollback = transitPrefs.edit()
+                        if (hadPreviousStops) {
+                            rollback.putString(SharedPrefsTransitStore.KEY_FAVORITES, previousStopsJson)
+                        } else {
+                            rollback.remove(SharedPrefsTransitStore.KEY_FAVORITES)
+                        }
+                        rollback.commit()
+                    } catch (rollbackError: Exception) {
+                        e.addSuppressed(rollbackError)
+                    }
+                }
+                throw e
+            }
+        }
+        if (nextItems != null) {
+            cachedItems = nextItems
         }
     }
 
@@ -469,15 +539,38 @@ class SharedPrefsAmapKeyStore(private val prefs: SharedPreferences?) : AmapKeySt
 
     override suspend fun loadWebKey(): String? = LegacyAmapKeyStore.readWebKey(prefs)
 
-    override suspend fun saveAndroidKey(key: String?) = LegacyAmapKeyStore.writeAndroidKey(prefs, key)
+    override suspend fun saveAndroidKey(key: String?) {
+        val target = checkNotNull(prefs) { "Amap key preferences unavailable" }
+        val normalized = key?.trim()?.ifBlank { null }
+        val editor = target.edit()
+        if (normalized == null) {
+            editor.remove(LegacyAmapKeyStore.KEY_ANDROID)
+        } else {
+            editor.putString(LegacyAmapKeyStore.KEY_ANDROID, normalized)
+        }
+        check(editor.commit()) { "Failed to commit Amap Android key" }
+    }
 
-    override suspend fun saveWebKey(key: String?) = LegacyAmapKeyStore.writeWebKey(prefs, key)
+    override suspend fun saveWebKey(key: String?) {
+        val target = checkNotNull(prefs) { "Amap key preferences unavailable" }
+        val normalized = key?.trim()?.ifBlank { null }
+        val editor = target.edit()
+        if (normalized == null) {
+            editor.remove(LegacyAmapKeyStore.KEY_WEB)
+        } else {
+            editor.putString(LegacyAmapKeyStore.KEY_WEB, normalized)
+        }
+        check(editor.commit()) { "Failed to commit Amap Web key" }
+    }
 
     override suspend fun loadPrivacyConsent(): Boolean? = prefs?.takeIf { it.contains(KEY_PRIVACY_CONSENT) }
         ?.getBoolean(KEY_PRIVACY_CONSENT, false)
 
     override suspend fun savePrivacyConsent(consented: Boolean) {
-        prefs?.edit()?.putBoolean(KEY_PRIVACY_CONSENT, consented)?.apply()
+        val target = checkNotNull(prefs) { "Amap key preferences unavailable" }
+        check(target.edit().putBoolean(KEY_PRIVACY_CONSENT, consented).commit()) {
+            "Failed to commit Amap privacy consent"
+        }
     }
 
     private companion object {
