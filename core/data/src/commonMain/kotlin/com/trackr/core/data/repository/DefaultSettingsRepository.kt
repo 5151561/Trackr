@@ -7,11 +7,14 @@ import com.trackr.core.data.local.TransitPreferencesBatch
 import com.trackr.core.data.local.UxProfileCodec
 import com.trackr.core.data.theme.CustomColorThemeCodec
 import com.trackr.core.model.*
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** Persistent settings shared across Android and iOS. Initialize off the UI thread before creating ViewModels. */
 class DefaultSettingsRepository private constructor(
@@ -19,7 +22,34 @@ class DefaultSettingsRepository private constructor(
     private val writer: SerialWriter,
     private val initial: TransitLocalSnapshot
 ) : SettingsRepository {
+    private enum class Field {
+        CITY,
+        ENGINE_MODE,
+        CUSTOM_SOURCE,
+        TRANSIT_CODE_PROVIDER,
+        SHOW_TRANSIT_CODE_BUTTON,
+        AUTO_STOP_AFTER_BOARDING,
+        VOICE_ALERTS,
+        SORT_LINES_BY_ARRIVAL,
+        FAVORITES_CURRENT_CITY_ONLY,
+        BETA_UPDATES,
+        NEARBY_STOPS_COUNT,
+        LIVE_NOTIFICATION_ENABLED,
+        SHOW_ON_LOCK_SCREEN,
+        ALERT_THRESHOLD_STOPS,
+        UI_MODE,
+        RAIL_MODE,
+        THEME_MODE,
+        THEME_COLORS,
+        CUSTOM_COLOR_THEMES,
+        UX_PROFILE,
+        FONT_SCALE_PROMPT_DISMISSED,
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val stateLock = SynchronizedObject()
+    private val fieldTickets = LongArray(Field.entries.size)
+
     private val _selectedCity = MutableStateFlow(loadInitialCity())
     override val selectedCity: StateFlow<TransitCity> = _selectedCity.asStateFlow()
 
@@ -35,10 +65,11 @@ class DefaultSettingsRepository private constructor(
     override val customSource: StateFlow<CustomSourceConfig> = _customSource.asStateFlow()
 
     override fun setCustomSource(config: CustomSourceConfig) {
-        val normalized = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
-        _customSource.value = normalized
+        val normalized = normalizeCustomSource(config)
         // ruleJson 最大 256KB，把 JSON 序列化移到后台写盘协程，避免阻塞主线程
-        writer.enqueue { store.saveCustomSourceJson(json.encodeToString(normalized)) }
+        enqueueFieldUpdate(Field.CUSTOM_SOURCE, _customSource, normalized) {
+            store.saveCustomSourceJson(json.encodeToString(normalized))
+        }
     }
 
 
@@ -98,6 +129,37 @@ class DefaultSettingsRepository private constructor(
     private val _fontScalePromptDismissed = MutableStateFlow(initial.fontScalePromptDismissed ?: false)
     override val fontScalePromptDismissed: StateFlow<Boolean> = _fontScalePromptDismissed.asStateFlow()
 
+    private inline fun commitIfLatest(field: Field, ticket: Long, apply: () -> Unit) {
+        synchronized(stateLock) {
+            if (ticket > fieldTickets[field.ordinal]) {
+                fieldTickets[field.ordinal] = ticket
+                apply()
+            }
+        }
+    }
+
+    private fun <T> enqueueFieldUpdate(
+        field: Field,
+        flow: MutableStateFlow<T>,
+        value: T,
+        persist: suspend () -> Unit,
+    ): Job = writer.enqueueWithTicket(
+        onQueued = { ticket ->
+            commitIfLatest(field, ticket) { flow.value = value }
+        },
+        block = persist,
+    )
+
+    private fun normalizeCity(city: TransitCity): TransitCity =
+        if (city.province.isBlank()) {
+            city.copy(province = ProvinceCityCatalog.inferProvince(city.cityName))
+        } else {
+            city
+        }
+
+    private fun normalizeCustomSource(config: CustomSourceConfig): CustomSourceConfig =
+        config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
+
     private fun loadInitialCity(): TransitCity {
         val cityJson = initial.selectedCityJson
         if (!cityJson.isNullOrBlank()) {
@@ -112,92 +174,109 @@ class DefaultSettingsRepository private constructor(
 
     override fun setNearbyStopsCount(count: Int) {
         val clamped = count.coerceIn(1, 16)
-        _nearbyStopsCount.value = clamped
-        writer.enqueue { store.saveNearbyStopsCount(clamped) }
+        enqueueFieldUpdate(Field.NEARBY_STOPS_COUNT, _nearbyStopsCount, clamped) {
+            store.saveNearbyStopsCount(clamped)
+        }
     }
 
     override fun setLiveNotificationEnabled(enabled: Boolean) {
-        _isLiveNotificationEnabled.value = enabled
-        writer.enqueue { store.saveLiveNotificationEnabled(enabled) }
+        enqueueFieldUpdate(Field.LIVE_NOTIFICATION_ENABLED, _isLiveNotificationEnabled, enabled) {
+            store.saveLiveNotificationEnabled(enabled)
+        }
     }
 
     override fun setShowOnLockScreen(enabled: Boolean) {
-        _showOnLockScreen.value = enabled
-        writer.enqueue { store.saveShowOnLockScreen(enabled) }
+        enqueueFieldUpdate(Field.SHOW_ON_LOCK_SCREEN, _showOnLockScreen, enabled) {
+            store.saveShowOnLockScreen(enabled)
+        }
     }
 
     override fun setShowTransitCodeButton(enabled: Boolean) {
-        _showTransitCodeButton.value = enabled
-        writer.enqueue { store.saveShowTransitCodeButton(enabled) }
+        enqueueFieldUpdate(Field.SHOW_TRANSIT_CODE_BUTTON, _showTransitCodeButton, enabled) {
+            store.saveShowTransitCodeButton(enabled)
+        }
     }
 
     override fun setAutoStopAfterBoarding(enabled: Boolean) {
-        _autoStopAfterBoarding.value = enabled
-        writer.enqueue { store.saveAutoStopAfterBoarding(enabled) }
+        enqueueFieldUpdate(Field.AUTO_STOP_AFTER_BOARDING, _autoStopAfterBoarding, enabled) {
+            store.saveAutoStopAfterBoarding(enabled)
+        }
     }
 
     override fun setVoiceAlerts(enabled: Boolean) {
-        _voiceAlerts.value = enabled
-        writer.enqueue { store.saveVoiceAlerts(enabled) }
+        enqueueFieldUpdate(Field.VOICE_ALERTS, _voiceAlerts, enabled) {
+            store.saveVoiceAlerts(enabled)
+        }
     }
 
     override fun setSortLinesByArrival(enabled: Boolean) {
-        _sortLinesByArrival.value = enabled
-        writer.enqueue { store.saveSortLinesByArrival(enabled) }
+        enqueueFieldUpdate(Field.SORT_LINES_BY_ARRIVAL, _sortLinesByArrival, enabled) {
+            store.saveSortLinesByArrival(enabled)
+        }
     }
 
     override fun setFavoritesCurrentCityOnly(enabled: Boolean) {
-        _favoritesCurrentCityOnly.value = enabled
-        writer.enqueue { store.saveFavoritesCurrentCityOnly(enabled) }
+        enqueueFieldUpdate(Field.FAVORITES_CURRENT_CITY_ONLY, _favoritesCurrentCityOnly, enabled) {
+            store.saveFavoritesCurrentCityOnly(enabled)
+        }
     }
 
     override fun setBetaUpdates(enabled: Boolean) {
-        _betaUpdates.value = enabled
-        writer.enqueue { store.saveBetaUpdates(enabled) }
+        enqueueFieldUpdate(Field.BETA_UPDATES, _betaUpdates, enabled) {
+            store.saveBetaUpdates(enabled)
+        }
     }
 
     override fun setAlertThresholdStops(stops: Int) {
         val clamped = stops.coerceIn(AlertThreshold.MIN_STOPS, AlertThreshold.MAX_STOPS)
-        _alertThresholdStops.value = clamped
-        writer.enqueue { store.saveAlertThresholdStops(clamped) }
+        enqueueFieldUpdate(Field.ALERT_THRESHOLD_STOPS, _alertThresholdStops, clamped) {
+            store.saveAlertThresholdStops(clamped)
+        }
     }
 
     override fun setUiMode(mode: UiMode) {
-        _uiMode.value = mode
-        writer.enqueue { store.saveUiMode(mode.name) }
+        enqueueFieldUpdate(Field.UI_MODE, _uiMode, mode) {
+            store.saveUiMode(mode.name)
+        }
     }
 
     override fun setRailMode(mode: RailMode) {
-        _railMode.value = mode
-        writer.enqueue { store.saveRailMode(mode.name) }
+        enqueueFieldUpdate(Field.RAIL_MODE, _railMode, mode) {
+            store.saveRailMode(mode.name)
+        }
     }
 
     override fun setThemeColors(colors: ThemeColors) {
         val normalized = colors.normalized()
-        _themeColors.value = normalized
-        writer.enqueue { store.saveThemeColors(json.encodeToString(normalized)) }
+        enqueueFieldUpdate(Field.THEME_COLORS, _themeColors, normalized) {
+            store.saveThemeColors(json.encodeToString(normalized))
+        }
     }
 
     override fun setCustomColorThemes(library: CustomColorThemeLibrary) {
         val normalized = library.normalized()
-        _customColorThemes.value = normalized
-        writer.enqueue { store.saveCustomColorThemes(CustomColorThemeCodec.encodeLibrary(normalized)) }
+        enqueueFieldUpdate(Field.CUSTOM_COLOR_THEMES, _customColorThemes, normalized) {
+            store.saveCustomColorThemes(CustomColorThemeCodec.encodeLibrary(normalized))
+        }
     }
 
     override fun setThemeMode(mode: ThemeMode) {
-        _themeMode.value = mode
-        writer.enqueue { store.saveThemeMode(mode.name) }
+        enqueueFieldUpdate(Field.THEME_MODE, _themeMode, mode) {
+            store.saveThemeMode(mode.name)
+        }
     }
 
     override fun setUxProfile(profile: UxProfile) {
-        _uxProfile.value = profile
-        writer.enqueue { store.saveUxProfile(UxProfileCodec.encode(profile)) }
+        enqueueFieldUpdate(Field.UX_PROFILE, _uxProfile, profile) {
+            store.saveUxProfile(UxProfileCodec.encode(profile))
+        }
     }
 
     override fun dismissFontScalePrompt() {
         if (_fontScalePromptDismissed.value) return
-        _fontScalePromptDismissed.value = true
-        writer.enqueue { store.saveFontScalePromptDismissed(true) }
+        enqueueFieldUpdate(Field.FONT_SCALE_PROMPT_DISMISSED, _fontScalePromptDismissed, true) {
+            store.saveFontScalePromptDismissed(true)
+        }
     }
 
     private fun loadInitialEngineMode(): EngineMode {
@@ -205,46 +284,51 @@ class DefaultSettingsRepository private constructor(
     }
 
     override fun setEngineMode(mode: EngineMode) {
-        _engineMode.value = mode
-        writer.enqueue { store.saveEngineMode(mode.name) }
+        enqueueFieldUpdate(Field.ENGINE_MODE, _engineMode, mode) {
+            store.saveEngineMode(mode.name)
+        }
     }
 
     override suspend fun selectCity(city: TransitCity) {
-        val effectiveCity = if (city.province.isBlank()) {
-            city.copy(province = ProvinceCityCatalog.inferProvince(city.cityName))
-        } else {
-            city
-        }
-        _selectedCity.value = effectiveCity
-        _hasSavedCity.value = true
+        val effectiveCity = normalizeCity(city)
         val str = json.encodeToString(effectiveCity)
-        writer.enqueue { store.saveSelectedCityJson(str) }.join()
+        writer.enqueueWithTicket(
+            onQueued = { ticket ->
+                commitIfLatest(Field.CITY, ticket) {
+                    _selectedCity.value = effectiveCity
+                    _hasSavedCity.value = true
+                }
+            },
+            block = { store.saveSelectedCityJson(str) },
+        ).join()
     }
 
     override suspend fun setPreferredTransitCodeProvider(provider: TransitCodeProvider) {
-        _preferredTransitCodeProvider.value = provider
-        writer.enqueue { store.saveTransitCodeProvider(provider.id) }.join()
+        enqueueFieldUpdate(Field.TRANSIT_CODE_PROVIDER, _preferredTransitCodeProvider, provider) {
+            store.saveTransitCodeProvider(provider.id)
+        }.join()
     }
 
     override suspend fun persistCustomSource(config: CustomSourceConfig) {
-        val normalized = config.copy(baseUrl = config.normalizedBaseUrl, token = config.token.trim())
-        writer.run {
+        val normalized = normalizeCustomSource(config)
+        writer.runWithTicket { ticket ->
             store.saveCustomSourceJson(json.encodeToString(normalized))
+            commitIfLatest(Field.CUSTOM_SOURCE, ticket) {
+                _customSource.value = normalized
+            }
         }
-        _customSource.value = normalized
     }
 
     override suspend fun persistCity(city: TransitCity) {
-        val effectiveCity = if (city.province.isBlank()) {
-            city.copy(province = ProvinceCityCatalog.inferProvince(city.cityName))
-        } else {
-            city
+        val effectiveCity = normalizeCity(city)
+        val str = json.encodeToString(effectiveCity)
+        writer.runWithTicket { ticket ->
+            store.saveSelectedCityJson(str)
+            commitIfLatest(Field.CITY, ticket) {
+                _selectedCity.value = effectiveCity
+                _hasSavedCity.value = true
+            }
         }
-        writer.run {
-            store.saveSelectedCityJson(json.encodeToString(effectiveCity))
-        }
-        _selectedCity.value = effectiveCity
-        _hasSavedCity.value = true
     }
 
     override suspend fun restorePreferences(preferences: TrackrPreferencesBackup) {
@@ -276,27 +360,34 @@ class DefaultSettingsRepository private constructor(
             customColorThemesJson = normalizedCustomColorThemes?.let { CustomColorThemeCodec.encodeLibrary(it) },
             uxProfileJson = preferences.uxProfile?.let { UxProfileCodec.encode(it) },
         )
-        if (!batch.isEmpty) {
-            writer.run {
-                store.savePreferencesBatch(batch)
+        if (batch.isEmpty) return
+        writer.runWithTicket { ticket ->
+            store.savePreferencesBatch(batch)
+            synchronized(stateLock) {
+                fun <T> commitField(field: Field, flow: MutableStateFlow<T>, value: T?) {
+                    if (value != null && ticket > fieldTickets[field.ordinal]) {
+                        fieldTickets[field.ordinal] = ticket
+                        flow.value = value
+                    }
+                }
+                commitField(Field.TRANSIT_CODE_PROVIDER, _preferredTransitCodeProvider, preferences.preferredTransitCodeProvider)
+                commitField(Field.SHOW_TRANSIT_CODE_BUTTON, _showTransitCodeButton, preferences.showTransitCodeButton)
+                commitField(Field.AUTO_STOP_AFTER_BOARDING, _autoStopAfterBoarding, preferences.autoStopAfterBoarding)
+                commitField(Field.VOICE_ALERTS, _voiceAlerts, preferences.voiceAlerts)
+                commitField(Field.SORT_LINES_BY_ARRIVAL, _sortLinesByArrival, preferences.sortLinesByArrival)
+                commitField(Field.FAVORITES_CURRENT_CITY_ONLY, _favoritesCurrentCityOnly, preferences.favoritesCurrentCityOnly)
+                commitField(Field.NEARBY_STOPS_COUNT, _nearbyStopsCount, clampedNearbyStops)
+                commitField(Field.LIVE_NOTIFICATION_ENABLED, _isLiveNotificationEnabled, preferences.isLiveNotificationEnabled)
+                commitField(Field.SHOW_ON_LOCK_SCREEN, _showOnLockScreen, preferences.showOnLockScreen)
+                commitField(Field.ALERT_THRESHOLD_STOPS, _alertThresholdStops, clampedAlertThreshold)
+                commitField(Field.UI_MODE, _uiMode, parsedUiMode)
+                commitField(Field.RAIL_MODE, _railMode, parsedRailMode)
+                commitField(Field.THEME_MODE, _themeMode, parsedThemeMode)
+                commitField(Field.THEME_COLORS, _themeColors, normalizedThemeColors)
+                commitField(Field.CUSTOM_COLOR_THEMES, _customColorThemes, normalizedCustomColorThemes)
+                commitField(Field.UX_PROFILE, _uxProfile, preferences.uxProfile)
             }
         }
-        preferences.preferredTransitCodeProvider?.let { _preferredTransitCodeProvider.value = it }
-        preferences.showTransitCodeButton?.let { _showTransitCodeButton.value = it }
-        preferences.autoStopAfterBoarding?.let { _autoStopAfterBoarding.value = it }
-        preferences.voiceAlerts?.let { _voiceAlerts.value = it }
-        preferences.sortLinesByArrival?.let { _sortLinesByArrival.value = it }
-        preferences.favoritesCurrentCityOnly?.let { _favoritesCurrentCityOnly.value = it }
-        clampedNearbyStops?.let { _nearbyStopsCount.value = it }
-        preferences.isLiveNotificationEnabled?.let { _isLiveNotificationEnabled.value = it }
-        preferences.showOnLockScreen?.let { _showOnLockScreen.value = it }
-        clampedAlertThreshold?.let { _alertThresholdStops.value = it }
-        parsedUiMode?.let { _uiMode.value = it }
-        parsedRailMode?.let { _railMode.value = it }
-        parsedThemeMode?.let { _themeMode.value = it }
-        normalizedThemeColors?.let { _themeColors.value = it }
-        normalizedCustomColorThemes?.let { _customColorThemes.value = it }
-        preferences.uxProfile?.let { _uxProfile.value = it }
     }
 
 

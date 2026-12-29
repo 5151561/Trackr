@@ -6,13 +6,16 @@ import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitGroup
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /*
  * 仓库下面的「存储层」。
@@ -232,15 +235,48 @@ interface AmapKeyStore {
 }
 
 /**
- * 按调用顺序串行执行写入，不阻塞调用方（给非挂起的 setter 用，效果同 SharedPreferences.apply()）。
- * Mutex 是先到先得的，[CoroutineStart.UNDISPATCHED] 保证在调用线程上就去排队，所以执行顺序 = 调用顺序。
+ * 按严格 FIFO 顺序串行执行写入，不阻塞非挂起调用方（效果同 SharedPreferences.apply()）。
+ * 每次入队（[enqueue] / [enqueueWithTicket] / [run] / [runWithTicket]）在同一把锁下原子分配单调递增序号并占位，
+ * 保证序号小的写入一定先于序号大的写入落盘。
  */
 class SerialWriter(private val scope: CoroutineScope) {
-    private val mutex = Mutex()
+    private val lock = SynchronizedObject()
+    private var nextTicket = 0L
+    private var active = false
+    private val waiters = ArrayDeque<CompletableDeferred<Unit>>()
 
-    fun enqueue(block: suspend () -> Unit): Job =
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            mutex.withLock {
+    private class Turn(
+        val ticket: Long,
+        val gate: CompletableDeferred<Unit>?,
+    )
+
+    fun enqueue(block: suspend () -> Unit): Job = enqueueWithTicket { block() }
+
+    /**
+     * 按严格 FIFO 顺序排队执行写入，不阻塞调用方。
+     * 在释放队列锁后、启动写入协程前回调 [onQueued] 并传入本次写入的单调递增序号；
+     * 序号小的磁盘写入一定先于序号大的磁盘写入执行。
+     */
+    fun enqueueWithTicket(
+        onQueued: (Long) -> Unit = {},
+        block: suspend () -> Unit,
+    ): Job {
+        val turn = reserveTurn()
+        try {
+            onQueued(turn.ticket)
+        } catch (e: Throwable) {
+            cancelUnenteredTurn(turn)
+            throw e
+        }
+        var entered = false
+        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            entered = true
+            var acquired = (turn.gate == null)
+            try {
+                if (!acquired) {
+                    awaitTurn(turn)
+                    acquired = true
+                }
                 // 一次写失败不影响后面的写入，也不让应用崩（旧版 apply() 失败同样是静默的）
                 try {
                     block()
@@ -249,28 +285,104 @@ class SerialWriter(private val scope: CoroutineScope) {
                 } catch (e: Exception) {
                     onError(e)
                 }
+            } finally {
+                if (acquired) {
+                    releaseTurn()
+                }
             }
         }
+        if (!entered) {
+            cancelUnenteredTurn(turn)
+        }
+        return job
+    }
 
-    /** 与 [enqueue] 共享同一把锁按序执行；失败时回调 [onError] 并把异常原样抛给调用方 */
-    suspend fun <T> run(block: suspend () -> T): T =
-        mutex.withLock {
-            try {
-                block()
+    /** 与 [enqueue] 共享同一条 FIFO 队列按序执行；失败时回调 [onError] 并把异常原样抛给调用方 */
+    suspend fun <T> run(block: suspend () -> T): T = runWithTicket { block() }
+
+    /**
+     * 与 [enqueue] 共享同一条 FIFO 队列按严格顺序执行，并将本次写入分配到的单调递增序号传给 [block]。
+     * 失败时回调 [onError] 并把异常原样抛给调用方。
+     */
+    suspend fun <T> runWithTicket(block: suspend (ticket: Long) -> T): T {
+        currentCoroutineContext().ensureActive()
+        val turn = reserveTurn()
+        var acquired = (turn.gate == null)
+        try {
+            if (!acquired) {
+                awaitTurn(turn)
+                acquired = true
+            }
+            return try {
+                block(turn.ticket)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 onError(e)
                 throw e
             }
+        } finally {
+            if (acquired) {
+                releaseTurn()
+            }
         }
+    }
 
     /** 写入失败时的回调（默认什么都不做；Android 上接日志） */
     var onError: (Exception) -> Unit = {}
 
     /** 等之前排进来的写入都做完 */
     suspend fun flush() {
-        mutex.withLock { }
+        run { }
+    }
+
+    private fun reserveTurn(): Turn = synchronized(lock) {
+        val ticket = ++nextTicket
+        if (!active) {
+            active = true
+            Turn(ticket, gate = null)
+        } else {
+            val gate = CompletableDeferred<Unit>()
+            waiters.addLast(gate)
+            Turn(ticket, gate = gate)
+        }
+    }
+
+    private suspend fun awaitTurn(turn: Turn) {
+        val gate = turn.gate ?: return
+        try {
+            gate.await()
+        } catch (e: CancellationException) {
+            val handedOff = synchronized(lock) { !waiters.remove(gate) }
+            if (handedOff) {
+                releaseTurn()
+            }
+            throw e
+        }
+    }
+
+    private fun cancelUnenteredTurn(turn: Turn) {
+        val gate = turn.gate
+        if (gate == null) {
+            releaseTurn()
+        } else {
+            val handedOff = synchronized(lock) { !waiters.remove(gate) }
+            if (handedOff) {
+                releaseTurn()
+            }
+        }
+    }
+
+    private fun releaseTurn() {
+        val next = synchronized(lock) {
+            if (waiters.isEmpty()) {
+                active = false
+                null
+            } else {
+                waiters.removeFirst()
+            }
+        }
+        next?.complete(Unit)
     }
 }
 
