@@ -917,6 +917,80 @@ class TrackrBackupServiceTest {
         )
     }
 
+    @Test
+    fun auditProbe_deletedRouteWithLinkedReminder_cleansUpAndRoundTrips() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reminderStore = MemoryReminders(emptyList())
+        val sourceAlarms = FakeReminderAlarms()
+        val favRepo = DefaultFavoritesRepository.create(
+            InMemoryFavoritesStore(),
+            dispatcher,
+            loadContext = EmptyCoroutineContext,
+        )
+        val reminderRepo = DefaultScheduledReminderRepository.create(reminderStore, sourceAlarms, dispatcher)
+        favRepo.onRouteRemoved = { routeId -> reminderRepo.removeRemindersForRoute(routeId) }
+
+        favRepo.saveRoute(route1)
+        reminderRepo.saveReminder(reminder1.copy(routeGroupId = route1.id))
+        assertEquals(setOf(reminder1.id), sourceAlarms.scheduled.keys)
+
+        favRepo.removeRoute(route1.id)
+        assertTrue(favRepo.routes.value.isEmpty())
+        assertTrue(reminderRepo.reminders.value.isEmpty())
+        assertTrue(reminderStore.rows.isEmpty())
+        assertTrue(sourceAlarms.scheduled.isEmpty())
+
+        val backup = TrackrBackupService(FakeSettingsRepository(), favRepo, reminderRepo).createBackup()
+        assertTrue(backup.reminders.orEmpty().isEmpty())
+
+        val targetFavs = FakeFavoritesRepository()
+        val targetReminders = FakeScheduledReminderRepository(emptyList())
+        val report = TrackrBackupService(FakeSettingsRepository(), targetFavs, targetReminders)
+            .restore(backup, BackupRestoreOptions(mode = BackupRestoreMode.Replace))
+        assertEquals(0, report.skippedOrphanedRemindersCount)
+        assertTrue(targetReminders.reminders.value.isEmpty())
+    }
+
+    @Test
+    fun auditProbe_reminderScheduleFailure_rollsBackStoreAndMemory() = runTest {
+        val store = MemoryReminders(emptyList())
+        val fakeAlarms = FakeReminderAlarms()
+        val alarms = object : ReminderAlarms by fakeAlarms {
+            override suspend fun scheduleAndAwait(reminder: ScheduledReminder) {
+                error("schedule failed")
+            }
+        }
+        val repo = DefaultScheduledReminderRepository.create(store, alarms, UnconfinedTestDispatcher(testScheduler))
+
+        assertFailsWith<IllegalStateException> { repo.saveReminder(reminder1) }
+        assertTrue(repo.reminders.value.isEmpty())
+        assertTrue(store.rows.isEmpty())
+        assertTrue(fakeAlarms.scheduled.isEmpty())
+    }
+
+    @Test
+    fun auditProbe_favoritesWriteFailure_isFailClosed() = runTest {
+        val errors = mutableListOf<Exception>()
+        val store = object : FavoritesStore {
+            override suspend fun load() = FavoritesSnapshot(groupsInitialized = true)
+            override suspend fun write(change: FavoritesWrite) {
+                error("write failed")
+            }
+        }
+        val repo = DefaultFavoritesRepository.create(
+            store,
+            UnconfinedTestDispatcher(testScheduler),
+            loadContext = EmptyCoroutineContext,
+        ).apply {
+            onWriteError = { errors += it }
+        }
+
+        assertFailsWith<IllegalStateException> { repo.toggleFavorite(stop1) }
+        assertEquals(1, errors.size)
+        assertTrue(repo.favorites.value.isEmpty())
+        assertTrue(store.load().stops.orEmpty().isEmpty())
+    }
+
     private class InMemoryFavoritesStore(
         initial: FavoritesSnapshot = FavoritesSnapshot(),
     ) : FavoritesStore {
