@@ -1,5 +1,6 @@
 package com.trackr.ui.screens.stopdetail
 
+import com.trackr.core.domain.arrival.ArrivalKind
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -525,11 +526,11 @@ private fun DashboardTransferTile(text: String) {
     }
 }
 
-private fun ArrivalDisplay.dashReadout(): String = when {
-    value == "到站了" -> "NOW"
-    value == "—" -> detail.ifBlank { headline }
-    unit == "分钟" -> "$value MIN"
-    else -> headline
+private fun ArrivalDisplay.dashReadout(): String = when (kind) {
+    ArrivalKind.Arriving -> "NOW"
+    ArrivalKind.Loading -> detail.ifBlank { headline }
+    ArrivalKind.Minutes -> minutes?.let { "$it MIN" } ?: headline
+    ArrivalKind.Other -> headline
 }
 
 private fun StopWatchLineModel.eta() = arrival.dashReadout()

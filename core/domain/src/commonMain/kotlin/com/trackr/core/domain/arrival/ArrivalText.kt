@@ -19,6 +19,9 @@ import kotlin.time.Instant
  */
 enum class ArrivalTone { Go, Normal, Mute, Warn }
 
+/** 到站读数的结构化类别，供紧凑样式直接读取而无需反向解析中文文案。 */
+enum class ArrivalKind { Loading, Arriving, Minutes, Other }
+
 /**
  * 到站大字的 8 种状态。
  * 首页行、线路页、追踪卡、通知、小组件都用这一套。
@@ -95,7 +98,9 @@ data class ArrivalDisplay(
     val short: String,
     val tone: ArrivalTone,
     val detailIsWarning: Boolean = false,
-    val spoken: String
+    val spoken: String,
+    val kind: ArrivalKind = ArrivalKind.Other,
+    val minutes: Int? = null
 ) {
     /** 大字整句：「8 分钟」「到站了」 */
     val headline: String get() = if (unit == null) value else "$value $unit"
@@ -283,7 +288,8 @@ object ArrivalText {
                 detail = "正在查车…",
                 short = "正在查车…",
                 tone = ArrivalTone.Mute,
-                spoken = "${who}正在查车"
+                spoken = "${who}正在查车",
+                kind = ArrivalKind.Loading
             )
 
             is ArrivalState.OnTheWay -> formatOnTheWay(state, who, toStop)
@@ -298,7 +304,8 @@ object ArrivalText {
                     short = listOfNotNull("到站了", nextPart).joinToString(" · "),
                     tone = ArrivalTone.Go,
                     spoken = "${who}车${toStop.ifEmpty { "到站" }}了，快去上车" +
-                        (nextPart?.let { "，$it" } ?: "")
+                        (nextPart?.let { "，$it" } ?: ""),
+                    kind = ArrivalKind.Arriving
                 )
             }
 
@@ -419,7 +426,9 @@ object ArrivalText {
                 detail = stopsText.orEmpty(),
                 short = listOfNotNull("$minutes 分钟", stopsText).joinToString(" · "),
                 tone = tone,
-                spoken = "$who${spokenStops}大约 $minutes 分钟${toStop.ifEmpty { "到站" }}"
+                spoken = "$who${spokenStops}大约 $minutes 分钟${toStop.ifEmpty { "到站" }}",
+                kind = ArrivalKind.Minutes,
+                minutes = minutes
             )
             stops != null && stops > 0 -> ArrivalDisplay(
                 value = stops.toString(),

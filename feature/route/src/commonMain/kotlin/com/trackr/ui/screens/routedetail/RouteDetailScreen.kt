@@ -239,7 +239,6 @@ fun RouteDetailScreen(
                         add(
                             TrackrActionButton(
                                 label = stringResource(Res.string.action_start_tracking),
-                                bentoPrefix = "START TRACKING",
                                 fillWidth = true,
                                 onClick = { onEvent(RouteDetailEvent.StartTracking) },
                             )
@@ -250,7 +249,6 @@ fun RouteDetailScreen(
                     val primaryButton = when {
                         waiting -> TrackrActionButton(
                             label = stringResource(Res.string.action_boarded),
-                            bentoPrefix = "I BOARDED",
                             fillWidth = true,
                             onClick = { onEvent(RouteDetailEvent.ConfirmBoarded) },
                         )

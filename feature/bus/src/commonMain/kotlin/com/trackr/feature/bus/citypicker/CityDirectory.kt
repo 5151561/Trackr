@@ -75,7 +75,7 @@ internal fun CityDirectory(
                 fontSize = 15.sp,
                 lineHeight = 19.sp,
             )
-            if (item.isUnreachable) DashChip("OFFLINE", size = 9, ink = colors.error)
+            if (item.isUnreachable) DashChip(model.offlineBadge, size = 9, ink = colors.error)
             if (item.isCurrent || item.isLocated) {
                 if (item.isCurrent) DashChip(model.currentBadge, size = 9, background = fg.copy(alpha = .1f), ink = fg)
                 if (item.isLocated) DashChip(model.locatedBadge, size = 9, background = fg.copy(alpha = .1f), ink = fg)

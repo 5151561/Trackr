@@ -162,7 +162,6 @@ fun ReminderEditScreen(
                     buttons = listOf(
                         TrackrActionButton(
                             label = stringResource(Res.string.action_save),
-                            bentoPrefix = "SAVE SCHEDULE",
                             bentoLabel = stringResource(MeRes.string.me_reminder_save_short),
                             enabled = state.changed && !state.saving,
                             fillWidth = true,

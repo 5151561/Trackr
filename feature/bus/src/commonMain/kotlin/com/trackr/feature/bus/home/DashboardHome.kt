@@ -1,6 +1,7 @@
 package com.trackr.feature.bus.home
 
 import com.trackr.core.designsystem.component.dashboard.*
+import com.trackr.core.domain.arrival.ArrivalKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,14 +66,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 /** 只缩写标准实时读数，始发时间、无数据、服务端状态等保留原文。 */
-internal fun ArrivalUi.readout(short: Boolean = false): String {
-    val minutes = big.removeSuffix(" 分钟").toIntOrNull()
-    return when {
-        big == "到站了" -> "NOW"
-        big == "— 分钟" -> "正在查车…"
-        minutes != null && big.endsWith(" 分钟") -> if (short) "${minutes}M" else "$minutes MIN"
-        else -> big
-    }
+internal fun ArrivalUi.readout(short: Boolean = false): String = when (kind) {
+    ArrivalKind.Arriving -> "NOW"
+    ArrivalKind.Loading -> small.ifBlank { big }
+    ArrivalKind.Minutes -> minutes?.let { if (short) "${it}M" else "$it MIN" } ?: big
+    ArrivalKind.Other -> big
 }
 
 @Composable

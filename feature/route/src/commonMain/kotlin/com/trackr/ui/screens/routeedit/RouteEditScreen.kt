@@ -175,7 +175,6 @@ fun RouteEditScreen(
                 add(
                     TrackrActionButton(
                         label = stringResource(if (state.isSaving) RouteRes.string.route_edit_saving else Res.string.action_save),
-                        bentoPrefix = if (state.isSaving) null else "SAVE ROUTE",
                         bentoLabel = if (state.isSaving) null else stringResource(RouteRes.string.route_edit_save),
                         enabled = !state.isSaving,
                         fillWidth = true,

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.item
 import com.trackr.core.domain.arrival.ArrivalDisplay
+import com.trackr.core.domain.arrival.ArrivalKind
 import com.trackr.core.domain.arrival.ArrivalTone
 
 /**
@@ -29,12 +30,19 @@ import com.trackr.core.domain.arrival.ArrivalTone
 data class ArrivalUi(
     val big: String,
     val small: String,
-    val tone: ArrivalTone
+    val tone: ArrivalTone,
+    val kind: ArrivalKind = ArrivalKind.Other,
+    val minutes: Int? = null
 ) {
     companion object {
         /** 由 [ArrivalDisplay] 转来 */
-        fun of(display: ArrivalDisplay): ArrivalUi =
-            ArrivalUi(big = display.headline, small = display.detail, tone = display.tone)
+        fun of(display: ArrivalDisplay): ArrivalUi = ArrivalUi(
+            big = display.headline,
+            small = display.detail,
+            tone = display.tone,
+            kind = display.kind,
+            minutes = display.minutes
+        )
     }
 }
 

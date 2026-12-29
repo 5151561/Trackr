@@ -436,4 +436,27 @@ class ArrivalTextTest {
         // 有车时以车为准
         assertEquals(4 * 60, ArrivalText.arrivalRank(5, listOf(bus(order = 4, etaSeconds = 240)), "7站"))
     }
+
+    @Test
+    fun format_populatesStructuredKindAndMinutes() {
+        val loading = ArrivalText.format(ArrivalState.Loading)
+        assertEquals(ArrivalKind.Loading, loading.kind)
+        assertEquals(null, loading.minutes)
+
+        val arriving = ArrivalText.format(ArrivalState.Arriving())
+        assertEquals(ArrivalKind.Arriving, arriving.kind)
+        assertEquals(null, arriving.minutes)
+
+        val mins = ArrivalText.format(ArrivalState.OnTheWay(stopsAway = 2, minutes = 5))
+        assertEquals(ArrivalKind.Minutes, mins.kind)
+        assertEquals(5, mins.minutes)
+
+        val stopsOnly = ArrivalText.format(ArrivalState.OnTheWay(stopsAway = 2, minutes = null))
+        assertEquals(ArrivalKind.Other, stopsOnly.kind)
+        assertEquals(null, stopsOnly.minutes)
+
+        val noService = ArrivalText.format(ArrivalState.NoService("暂停运营"))
+        assertEquals(ArrivalKind.Other, noService.kind)
+        assertEquals(null, noService.minutes)
+    }
 }

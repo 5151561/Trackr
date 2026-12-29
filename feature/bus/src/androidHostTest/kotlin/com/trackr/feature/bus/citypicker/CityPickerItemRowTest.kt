@@ -46,7 +46,7 @@ class CityPickerItemRowTest {
         }
         composeTestRule.onNodeWithText("江苏").assertIsDisplayed()
         composeTestRule.runOnIdle { query.value = "SuZ" }
-        composeTestRule.onNodeWithText("OFFLINE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("离线").assertIsDisplayed()
         composeTestRule.onNodeWithText("苏州").performClick()
         assertTrue(picked == target)
     }

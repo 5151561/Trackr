@@ -250,7 +250,6 @@ fun StopDetailScreen(
                             listOf(
                                 TrackrActionButton(
                                     label = stringResource(Res.string.action_boarded),
-                                    bentoPrefix = "I BOARDED",
                                     leadingIcon = Res.drawable.ic_check,
                                     fillWidth = true,
                                     showBentoDot = false,

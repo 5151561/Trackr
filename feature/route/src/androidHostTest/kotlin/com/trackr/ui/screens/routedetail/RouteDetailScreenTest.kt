@@ -278,7 +278,7 @@ class RouteDetailScreenTest {
         composeTestRule.onNodeWithText("M194").performClick()
         assertTrue(events.contains(RouteDetailEvent.SelectLine(legIndex = 0, lineId = "LM194")))
 
-        composeTestRule.onNodeWithText("START TRACKING · 开始追踪").performClick()
+        composeTestRule.onNodeWithText("开始追踪").performClick()
         assertTrue(events.contains(RouteDetailEvent.StartTracking))
     }
 }

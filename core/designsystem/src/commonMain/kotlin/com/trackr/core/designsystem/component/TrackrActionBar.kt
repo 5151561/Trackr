@@ -63,7 +63,6 @@ enum class TrackrActionVariant {
 /**
  * 底部操作栏按钮展示模型。业务状态、启用条件与本地化文案由业务页计算一次后传入。
  *
- * [bentoPrefix] 仅用于 Bento 胶囊的等宽英文视觉前缀（例如 `"START TRACKING"`）；
  * [bentoLabel] 仅在紧凑胶囊需要更短的已本地化文案时传入（必须来自 `stringResource`）。
  */
 @Immutable
@@ -76,7 +75,6 @@ data class TrackrActionButton(
     val fillWidth: Boolean = false,
     val leadingIcon: DrawableResource? = null,
     val leadingIconContent: (@Composable () -> Unit)? = null,
-    val bentoPrefix: String? = null,
     val bentoLabel: String? = null,
     val showBentoDot: Boolean = variant == TrackrActionVariant.Primary ||
         variant == TrackrActionVariant.DestructiveOutlined,
@@ -118,8 +116,7 @@ fun TrackrActionBar(
         ComponentStyle.Bento -> {
             DashFooter {
                 buttons.forEach { button ->
-                    val baseText = button.bentoLabel ?: button.label
-                    val text = if (button.bentoPrefix != null) "${button.bentoPrefix} · $baseText" else baseText
+                    val text = button.bentoLabel ?: button.label
                     val isPrimary = button.variant == TrackrActionVariant.Primary ||
                         button.variant == TrackrActionVariant.DestructiveOutlined
                     val buttonModifier = button.modifier

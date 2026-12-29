@@ -116,7 +116,7 @@ class StopDetailScreenTest {
         }
         composeTestRule.onNodeWithText("FIRST TO ARRIVE").performClick()
         composeTestRule.onNodeWithText("+ 加一条").performClick()
-        composeTestRule.onNodeWithText("I BOARDED · 我上车了").performClick()
+        composeTestRule.onNodeWithText("我上车了").performClick()
         composeTestRule.onNodeWithText("结束").performClick()
         composeTestRule.onNodeWithText("ALL LINES · 本站全部线路").assertIsDisplayed()
         assertEquals(listOf(StopDetailEvent.OpenLine(row19), StopDetailEvent.AddLine,
