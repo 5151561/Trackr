@@ -217,6 +217,41 @@ class BusTrackingServiceTest {
         assertNull(trackingRepository.session.value)
     }
 
+    /**
+     * #28：结束追踪以后，这一项留下的到站提醒也要跟着消失，不能继续挂在通知栏和锁屏上等用户手动点掉。
+     */
+    @Test
+    fun stop_cancelsArrivalAlertOfThatSession() {
+        transit.realtime.lineDetailResult = Result.success(
+            lineDetail("L59", listOf(LiveBus(busId = "b1", plateOrFleetNo = "闽B1", order = 2, segmentProgress = 0.5f)))
+        )
+        val session = requireNotNull(trackingRepository.start(routeTarget()))
+        val service = startService(session.sessionId).get()
+        waitUntil("定位打开") { location.activeCollectors == 1 }
+
+        // 到站那一刻服务会发这条；这里直接替它发出来，然后结束追踪
+        val alerts = GlobalContext.get().get<ArrivalAlertNotifier>()
+        alerts.triggerArrivedAlert(
+            app,
+            trackingRepository.legState.value,
+            forceStandalone = true,
+            sessionId = session.sessionId
+        )
+        val arrivedId = ArrivalAlertNotifier.alertNotificationId(
+            ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED,
+            session.sessionId
+        )
+        assertNotNull("到站提醒应先发出来", shadowOf(notificationManager).getNotification(arrivedId))
+
+        trackingRepository.stop()
+        waitUntil("服务停下") { shadowOf(service).isStoppedBySelf }
+
+        assertNull(
+            "追踪结束后提醒不该留着",
+            shadowOf(notificationManager).getNotification(arrivedId)
+        )
+    }
+
     /** issue #52：只追一辆车到下车站，开着「语音播报提醒」时到站会念出来，念完这次追踪结束 */
     @Test
     fun pinnedBus_arrives_speaksAlertWhenVoiceOn_andFinishes() {
@@ -308,6 +343,46 @@ class BusTrackingServiceTest {
         assertTrue(transit.realtime.lineDetailCalls.isEmpty())
         // 最先到的离站 1 站：开等车近站档定位
         assertEquals(LocationCadence.Tier.WAITING_NEAR, service.currentLocationTier)
+    }
+
+    @Test
+    fun watchTogether_eachLineHasItsOwnNotification_andStopRemovesOnlyThatLine() {
+        transit.realtime.stopDetailResult = Result.success(listOf(stopWithLines()))
+        val session = requireNotNull(trackingRepository.start(watchTarget()))
+        startService(session.sessionId).get()
+        waitUntil("三条线都写回") { trackingRepository.session.value?.watchedLines?.size == 3 }
+
+        // 一起等不是合成一条：每条线一条常驻通知，各自有进度
+        val notifier: LiveProgressNotifier = GlobalContext.get().get()
+        val ids = listOf("L59", "L60", "L61").map {
+            notifier.notificationIdOf(LiveProgressNotifier.watchLineKey(session.sessionId, it))
+        }
+        ids.forEach { id ->
+            assertNotNull("每条线一条通知", shadowOf(notificationManager).getNotification(id))
+        }
+        assertNull(
+            "不能又合成一条总通知",
+            shadowOf(notificationManager).getNotification(notifier.notificationIdOf(session.sessionId))
+        )
+        // 每条通知写的是自己那条线
+        assertEquals(
+            "59路",
+            requireNotNull(shadowOf(notificationManager).getNotification(ids[0]))
+                .extras.getCharSequence("android.title").toString().substringBefore(" "),
+        )
+
+        // 点 59 路那条的「结束」：只去掉这条线，另外两条的通知还在
+        val n59 = requireNotNull(shadowOf(notificationManager).getNotification(ids[0]))
+        val stopButton = n59.actions.first { it.title.toString().contains("结束") }
+        app.sendBroadcast(shadowOf(stopButton.actionIntent).savedIntent)
+
+        waitUntil("59 路被去掉") {
+            trackingRepository.session.value?.watchedLines?.none { it.line.lineId == "L59" } == true
+        }
+        waitUntil("59 路通知撤掉") { shadowOf(notificationManager).getNotification(ids[0]) == null }
+        assertNotNull(shadowOf(notificationManager).getNotification(ids[1]))
+        assertNotNull(shadowOf(notificationManager).getNotification(ids[2]))
+        assertEquals(listOf("L60", "L61"), trackingRepository.session.value?.watchedLines?.map { it.line.lineId })
     }
 
     @Test
@@ -413,6 +488,37 @@ class BusTrackingServiceTest {
     }
 
     // ---------------------------------------------------------------- 同时追多项
+
+    @Test
+    fun completedForegroundRoute_cleansUpNotificationsAndKeepsOtherLineRunning() {
+        transit.realtime.lineDetailResult = Result.success(
+            lineDetail("L59", listOf(LiveBus(busId = "b1", plateOrFleetNo = "闽B1", order = 7, segmentProgress = 1f, isArrived = true)))
+        )
+        val first = requireNotNull(trackingRepository.start(singleTarget().copy(lineId = "L71", lineName = "71路")))
+        val service = startService(first.sessionId).get()
+        waitUntil("第一项写回") { trackingRepository.sessionById(first.sessionId)?.state?.currentBusId == "b1" }
+
+        val route = requireNotNull(trackingRepository.start(routeTarget()))
+        trackingRepository.update(route.sessionId, route.generation) {
+            it.copy(state = it.state.copy(legPhase = LegPhase.ON_BOARD, lockedBusId = "b1"))
+        }
+        service.onStartCommand(BusTrackingService.startIntent(app, route.sessionId), 0, 2)
+        waitUntil("路线到终点后自动结束") { trackingRepository.sessionById(route.sessionId) == null }
+
+        val notifier: LiveProgressNotifier = GlobalContext.get().get()
+        waitUntil("前台交回仍在追踪的线路") {
+            shadowOf(service).lastForegroundNotificationId == notifier.notificationIdOf(first.sessionId)
+        }
+        assertNotNull(shadowOf(notificationManager).getNotification(notifier.notificationIdOf(first.sessionId)))
+        assertNull(shadowOf(notificationManager).getNotification(notifier.notificationIdOf(route.sessionId)))
+        assertNull(
+            "自动结束也必须经过统一清理，不能在收集会话变化前丢掉 worker",
+            shadowOf(notificationManager).getNotification(
+                ArrivalAlertNotifier.alertNotificationId(ArrivalAlertNotifier.NOTIFICATION_ID_ARRIVED, route.sessionId)
+            )
+        )
+        assertFalse(shadowOf(service).isStoppedBySelf)
+    }
 
     @Test
     fun twoLines_arePolledTogether_eachHasItsOwnNotification() {

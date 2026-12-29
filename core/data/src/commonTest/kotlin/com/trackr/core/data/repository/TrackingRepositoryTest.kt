@@ -227,6 +227,36 @@ class TrackingRepositoryTest {
     }
 
     @Test
+    fun update_transformReturningNull_endsSession() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val session = assertNotNull(repo.start(route))
+
+        assertTrue(repo.update(session.generation) { null })
+        assertNull(repo.session.value)
+        assertFalse(repo.legState.value.isActive)
+        assertNull(repo.groupSession.value)
+        assertFalse(repo.update(session.generation) { it })
+        repo.flush()
+        assertTrue(store.read().isEmpty())
+    }
+
+    @Test
+    fun update_transformSeesCurrentValue_afterConfirmBoarded() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val session = assertNotNull(repo.start(route))
+        assertEquals(LegPhase.WAITING_BOARD, session.state.legPhase)
+
+        // 轮询在路上时用户点了「我上车了」
+        repo.confirmBoarded()
+        var seen: LegPhase? = null
+        assertTrue(repo.update(session.generation) { current -> seen = current.state.legPhase; current })
+        assertEquals(LegPhase.ON_BOARD, seen)
+        assertEquals(LegPhase.ON_BOARD, repo.session.value?.state?.legPhase)
+    }
+
+    @Test
     fun stop_doesNotRollBackGeneration() = runTest {
         val repo = newRepo()
         repo.awaitLoaded()
@@ -251,6 +281,21 @@ class TrackingRepositoryTest {
     // ---------------- 命令 ----------------
 
     @Test
+    fun confirmBoarded_locksBusRecordedForCurrentGeneration() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val session = assertNotNull(repo.start(route))
+
+        repo.recordBuses(session.generation, listOf(bus("next", order = 2), bus("mine", order = 4, progress = 0.2f)))
+        repo.confirmBoarded()
+
+        val boarded = assertNotNull(repo.session.value)
+        assertEquals(LegPhase.ON_BOARD, boarded.state.legPhase)
+        assertEquals("mine", boarded.state.lockedBusId)
+        assertEquals(session.generation, boarded.generation)
+    }
+
+    @Test
     fun recordBuses_withWrongGeneration_isIgnored() = runTest {
         val repo = newRepo()
         repo.awaitLoaded()
@@ -262,6 +307,15 @@ class TrackingRepositoryTest {
         val boarded = assertNotNull(repo.session.value)
         assertEquals(LegPhase.ON_BOARD, boarded.state.legPhase)
         assertNull(boarded.state.lockedBusId)
+    }
+
+    @Test
+    fun confirmBoarded_outsideWaitingBoard_doesNothing() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val session = assertNotNull(repo.start(single))
+        repo.confirmBoarded()
+        assertEquals(session, repo.session.value)
     }
 
     @Test
@@ -285,6 +339,42 @@ class TrackingRepositoryTest {
         // 最后一程：什么都不做
         repo.switchToNextLeg()
         assertEquals(next, repo.session.value)
+    }
+
+    @Test
+    fun startAndStop_clearUserFix() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        repo.updateUserFix(fix())
+        // 再开一项不清定位：同时追着的好几项都要用它判下车站（过期与否按年龄判断）
+        assertNotNull(repo.start(route))
+        assertNotNull(repo.latestUserFix)
+        repo.stop()
+        assertNull(repo.latestUserFix)
+    }
+
+    @Test
+    fun cycleThreshold_cyclesAndIsIgnoredWhileInterrupted() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val session = assertNotNull(repo.start(single))
+        assertEquals(2, session.state.alertThresholdStops)
+
+        repo.cycleThreshold()
+        assertEquals(3, repo.session.value?.state?.alertThresholdStops)
+        repo.cycleThreshold()
+        assertEquals(1, repo.session.value?.state?.alertThresholdStops)
+        repo.cycleThreshold()
+        assertEquals(2, repo.legState.value.alertThresholdStops)
+        repo.flush()
+
+        // 读回的中断会话：不改
+        val restored = newRepo()
+        restored.awaitLoaded()
+        val interrupted = assertNotNull(restored.session.value)
+        assertTrue(interrupted.interrupted)
+        restored.cycleThreshold()
+        assertEquals(interrupted, restored.session.value)
     }
 
     @Test
@@ -319,6 +409,22 @@ class TrackingRepositoryTest {
         assertEquals(LegPhase.SINGLE, repo.legState.value.legPhase)
         // 失败的那一代写回被丢弃
         assertFalse(repo.update(failed.generation) { it })
+    }
+
+    @Test
+    fun restore_withoutPrevious_endsSession_andIgnoresIfSessionMovedOn() = runTest {
+        val repo = newRepo()
+        repo.awaitLoaded()
+        val failed = assertNotNull(repo.start(single))
+        val newer = assertNotNull(repo.start(route))
+
+        // 已经换成别的会话了：不动
+        repo.restore(failed, null)
+        assertEquals(newer.sessionId, repo.session.value?.sessionId)
+
+        repo.restore(newer, null)
+        assertNull(repo.session.value)
+        assertFalse(repo.legState.value.isActive)
     }
 
     @Test

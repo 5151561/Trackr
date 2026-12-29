@@ -106,6 +106,22 @@ class GithubUpdateCheckerTest {
     }
 
     @Test
+    fun checkForUpdates_whenFirstSourceSaysUpToDate_stillChecksForNewerVersion() = runTest {
+        val result = checkSources(releasePayload(10), releasePayload(12))
+            as UpdateCheckResult.HasUpdate
+
+        assertEquals(12, result.updateInfo.versionCode)
+    }
+
+    @Test
+    fun checkForUpdates_whenLaterSourcesAreOlderOrFail_keepsNewestValidResponse() = runTest {
+        val result = checkSources(releasePayload(12), releasePayload(11), null)
+            as UpdateCheckResult.HasUpdate
+
+        assertEquals(12, result.updateInfo.versionCode)
+    }
+
+    @Test
     fun checkForUpdates_whenNewestResponseIsInvalid_usesValidRelease() = runTest {
         val invalidRelease = releasePayload(12).replace("https://github.com/", "https://evil.example.com/")
         val result = checkSources(releasePayload(11), invalidRelease, "invalid json")
@@ -113,6 +129,14 @@ class GithubUpdateCheckerTest {
 
         assertEquals(11, result.updateInfo.versionCode)
         assertFalse(result.isForceUpdate)
+    }
+
+    @Test
+    fun checkForUpdates_whenValidSourcesAreNotNewerAndAnotherFails_returnsUpToDate() = runTest {
+        assertEquals(
+            UpdateCheckResult.UpToDate("0.1.6"),
+            checkSources(releasePayload(9), null, releasePayload(10))
+        )
     }
 
     @Test

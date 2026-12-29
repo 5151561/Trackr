@@ -1,8 +1,10 @@
 package com.trackr.core.data.repository
 
 import com.trackr.core.domain.platform.MonotonicClock
+import com.trackr.core.domain.tracking.LocationCadence
 import com.trackr.core.model.UserFix
 import com.trackr.core.testing.FakeLocationSource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -36,6 +38,16 @@ class LocationRepositoryTest {
         assertEquals(0, source.currentFixesCount)
     }
 
+    @Test
+    fun coarseOnlyPermission_stillLocates() = runTest {
+        source.precisePermission = false
+        source.anyPermission = true
+        val cached = fix(30.0, 50f, 5_000)
+        source.lastKnownFixList = listOf(cached)
+
+        assertEquals(cached, repository.bestFix(forceFresh = true))
+    }
+
     /** 首页分「没授权」和「系统定位没开」两句话，仓库如实把这两层透出来（issue #34） */
     @Test
     fun permissionAndSystemSwitch_arePassedThrough() = runTest {
@@ -62,6 +74,16 @@ class LocationRepositoryTest {
         // 不强制：60 秒内够新，直接用，不开窗口
         assertEquals(cached, repository.bestFix(forceFresh = false))
         assertEquals(1, source.currentFixesCount)
+    }
+
+    @Test
+    fun freshButInaccurate_opensWindow_andPicksMostAccurateInWindow() = runTest {
+        // 窗口内先后来了 800 m 和 300 m 的定位，取 300 m 的
+        source.lastKnownFixList = listOf(fix(30.0, 1_500f, 2_000))
+        source.currentFixScript = listOf(fix(30.1, 800f, 0), fix(30.2, 300f, 0))
+
+        val result = repository.bestFix(forceFresh = true)
+        assertEquals(30.2, result?.lat)
     }
 
     @Test
@@ -116,5 +138,28 @@ class LocationRepositoryTest {
         source.currentFixScript = emptyList()
 
         assertNull(repository.bestFix(forceFresh = true))
+    }
+
+    @Test
+    fun lastKnown_picksMostAccurateWithinMaxAge() {
+        val accurate = fix(30.0, 15f, 5 * 60_000L)
+        val rough = fix(30.1, 200f, 60_000L)
+        val tooOld = fix(30.2, 5f, 11 * 60_000L)
+        source.lastKnownFixList = listOf(rough, accurate, tooOld)
+
+        assertEquals(accurate, repository.lastKnown(DefaultLocationRepository.MAX_LAST_KNOWN_AGE_MS))
+        assertNull(repository.lastKnown(30_000L))
+    }
+
+    @Test
+    fun fixes_updatesLatest() = runTest {
+        val incoming = fix(31.0, 8f, 0)
+        source.currentFixScript = null
+        val job = launch { repository.fixes(LocationCadence.Tier.BOARDING_CHECK).first() }
+        runCurrent()
+        source.emit(incoming)
+        job.join()
+        assertEquals(incoming, repository.latest.value)
+        assertEquals(listOf(LocationCadence.Tier.BOARDING_CHECK), source.requestedTiers)
     }
 }

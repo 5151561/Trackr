@@ -7,11 +7,19 @@ import com.trackr.core.network.testing.unusedHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.url
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -83,6 +91,49 @@ class BaseTransitApiClientTest {
             assertTrue(msg.contains("https://example.com/v3/direction"))
             assertFalse(msg.contains("SECRET_KEY"))
             assertFalse(msg.contains("key="))
+        }
+    }
+
+    /** 原 testExecuteHttpCall_coroutineCancellationCancelsOkHttpCall：协程取消后，底层请求也被取消、不再完成 */
+    @Test
+    fun testExecuteHttpCall_coroutineCancellationCancelsUnderlyingCall() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val sawCancel = CompletableDeferred<Unit>()
+        val client = TestTransitApiClient(mockHttpClient { _ ->
+            entered.complete(Unit)
+            try {
+                // 模拟慢请求：一直挂起，直到被取消
+                awaitCancellation()
+            } finally {
+                sawCancel.complete(Unit)
+            }
+        })
+
+        val job = async(Dispatchers.Default) { client.testExecuteHttpCall { url("https://example.com/slow") } }
+        withTimeout(2_000L) { entered.await() }
+        job.cancelAndJoin()
+
+        withTimeout(2_000L) { sawCancel.await() }
+        assertTrue(job.isCancelled)
+    }
+
+    /** 总超时：请求挂住超过时限时抛 IOException，消息里只有 scheme + host + path */
+    @Test
+    fun testExecuteHttpCall_requestTimeout_throwsIOExceptionWithoutQuery() = runBlocking {
+        val client = TestTransitApiClient(mockHttpClient(requestTimeoutMillis = 200L) { _ ->
+            delay(5_000L)
+            MockReply("{}")
+        })
+
+        try {
+            client.testExecuteHttpCall { url("https://example.com/slow?key=SECRET_KEY") }
+            fail("Expected IOException for request timeout")
+        } catch (e: IOException) {
+            val msg = e.message.orEmpty()
+            assertTrue(msg.contains("timeout", ignoreCase = true), msg)
+            assertTrue(msg.contains("https://example.com/slow"), msg)
+            assertFalse(msg.contains("SECRET_KEY"), msg)
+            assertNull(e.cause, "超时异常的原始消息带完整 URL，不能挂成 cause")
         }
     }
 
