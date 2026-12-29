@@ -991,6 +991,272 @@ class TrackrBackupServiceTest {
         assertTrue(store.load().stops.orEmpty().isEmpty())
     }
 
+    @Test
+    fun remindersOnlyBackupWithOrphanedRouteReminderRejectsReplaceAndPreservesLocalReminders() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val routeReminder = reminder1.copy(id = "rem_route_1", routeGroupId = route1.id)
+        val sourceFavs = FakeFavoritesRepository(initialRoutes = listOf(route1))
+        val sourceReminders = FakeScheduledReminderRepository(listOf(routeReminder))
+        val backup = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = sourceFavs,
+            reminders = sourceReminders,
+        ).createBackup(
+            BackupExportOptions(
+                includeDataSource = false,
+                includeFavorites = false,
+                includeReminders = true,
+                includePreferences = false,
+            )
+        )
+        assertNull(backup.favorites)
+        assertEquals(listOf(routeReminder), backup.reminders)
+
+        val localReminder = reminder2.copy(id = "local_rem", enabled = true, routeGroupId = null)
+        val store = MemoryReminders(listOf(localReminder))
+        val alarms = FakeReminderAlarms().apply { schedule(localReminder) }
+        val targetReminders = DefaultScheduledReminderRepository.create(store, alarms, dispatcher)
+        val targetService = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = FakeFavoritesRepository(),
+            reminders = targetReminders,
+        )
+        val replaceOptions = BackupRestoreOptions(
+            mode = BackupRestoreMode.Replace,
+            restoreDataSource = false,
+            restoreFavorites = false,
+            restoreReminders = true,
+            restorePreferences = false,
+        )
+
+        val preview = targetService.previewRestore(backup, replaceOptions)
+        assertNotNull(preview.blockingError)
+        assertTrue(preview.isBlocked)
+        assertEquals(1, preview.skippedOrphanedRemindersCount)
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            targetService.restore(backup, replaceOptions)
+        }
+        assertEquals(preview.blockingError, error.message)
+        assertEquals(0, store.writes)
+        assertEquals(listOf(localReminder), store.rows)
+        assertEquals(listOf(localReminder), targetReminders.reminders.value)
+        assertEquals(setOf(localReminder.id), alarms.scheduled.keys)
+
+        // 本机没有任何提醒时，全部失效的提醒备份在覆盖模式下同样应被一致拦截
+        val emptyStore = MemoryReminders(emptyList())
+        val emptyTargetReminders = DefaultScheduledReminderRepository.create(emptyStore, FakeReminderAlarms(), dispatcher)
+        val emptyTargetService = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = FakeFavoritesRepository(),
+            reminders = emptyTargetReminders,
+        )
+        val emptyPreview = emptyTargetService.previewRestore(backup, replaceOptions)
+        assertNotNull(emptyPreview.blockingError)
+        val emptyError = assertFailsWith<IllegalArgumentException> {
+            emptyTargetService.restore(backup, replaceOptions)
+        }
+        assertEquals(emptyPreview.blockingError, emptyError.message)
+        assertEquals(0, emptyStore.writes)
+    }
+
+    @Test
+    fun intentionallyEmptyRemindersBackupInReplaceModeStillClearsLocalReminders() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val localReminder = reminder1.copy(id = "local_rem")
+        val store = MemoryReminders(listOf(localReminder))
+        val alarms = FakeReminderAlarms().apply { schedule(localReminder) }
+        val targetReminders = DefaultScheduledReminderRepository.create(store, alarms, dispatcher)
+        val service = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = FakeFavoritesRepository(),
+            reminders = targetReminders,
+        )
+        val backup = TrackrBackup(reminders = emptyList())
+        val options = BackupRestoreOptions(
+            mode = BackupRestoreMode.Replace,
+            restoreDataSource = false,
+            restoreFavorites = false,
+            restoreReminders = true,
+            restorePreferences = false,
+        )
+
+        val preview = service.previewRestore(backup, options)
+        assertNull(preview.blockingError)
+        assertEquals(0, preview.addedCount)
+        assertEquals(0, preview.overwrittenCount)
+        assertEquals(0, preview.skippedCount)
+        assertEquals(1, preview.removedCount)
+        assertEquals(0, preview.skippedOrphanedRemindersCount)
+
+        val report = service.restore(backup, options)
+        assertEquals(preview.addedCount, report.addedCount)
+        assertEquals(preview.overwrittenCount, report.overwrittenCount)
+        assertEquals(preview.skippedCount, report.skippedCount)
+        assertEquals(preview.removedCount, report.removedCount)
+        assertEquals(preview.skippedOrphanedRemindersCount, report.skippedOrphanedRemindersCount)
+        assertTrue(targetReminders.reminders.value.isEmpty())
+        assertTrue(store.rows.isEmpty())
+        assertTrue(alarms.scheduled.isEmpty())
+    }
+
+    @Test
+    fun partialValidAndPartialOrphanedRemindersInReplaceModeRestoresValidAndSkipsOrphan() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val existingOverride = reminder1.copy(id = "rem_same", hour = 7, minute = 30)
+        val oldToRemove = reminder2.copy(id = "rem_old")
+        val incomingOverride = existingOverride.copy(hour = 8, minute = 0)
+        val incomingNew = reminder2.copy(id = "rem_new", hour = 9, minute = 15)
+        val incomingOrphan = reminder1.copy(id = "rem_orphan", routeGroupId = "missing_route")
+
+        val store = MemoryReminders(listOf(existingOverride, oldToRemove))
+        val targetReminders = DefaultScheduledReminderRepository.create(store, FakeReminderAlarms(), dispatcher)
+        val service = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = FakeFavoritesRepository(),
+            reminders = targetReminders,
+        )
+        val backup = TrackrBackup(reminders = listOf(incomingOverride, incomingNew, incomingOrphan))
+        val options = BackupRestoreOptions(
+            mode = BackupRestoreMode.Replace,
+            restoreDataSource = false,
+            restoreFavorites = false,
+            restoreReminders = true,
+            restorePreferences = false,
+        )
+
+        val preview = service.previewRestore(backup, options)
+        assertNull(preview.blockingError)
+        assertEquals(1, preview.addedCount)
+        assertEquals(1, preview.overwrittenCount)
+        assertEquals(1, preview.skippedCount)
+        assertEquals(1, preview.removedCount)
+        assertEquals(1, preview.skippedOrphanedRemindersCount)
+
+        val report = service.restore(backup, options)
+        assertEquals(preview.addedCount, report.addedCount)
+        assertEquals(preview.overwrittenCount, report.overwrittenCount)
+        assertEquals(preview.skippedCount, report.skippedCount)
+        assertEquals(preview.removedCount, report.removedCount)
+        assertEquals(preview.skippedOrphanedRemindersCount, report.skippedOrphanedRemindersCount)
+        assertEquals(setOf("rem_same", "rem_new"), targetReminders.reminders.value.map { it.id }.toSet())
+        assertEquals(8, targetReminders.getReminderById("rem_same")?.hour)
+    }
+
+    @Test
+    fun mergeModeWithAllOrphanedRemindersDoesNotWipeLocalReminders() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val localReminder = reminder2.copy(id = "local_rem", enabled = true, routeGroupId = null)
+        val orphanedRouteReminder = reminder1.copy(id = "rem_orphan", routeGroupId = route1.id)
+        val store = MemoryReminders(listOf(localReminder))
+        val targetReminders = DefaultScheduledReminderRepository.create(store, FakeReminderAlarms(), dispatcher)
+        val service = TrackrBackupService(
+            settings = FakeSettingsRepository(),
+            favorites = FakeFavoritesRepository(),
+            reminders = targetReminders,
+        )
+        val backup = TrackrBackup(reminders = listOf(orphanedRouteReminder))
+        val options = BackupRestoreOptions(
+            mode = BackupRestoreMode.Merge,
+            restoreDataSource = false,
+            restoreFavorites = false,
+            restoreReminders = true,
+            restorePreferences = false,
+        )
+
+        val preview = service.previewRestore(backup, options)
+        assertNull(preview.blockingError)
+        assertEquals(0, preview.addedCount)
+        assertEquals(0, preview.overwrittenCount)
+        assertEquals(1, preview.skippedCount)
+        assertEquals(0, preview.removedCount)
+        assertEquals(1, preview.skippedOrphanedRemindersCount)
+
+        val report = service.restore(backup, options)
+        assertEquals(preview.addedCount, report.addedCount)
+        assertEquals(preview.overwrittenCount, report.overwrittenCount)
+        assertEquals(preview.skippedCount, report.skippedCount)
+        assertEquals(preview.removedCount, report.removedCount)
+        assertEquals(preview.skippedOrphanedRemindersCount, report.skippedOrphanedRemindersCount)
+        assertEquals(listOf(localReminder), targetReminders.reminders.value)
+        assertEquals(listOf(localReminder), store.rows)
+    }
+
+    @Test
+    fun previewRestoreCountsMatchActualRestoreReportAcrossReplaceAndMerge() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val groupKeep = FavoriteGroup(id = "g_keep", name = "保留分组", sortOrder = 0)
+        val groupOld = FavoriteGroup(id = "g_old", name = "旧分组", sortOrder = 1)
+        val groupNew = FavoriteGroup(id = "g_new", name = "新分组", sortOrder = 1)
+        val station2 = station1.copy(id = "station_2", stopName = "人民广场", stopId = "st_rmgc")
+        val route2 = route1.copy(id = "route_2", name = "晚高峰通勤")
+        val reminder3 = reminder1.copy(id = "rem_3", hour = 9, minute = 0)
+        val orphanReminder = reminder1.copy(id = "rem_orphan", routeGroupId = "gone_route")
+
+        val backup = TrackrBackup(
+            dataSource = CustomSourceConfig(
+                mode = CustomSourceMode.LOCAL_RULE,
+                token = ruleB.token,
+                ruleJson = ruleB.ruleJson,
+                ruleName = ruleB.ruleName,
+                ruleDigest = ruleB.ruleDigest,
+                approvedHostsCsv = ruleB.approvedHostsCsv,
+                privacyConfirmed = true,
+                savedRules = listOf(ruleB),
+            ),
+            selectedCity = shanghai,
+            favorites = TrackrFavoritesBackup(
+                groups = listOf(groupKeep, groupNew, groupNew),
+                stops = listOf(stop1, stop1),
+                stations = listOf(station2),
+                routes = listOf(route1, route2),
+            ),
+            reminders = listOf(reminder1, reminder3, reminder3, orphanReminder),
+            preferences = TrackrPreferencesBackup(voiceAlerts = true),
+        )
+
+        for (mode in listOf(BackupRestoreMode.Replace, BackupRestoreMode.Merge)) {
+            val settings = FakeSettingsRepository().apply { selectCity(beijing) }
+            val favs = DefaultFavoritesRepository.create(
+                store = InMemoryFavoritesStore(
+                    FavoritesSnapshot(
+                        stops = listOf(stop1, stop2),
+                        stations = listOf(station1),
+                        routes = listOf(route1),
+                        groups = listOf(groupKeep, groupOld),
+                        groupsInitialized = true,
+                    )
+                ),
+                ioDispatcher = dispatcher,
+                loadContext = EmptyCoroutineContext,
+            )
+            val rems = FakeScheduledReminderRepository(listOf(reminder1, reminder2))
+            val service = TrackrBackupService(settings, favs, rems)
+            val options = BackupRestoreOptions(
+                mode = mode,
+                restoreDataSource = true,
+                restoreFavorites = true,
+                restoreReminders = true,
+                restorePreferences = true,
+            )
+
+            val preview = service.previewRestore(backup, options)
+            assertNull(preview.blockingError)
+
+            val report = service.restore(backup, options)
+            assertEquals(preview.addedCount, report.addedCount, "added mismatch in $mode")
+            assertEquals(preview.overwrittenCount, report.overwrittenCount, "overwritten mismatch in $mode")
+            assertEquals(preview.skippedCount, report.skippedCount, "skipped mismatch in $mode")
+            assertEquals(preview.removedCount, report.removedCount, "removed mismatch in $mode")
+            assertEquals(preview.skippedOrphanedRemindersCount, report.skippedOrphanedRemindersCount, "orphaned mismatch in $mode")
+            assertEquals(preview.willRestoreDataSource, report.restoredDataSource, "dataSource mismatch in $mode")
+            assertEquals(preview.willRestoreCity, report.restoredCity, "city mismatch in $mode")
+            assertEquals(preview.willRestorePreferences, report.restoredPreferences, "prefs mismatch in $mode")
+            assertEquals(preview.willRestoreFavorites, report.restoredFavorites, "favs flag mismatch in $mode")
+            assertEquals(preview.willRestoreReminders, report.restoredReminders, "rems flag mismatch in $mode")
+        }
+    }
+
     private class InMemoryFavoritesStore(
         initial: FavoritesSnapshot = FavoritesSnapshot(),
     ) : FavoritesStore {

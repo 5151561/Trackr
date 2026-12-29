@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.trackr.core.data.backup.BackupParseResult
 import com.trackr.core.data.backup.BackupRestoreMode
+import com.trackr.core.data.backup.BackupRestorePreview
 import com.trackr.core.data.backup.BackupSummary
 import com.trackr.core.designsystem.component.TrackrSurfaceCard
 import com.trackr.core.designsystem.resources.Res as DsRes
@@ -140,6 +141,7 @@ fun BackupScreen(
                         ExportOptionsCard(
                             summary = state.localSummary,
                             options = state.exportOptions,
+                            showRouteReminderWarning = state.showRouteReminderExportWarning,
                             onEvent = onEvent,
                         )
                     }
@@ -278,6 +280,7 @@ fun BackupScreen(
                                 state = state,
                                 onEvent = onEvent,
                                 onRequestRestore = {
+                                    if (!state.canRestore) return@RestorePreviewCard
                                     if (state.restoreOptions.mode == BackupRestoreMode.Replace) {
                                         showReplaceConfirm = true
                                     } else {
@@ -294,12 +297,36 @@ fun BackupScreen(
         }
     }
 
+    if (showReplaceConfirm && !state.canRestore) {
+        showReplaceConfirm = false
+    }
+
     if (showReplaceConfirm) {
+        val preview = state.restorePreview
         AlertDialog(
             onDismissRequest = { showReplaceConfirm = false },
             title = { Text("确认覆盖当前数据？") },
             text = {
-                Text("已勾选的项目将用备份文件中的数据替换本机现有内容，未勾选的项目不受影响。")
+                Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceS)) {
+                    Text("已勾选的项目将用备份文件中的数据替换本机现有内容，未勾选的项目不受影响。")
+                    if (preview != null && preview.hasCollectionPreview) {
+                        Text(
+                            text = formatPreviewCountsLine(preview),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (preview.removedCount > 0) scheme.error else scheme.onSurface,
+                            modifier = Modifier.testTag("backup_confirm_replace_preview"),
+                        )
+                        if (preview.skippedOrphanedRemindersCount > 0) {
+                            Text(
+                                text = "将忽略 ${preview.skippedOrphanedRemindersCount} 条失效路线提醒（对应路线在恢复后不存在）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TrackrTheme.colors.warn,
+                                modifier = Modifier.testTag("backup_confirm_replace_orphaned"),
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -307,6 +334,7 @@ fun BackupScreen(
                         showReplaceConfirm = false
                         onEvent(BackupEvent.ConfirmRestore)
                     },
+                    enabled = state.canRestore,
                     modifier = Modifier.testTag("backup_confirm_replace"),
                 ) { Text("确认覆盖") }
             },
@@ -323,6 +351,7 @@ fun BackupScreen(
 private fun ExportOptionsCard(
     summary: LocalDataSnapshotSummary,
     options: com.trackr.core.data.backup.BackupExportOptions,
+    showRouteReminderWarning: Boolean,
     onEvent: (BackupEvent) -> Unit,
 ) {
     val dimens = TrackrTheme.dimens
@@ -370,11 +399,33 @@ private fun ExportOptionsCard(
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
             BackupCheckRow(
                 title = "定时提醒",
-                subtitle = if (summary.remindersCount > 0) "共 ${summary.remindersCount} 个定时提醒" else "暂无定时提醒",
+                subtitle = when {
+                    summary.remindersCount == 0 -> "暂无定时提醒"
+                    summary.routeRemindersCount > 0 ->
+                        "共 ${summary.remindersCount} 个定时提醒（含 ${summary.routeRemindersCount} 条路线提醒）"
+                    else -> "共 ${summary.remindersCount} 个定时提醒"
+                },
                 checked = options.includeReminders,
                 onCheckedChange = { onEvent(BackupEvent.SetExportReminders(it)) },
                 modifier = Modifier.testTag("export_opt_reminders"),
             )
+            if (showRouteReminderWarning) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = TrackrTheme.colors.warnContainer,
+                    contentColor = TrackrTheme.colors.warn,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .testTag("export_route_reminder_warning"),
+                ) {
+                    Text(
+                        text = "当前有 ${summary.routeRemindersCount} 条路线定时提醒依赖对应的收藏路线。未同时备份「收藏与分组」时，恢复到不含这些路线的设备将被拦截或跳过。",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = dimens.spaceM, vertical = dimens.spaceS),
+                    )
+                }
+            }
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
             BackupCheckRow(
                 title = "城市与偏好设置",
@@ -517,6 +568,56 @@ private fun RestorePreviewCard(
                 )
             }
 
+            val preview = state.restorePreview
+            if (preview != null) {
+                val blockingError = preview.blockingError
+                if (blockingError != null) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = scheme.errorContainer,
+                        contentColor = scheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth().testTag("backup_restore_blocking_error"),
+                    ) {
+                        Text(
+                            text = blockingError,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(dimens.spaceM),
+                        )
+                    }
+                } else if (preview.hasCollectionPreview) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = scheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().testTag("backup_restore_preview_counts"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(dimens.spaceM),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "恢复预览",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface,
+                            )
+                            Text(
+                                text = formatPreviewCountsLine(preview),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (preview.removedCount > 0) scheme.error else scheme.onSurfaceVariant,
+                            )
+                            if (preview.skippedOrphanedRemindersCount > 0) {
+                                Text(
+                                    text = "将忽略 ${preview.skippedOrphanedRemindersCount} 条失效路线提醒（对应路线在恢复后不存在）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TrackrTheme.colors.warn,
+                                    modifier = Modifier.testTag("backup_restore_preview_orphaned"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Button(
                 onClick = onRequestRestore,
                 enabled = state.canRestore,
@@ -571,3 +672,6 @@ private fun BackupCheckRow(
         }
     }
 }
+
+private fun formatPreviewCountsLine(preview: BackupRestorePreview): String =
+    "预计新增 ${preview.addedCount} 项 · 覆盖 ${preview.overwrittenCount} 项 · 跳过 ${preview.skippedCount} 项 · 删除 ${preview.removedCount} 项"
