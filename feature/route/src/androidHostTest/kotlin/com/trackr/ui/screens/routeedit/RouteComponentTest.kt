@@ -4,8 +4,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.UxProfile
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,13 +24,10 @@ class RouteComponentTest {
                 RouteEditScreen(RouteEditUiState(), { events += it })
             }
         }
-        for (editor in ComponentStyle.entries) for (bar in ComponentStyle.entries) {
+        for (preset in listOf(UxProfile.MaterialDefault, UxProfile.NothingOs)) {
             rule.runOnIdle {
                 events.clear()
-                profile.value = UxProfile(components = mapOf(
-                    ComponentSlot.RouteEditor to editor,
-                    ComponentSlot.ActionBar to bar,
-                ))
+                profile.value = preset
             }
             rule.onNodeWithTag("btn_add_leg").assertIsDisplayed().performClick()
             rule.onNodeWithTag("btn_save_route").assertIsDisplayed().performClick()

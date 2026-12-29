@@ -20,7 +20,6 @@ import com.trackr.ui.screens.me.CustomColorThemesScreen
 import com.trackr.ui.screens.me.CustomColorThemesViewModel
 import com.trackr.ui.screens.me.JsonFileExportResult
 import com.trackr.ui.screens.me.JsonFilePickResult
-import com.trackr.ui.screens.me.ThemeComponentsScreen
 import com.trackr.ui.screens.me.ThemeJsonIoEvent
 import com.trackr.ui.screens.me.ThemeJsonIoScreen
 import com.trackr.ui.screens.me.ThemeJsonIoViewModel
@@ -33,32 +32,21 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** 主题设置、组件样式、自定义配色库、Token 编辑器与 JSON 导入导出的导航 entry。 */
+/** 主题设置、自定义配色库、Token 编辑器与 JSON 导入导出的导航 entry。 */
 fun EntryProviderScope<NavKey>.themeEntries(navigator: TrackrNavigator) {
     entry<ScreenKey.ThemeSettings> {
         val viewModel: ThemeSettingsViewModel = koinViewModel()
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val back = dropUnlessResumed { navigator.popChildPage() }
-        val openComponents = dropUnlessResumed { navigator.open(ScreenKey.ThemeComponents) }
         val openLibrary = dropUnlessResumed { navigator.open(ScreenKey.CustomColorThemes) }
         val openImport = dropUnlessResumed { navigator.open(ScreenKey.ThemeJsonIo(initialTab = "import")) }
         ThemeSettingsScreen(state = state, onEvent = { event ->
             when (event) {
                 ThemeSettingsEvent.Back -> back()
-                ThemeSettingsEvent.OpenComponents -> openComponents()
                 ThemeSettingsEvent.OpenCustomColorThemes -> openLibrary()
                 ThemeSettingsEvent.OpenImportCustomTheme -> openImport()
                 else -> viewModel.onEvent(event)
             }
-        })
-    }
-
-    entry<ScreenKey.ThemeComponents> {
-        val viewModel: ThemeSettingsViewModel = koinViewModel()
-        val state by viewModel.uiState.collectAsStateWithLifecycle()
-        val back = dropUnlessResumed { navigator.popChildPage() }
-        ThemeComponentsScreen(state, onEvent = { event ->
-            if (event == ThemeSettingsEvent.Back) back() else viewModel.onEvent(event)
         })
     }
 

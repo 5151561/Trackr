@@ -1,8 +1,6 @@
 package com.trackr.ui.screens.routeplan
 
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.UxProfile
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -216,10 +214,8 @@ class RoutePlanScreenTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "zh-rCN-w412dp-h915dp", sdk = [34])
-    fun routeResultsOverrideKeepsSearchAndSelectedScheme() {
-        var profile by mutableStateOf(UxProfile.MaterialDefault.copy(
-            components = mapOf(ComponentSlot.RouteResults to ComponentStyle.Bento)
-        ))
+    fun routeResultsSwitchKeepsSearchAndSelectedScheme() {
+        var profile by mutableStateOf(UxProfile.NothingOs)
         val state = RoutePlanUiState("市民中心", "深圳北站", schemeTabs = demoTabs, selectedTab = 1)
         composeTestRule.setContent {
             TrackrTheme(uxProfile = profile) { RoutePlanScreen(state, { events += it }) }
@@ -232,7 +228,7 @@ class RoutePlanScreenTest {
         assertEquals(RoutePlanEvent.StartTracking(demoTabs[1].scheme), lastAction())
         composeTestRule.runOnIdle {
             events.clear()
-            profile = UxProfile.NothingOs.copy(components = mapOf(ComponentSlot.RouteResults to ComponentStyle.Classic))
+            profile = UxProfile.MaterialDefault
         }
         assertMapAndOverlays()
         composeTestRule.onNodeWithTag("btn_swap_origin_dest").performClick()

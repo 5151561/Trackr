@@ -87,8 +87,7 @@ data class TrackrTopBarAction(
 
 /**
  * 通用语义顶栏（A 类通用交互壳）。
- * 内部按 `TrackrTheme.kit.topBar` 选择 Classic M3 TopAppBar 或 Bento [DashTop]，
- * 业务页禁止再调用 `topBar.Render(classic, bento)`。
+ * 内部按 `TrackrTheme.componentStyle` 选择 Classic M3 TopAppBar 或 Bento [DashTop]。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,7 +113,7 @@ fun TrackrTopBar(
     showClassicSubtitle: Boolean = false,
     subtitleMarquee: Boolean = false,
 ) {
-    when (TrackrTheme.kit.topBar.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> {
             val bentoNavAction = navigation
             if (bentoNavAction != null && bentoNavAction.icon != Res.drawable.ic_back) {

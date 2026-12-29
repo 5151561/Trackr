@@ -10,9 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,17 +25,11 @@ import org.robolectric.annotation.Config
 class DataSourceFormThemeTest {
     @get:Rule val rule = createComposeRule()
 
-    private val tiles = UxProfile.MaterialDefault.copy(components = mapOf(
-        ComponentSlot.Hero to ComponentStyle.Bento,
-        ComponentSlot.SettingsRows to ComponentStyle.Bento
-    ))
-    private val rows = UxProfile.NothingOs.copy(components = mapOf(
-        ComponentSlot.Hero to ComponentStyle.Classic,
-        ComponentSlot.SettingsRows to ComponentStyle.Classic
-    ))
+    private val tiles = UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material)
+    private val rows = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing)
 
-    @Test fun materialWithTiles() = checkSources(tiles, "ACTIVE · 使用中", "点圆点切换 · 点卡片看详情")
-    @Test fun dashboardWithRows() = checkSources(rows, "使用中 · JSON 规则", "已添加 · 点圆点切换，点卡片看详情")
+    @Test fun nothingWithMaterialPaletteUsesTiles() = checkSources(tiles, "ACTIVE · 使用中", "点圆点切换 · 点卡片看详情")
+    @Test fun materialWithNothingPaletteUsesRows() = checkSources(rows, "使用中 · JSON 规则", "已添加 · 点圆点切换，点卡片看详情")
 
     @Test
     @Config(qualifiers = "zh-rCN-w320dp-h900dp")

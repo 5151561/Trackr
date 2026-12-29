@@ -1,7 +1,7 @@
 package com.trackr.feature.bus.home
 
 import com.trackr.ui.components.arrival.FavoriteBusRowContent
-import com.trackr.core.designsystem.theme.CollectionRenderer
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -97,18 +97,19 @@ internal const val COLLAPSED_FAVORITES_LIMIT = 4
  */
 internal fun LazyGridScope.favoritesSection(
     model: FavoritesSectionModel,
-    style: CollectionRenderer,
+    style: ComponentStyle,
     compactTiles: Boolean = false,
     colors: ColorScheme,
     cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
 ) {
+    val isBento = style == ComponentStyle.Bento
     val header = model.header
 
     fullWidthItem(key = "fav_header", contentType = "section_header") {
-        style.Render(bento = {
+        if (isBento) {
             DashboardFavoritesHeader(header)
-        }, classic = {
+        } else {
             SectionHeader(
                 title = header.title,
                 trailing = {
@@ -132,15 +133,15 @@ internal fun LazyGridScope.favoritesSection(
                     }
                 }
             )
-        })
+        }
     }
 
-    if (style.groupFilterInHeader && header.showCityFilter) {
+    if (isBento && header.showCityFilter) {
         fullWidthItem(key = "fav_cities", contentType = "fav_cities") {
             FavoritesCityFilterToggle(header.currentCityOnly, header.onCityFilterChange)
         }
     }
-    if (!style.groupFilterInHeader && header.groups.size > 1) {
+    if (!isBento && header.groups.size > 1) {
         fullWidthItem(key = "fav_chips", contentType = "fav_chips") {
             GroupChips(groups = header.groups)
         }
@@ -164,9 +165,9 @@ internal fun LazyGridScope.favoritesSection(
             )
         }
     } else {
-        style.appendItems(bento = {
+        if (isBento) {
             dashboardFavorites(model.visibleItems, compactTiles, colors, cardShape, originRegistry)
-        }, classic = {
+        } else {
             items(
                 items = model.visibleItems,
                 key = { it.key },
@@ -190,7 +191,7 @@ internal fun LazyGridScope.favoritesSection(
                     }
                 }
             }
-        })
+        }
 
         if (model.canCollapse) {
             fullWidthItem(key = "fav_expand_toggle", contentType = "fav_expand_toggle") {

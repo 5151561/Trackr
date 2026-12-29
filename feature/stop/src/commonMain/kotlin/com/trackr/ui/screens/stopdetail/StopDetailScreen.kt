@@ -134,7 +134,7 @@ fun StopDetailScreen(
         onBackCompleted = { onEvent(StopDetailEvent.CancelSelecting) }
     )
 
-    val stopBoard = TrackrTheme.kit.stopBoard
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -338,12 +338,12 @@ fun StopDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // 一起等只多一张「最先到」的小卡片，下面的线路列表照常显示、照常能点进线路页
-                    stopBoard.appendItems(bento = {
+                    if (isBento) {
                         dashboardStopItems(boardModel)
-                    }, classic = {
+                    } else {
                         boardModel.watch?.let { classicWatchHeader(it) }
                         lineItems(boardModel)
-                    })
+                    }
                 }
             }
         }

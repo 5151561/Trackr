@@ -85,7 +85,7 @@ import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 通用设置分组容器（A 类通用交互壳）。
- * 内部按 `TrackrTheme.kit.settingsRows` 渲染 Classic 分组卡片或 Bento 磁贴组。
+ * 内部按 `TrackrTheme.componentStyle` 渲染 Classic 分组卡片或 Bento 磁贴组。
  */
 @Composable
 fun TrackrSettingsGroup(
@@ -93,7 +93,7 @@ fun TrackrSettingsGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> Column(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -136,7 +136,7 @@ fun TrackrSettingsCard(
     gap: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> DashTile(
             modifier = modifier,
             padding = bentoPadding.value.toInt(),
@@ -173,7 +173,7 @@ private fun SettingsRowTexts(
     subtitle: String?,
     modifier: Modifier = Modifier,
 ) {
-    val dense = TrackrTheme.kit.settingsRows.dense
+    val dense = TrackrTheme.componentStyle == ComponentStyle.Bento
     Column(modifier = modifier) {
         Text(
             text = title,
@@ -205,7 +205,7 @@ fun TrackrSettingsRow(
     valueModifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> DashRow(
             modifier = modifier
                 .fillMaxWidth()
@@ -268,7 +268,7 @@ fun TrackrSwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
 ) {
-    val dense = TrackrTheme.kit.settingsRows.dense
+    val dense = TrackrTheme.componentStyle == ComponentStyle.Bento
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -289,7 +289,7 @@ fun TrackrSettingsHeading(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> InstrumentLabel(text.uppercase(), modifier = modifier, size = 12)
         ComponentStyle.Classic -> Text(
             text = text,
@@ -333,7 +333,7 @@ fun TrackrSettingsSection(
                 )
             }
         }
-        if (cardInBentoOnly && TrackrTheme.kit.settingsRows.style == ComponentStyle.Bento) {
+        if (cardInBentoOnly && TrackrTheme.componentStyle == ComponentStyle.Bento) {
             DashTile(gap = bentoCardGap.value.toInt(), content = content)
         } else {
             content()
@@ -349,7 +349,7 @@ fun TrackrSettingsListHeader(
     bentoHint: String,
     modifier: Modifier = Modifier,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> Text(
             text = classicLabel,
             modifier = modifier.padding(start = 4.dp, top = 8.dp),
@@ -386,7 +386,7 @@ fun TrackrSelectableDetailRow(
     selectModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> ListItem(
             onClick = onOpenDetail,
             modifier = modifier.clip(MaterialTheme.shapes.large),
@@ -519,7 +519,7 @@ fun <T : Enum<T>> TrackrSettingsChoiceRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> TrackrSegmentedChoiceRow(
             options = options,
             selected = selected,
@@ -572,7 +572,7 @@ fun TrackrPresetPicker(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> TrackrSettingsSection(
             title = classicTitle,
             modifier = modifier,
@@ -638,7 +638,7 @@ fun TrackrSettingsEntryCard(
     eyebrow: String? = null,
 ) {
     val arrow: @Composable () -> Unit = { Icon(vectorResource(Res.drawable.ic_chevron_right), null) }
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> ListItem(
             onClick = onClick,
             enabled = enabled,
@@ -678,7 +678,7 @@ fun TrackrSettingsSegmentTab(
     height: Dp = 38.dp,
 ) {
     val colors = MaterialTheme.colorScheme
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> Tab(selected = selected, onClick = onClick, modifier = modifier) {
             Text(label, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge)
         }
@@ -796,7 +796,7 @@ fun TrackrSettingsTextField(
         }
     } else null
 
-    when (TrackrTheme.kit.settingsRows.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> OutlinedTextField(
             value = value,
             onValueChange = onValueChange,

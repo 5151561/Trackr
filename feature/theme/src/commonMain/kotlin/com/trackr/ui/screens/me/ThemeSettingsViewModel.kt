@@ -1,7 +1,5 @@
 package com.trackr.ui.screens.me
 
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.SettingsRepository
@@ -42,15 +40,12 @@ sealed interface ThemeSettingsEvent {
     data class SetCustomColor(val rgb: Int) : ThemeSettingsEvent
     data class SetAppearance(val style: VisualStyle) : ThemeSettingsEvent
     data class SetPalette(val style: VisualStyle) : ThemeSettingsEvent
-    data class SetComponent(val slot: ComponentSlot, val style: ComponentStyle?) : ThemeSettingsEvent
     data class SetVisualStyle(val style: VisualStyle) : ThemeSettingsEvent
     data class SetTabBarStyle(val style: TabBarStyle) : ThemeSettingsEvent
     data class SetIconPackStyle(val style: IconPackStyle) : ThemeSettingsEvent
     data class SetRouteRailStyle(val style: RouteRailStyle) : ThemeSettingsEvent
     data class SetSharedElementsEnabled(val enabled: Boolean) : ThemeSettingsEvent
     data class SetMicroMotionEnabled(val enabled: Boolean) : ThemeSettingsEvent
-    data object OpenComponents : ThemeSettingsEvent
-    data object ResetComponents : ThemeSettingsEvent
     data object ResetProfileOverrides : ThemeSettingsEvent
     data object OpenCustomColorThemes : ThemeSettingsEvent
     data object OpenImportCustomTheme : ThemeSettingsEvent
@@ -98,11 +93,6 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
             is ThemeSettingsEvent.SetPalette -> settings.setUxProfile(
                 profile.copy(paletteOverride = event.style.takeUnless { it == profile.baseStyle })
             )
-            is ThemeSettingsEvent.SetComponent -> {
-                val updated = if (event.style == null) profile.components - event.slot
-                    else profile.components + (event.slot to event.style)
-                settings.setUxProfile(profile.copy(components = updated))
-            }
             is ThemeSettingsEvent.SetVisualStyle -> {
                 // 仅在真正切换主题包时清空覆写；重复点击当前主题保留用户的局部覆写（如自定义底栏）
                 if (profile.baseStyle != event.style) {
@@ -137,10 +127,6 @@ class ThemeSettingsViewModel(private val settings: SettingsRepository) : ViewMod
             ThemeSettingsEvent.ResetProfileOverrides -> {
                 settings.setUxProfile(profile.resetOverrides())
             }
-            ThemeSettingsEvent.ResetComponents -> settings.setUxProfile(
-                profile.copy(components = emptyMap(), tabBarOverride = null, iconPackOverride = null, routeRailOverride = null)
-            )
-            ThemeSettingsEvent.OpenComponents,
             ThemeSettingsEvent.OpenCustomColorThemes,
             ThemeSettingsEvent.OpenImportCustomTheme -> Unit
         }

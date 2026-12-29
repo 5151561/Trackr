@@ -1,7 +1,5 @@
 package com.trackr.core.data.local
 
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -46,22 +44,9 @@ object UxProfileCodec {
         val sharedElements = obj.decodeBooleanOrNull("shared_elements")
         val microMotion = obj.decodeBooleanOrNull("micro_motion")
 
-        // 各槽分别解码。未知组件或变体不能抹掉其他选择。
-        val components = (obj["components"] as? JsonObject)?.let { choices ->
-            buildMap {
-                for (key in choices.keys) {
-                    val slot = runCatching {
-                        json.decodeFromJsonElement(ComponentSlot.serializer(), JsonPrimitive(key))
-                    }.getOrNull() ?: continue
-                    val style = choices.decodeEnumOrNull(key, ComponentStyle.serializer()) ?: continue
-                    put(slot, style)
-                }
-            }
-        }.orEmpty()
         return UxProfile(
             appearanceOverride = obj.decodeEnumOrNull("appearance", VisualStyle.serializer()),
             paletteOverride = obj.decodeEnumOrNull("palette", VisualStyle.serializer()),
-            components = components,
             baseStyle = baseStyle,
             tabBarOverride = tabBar,
             routeRailOverride = routeRail,

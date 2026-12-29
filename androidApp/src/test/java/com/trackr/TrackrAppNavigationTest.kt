@@ -5,8 +5,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsSelected
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
+import com.trackr.core.model.TabBarStyle
 import androidx.compose.ui.test.onAllNodesWithTag
 import android.Manifest
 import androidx.activity.ComponentActivity
@@ -470,7 +469,7 @@ class TrackrAppNavigationTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun themeComponents_backReturnsToEntryAndReopeningShowsSavedChoice() {
+    fun themeOverride_backReturnsToMeAndReopeningShowsSavedChoice() {
         val appSettings = GlobalContext.get().get<SettingsRepository>()
         val before = appSettings.uxProfile.value
         appSettings.setUxProfile(UxProfile.MaterialDefault)
@@ -481,17 +480,15 @@ class TrackrAppNavigationTest {
                 composeTestRule.onAllNodesWithTag("row_theme_settings").fetchSemanticsNodes().isNotEmpty()
             }
             composeTestRule.onNodeWithTag("row_theme_settings").performScrollTo().performClick()
-            composeTestRule.onNodeWithTag("theme_settings").performScrollToNode(hasTestTag("theme_open_components"))
-            val entry = composeTestRule.onNodeWithTag("theme_open_components")
-            entry.performClick()
-            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsDisplayed().performClick()
+            composeTestRule.onNodeWithTag("theme_settings").performScrollToNode(hasTestTag("theme_tab_bar_FloatingCapsule"))
+            composeTestRule.onNodeWithTag("theme_tab_bar_FloatingCapsule").assertIsDisplayed().performClick()
             composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsSelected()
-            assertEquals(ComponentStyle.Bento, appSettings.uxProfile.value.components[ComponentSlot.Favorites])
+            composeTestRule.onNodeWithTag("theme_tab_bar_FloatingCapsule").assertIsSelected()
+            assertEquals(TabBarStyle.FloatingCapsule, appSettings.uxProfile.value.tabBarOverride)
             pressBack()
-            entry.assertIsDisplayed().performClick()
-            composeTestRule.onNodeWithTag("theme_Favorites_Bento").assertIsSelected()
-            pressBack()
+            composeTestRule.onNodeWithTag("row_theme_settings").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("theme_settings").performScrollToNode(hasTestTag("theme_tab_bar_FloatingCapsule"))
+            composeTestRule.onNodeWithTag("theme_tab_bar_FloatingCapsule").assertIsSelected()
             pressBack()
             composeTestRule.onNodeWithText("长辈版").assertExists()
         } finally {

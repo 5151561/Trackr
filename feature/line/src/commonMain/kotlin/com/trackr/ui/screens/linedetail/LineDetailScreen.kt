@@ -226,7 +226,7 @@ fun LineDetailScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val panel = TrackrTheme.kit.linePanel
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
     val dotted = TrackrTheme.layout.routeRail == com.trackr.core.model.RouteRailStyle.DottedMatrix
     val static = state.static
 
@@ -547,7 +547,7 @@ fun LineDetailScreen(
                                 )
                             }
                             // 主卡：竖排固定在顶部，不跟站点列表一起滚；横排整页一起滚
-                            panel.Render(bento = {
+                            if (isBento) {
                                 // Dashboard 顶卡仅在到站卡与全部车辆之间切换；
                                 // 进入单车跟随时保持 followBackTo，避免外层退场期间内层同时切回 STATION_CARD。
                                 val dashCardMode = when (state.panelMode) {
@@ -577,7 +577,7 @@ fun LineDetailScreen(
                                         )
                                     }
                                 }
-                            }, classic = {
+                            } else {
                                 LineMetaHeader(meta = lineMetaModel)
                                 HeroCard(
                                     panelKey = classicPanelKey,
@@ -591,11 +591,11 @@ fun LineDetailScreen(
                                     // 横排整页一起滚：主卡不限高，卡内也不再滚一层，否则手势被主卡吃掉、页面滚不动
                                     scrollable = !isHorizontalRail,
                                 )
-                            })
+                            }
                         }
                     }
 
-                    panel.Render(bento = {
+                    if (isBento) {
                         val dashLayerKey = LinePanelKey(
                             mode = if (state.panelMode == PanelMode.BUS_FOLLOW) PanelMode.BUS_FOLLOW else PanelMode.STATION_CARD,
                             followedBusId = if (state.panelMode == PanelMode.BUS_FOLLOW) state.followedBusId else null,
@@ -667,7 +667,7 @@ fun LineDetailScreen(
                                 }
                             }
                         }
-                    }, classic = {
+                    } else {
                         if (isHorizontalRail) {
                             // 横排只有一条横线，没有竖排站点列表；用自定义 Layout 在单次测量流程中将横条居中于剩余高度，
                             // 消除原先 onGloballyPositioned 回写 topBlockHeightPx 导致的首帧高度跳动与二次布局。
@@ -731,7 +731,7 @@ fun LineDetailScreen(
                                 }
                             }
                         }
-                    })
+                    }
                 }
             }
         }

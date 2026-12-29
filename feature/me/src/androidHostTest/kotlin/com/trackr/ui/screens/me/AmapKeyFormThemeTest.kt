@@ -12,9 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.UxProfile
+import com.trackr.core.model.VisualStyle
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,19 +26,13 @@ import org.robolectric.annotation.Config
 class AmapKeyFormThemeTest {
     @get:Rule val rule = createComposeRule()
 
-    private val tiles = UxProfile.MaterialDefault.copy(components = mapOf(
-        ComponentSlot.Hero to ComponentStyle.Bento,
-        ComponentSlot.SettingsRows to ComponentStyle.Bento
-    ))
-    private val rows = UxProfile.NothingOs.copy(components = mapOf(
-        ComponentSlot.Hero to ComponentStyle.Classic,
-        ComponentSlot.SettingsRows to ComponentStyle.Classic
-    ))
+    private val tiles = UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material)
+    private val rows = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing)
 
-    @Test fun stackedIdentityWithClassicHeader() = checkKey(tiles, true)
-    @Test fun inlineIdentityWithDashboardHeader() = checkKey(rows, false)
+    @Test fun nothingWithMaterialPaletteUsesDashboardHeader() = checkKey(tiles, bento = true)
+    @Test fun materialWithNothingPaletteUsesClassicHeader() = checkKey(rows, bento = false)
 
-    private fun checkKey(profile: UxProfile, stacked: Boolean) {
+    private fun checkKey(profile: UxProfile, bento: Boolean) {
         val events = mutableListOf<AmapKeyEvent>()
         var state by mutableStateOf(AmapKeyUiState(appId = "example.app", sha1 = "01:02"))
         rule.setContent {
@@ -55,11 +48,11 @@ class AmapKeyFormThemeTest {
             }
         }
         rule.onNodeWithTag("btn_amap_key_save").assertIsNotEnabled()
-        if (stacked) rule.onNodeWithText("AMAP KEY").assertDoesNotExist()
-        else rule.onNodeWithText("AMAP KEY").assertIsDisplayed()
+        if (bento) rule.onNodeWithText("AMAP KEY").assertIsDisplayed()
+        else rule.onNodeWithText("AMAP KEY").assertDoesNotExist()
         val copy = rule.onNodeWithTag("btn_copy_pkg_sha1").getUnclippedBoundsInRoot()
         val console = rule.onNodeWithTag("btn_open_amap_console").getUnclippedBoundsInRoot()
-        assertEquals(stacked, console.top >= copy.bottom)
+        assertEquals(bento, console.top >= copy.bottom)
         rule.onNodeWithTag("input_amap_android_key").performTextReplacement("a")
         rule.onNodeWithTag("input_amap_web_key").performTextReplacement("b")
         rule.onNodeWithTag("btn_amap_key_save").performClick()

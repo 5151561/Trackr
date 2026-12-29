@@ -1,6 +1,6 @@
 package com.trackr.feature.bus.home
 
-import com.trackr.core.designsystem.theme.SlotRenderer
+import com.trackr.core.model.ComponentStyle
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,17 +59,18 @@ import org.jetbrains.compose.resources.vectorResource
  */
 internal fun LazyGridScope.nearbySection(
     model: NearbySectionModel,
-    style: SlotRenderer,
+    style: ComponentStyle,
     wideText: Boolean = false,
     colors: ColorScheme,
     cardShape: Shape,
     originRegistry: SharedOriginRegistry? = null,
 ) {
+    val isBento = style == ComponentStyle.Bento
     val header = model.header
     fullWidthItem(key = "nearby_header", contentType = "section_header") {
-        style.Render(bento = {
+        if (isBento) {
             DashboardNearbyHeader(header)
-        }, classic = {
+        } else {
             SectionHeader(
                 title = header.title,
                 modifier = Modifier.testTag(BusHomeTags.NEARBY_HEADER),
@@ -84,7 +85,7 @@ internal fun LazyGridScope.nearbySection(
                     null
                 }
             )
-        })
+        }
     }
 
     when {
@@ -109,7 +110,7 @@ internal fun LazyGridScope.nearbySection(
             span = { GridItemSpan(maxLineSpan) },
             contentType = { "nearby_stop" },
         ) { stop ->
-            style.Render(bento = {
+            if (isBento) {
                 DashboardNearbyStop(
                     stop = stop,
                     colors = colors,
@@ -118,14 +119,14 @@ internal fun LazyGridScope.nearbySection(
                     wideText = wideText,
                     originRegistry = originRegistry,
                 )
-            }, classic = {
+            } else {
                 Box(trackrAnimateItemPlacement()) {
                     NearbyStopCard(
                         stop = stop,
                         originRegistry = originRegistry,
                     )
                 }
-            })
+            }
         }
     }
 }

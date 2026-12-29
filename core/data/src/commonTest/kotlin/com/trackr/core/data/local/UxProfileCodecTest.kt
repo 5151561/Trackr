@@ -1,7 +1,5 @@
 package com.trackr.core.data.local
 
-import com.trackr.core.model.ComponentSlot
-import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.RouteRailStyle
 import com.trackr.core.model.TabBarStyle
@@ -160,14 +158,18 @@ class UxProfileCodecTest {
     }
 
     @Test
-    fun componentChoices_roundTripAndIgnoreLegacyColumns() {
+    fun legacyComponentsAndColumnsAreIgnoredWhileCoarseOverridesRoundTrip() {
         val chosen = UxProfile.NothingOs.copy(
             paletteOverride = VisualStyle.Material,
-            components = mapOf(ComponentSlot.Favorites to ComponentStyle.Classic),
+            appearanceOverride = VisualStyle.Material,
+            tabBarOverride = TabBarStyle.ClassicDocked,
+            routeRailOverride = RouteRailStyle.ContinuousLine,
+            iconPackOverride = IconPackStyle.LineVector,
         )
         assertEquals(chosen, UxProfileCodec.decode(UxProfileCodec.encode(chosen)))
         for (old in listOf("standard_list", "bento_tiles")) {
-            val json = """{"base_style":"nothing","card_layout":"$old","palette":"material",
+            val json = """{"base_style":"nothing","card_layout":"$old","palette":"material","appearance":"material",
+                "tab_bar":"classic_docked","route_rail":"continuous_line","icon_pack":"line_vector",
                 "components":{"favorites":"classic","nearby":"unknown","future":"bento"}}"""
             assertEquals(chosen, UxProfileCodec.decode(json))
         }

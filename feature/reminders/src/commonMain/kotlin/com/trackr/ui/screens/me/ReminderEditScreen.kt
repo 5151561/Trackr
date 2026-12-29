@@ -250,11 +250,10 @@ fun ReminderEditScreen(
             onOpenExactAlarmSettings = { onEvent(ReminderEditEvent.OpenExactAlarmSettings) },
         )
 
-        TrackrTheme.kit.reminderForm.Render(bento = {
-            AlarmEditor(formUi, innerPadding, callbacks)
-        }, classic = {
-            ClassicAlarmEditor(formUi, innerPadding, callbacks)
-        })
+        when (TrackrTheme.componentStyle) {
+            com.trackr.core.model.ComponentStyle.Bento -> AlarmEditor(formUi, innerPadding, callbacks)
+            com.trackr.core.model.ComponentStyle.Classic -> ClassicAlarmEditor(formUi, innerPadding, callbacks)
+        }
     }
 
     if (showTimePicker && draft != null) {

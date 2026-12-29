@@ -59,6 +59,7 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_search
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.ComponentStyle
 import com.trackr.feature.bus.citypicker.CityPickerBottomSheet
 import com.trackr.feature.bus.resources.Res as BusRes
 import com.trackr.feature.bus.resources.bus_home_search_hint
@@ -113,9 +114,10 @@ fun BusHomeScreen(
     onEvent: (BusHomeEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val kit = TrackrTheme.kit
-    val fixedHeader = kit.homeHeader.fixed
-    val inlineCode = kit.inlineTransitCode
+    val componentStyle = TrackrTheme.componentStyle
+    val isBento = componentStyle == ComponentStyle.Bento
+    val fixedHeader = isBento
+    val inlineCode = isBento
     val showFab = state.showTransitCodeButton && !inlineCode
     val fabState = if (showFab) rememberTransitCodeFabState() else null
     // 「本城线路」展开没有：纯界面状态，换城市后回到折叠
@@ -127,7 +129,7 @@ fun BusHomeScreen(
     val homeHeaderModel = rememberHomeHeaderModel(state, onEvent)
     val trackingModels = rememberHomeTrackingItems(state.trackingCards, onEvent)
     val showQuickPay = inlineCode && state.showTransitCodeButton
-    val showNearest = kit.showNearestShortcut && state.nearbyCards.isNotEmpty()
+    val showNearest = isBento && state.nearbyCards.isNotEmpty()
     val shortcutsModel = rememberDashboardShortcutsModel(state.nearbyCards, showQuickPay, showNearest, onEvent)
     val favoritesModel = rememberFavoritesSectionModel(
         state = state,
@@ -147,14 +149,14 @@ fun BusHomeScreen(
             .then(if (topBarScrollBehavior != null) Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection) else Modifier),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-            kit.homeHeader.Render(bento = {
+            if (isBento) {
                 DashboardTopBar(homeHeaderModel)
-            }, classic = {
+            } else {
                 BusHomeTopBar(
                     model = homeHeaderModel,
                     scrollBehavior = topBarScrollBehavior!!
                 )
-            })
+            }
         },
         floatingActionButton = {
             // 「我的」里关掉了就不显示（用 NFC 刷卡的人嫌它挡住列表最后几条）
@@ -185,10 +187,10 @@ fun BusHomeScreen(
         val colors = MaterialTheme.colorScheme
         val cardCornerRadius = TrackrTheme.specs.surface.cardCornerRadius
         val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
-        val grid = kit.favorites.supportsHalfWidth || kit.supportsWatchGrid
+        val grid = isBento
         val twoColumnTiles = grid && !wideText && androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width >=
             with(LocalDensity.current) { 340.dp.roundToPx() }
-        val gutter = if (kit.needsHomeGutter) 16.dp else 0.dp
+        val gutter = if (isBento) 16.dp else 0.dp
         val gap = if (grid) 12.dp else dimens.spaceS
         TrackrPullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -215,9 +217,9 @@ fun BusHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(gap)
             ) {
                 // 同时追多项时一项一张卡；Nothing 仪表盘里同一站「一起等」合为 1 张黑底大磁贴 + 下方 2 列小磁贴
-                kit.hero.appendItems(bento = {
+                if (isBento) {
                     dashboardTrackingItems(trackingModels)
-                }, classic = {
+                } else {
                     trackingModels.forEach { item ->
                         when (item) {
                             is HomeTrackingItemModel.Single -> fullWidthItem(key = item.card.key, contentType = "tracking") {
@@ -247,7 +249,7 @@ fun BusHomeScreen(
                             }
                         }
                     }
-                })
+                }
 
                 if (showQuickPay || showNearest) {
                     fullWidthItem(key = "shortcuts", contentType = "shortcuts") {
@@ -263,7 +265,7 @@ fun BusHomeScreen(
 
                 favoritesSection(
                     model = favoritesModel,
-                    style = kit.favorites,
+                    style = componentStyle,
                     compactTiles = twoColumnTiles,
                     colors = colors,
                     cardShape = cardShape,
@@ -272,7 +274,7 @@ fun BusHomeScreen(
 
                 nearbySection(
                     model = nearbyModel,
-                    style = kit.nearby,
+                    style = componentStyle,
                     wideText = wideText,
                     colors = colors,
                     cardShape = cardShape,

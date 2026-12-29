@@ -156,11 +156,10 @@ internal fun SearchConsole(
 
     val consoleShape = RoundedCornerShape(TrackrTheme.specs.surface.cardCornerRadius)
     Column(modifier = modifier) {
-        TrackrTheme.kit.routeSearch.Render(bento = {
-            RouteSearchBento(consoleModel)
-        }, classic = {
-            RouteSearchClassic(consoleModel, consoleShape)
-        })
+        when (TrackrTheme.componentStyle) {
+            com.trackr.core.model.ComponentStyle.Bento -> RouteSearchBento(consoleModel)
+            com.trackr.core.model.ComponentStyle.Classic -> RouteSearchClassic(consoleModel, consoleShape)
+        }
 
         AnimatedVisibility(
             visible = myLocationField != null || visibleTips.isNotEmpty(),
@@ -306,7 +305,7 @@ private fun PlaceInputRow(
             modifier = Modifier
                 .weight(1f)
                 .then(
-                    if (TrackrTheme.kit.routeSearch.filledInput) Modifier.clip(RoundedCornerShape(14.dp))
+                    if (TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento) Modifier.clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 11.dp)
                     else Modifier
                 )

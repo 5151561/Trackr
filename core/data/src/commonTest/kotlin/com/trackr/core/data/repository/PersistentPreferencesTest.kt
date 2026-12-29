@@ -27,7 +27,6 @@ class PersistentPreferencesTest {
             baseStyle = VisualStyle.Nothing,
             appearanceOverride = VisualStyle.Material,
             paletteOverride = VisualStyle.Material,
-            components = mapOf(ComponentSlot.Favorites to ComponentStyle.Classic, ComponentSlot.Nearby to ComponentStyle.Bento),
             tabBarOverride = TabBarStyle.ClassicDocked,
             routeRailOverride = RouteRailStyle.ContinuousLine,
         )

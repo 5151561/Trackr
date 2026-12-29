@@ -135,7 +135,7 @@ fun RouteEditScreen(
     onEvent: (RouteEditEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val inlineAdd = TrackrTheme.kit.actionBar.addLegInForm
+    val inlineAdd = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -191,11 +191,10 @@ fun RouteEditScreen(
             inlineAdd = inlineAdd,
             onEvent = onEvent,
         )
-        TrackrTheme.kit.routeEditor.Render(bento = {
-            RouteDraft(editorModel, innerPadding)
-        }, classic = {
-            RouteEditorClassicList(editorModel, innerPadding)
-        })
+        when (TrackrTheme.componentStyle) {
+            com.trackr.core.model.ComponentStyle.Bento -> RouteDraft(editorModel, innerPadding)
+            com.trackr.core.model.ComponentStyle.Classic -> RouteEditorClassicList(editorModel, innerPadding)
+        }
     }
 
     when (val sheet = state.sheet) {

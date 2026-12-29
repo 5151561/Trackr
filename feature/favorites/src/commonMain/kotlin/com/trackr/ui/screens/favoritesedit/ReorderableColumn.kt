@@ -370,7 +370,9 @@ private fun ReorderableItemBox(
         dragging -> dragProvider()?.visualOffsetPx ?: 0f
         else -> lettingWayShift.value
     }
-    val editor = TrackrTheme.kit.favoriteEditor
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
+    val dragShape = if (isBento) androidx.compose.foundation.shape.RoundedCornerShape(24.dp) else androidx.compose.ui.graphics.RectangleShape
+    val dragContainer = if (isBento) Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh
     val lifted = dragging || settling != null
     val currentIndex by rememberUpdatedState(index)
     val currentOrder by rememberUpdatedState(order)
@@ -386,10 +388,10 @@ private fun ReorderableItemBox(
             .graphicsLayer {
                 translationY = shift
                 shadowElevation = if (lifted) dragElevation else 0f
-                shape = editor.dragShape
+                shape = dragShape
             }
             .background(
-                if (lifted) editor.dragContainer else Color.Transparent
+                if (lifted) dragContainer else Color.Transparent
             )
     ) {
         row(

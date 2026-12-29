@@ -144,9 +144,9 @@ fun MeScreen(
         ThemeMode.Dark to stringResource(MeRes.string.me_theme_dark)
     )
 
-    val compactTitle = TrackrTheme.kit.topBar.fixed
-    val display = TrackrTheme.kit.display
-    val denseRows = TrackrTheme.kit.settingsRows.dense
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
+    val compactTitle = isBento
+    val denseRows = isBento
     val isVerticalRail = state.railMode == RailMode.Vertical
     val paletteSummary = stringResource(if (TrackrTheme.isDark) MeRes.string.me_theme_dark else MeRes.string.me_theme_light)
     val railSummary = stringResource(
@@ -196,9 +196,9 @@ fun MeScreen(
             verticalArrangement = Arrangement.spacedBy(if (denseRows) 16.dp else 20.dp)
         ) {
             // 「显示」分组：长辈版、走向条样式、主题外观
-            display.appendItems(bento = {
+            if (isBento) {
                 item("group_display") { DisplayTiles(displayModel) }
-            }, classic = {
+            } else {
                 item(key = "group_display", contentType = "settings_group") {
                     TrackrSettingsGroup(title = displayModel.groupTitle) {
                         TrackrSwitchRow(
@@ -221,7 +221,7 @@ fun MeScreen(
                         )
                     }
                 }
-            })
+            }
 
             item(key = "group_trip", contentType = "settings_group") {
                 TrackrSettingsGroup(title = stringResource(MeRes.string.me_group_travel)) {

@@ -96,8 +96,7 @@ data class TrackrActionIcon(
 
 /**
  * 通用语义底部操作栏（A 类通用交互壳）。
- * 内部按 `TrackrTheme.kit.actionBar` 选择 Classic [TrackrBottomActionBar] 或 Bento [DashFooter]，
- * 业务页禁止再调用 `actionBar.Render(classic, bento)`。
+ * 内部按 `TrackrTheme.componentStyle` 选择 Classic [TrackrBottomActionBar] 或 Bento [DashFooter]。
  */
 @Composable
 fun TrackrActionBar(
@@ -112,7 +111,7 @@ fun TrackrActionBar(
     classicHorizontalSpacing: Dp = 10.dp,
     classicContentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
 ) {
-    when (TrackrTheme.kit.actionBar.style) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Bento -> {
             DashFooter {
                 buttons.forEach { button ->

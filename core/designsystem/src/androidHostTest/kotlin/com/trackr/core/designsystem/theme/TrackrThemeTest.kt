@@ -1,6 +1,5 @@
 package com.trackr.core.designsystem.theme
 
-import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -272,7 +271,7 @@ class TrackrThemeTest {
             ) {
                 minTouch = LocalMinimumInteractiveComponentSize.current
                 primary = MaterialTheme.colorScheme.primary
-                favorites = TrackrTheme.kit[ComponentSlot.Favorites]
+                favorites = TrackrTheme.componentStyle
                 iconPack = TrackrTheme.iconPack
             }
         }
@@ -322,7 +321,7 @@ class TrackrThemeTest {
                 themeColors = colors,
             ) {
                 actual = MaterialTheme.colorScheme.primary
-                tiled = TrackrTheme.kit.favorites.supportsHalfWidth
+                tiled = TrackrTheme.componentStyle == ComponentStyle.Bento
                 assertEquals(ThemePackRegistry.get(VisualStyle.Nothing).tokens.typography, MaterialTheme.typography)
             }
         }

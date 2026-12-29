@@ -18,6 +18,7 @@ import com.trackr.core.designsystem.icon.iconPackFor
 import com.trackr.core.designsystem.theme.specs.LayoutSpec
 import com.trackr.core.designsystem.theme.specs.TrackrDesignSpecs
 import com.trackr.core.designsystem.theme.specs.TrackrMotionSpec
+import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.IconPackStyle
 import com.trackr.core.model.SavedColorTheme
 import com.trackr.core.model.TabBarStyle
@@ -125,9 +126,10 @@ object TrackrTheme {
             ThemePackRegistry.get(LocalResolvedTheme.current.baseStyle).displayName
         )
 
-    val kit: TrackrComponentKit
-        @Composable @ReadOnlyComposable
-        get() = LocalResolvedTheme.current.kit
+    val componentStyle: ComponentStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResolvedTheme.current.componentStyle
 
     val specs: TrackrDesignSpecs
         @Composable

@@ -508,11 +508,10 @@ fun CityPickerBottomSheet(
         onDismiss = onDismiss,
     )
 
-    TrackrTheme.kit.cityPicker.Render(bento = {
-        CityDirectory(model = model, modifier = modifier)
-    }, classic = {
-        ClassicCityPickerSheet(model = model, modifier = modifier)
-    })
+    when (TrackrTheme.componentStyle) {
+        com.trackr.core.model.ComponentStyle.Bento -> CityDirectory(model = model, modifier = modifier)
+        com.trackr.core.model.ComponentStyle.Classic -> ClassicCityPickerSheet(model = model, modifier = modifier)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

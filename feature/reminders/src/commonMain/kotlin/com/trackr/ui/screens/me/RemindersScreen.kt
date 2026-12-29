@@ -133,8 +133,8 @@ fun RemindersScreen(
     val bottomBarCollapseOffset = LocalBottomBarCollapseOffset.current
     val layoutDirection = LocalLayoutDirection.current
 
-    val compactTitle = TrackrTheme.kit.topBar.fixed
-    val schedule = TrackrTheme.kit.schedule
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
+    val compactTitle = isBento
     Scaffold(
         modifier = if (compactTitle) modifier else modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -227,34 +227,30 @@ fun RemindersScreen(
                 state.nextTrigger?.let { next ->
                     item(key = "hero_next", contentType = "hero") {
                         val nextUi = buildNextAlarmUi(next, state.supportsAutoStart)
-                        TrackrTheme.kit.hero.Render(
-                            bento = {
-                                NextAlarm(nextUi) {
-                                    onEvent(RemindersEvent.OpenReminder(next.reminder.id))
-                                }
-                            },
-                            classic = {
-                                NextTriggerHeroCard(
-                                    ui = nextUi,
-                                    onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) },
-                                )
-                            },
-                        )
+                        when (TrackrTheme.componentStyle) {
+                            com.trackr.core.model.ComponentStyle.Bento -> NextAlarm(nextUi) {
+                                onEvent(RemindersEvent.OpenReminder(next.reminder.id))
+                            }
+                            com.trackr.core.model.ComponentStyle.Classic -> NextTriggerHeroCard(
+                                ui = nextUi,
+                                onClick = { onEvent(RemindersEvent.OpenReminder(next.reminder.id)) },
+                            )
+                        }
                     }
                 }
 
                 item(key = "section_header", contentType = "section_header") {
                     val sectionLabel = stringResource(MeRes.string.reminders_section_all)
-                    schedule.Render(bento = {
+                    if (isBento) {
                         InstrumentLabel("ALL SCHEDULES", Modifier.padding(top = 4.dp), size = 11)
-                    }, classic = {
+                    } else {
                         Text(
                             text = sectionLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                         )
-                    })
+                    }
                 }
 
                 items(
@@ -474,9 +470,9 @@ private fun ReminderCard(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
-    TrackrTheme.kit.schedule.Render(bento = {
+    if (TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento) {
         AlarmTile(ui, onToggle, onClick)
-    }, classic = {
+    } else {
         val contentAlpha = if (ui.enabled) 1f else 0.52f
         TrackrSurfaceCard(
             onClick = onClick,
@@ -580,7 +576,7 @@ private fun ReminderCard(
                 )
             }
         }
-    })
+    }
 }
 
 @Composable

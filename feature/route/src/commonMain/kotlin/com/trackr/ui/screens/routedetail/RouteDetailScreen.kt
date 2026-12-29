@@ -307,17 +307,16 @@ fun RouteDetailScreen(
             onChooseBoardedBus = { sid -> onEvent(RouteDetailEvent.OpenChooseBoardedBus(sid)) },
         )
 
-        TrackrTheme.kit.routeLegs.Render(bento = {
-            RouteDetailDashboard(
+        when (TrackrTheme.componentStyle) {
+            com.trackr.core.model.ComponentStyle.Bento -> RouteDetailDashboard(
                 model = contentModel,
                 padding = innerPadding,
             )
-        }, classic = {
-            RouteDetailClassicList(
+            com.trackr.core.model.ComponentStyle.Classic -> RouteDetailClassicList(
                 model = contentModel,
                 padding = innerPadding,
             )
-        })
+        }
     }
 
     if (addLinePicker != null) {

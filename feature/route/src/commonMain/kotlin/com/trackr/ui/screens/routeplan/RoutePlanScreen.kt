@@ -144,10 +144,10 @@ fun RoutePlanScreen(
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .onSizeChanged { sheetHeight.value = with(density) { it.height.toDp() } }
                 ) {
-                    TrackrTheme.kit.routeResults.Render(
-                        bento = { RouteResultTiles(resultsModel, pagerState, select) },
-                        classic = { BottomSheetCard(resultsModel, pagerState, select) }
-                    )
+                    when (TrackrTheme.componentStyle) {
+                        com.trackr.core.model.ComponentStyle.Bento -> RouteResultTiles(resultsModel, pagerState, select)
+                        com.trackr.core.model.ComponentStyle.Classic -> BottomSheetCard(resultsModel, pagerState, select)
+                    }
                 }
             } else if (selectedStop != null) {
                 Box(

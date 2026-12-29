@@ -162,10 +162,10 @@ fun AmapKeyScreen(
                             .onFailure { onEvent(AmapKeyEvent.OpenConsoleFailed) }
                     },
                 )
-                TrackrTheme.kit.hero.Render(
-                    classic = { ClassicAmapIdentityCard(identity) },
-                    bento = { BentoAmapIdentityCard(identity) },
-                )
+                when (TrackrTheme.componentStyle) {
+                    com.trackr.core.model.ComponentStyle.Classic -> ClassicAmapIdentityCard(identity)
+                    com.trackr.core.model.ComponentStyle.Bento -> BentoAmapIdentityCard(identity)
+                }
             }
 
             if (state.showAndroidSlot) {

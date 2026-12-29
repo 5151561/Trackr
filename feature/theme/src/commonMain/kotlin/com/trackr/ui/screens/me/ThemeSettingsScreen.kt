@@ -44,7 +44,6 @@ import com.trackr.core.designsystem.theme.*
 import com.trackr.core.model.*
 import com.trackr.core.designsystem.component.TrackrPresetPicker
 import com.trackr.core.designsystem.component.TrackrSettingsChoiceRow
-import com.trackr.core.designsystem.component.TrackrSettingsEntryCard
 import com.trackr.core.designsystem.component.TrackrSettingsHeading
 import com.trackr.core.designsystem.component.TrackrSettingsSection
 import com.trackr.core.designsystem.component.TrackrTopBar
@@ -109,10 +108,9 @@ fun ThemeSettingsScreen(
                     val packName = stringResource(ThemePackRegistry.get(state.uxProfile.paletteOverride ?: resolved.baseStyle).displayName)
                     "$packName · ${stringResource(tabBarStyleLabel(resolved.tabBar))}"
                 }
-                resolved.kit.hero.Render(bento = {
-                    DashboardPreview(resolved)
-                }, classic = {
-                    Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
+                when (resolved.componentStyle) {
+                    ComponentStyle.Bento -> DashboardPreview(resolved)
+                    ComponentStyle.Classic -> Column(verticalArrangement = Arrangement.spacedBy(dimens.spaceM)) {
                         Text(
                             text = previewSubtitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -120,7 +118,7 @@ fun ThemeSettingsScreen(
                         )
                         ThemePreview()
                     }
-                })
+                }
             }
             item("mode") {
                 ThemeSection(stringResource(Res.string.theme_mode)) {
@@ -163,8 +161,38 @@ fun ThemeSettingsScreen(
                     onSelect = { onEvent(ThemeSettingsEvent.SetAppearance(it)) },
                 )
             }
-            item("components") {
-                ComponentEntry(state.uxProfile, enabled) { onEvent(ThemeSettingsEvent.OpenComponents) }
+            item("tab_bar") {
+                ComponentChoiceGroup(
+                    label = stringResource(Res.string.theme_tab_bar),
+                    options = TabBarStyle.entries,
+                    selected = resolved.tabBar,
+                    enabled = enabled,
+                    tagPrefix = "theme_tab_bar",
+                    optionLabel = { stringResource(tabBarStyleLabel(it)) },
+                    onSelect = { onEvent(ThemeSettingsEvent.SetTabBarStyle(it)) },
+                )
+            }
+            item("icon_pack") {
+                ComponentChoiceGroup(
+                    label = stringResource(Res.string.theme_icon_pack),
+                    options = IconPackStyle.entries,
+                    selected = resolved.iconPack,
+                    enabled = enabled,
+                    tagPrefix = "theme_icon_pack",
+                    optionLabel = { stringResource(iconPackStyleLabel(it)) },
+                    onSelect = { onEvent(ThemeSettingsEvent.SetIconPackStyle(it)) },
+                )
+            }
+            item("route_rail") {
+                ComponentChoiceGroup(
+                    label = stringResource(Res.string.theme_route_rail),
+                    options = RouteRailStyle.entries,
+                    selected = resolved.specs.layout.routeRail,
+                    enabled = enabled,
+                    tagPrefix = "theme_route_rail",
+                    optionLabel = { stringResource(routeRailStyleLabel(it)) },
+                    onSelect = { onEvent(ThemeSettingsEvent.SetRouteRailStyle(it)) },
+                )
             }
             item("motion") {
                 val motionEnabled = enabled && !reducedMotion
@@ -673,99 +701,4 @@ private fun ThemeEditorBar(title: String, subtitle: String, onEvent: (ThemeSetti
             onClick = { onEvent(ThemeSettingsEvent.Back) },
         ),
     )
-}
-
-private val UxProfile.componentCount: Int
-    get() = components.size + listOfNotNull(tabBarOverride, iconPackOverride, routeRailOverride).size
-
-@Composable
-private fun ComponentEntry(profile: UxProfile, enabled: Boolean, open: () -> Unit) {
-    val title = stringResource(Res.string.theme_components)
-    val summary = if (profile.componentCount == 0) stringResource(Res.string.theme_mix_hint)
-        else stringResource(Res.string.theme_mix_count, profile.componentCount)
-    TrackrSettingsEntryCard(
-        title = title,
-        summary = summary,
-        onClick = open,
-        modifier = Modifier.testTag("theme_open_components"),
-        enabled = enabled,
-        eyebrow = "MIX & MATCH",
-    )
-}
-
-internal enum class ComponentGroup(val title: StringResource) {
-    Home(Res.string.theme_group_home),
-    Common(Res.string.theme_group_common),
-    Transit(Res.string.theme_group_transit),
-    More(Res.string.theme_group_more),
-}
-
-@Composable
-internal fun ThemeComponentsScreen(state: ThemeSettingsUiState, onEvent: (ThemeSettingsEvent) -> Unit) {
-    val enabled = !state.elderMode
-    val resolved = ThemeResolver.resolve(if (enabled) UiMode.Standard else UiMode.Elder,
-        state.uxProfile, TrackrTheme.motion.reducedMotion)
-    var group by rememberSaveable { mutableStateOf(ComponentGroup.Home) }
-    Scaffold(topBar = {
-        Column {
-            ThemeEditorBar(stringResource(Res.string.theme_components), "MIX & MATCH", onEvent)
-            PrimaryTabRow(selectedTabIndex = group.ordinal) {
-                ComponentGroup.entries.forEach { category ->
-                    Tab(selected = group == category, onClick = { group = category },
-                        modifier = Modifier.testTag("theme_group_${category.name}"),
-                        text = { Text(stringResource(category.title)) })
-                }
-            }
-        }
-    }) { padding ->
-        key(group) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-                    .testTag("theme_components_list"),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (group == ComponentGroup.Common) item("navigation") {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ComponentChoiceGroup(
-                            label = stringResource(Res.string.theme_tab_bar),
-                            options = TabBarStyle.entries,
-                            selected = resolved.tabBar,
-                            enabled = enabled,
-                            tagPrefix = "theme_tab_bar",
-                            optionLabel = { stringResource(tabBarStyleLabel(it)) },
-                            onSelect = { onEvent(ThemeSettingsEvent.SetTabBarStyle(it)) },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ComponentChoiceGroup(
-                            label = stringResource(Res.string.theme_icon_pack),
-                            options = IconPackStyle.entries,
-                            selected = resolved.iconPack,
-                            enabled = enabled,
-                            tagPrefix = "theme_icon_pack",
-                            optionLabel = { stringResource(iconPackStyleLabel(it)) },
-                            onSelect = { onEvent(ThemeSettingsEvent.SetIconPackStyle(it)) },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ComponentChoiceGroup(
-                            label = stringResource(Res.string.theme_route_rail),
-                            options = RouteRailStyle.entries,
-                            selected = resolved.specs.layout.routeRail,
-                            enabled = enabled,
-                            tagPrefix = "theme_route_rail",
-                            optionLabel = { stringResource(routeRailStyleLabel(it)) },
-                            onSelect = { onEvent(ThemeSettingsEvent.SetRouteRailStyle(it)) },
-                        )
-                    }
-                }
-                ComponentPicker(group, state.uxProfile, resolved.kit, enabled, onEvent)
-                if (enabled && state.uxProfile.componentCount > 0) item("reset_components") {
-                    TextButton(
-                        onClick = { onEvent(ThemeSettingsEvent.ResetComponents) },
-                        modifier = Modifier.fillMaxWidth().testTag("theme_reset_components"),
-                    ) { Text(stringResource(Res.string.theme_reset_components)) }
-                }
-            }
-        }
-    }
 }

@@ -43,13 +43,12 @@ import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_check
 import com.trackr.core.designsystem.resources.ic_chevron_right
 import com.trackr.core.designsystem.theme.TrackrTheme
-import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
 import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 通用激活态主卡（A 类通用交互壳）：显示状态角标、标题、副标题与主次动作。
- * 内部按 `TrackrTheme.kit[ComponentSlot.Hero]` 切换 Classic 卡片或 Bento 反色磁贴。
+ * 内部按 `TrackrTheme.componentStyle` 切换 Classic 卡片或 Bento 反色磁贴。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,7 +66,7 @@ fun TrackrStatusHeroCard(
     secondaryActionTestTag: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    when (TrackrTheme.kit[ComponentSlot.Hero]) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> Card(
             modifier = modifier
                 .fillMaxWidth()
@@ -194,7 +193,7 @@ fun TrackrStatusHeroCard(
 
 /**
  * 通用单行状态切换卡（A 类通用交互壳）：展示当前启用/停用状态并提供一键切换动作。
- * 内部按 `TrackrTheme.kit[ComponentSlot.Hero]` 切换样式。
+ * 内部按 `TrackrTheme.componentStyle` 切换样式。
  */
 @Composable
 fun TrackrStatusBannerCard(
@@ -209,7 +208,7 @@ fun TrackrStatusBannerCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val actionTagMod = if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
-    when (TrackrTheme.kit[ComponentSlot.Hero]) {
+    when (TrackrTheme.componentStyle) {
         ComponentStyle.Classic -> ListItem(
             modifier = modifier,
             headlineContent = { Text(classicStatusLabel) },

@@ -1,6 +1,5 @@
 package com.trackr.core.designsystem.theme
 
-import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -57,7 +56,7 @@ interface ThemePack {
     val supportsDynamicColor: Boolean
     val surface: SurfaceSpec
     val motion: TrackrMotionSpec
-    val componentDefaults: Map<ComponentSlot, ComponentStyle> get() = emptyMap()
+    val componentStyle: ComponentStyle get() = ComponentStyle.Classic
     val defaultTabBar: TabBarStyle
     val defaultRouteRail: RouteRailStyle
     val defaultIconPack: IconPackStyle
@@ -79,21 +78,21 @@ data class ResolvedTheme(
     val supportsDynamicColor: Boolean,
     val appearance: ThemeTokens = tokens,
     val palette: ThemeTokens = tokens,
-    val kit: TrackrComponentKit = TrackrComponentKit(),
+    val componentStyle: ComponentStyle = ComponentStyle.Classic,
 )
 
 internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme {
     val appearancePack = profile.appearanceOverride?.let(ThemePackRegistry::get) ?: this
     val colors = profile.paletteOverride?.let(ThemePackRegistry::get) ?: this
-    val kit = TrackrComponentKit(componentDefaults, profile.components)
-    val hero = if (kit[ComponentSlot.Hero] == ComponentStyle.Bento) HeroStyle.Matrix else HeroStyle.Standard
+    val bento = componentStyle == ComponentStyle.Bento
+    val hero = if (bento) HeroStyle.Matrix else HeroStyle.Standard
     return ResolvedTheme(
         uiMode = UiMode.Standard,
         baseStyle = style,
         tokens = tokens,
         specs = TrackrDesignSpecs(
             surface = appearancePack.surface.copy(useInvertedHeroSurface = hero == HeroStyle.Matrix),
-            controls = if (kit[ComponentSlot.Switch] == ComponentStyle.Bento) ControlSpec.Bento else ControlSpec(),
+            controls = if (bento) ControlSpec.Bento else ControlSpec(),
             layout = LayoutSpec(
                 routeRail = profile.routeRailOverride ?: defaultRouteRail,
                 heroStyle = hero,
@@ -108,6 +107,6 @@ internal fun ThemePack.resolveWith(profile: UxProfile): ResolvedTheme {
         supportsDynamicColor = colors.supportsDynamicColor,
         appearance = appearancePack.tokens,
         palette = colors.tokens,
-        kit = kit,
+        componentStyle = componentStyle,
     )
 }

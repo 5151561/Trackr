@@ -59,6 +59,7 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.designsystem.theme.rememberSystemReducedMotion
 import com.trackr.core.designsystem.theme.specs.NavigationMotionSpec
 import com.trackr.core.designsystem.theme.specs.PageTransitionStyle
+import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.TabBarStyle
 import com.trackr.core.model.UiMode
 import com.trackr.core.navigation.NavTransitionConfig
@@ -289,7 +290,7 @@ private fun TrackrNavApp(
     }
 
     val platformTabBar = koinInject<AppTabBar>()
-    val instrumentTabs = TrackrTheme.kit.instrumentTabs
+    val instrumentTabs = TrackrTheme.componentStyle == ComponentStyle.Bento
     val floatingCapsuleTabBar = remember(instrumentTabs) { FloatingCapsuleTabBar(instrumentTabs) }
     val tabBar: AppTabBar = when (TrackrTheme.tabBar) {
         TabBarStyle.ClassicDocked -> platformTabBar

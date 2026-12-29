@@ -174,7 +174,10 @@ fun FavoritesEditScreen(
     // 仅在拖动手势回调中读取，用非可观察引用避免每次布局/滚动触发整页重组
     val viewportRef = remember { MutableRef(Rect.Zero) }
 
-    val favoriteEditor = TrackrTheme.kit.favoriteEditor
+    val isBento = TrackrTheme.componentStyle == com.trackr.core.model.ComponentStyle.Bento
+    val rowSpacing = if (isBento) 10.dp else 16.dp
+    val groupContainer = if (isBento) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow
+    val itemContainer = if (isBento) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -212,20 +215,20 @@ fun FavoritesEditScreen(
                 end = 16.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(favoriteEditor.rowSpacing)
+            verticalArrangement = Arrangement.spacedBy(rowSpacing)
         ) {
             item(key = "groups_title") {
-                favoriteEditor.Render(bento = {
+                if (isBento) {
                     DashboardSectionHeader(groupsHeader)
-                }, classic = {
+                } else {
                     SectionTitle(groupsHeader.title)
-                })
+                }
             }
 
             item(key = "groups_card") {
                 TrackrSurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = favoriteEditor.groupContainer,
+                    containerColor = groupContainer,
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     ReorderableColumn(
@@ -235,21 +238,21 @@ fun FavoritesEditScreen(
                         viewportProvider = { viewportRef.value }
                     ) { id, handle, _ ->
                         val groupModel = groupModels[id] ?: return@ReorderableColumn
-                        favoriteEditor.Render(bento = {
+                        if (isBento) {
                             DashboardGroupRow(model = groupModel, handle = handle)
-                        }, classic = {
+                        } else {
                             GroupRow(model = groupModel, handle = handle)
-                        })
+                        }
                     }
 
-                    if (!favoriteEditor.createInHeader && favoriteGroups.isNotEmpty()) {
+                    if (!isBento && favoriteGroups.isNotEmpty()) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
                     }
 
-                    if (!favoriteEditor.createInHeader) Row(
+                    if (!isBento) Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreateGroup = true }
@@ -275,11 +278,11 @@ fun FavoritesEditScreen(
             }
 
             item(key = "favorites_title") {
-                favoriteEditor.Render(bento = {
+                if (isBento) {
                     DashboardSectionHeader(favoritesHeader, Modifier.padding(top = 10.dp))
-                }, classic = {
+                } else {
                     SectionTitle(favoritesHeader.title)
-                })
+                }
             }
 
             if (items.isEmpty()) {
@@ -295,7 +298,7 @@ fun FavoritesEditScreen(
                 item(key = "favorites_card") {
                     TrackrSurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = favoriteEditor.itemContainer,
+                        containerColor = itemContainer,
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         ReorderableColumn(
@@ -305,11 +308,11 @@ fun FavoritesEditScreen(
                             viewportProvider = { viewportRef.value }
                         ) { key, handle, lifted ->
                             val itemModel = itemModels[key] ?: return@ReorderableColumn
-                            favoriteEditor.Render(bento = {
+                            if (isBento) {
                                 DashboardFavoriteRow(model = itemModel, handle = handle, lifted = lifted)
-                            }, classic = {
+                            } else {
                                 FavoriteRow(model = itemModel, handle = handle)
-                            })
+                            }
                         }
                     }
                 }

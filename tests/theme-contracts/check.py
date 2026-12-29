@@ -6,11 +6,16 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 EDITOR = Path('feature/theme/src/commonMain/kotlin/com/trackr/ui/screens/me')
-GLOBAL = re.compile(r'\b(?:isDashboard|isBento|PageStyle|pageStyle|CardLayoutStyle|cardLayoutOverride|adaptiveTileItems)\b')
-IDENTITY = re.compile(r'\b(?:baseStyle|VisualStyle|ThemePackRegistry|\w+ThemePack|supportsDynamicColor|defaultHeroStyle|paletteOverride)\b|TrackrTheme\s*\.\s*resolved\b')
+REMOVED = re.compile(
+    r'\b(?:ComponentSlot|TrackrComponentKit|SlotRenderer|ThemeComponents|'
+    r'isDashboard|PageStyle|pageStyle|CardLayoutStyle|cardLayoutOverride|adaptiveTileItems)\b|'
+    r'TrackrTheme\s*\.\s*kit\b'
+)
+IDENTITY = re.compile(
+    r'\b(?:baseStyle|VisualStyle|ThemePackRegistry|\w+ThemePack|supportsDynamicColor|'
+    r'defaultHeroStyle|paletteOverride|appearanceOverride)\b|TrackrTheme\s*\.\s*resolved\b'
+)
 INFER = re.compile(r'(?:colorScheme\.\w+|cardCornerRadius|inverseAccent|\.heroStyle)\s*(?:==|!=|>=|<=|>|<)')
-GENERIC_CHROME_RENDER = re.compile(r'\.\s*(?:topBar|actionBar|settingsRows)\s*\??\.\s*(?:Render|appendItems)\s*\(')
-GENERIC_CHROME_ALIAS = re.compile(r'\b(?:val|var)\s+(\w+)(?:\s*:\s*[^=\n]+)?\s*(?:=|get\(\)\s*=)\s*[^\n;]*\.\s*(?:topBar|actionBar|settingsRows)\b')
 CONTRACTS = {
     'StopDetailScreenTest': {'dashboard_promotesNearestLineAndKeepsBoardingActions'},
     'LineDetailThemeParityTest': {
@@ -27,22 +32,25 @@ CONTRACTS = {
     'ThemeSwitchNavigationTest': {'switchingThemeAndTabBarStyle_withNavDisplay_preservesMultiTabStacksScrollAndInput'},
     'RouteComponentTest': {'editorAndFooter_alwaysOfferEachActionOnce'},
     'PersistentPreferencesTest': {'settingsSurviveReopeningAndClampInvalidValues'},
-    'BusHomeScreenTest': {'mixedHeaderAndActions_keepExactlyOneEntryForEachEnabledAction', 'mixedCollections_renderRealTemplatesAcrossPresets', 'dashboard_mixedFavoritesAndSingleNearby_matchTheArtboard'},
+    'BusHomeScreenTest': {
+        'mixedHeaderAndActions_keepExactlyOneEntryForEachEnabledAction',
+        'mixedCollections_renderRealTemplatesAcrossPresets',
+        'dashboard_mixedFavoritesAndSingleNearby_matchTheArtboard',
+    },
     'TrackrThemeTest': {'actualPaletteChanges_withoutChangingKitOrTypography'},
-    'ThemeResolverTest': {'thirdPreset_canUseMixedDefaultsWithoutAnyPageSelector', 'singleComponentOverride_isLocal', 'paletteOverride_preservesAllComponents'},
-    'UxProfileCodecTest': {'componentChoices_roundTripAndIgnoreLegacyColumns'},
+    'ThemeResolverTest': {'paletteAndAppearanceOverrides_preserveComponentStyleAndMotion'},
+    'UxProfileCodecTest': {'legacyComponentsAndColumnsAreIgnoredWhileCoarseOverridesRoundTrip'},
     'ThemeSettingsScreenTest': {
-        'picker_appliesIndependentComponentsAndPalette',
-        'componentEditor_preservesPaletteAndMotionAndMixesItsOwnControls',
-        'switchingPreset_keepsOneEditorAndAllComponentChoices',
+        'switchingPreset_keepsOneEditorAndCoarseOverrides',
+        'picker_appliesCoarseOverridesAndPalette',
     },
 }
 
+
 def violations(path, text):
-    # Reject sources even when renamed at the import, assigned to an alias or passed through a VM.
     code = re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S).replace('`', '')
-    if GLOBAL.search(code):
-        yield 'global page selector or legacy column switch'
+    if REMOVED.search(code):
+        yield 'removed slot/page selector or legacy column switch'
     if str(path).startswith('core/designsystem/'):
         return
     editor = path.parent == EDITOR and path.stem in {'ThemeSettingsViewModel', 'ThemeSettingsScreen', 'DashboardPreview'}
@@ -50,41 +58,44 @@ def violations(path, text):
         yield 'preset identity outside theme editor'
     if INFER.search(code) and not editor:
         yield 'visual value used to infer layout'
-    if re.search(r'\b(?:ViewModel|\w+ViewModel)\b', path.stem) and not editor and re.search(r'\b(?:TrackrTheme|ComponentSlot|UxProfile)\b', code) and path.stem != 'AppShellViewModel':
-        yield 'business VM reads component choices'
-    if re.search(r'\b(?:dashboard|useDashboard)\s*(?::\s*Boolean|=\s*isDashboard)', code):
-        yield 'page flag passed through component API'
-    if GENERIC_CHROME_RENDER.search(code):
-        yield 'generic chrome slot calls Render/appendItems'
-    for alias in GENERIC_CHROME_ALIAS.findall(code):
-        if re.search(rf'\b{re.escape(alias)}\s*\??\.\s*(?:Render|appendItems)\s*\(', code):
-            yield 'generic chrome alias calls Render/appendItems'
+    if (
+        re.search(r'\b(?:ViewModel|\w+ViewModel)\b', path.stem)
+        and not editor
+        and re.search(r'\b(?:TrackrTheme|UxProfile)\b', code)
+        and path.stem != 'AppShellViewModel'
+    ):
+        yield 'business VM reads theme choices'
+
 
 def self_test():
     p = Path('feature/new/src/commonMain/NewScreen.kt')
-    for bad in ('import a.isDashboard as special', 'val special = theme.baseStyle',
-                'fun compact() = TrackrTheme.resolved.iconPack', 'val ux = palette.supportsDynamicColor',
-                'when (x.pageStyle) {}', 'if (theme.cardCornerRadius >= 26.dp) foo()',
-                'adaptiveTileItems(rows)', 'fun Item(dashboard: Boolean)',
-                'TrackrTheme.kit.topBar.Render(classic = {}, bento = {})',
-                'TrackrTheme.kit.actionBar.Render(classic = {}, bento = {})',
-                'TrackrTheme.kit.settingsRows.Render(classic = {}, bento = {})',
-                'TrackrTheme.kit.settingsRows.appendItems(classic = {}, bento = {})',
-                'TrackrTheme.kit.settingsRows?.Render(classic = {}, bento = {})',
-                'val rows = TrackrTheme.kit.settingsRows\nrows.Render(classic = {}, bento = {})',
-                'val bar get() = TrackrTheme.kit.topBar\nbar.appendItems(classic = {}, bento = {})'):
+    for bad in (
+        'val s = ComponentSlot.Favorites',
+        'val k = TrackrTheme.kit',
+        'import a.isDashboard as special',
+        'val special = theme.baseStyle',
+        'fun compact() = TrackrTheme.resolved.iconPack',
+        'val ux = palette.supportsDynamicColor',
+        'when (x.pageStyle) {}',
+        'if (theme.cardCornerRadius >= 26.dp) foo()',
+        'adaptiveTileItems(rows)',
+        'val a = profile.appearanceOverride',
+    ):
         if not list(violations(p, bad)):
             raise SystemExit('missed forbidden sample: ' + bad)
-    for good in ('if (width < 320.dp) spanAll()', 'val ink = MaterialTheme.colorScheme.primary',
-                 'if (TrackrTheme.motion.reducedMotion) snap()',
-                 'val d = TrackrTheme.kit.settingsRows.dense',
-                 'TrackrTopBar(title = "Hi")',
-                 'TrackrActionBar(buttons = emptyList())'):
+    for good in (
+        'if (width < 320.dp) spanAll()',
+        'val ink = MaterialTheme.colorScheme.primary',
+        'if (TrackrTheme.motion.reducedMotion) snap()',
+        'val bento = TrackrTheme.componentStyle == ComponentStyle.Bento',
+        'TrackrTopBar(title = "Hi")',
+        'TrackrActionBar(buttons = emptyList())',
+    ):
         if list(violations(p, good)):
             raise SystemExit('rejected legitimate sample: ' + good)
 
+
 def assertions(source, method):
-    # Backstop for deleting assertions while keeping the contract's test name.
     match = re.search(r'(?m)^    fun\s+' + method + r'\s*\(', source)
     if not match:
         return []

@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.Density
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
-import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
 import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
@@ -79,21 +78,15 @@ class LineDetailThemeParityTest {
             usesBentoActionBar = true,
         ),
         ProfileCase(
-            name = "Material+DashboardLinePanel",
-            profile = UxProfile(
-                baseStyle = VisualStyle.Material,
-                components = mapOf(ComponentSlot.LinePanel to ComponentStyle.Bento),
-            ),
-            usesDashboardPanel = true,
+            name = "Material+NothingPalette",
+            profile = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing),
+            usesDashboardPanel = false,
             usesBentoActionBar = false,
         ),
         ProfileCase(
-            name = "Nothing+CardLinePanel",
-            profile = UxProfile(
-                baseStyle = VisualStyle.Nothing,
-                components = mapOf(ComponentSlot.LinePanel to ComponentStyle.Classic),
-            ),
-            usesDashboardPanel = false,
+            name = "Nothing+MaterialPalette",
+            profile = UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material),
+            usesDashboardPanel = true,
             usesBentoActionBar = true,
         ),
     )
@@ -521,47 +514,23 @@ class LineDetailThemeParityTest {
 
         val combos = listOf(
             TopBarLinePanelCombo(
-                name = "ClassicTopBar+ClassicLinePanel",
-                profile = UxProfile(
-                    baseStyle = VisualStyle.Material,
-                    components = mapOf(
-                        ComponentSlot.TopBar to ComponentStyle.Classic,
-                        ComponentSlot.LinePanel to ComponentStyle.Classic,
-                    ),
-                ),
+                name = "Material",
+                profile = UxProfile.MaterialDefault,
                 linePanelStyle = ComponentStyle.Classic,
             ),
             TopBarLinePanelCombo(
-                name = "ClassicTopBar+BentoLinePanel",
-                profile = UxProfile(
-                    baseStyle = VisualStyle.Material,
-                    components = mapOf(
-                        ComponentSlot.TopBar to ComponentStyle.Classic,
-                        ComponentSlot.LinePanel to ComponentStyle.Bento,
-                    ),
-                ),
+                name = "Material+NothingPalette",
+                profile = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing),
+                linePanelStyle = ComponentStyle.Classic,
+            ),
+            TopBarLinePanelCombo(
+                name = "Nothing+MaterialPalette",
+                profile = UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material),
                 linePanelStyle = ComponentStyle.Bento,
             ),
             TopBarLinePanelCombo(
-                name = "BentoTopBar+ClassicLinePanel",
-                profile = UxProfile(
-                    baseStyle = VisualStyle.Nothing,
-                    components = mapOf(
-                        ComponentSlot.TopBar to ComponentStyle.Bento,
-                        ComponentSlot.LinePanel to ComponentStyle.Classic,
-                    ),
-                ),
-                linePanelStyle = ComponentStyle.Classic,
-            ),
-            TopBarLinePanelCombo(
-                name = "BentoTopBar+BentoLinePanel",
-                profile = UxProfile(
-                    baseStyle = VisualStyle.Nothing,
-                    components = mapOf(
-                        ComponentSlot.TopBar to ComponentStyle.Bento,
-                        ComponentSlot.LinePanel to ComponentStyle.Bento,
-                    ),
-                ),
+                name = "Nothing",
+                profile = UxProfile.NothingOs,
                 linePanelStyle = ComponentStyle.Bento,
             ),
         )
@@ -664,31 +633,32 @@ class LineDetailThemeParityTest {
             val actionBar: ComponentStyle,
         )
 
-        val styles = listOf(ComponentStyle.Classic, ComponentStyle.Bento)
-        val combos = buildList {
-            for (topBar in styles) {
-                for (linePanel in styles) {
-                    for (actionBar in styles) {
-                        val base = if (topBar == ComponentStyle.Bento) VisualStyle.Nothing else VisualStyle.Material
-                        add(
-                            ThreeSlotCombo(
-                                name = "TopBar=$topBar/LinePanel=$linePanel/ActionBar=$actionBar",
-                                profile = UxProfile(
-                                    baseStyle = base,
-                                    components = mapOf(
-                                        ComponentSlot.TopBar to topBar,
-                                        ComponentSlot.LinePanel to linePanel,
-                                        ComponentSlot.ActionBar to actionBar,
-                                    ),
-                                ),
-                                linePanel = linePanel,
-                                actionBar = actionBar,
-                            )
-                        )
-                    }
-                }
-            }
-        }
+        val combos = listOf(
+            ThreeSlotCombo(
+                name = "Material",
+                profile = UxProfile.MaterialDefault,
+                linePanel = ComponentStyle.Classic,
+                actionBar = ComponentStyle.Classic,
+            ),
+            ThreeSlotCombo(
+                name = "Material+NothingPalette",
+                profile = UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing),
+                linePanel = ComponentStyle.Classic,
+                actionBar = ComponentStyle.Classic,
+            ),
+            ThreeSlotCombo(
+                name = "Nothing+MaterialPalette",
+                profile = UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material),
+                linePanel = ComponentStyle.Bento,
+                actionBar = ComponentStyle.Bento,
+            ),
+            ThreeSlotCombo(
+                name = "Nothing",
+                profile = UxProfile.NothingOs,
+                linePanel = ComponentStyle.Bento,
+                actionBar = ComponentStyle.Bento,
+            ),
+        )
 
         val bus1 = LiveBus(busId = "bus_3slot_1", plateOrFleetNo = "粤B60001", order = 3, etaSeconds = 240)
         val bus2 = LiveBus(busId = "bus_3slot_2", plateOrFleetNo = "粤B60002", order = 1, etaSeconds = 600)
@@ -774,7 +744,7 @@ class LineDetailThemeParityTest {
             stopTrackingNodes.onFirst().performClick()
             assertEquals("Stop tracking event mismatch in ${combo.name}", listOf(LineDetailEvent.ToggleTracking), events.toList())
         }
-        assertEquals(8, combos.size)
+        assertEquals(4, combos.size)
     }
 
     @Test
@@ -785,34 +755,10 @@ class LineDetailThemeParityTest {
         val state = baseState(line = uniqueLine, live = LineLive(listOf(bus), updatedAtMillis = localTimeMillis(20, 30)))
 
         val combos = listOf(
-            "ClassicTopBar+ClassicLinePanel" to UxProfile(
-                baseStyle = VisualStyle.Material,
-                components = mapOf(
-                    ComponentSlot.TopBar to ComponentStyle.Classic,
-                    ComponentSlot.LinePanel to ComponentStyle.Classic,
-                ),
-            ),
-            "ClassicTopBar+BentoLinePanel" to UxProfile(
-                baseStyle = VisualStyle.Material,
-                components = mapOf(
-                    ComponentSlot.TopBar to ComponentStyle.Classic,
-                    ComponentSlot.LinePanel to ComponentStyle.Bento,
-                ),
-            ),
-            "BentoTopBar+ClassicLinePanel" to UxProfile(
-                baseStyle = VisualStyle.Nothing,
-                components = mapOf(
-                    ComponentSlot.TopBar to ComponentStyle.Bento,
-                    ComponentSlot.LinePanel to ComponentStyle.Classic,
-                ),
-            ),
-            "BentoTopBar+BentoLinePanel" to UxProfile(
-                baseStyle = VisualStyle.Nothing,
-                components = mapOf(
-                    ComponentSlot.TopBar to ComponentStyle.Bento,
-                    ComponentSlot.LinePanel to ComponentStyle.Bento,
-                ),
-            ),
+            "Material" to UxProfile.MaterialDefault,
+            "Material+NothingPalette" to UxProfile.MaterialDefault.copy(paletteOverride = VisualStyle.Nothing),
+            "Nothing+MaterialPalette" to UxProfile.NothingOs.copy(paletteOverride = VisualStyle.Material),
+            "Nothing" to UxProfile.NothingOs,
         )
 
         var activeProfile by mutableStateOf(combos.first().second)

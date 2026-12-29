@@ -1,6 +1,5 @@
 package com.trackr.core.designsystem.theme.packs.nothing
 
-import com.trackr.core.model.ComponentSlot
 import com.trackr.core.model.ComponentStyle
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -228,7 +227,7 @@ internal object NothingThemePack : ThemePack {
         ),
         themeSwitch = ThemeSwitchStyle.SnapshotCrossfade,
     )
-    override val componentDefaults = ComponentSlot.entries.associateWith { ComponentStyle.Bento }
+    override val componentStyle = ComponentStyle.Bento
     override val defaultTabBar = TabBarStyle.FloatingCapsule
     override val defaultRouteRail = RouteRailStyle.DottedMatrix
     override val defaultIconPack = IconPackStyle.PixelDotMatrix
