@@ -489,7 +489,7 @@ internal fun rememberLineMetaModel(
     }
     val bentoFareText = remember(line.price) {
         line.price.removeSuffix("元").let {
-            if (it.split('~', '～', '-', '–').all { part -> part.trim().toDoubleOrNull() != null }) "¥$it" else it.ifBlank { "—" }
+            if (it.split('~', '～', '-', '–').all { part -> part.trim().toDoubleOrNull() != null }) "¥$it" else line.price.ifBlank { "—" }
         }
     }
     val bentoStopCountLabel = stringResource(LineRes.string.line_dashboard_stops_count, static.stops.size)

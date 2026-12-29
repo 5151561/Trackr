@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.trackr.core.designsystem.component.overflowMarquee
 import com.trackr.core.designsystem.resources.*
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.*
@@ -56,23 +57,15 @@ fun InstrumentLabel(
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     size: Int = 10,
     marquee: Boolean = false,
+    maxLines: Int = 1,
 ) {
-    val textModifier = if (marquee) {
-        modifier.basicMarquee(
-            initialDelayMillis = 900,
-            repeatDelayMillis = 1400,
-            velocity = 36.dp,
-            spacing = MarqueeSpacing(24.dp),
-        )
-    } else {
-        modifier
-    }
+    val textModifier = if (marquee) modifier.overflowMarquee() else modifier
     Text(
         text = text,
         modifier = textModifier,
         color = color,
         style = instrumentTextStyle(size),
-        maxLines = 1,
+        maxLines = if (marquee) 1 else maxLines,
         softWrap = !marquee,
         overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
     )

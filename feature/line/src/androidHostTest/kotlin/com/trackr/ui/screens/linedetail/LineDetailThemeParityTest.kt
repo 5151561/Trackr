@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.BusLineDirection
@@ -903,6 +905,63 @@ class LineDetailThemeParityTest {
             assertEquals(recordedByMotion["$panelName:false"], recordedByMotion["$panelName:true"])
         }
         composeTestRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun dashboardMetadata_wrapsWithoutClippingAndKeepsTimetableClickable() {
+        var profile by mutableStateOf(UxProfile.NothingOs)
+        var scale by mutableStateOf(1f)
+        var fare by mutableStateOf("2元")
+        val events = mutableListOf<LineDetailEvent>()
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = scale)) {
+                TrackrTheme(uxProfile = profile, reducedMotion = true) {
+                    LineDetailScreen(
+                        state = baseState(line = eveningLine.copy(price = fare)),
+                        onEvent = { events += it },
+                    )
+                }
+            }
+        }
+
+        for (entry in profiles.filter { it.usesDashboardPanel }) {
+            for (fontScale in listOf(2f, 1.5f, 1f)) {
+                for (price in listOf("2元", "2~10元", "按里程分段计价，最高票价十元")) {
+                    composeTestRule.runOnIdle {
+                        profile = entry.profile
+                        scale = fontScale
+                        fare = price
+                        events.clear()
+                    }
+                    val expectedFare = when (price) {
+                        "2元" -> "¥2"
+                        "2~10元" -> "¥2~10"
+                        else -> price
+                    }
+                    val labels = listOf("19:10–22:45", expectedFare, "7 站", "时刻表 →")
+                    val bounds = labels.map { label ->
+                        val context = "${entry.name} / $fontScale / $price / $label"
+                        val node = composeTestRule.onNodeWithText(label, useUnmergedTree = true)
+                            .assertIsDisplayed().fetchSemanticsNode()
+                        val results = mutableListOf<TextLayoutResult>()
+                        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+                        val layout = results.single()
+                        assertTrue(context, !layout.didOverflowHeight)
+                        for (line in 0 until layout.lineCount) {
+                            assertTrue(context, layout.getLineRight(line) - layout.getLineLeft(line) <= node.size.width + 1f)
+                        }
+                        assertTrue(context, !layout.isLineEllipsized(layout.lineCount - 1))
+                        assertTrue(context, node.boundsInRoot.height >= node.size.height - 1f)
+                        node.boundsInRoot
+                    }
+                    if (fontScale == 1f && price == "2元") {
+                        assertTrue(bounds.all { it.top < bounds.first().bottom && it.bottom > bounds.first().top })
+                    }
+                    composeTestRule.onNodeWithTag("line_meta_pill").performClick()
+                    assertEquals(listOf(LineDetailEvent.OpenTimetable), events.toList())
+                }
+            }
+        }
     }
 
     @Test

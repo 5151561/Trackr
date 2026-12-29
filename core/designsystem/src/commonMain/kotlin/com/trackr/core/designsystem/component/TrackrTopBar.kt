@@ -1,8 +1,6 @@
 package com.trackr.core.designsystem.component
 
-import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,16 +273,7 @@ private fun ClassicTopBarTitle(
                 modifier = titleModifier,
             )
             if (subtitle.isNotBlank()) {
-                val subtitleModifier = if (subtitleMarquee) {
-                    Modifier.basicMarquee(
-                        initialDelayMillis = 900,
-                        repeatDelayMillis = 1400,
-                        velocity = 36.dp,
-                        spacing = MarqueeSpacing(24.dp),
-                    )
-                } else {
-                    Modifier
-                }
+                val subtitleModifier = if (subtitleMarquee) Modifier.overflowMarquee() else Modifier
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,

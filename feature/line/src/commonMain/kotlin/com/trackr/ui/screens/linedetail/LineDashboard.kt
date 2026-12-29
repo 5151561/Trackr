@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,11 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,8 +97,10 @@ private fun LineDashboardHeroTile(
     var exitAllBusesLabel by remember { mutableStateOf(allBusesLabel) }
     var exitNextChips by remember { mutableStateOf(nextChips) }
     if (canOpenBusList) {
-        exitAllBusesLabel = allBusesLabel
-        exitNextChips = nextChips
+        SideEffect {
+            exitAllBusesLabel = allBusesLabel
+            exitNextChips = nextChips
+        }
     }
     val displayedAllBusesLabel = if (canOpenBusList) allBusesLabel else exitAllBusesLabel
     val displayedNextChips = if (canOpenBusList) nextChips else exitNextChips
@@ -175,7 +180,8 @@ private fun LineDashboardHeroTile(
     }
 }
 
-/** 静态运营信息单行胶囊（运营时间 · 票价 · 站数 + 时刻表入口）：仅依赖稳定 [LineMetaModel]，实时车辆轮询时完整跳过重组。 */
+/** 先为时刻表留出空间，运营信息按实际宽度换行。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LineDashboardMetaPill(
     meta: LineMetaModel,
@@ -185,24 +191,22 @@ private fun LineDashboardMetaPill(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp))
             .background(colors.surface)
             .clickable(onClick = meta.onOpenTimetable)
             .testTag("line_meta_pill")
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            InstrumentLabel(meta.bentoHoursText, color = colors.onSurface, size = 11)
-            InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
-            InstrumentLabel(meta.bentoFareText, color = colors.onSurfaceVariant, size = 11)
-            InstrumentLabel("·", color = colors.onSurfaceVariant, size = 11)
-            InstrumentLabel(meta.bentoStopCountLabel, color = colors.onSurfaceVariant, size = 11)
+            InstrumentLabel(meta.bentoHoursText, color = colors.onSurface, size = 11, maxLines = Int.MAX_VALUE)
+            InstrumentLabel(meta.bentoFareText, size = 11, maxLines = Int.MAX_VALUE)
+            InstrumentLabel(meta.bentoStopCountLabel, size = 11, maxLines = Int.MAX_VALUE)
         }
         InstrumentLabel(meta.bentoTimetableLabel, color = colors.onSurfaceVariant, size = 10)
     }
