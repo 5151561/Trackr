@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.trackr.core.data.backup.TrackrBackupCodec
+import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.navigation.ScreenKey
 import com.trackr.core.navigation.TrackrNavigator
 import com.trackr.ui.platform.plainTextClipEntry
@@ -160,16 +161,19 @@ private fun BackupRoute(
             when (event) {
                 BackupEvent.Back -> back()
                 BackupEvent.PickFile -> filePicker?.invoke()
-                BackupEvent.ExportToFile -> {
-                    val json = viewModel.buildExportJson()
-                    fileExporter?.invoke(viewModel.suggestedExportFileName(), json)
-                }
-                BackupEvent.CopyExportJson -> {
-                    val json = viewModel.buildExportJson()
-                    scope.launch {
-                        clipboard.setClipEntry(plainTextClipEntry(json))
+                BackupEvent.ExportToFile, BackupEvent.CopyExportJson -> scope.launch {
+                    suspendRunCatching {
+                        val json = viewModel.buildExportJson()
+                        if (event == BackupEvent.ExportToFile) {
+                            fileExporter?.invoke(viewModel.suggestedExportFileName(), json)
+                        } else {
+                            clipboard.setClipEntry(plainTextClipEntry(json))
+                            viewModel.onEvent(BackupEvent.ExportCopied)
+                        }
+                    }.onFailure { error ->
+                        val message = if (event == BackupEvent.CopyExportJson) "复制失败，请尝试导出文件" else "备份导出失败"
+                        viewModel.onEvent(BackupEvent.ExportFailed(error.message ?: message))
                     }
-                    viewModel.onEvent(BackupEvent.ExportCopied)
                 }
                 else -> viewModel.onEvent(event)
             }

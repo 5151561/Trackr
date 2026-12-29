@@ -15,6 +15,7 @@ import com.trackr.core.domain.coroutines.suspendRunCatching
 import com.trackr.core.model.CustomSourceConfig
 import com.trackr.core.model.CustomSourceMode
 import com.trackr.data.repository.IScheduledReminderRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class BackupTab { Export, Restore }
 
@@ -201,9 +203,9 @@ class BackupViewModel(
     )
 
     /** 按当前勾选范围即时序列化导出 JSON（避免放入 UiState 引发无谓重组） */
-    fun buildExportJson(): String {
+    suspend fun buildExportJson(): String {
         val backup = backupService.createBackup(draft.value.exportOptions)
-        return TrackrBackupCodec.encode(backup)
+        return withContext(Dispatchers.Default) { TrackrBackupCodec.encode(backup) }
     }
 
     fun suggestedExportFileName(): String = "trackr-backup.json"

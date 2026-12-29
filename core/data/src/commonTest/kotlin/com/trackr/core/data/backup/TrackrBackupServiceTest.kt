@@ -21,6 +21,7 @@ import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteItem
 import com.trackr.core.model.FavoriteStation
 import com.trackr.core.model.FavoriteStationLine
+import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupColor
 import com.trackr.core.model.RailMode
 import com.trackr.core.model.SavedRule
@@ -889,6 +890,30 @@ class TrackrBackupServiceTest {
             assertEquals(listOf(old), repo.reminders.value)
             assertEquals(listOf(old), DefaultScheduledReminderRepository.create(store, alarms, dispatcher).reminders.value)
             assertEquals(setOf(old.id), fake.scheduled.keys)
+        }
+    }
+
+    @Test
+    fun compactExportRoundTripsLargeRoutePaths() {
+        val path = List(500) { GeoPoint(31.123456 + it * 0.0001, 121.512345 + it * 0.0001) }
+        val legs = listOf(route1.legs.single().copy(ridePath = path))
+        val routes = List(80) { route1.copy(id = "route_$it", legs = legs) }
+        val backup = TrackrBackup(favorites = TrackrFavoritesBackup(routes = routes))
+        val encoded = TrackrBackupCodec.encode(backup)
+        val result = assertIs<BackupParseResult.Success>(TrackrBackupCodec.parse(encoded))
+        assertEquals(backup, result.backup)
+    }
+
+    @Test
+    fun exportChecksUtf8BytesAtImportLimit() {
+        val backup = TrackrBackup(appVersion = "测试", favorites = TrackrFavoritesBackup())
+        val padding = TrackrBackupCodec.MAX_BACKUP_BYTES - TrackrBackupCodec.encode(backup).encodeToByteArray().size
+        val exact = backup.copy(appVersion = "测试" + "a".repeat(padding))
+        val encoded = TrackrBackupCodec.encode(exact)
+        assertEquals(TrackrBackupCodec.MAX_BACKUP_BYTES, encoded.encodeToByteArray().size)
+        assertIs<BackupParseResult.Success>(TrackrBackupCodec.parse(encoded))
+        assertFailsWith<IllegalArgumentException> {
+            TrackrBackupCodec.encode(exact.copy(appVersion = exact.appVersion + "a"))
         }
     }
 

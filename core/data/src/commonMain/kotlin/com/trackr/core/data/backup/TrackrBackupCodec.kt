@@ -11,24 +11,23 @@ import kotlinx.serialization.json.intOrNull
  */
 object TrackrBackupCodec {
 
-    /** 单个备份文件大小上限（4 MB，足以容纳 10 份 256 KB 规则 + 完整收藏与路线轨迹） */
+    /** 导入和导出共用同一 UTF-8 字节上限。 */
     const val MAX_BACKUP_BYTES: Int = 4 * 1024 * 1024
 
-    private val prettyJson = Json {
-        prettyPrint = true
+    private val json = Json {
         encodeDefaults = true
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
-
-    private val decodeJson = Json {
         ignoreUnknownKeys = true
         isLenient = true
         coerceInputValues = true
     }
 
-    fun encode(backup: TrackrBackup): String =
-        prettyJson.encodeToString(TrackrBackup.serializer(), backup)
+    fun encode(backup: TrackrBackup): String {
+        val text = json.encodeToString(TrackrBackup.serializer(), backup)
+        require(text.encodeToByteArray().size <= MAX_BACKUP_BYTES) {
+            "备份超过 4 MB，请减少勾选的内容，分批导出"
+        }
+        return text
+    }
 
     fun parse(rawText: String): BackupParseResult {
         val trimmed = rawText.trim()
@@ -41,7 +40,7 @@ object TrackrBackupCodec {
         }
 
         val root = try {
-            decodeJson.parseToJsonElement(trimmed) as? JsonObject
+            json.parseToJsonElement(trimmed) as? JsonObject
         } catch (e: Exception) {
             return BackupParseResult.Error("不是合法的 JSON 格式：${e.message ?: "解析失败"}")
         } ?: return BackupParseResult.Error("备份文件根节点必须是 JSON 对象")
@@ -61,7 +60,7 @@ object TrackrBackupCodec {
         }
 
         val backup = try {
-            decodeJson.decodeFromString(TrackrBackup.serializer(), trimmed)
+            json.decodeFromString(TrackrBackup.serializer(), trimmed)
         } catch (e: Exception) {
             return BackupParseResult.Error("备份内容解析失败：${e.message ?: "字段格式不正确"}")
         }

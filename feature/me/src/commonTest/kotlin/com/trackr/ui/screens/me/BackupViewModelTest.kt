@@ -99,7 +99,7 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun exportOptionsControlEncodedBackupContents() {
+    fun exportOptionsControlEncodedBackupContents() = runTest(main.dispatcher) {
         viewModel.onEvent(BackupEvent.SetExportDataSource(false))
         viewModel.onEvent(BackupEvent.SetExportFavorites(false))
         viewModel.onEvent(BackupEvent.SetExportPreferences(false))
